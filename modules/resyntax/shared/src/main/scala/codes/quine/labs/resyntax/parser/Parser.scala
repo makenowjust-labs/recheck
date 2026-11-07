@@ -150,21 +150,21 @@ object Parser:
     dialect match
       case Dialect.JavaScript =>
         if flagSet.unicode || flagSet.unicodeSets then UnitMode.UTF16CodePoint else UnitMode.UTF16
-      case Dialect.Java | Dialect.ICU => UnitMode.UTF16CodePoint
-      case Dialect.DotNet             => UnitMode.UTF16
-      case Dialect.Python(tpe)        =>
+      case _: Dialect.Java | _: Dialect.ICU => UnitMode.UTF16CodePoint
+      case Dialect.DotNet                   => UnitMode.UTF16
+      case Dialect.Python(tpe, _)           =>
         if tpe == Dialect.Python.Type.Bytes then UnitMode.Byte else UnitMode.CodePoint
-      case Dialect.PythonRegex(tpe) =>
+      case Dialect.PythonRegex(tpe, _) =>
         if tpe == Dialect.Python.Type.Bytes then UnitMode.Byte else UnitMode.CodePoint
       // Ruby's `n` is the encoding option (NOENCODING), which `FlagSet` keeps as `explicitCapture`.
-      case Dialect.Ruby(encoding) =>
+      case Dialect.Ruby(encoding, _) =>
         if flagSet.explicitCapture || encoding == Dialect.Ruby.Encoding.ASCII8Bit then UnitMode.Byte
         else UnitMode.ScalarValue
       case Dialect.Perl(utf8, _) => if utf8 then UnitMode.CodePoint else UnitMode.Byte
       case Dialect.PCRE          =>
         if flagSet.unicode || SourcePrescan.from(source).hasUTFStartOption then UnitMode.ScalarValue
         else UnitMode.Byte
-      case Dialect.BoostRegex(tpe) =>
+      case Dialect.BoostRegex(tpe, _) =>
         if tpe == Dialect.BoostRegex.Type.Char then UnitMode.Byte else UnitMode.ScalarValue
 
   private def validateEncoding(source: String, encoding: SourceEncoding): Unit =

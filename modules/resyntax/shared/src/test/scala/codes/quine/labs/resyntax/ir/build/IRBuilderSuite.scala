@@ -40,40 +40,40 @@ class IRBuilderSuite extends munit.FunSuite with IRHelper:
   check("ab", "", All*)(Sequence(char('a'), char('b')))
 
   // Blank
-  check(" ", "x", DotNet, Java, PCRE, Perl(), Python(), Ruby())(Empty)
-  check(" a # b", "x", DotNet, Java, PCRE, Perl(), Python(), Ruby())(char('a'))
-  check("a b", "x", DotNet, Java, PCRE, Perl(), Python(), Ruby())(Sequence(char('a'), char('b')))
-  check("[ a]", "x", Java)(char('a'))
-  check("[a b]", "x", Java)(Chars(CharSet.of('a', 'b')))
-  check("[a&& ]", "x", Java)(Chars(CharSet.empty))
+  check(" ", "x", DotNet, Java(), PCRE, Perl(), Python(), Ruby())(Empty)
+  check(" a # b", "x", DotNet, Java(), PCRE, Perl(), Python(), Ruby())(char('a'))
+  check("a b", "x", DotNet, Java(), PCRE, Perl(), Python(), Ruby())(Sequence(char('a'), char('b')))
+  check("[ a]", "x", Java())(char('a'))
+  check("[a b]", "x", Java())(Chars(CharSet.of('a', 'b')))
+  check("[a&& ]", "x", Java())(Chars(CharSet.empty))
 
   // Repeat
   check("(?:)*", "", All*)(Repeat(Empty, Unbounded(0, Greedy)))
   check("(?:)*?", "", All*)(Repeat(Empty, Unbounded(0, Lazy)))
-  check("(?:)*+", "", Java, PCRE, Perl(), Python(), Ruby())(Atomic(Repeat(Empty, Unbounded(0, Greedy))))
+  check("(?:)*+", "", Java(), PCRE, Perl(), Python(), Ruby())(Atomic(Repeat(Empty, Unbounded(0, Greedy))))
   check("(?:)+", "", All*)(Repeat(Empty, Unbounded(1, Greedy)))
   check("(?:)+?", "", All*)(Repeat(Empty, Unbounded(1, Lazy)))
-  check("(?:)++", "", Java, PCRE, Perl(), Python(), Ruby())(Atomic(Repeat(Empty, Unbounded(1, Greedy))))
+  check("(?:)++", "", Java(), PCRE, Perl(), Python(), Ruby())(Atomic(Repeat(Empty, Unbounded(1, Greedy))))
   check("(?:)?", "", All*)(Repeat(Empty, Bounded(0, 1, Greedy)))
   check("(?:)??", "", All*)(Repeat(Empty, Bounded(0, 1, Lazy)))
-  check("(?:)?+", "", Java, PCRE, Perl(), Python(), Ruby())(Atomic(Repeat(Empty, Bounded(0, 1, Greedy))))
+  check("(?:)?+", "", Java(), PCRE, Perl(), Python(), Ruby())(Atomic(Repeat(Empty, Bounded(0, 1, Greedy))))
   check("(?:){4}", "", All*)(Repeat(Empty, Exact(4)))
-  check("(?:){4}?", "", DotNet, Java, JavaScript, PCRE, Perl(), Python())(Repeat(Empty, Exact(4)))
+  check("(?:){4}?", "", DotNet, Java(), JavaScript, PCRE, Perl(), Python())(Repeat(Empty, Exact(4)))
   check("(?:){4}?", "", Ruby())(Repeat(Repeat(Empty, Exact(4)), Bounded(0, 1, Greedy)))
   // `^(?:a|ab){1}+c` does not match `abc` in Java, PCRE, Perl and Python, so a possessive exact count is atomic.
-  check("(?:){4}+", "", Java, PCRE, Perl(), Python())(Atomic(Repeat(Empty, Exact(4))))
+  check("(?:){4}+", "", Java(), PCRE, Perl(), Python())(Atomic(Repeat(Empty, Exact(4))))
   check("(?:){4}+", "", Ruby())(Repeat(Repeat(Empty, Exact(4)), Unbounded(1, Greedy)))
   check("(?:){2,3}", "", All*)(Repeat(Empty, Bounded(2, 3, Greedy)))
   check("(?:){2,2}", "", All*)(Repeat(Empty, Exact(2)))
   check("(?:){2,3}?", "", All*)(Repeat(Empty, Bounded(2, 3, Lazy)))
   check("(?:){2,2}?", "", All*)(Repeat(Empty, Exact(2)))
-  check("(?:){2,3}+", "", Java, PCRE, Perl(), Python())(Atomic(Repeat(Empty, Bounded(2, 3, Greedy))))
+  check("(?:){2,3}+", "", Java(), PCRE, Perl(), Python())(Atomic(Repeat(Empty, Bounded(2, 3, Greedy))))
   checkPattern("(?:(a)b)*\\1", "", All*): pattern =>
     val Sequence(Seq(IRNode(Repeat(body, _), _), _)) = pattern.node.data: @unchecked
     assert(body.data.isInstanceOf[Sequence], body)
   // `^(?:a|ab){0,1}+c` matches `abc` in Ruby, so `+` after an interval is another repeat.
   check("(?:){2,3}+", "", Ruby())(Repeat(Repeat(Empty, Bounded(2, 3, Greedy)), Unbounded(1, Greedy)))
-  check("(?:){2,2}+", "", Java, PCRE, Perl(), Python())(Atomic(Repeat(Empty, Exact(2))))
+  check("(?:){2,2}+", "", Java(), PCRE, Perl(), Python())(Atomic(Repeat(Empty, Exact(2))))
   check("(?:){,1}", "", PCRE, Perl(), Python(), Ruby())(Repeat(Empty, Bounded(0, 1, Greedy)))
   check("(?:){,0}", "", PCRE, Perl(), Python(), Ruby())(Repeat(Empty, Exact(0)))
   check("(?:){,1}?", "", PCRE, Perl(), Python(), Ruby())(Repeat(Empty, Bounded(0, 1, Lazy)))
@@ -82,7 +82,7 @@ class IRBuilderSuite extends munit.FunSuite with IRHelper:
   check("(?:){,1}+", "", Ruby())(Repeat(Repeat(Empty, Bounded(0, 1, Greedy)), Unbounded(1, Greedy)))
   check("(?:){2,}", "", All*)(Repeat(Empty, Unbounded(2, Greedy)))
   check("(?:){2,}?", "", All*)(Repeat(Empty, Unbounded(2, Lazy)))
-  check("(?:){2,}+", "", Java, PCRE, Perl(), Python())(Atomic(Repeat(Empty, Unbounded(2, Greedy))))
+  check("(?:){2,}+", "", Java(), PCRE, Perl(), Python())(Atomic(Repeat(Empty, Unbounded(2, Greedy))))
 
   // PCRE's `U` swaps greedy and lazy: `^(?U)a+` matches `a` and `^(?U)a+?` matches `aaa` in `aaa`.
   check("(?:)*", "U", PCRE)(Repeat(Empty, Unbounded(0, Lazy)))
@@ -94,27 +94,27 @@ class IRBuilderSuite extends munit.FunSuite with IRHelper:
   // `^(?U)(?^)a+` matches `a` in `aaa`, so `(?^)` keeps `U`.
   check("(?U)(?^)(?:)*", "", PCRE)(Sequence(Empty, Empty, Repeat(Empty, Unbounded(0, Lazy))))
   // Java's `U` is UNICODE_CHARACTER_CLASS: `^a+` matches `aaa` with it.
-  check("(?:)*", "U", Java)(Repeat(Empty, Unbounded(0, Greedy)))
+  check("(?:)*", "U", Java())(Repeat(Empty, Unbounded(0, Greedy)))
 
   // Group
   check("()", "", All*)(Capture(1, None, Empty))
   check("(?:)", "", All*)(Empty)
-  check("(?<x>)", "", DotNet, Java, JavaScript, PCRE, Perl(), Ruby())(Capture(1, Some("x"), Empty))
+  check("(?<x>)", "", DotNet, Java(), JavaScript, PCRE, Perl(), Ruby())(Capture(1, Some("x"), Empty))
   check("(?'x')", "", DotNet, PCRE, Perl(), Ruby())(Capture(1, Some("x"), Empty))
   check("(?P<x>)", "", PCRE, Perl(), Python())(Capture(1, Some("x"), Empty))
   check("(?=a)", "", All*)(LookAhead(false, char('a')))
   check("(?!a)", "", All*)(LookAhead(true, char('a')))
   check("(?<=a)", "", DotNet, JavaScript, Ruby())(LookBehind(false, char('a')))
   check("(?<=a)", "", PCRE, Perl(), Python())(LookBehind(false, char('a'), Forward(Seq(IRLookBehindStartRange(1, 1)))))
-  check("(?<=a)", "", Java)(LookBehind(false, char('a'), Forward(Seq(IRLookBehindStartRange(1, 1)))))
+  check("(?<=a)", "", Java())(LookBehind(false, char('a'), Forward(Seq(IRLookBehindStartRange(1, 1)))))
   check("(?<!a)", "", DotNet, JavaScript, Ruby())(LookBehind(true, char('a')))
   check("(?<!a)", "", PCRE, Perl(), Python())(LookBehind(true, char('a'), Forward(Seq(IRLookBehindStartRange(1, 1)))))
-  check("(?<!a)", "", Java)(LookBehind(true, char('a'), Forward(Seq(IRLookBehindStartRange(1, 1)))))
+  check("(?<!a)", "", Java())(LookBehind(true, char('a'), Forward(Seq(IRLookBehindStartRange(1, 1)))))
   check("(*pla:a)", "", PCRE, Perl())(LookAhead(false, char('a')))
   check("(*negative_lookbehind:a)", "", PCRE, Perl())(
     LookBehind(true, char('a'), Forward(Seq(IRLookBehindStartRange(1, 1))))
   )
-  check("(?>a)", "", DotNet, Java, PCRE, Perl(), Python(), Ruby())(Atomic(char('a')))
+  check("(?>a)", "", DotNet, Java(), PCRE, Perl(), Python(), Ruby())(Atomic(char('a')))
   check("(*atomic:a)", "", PCRE, Perl())(Atomic(char('a')))
   check("(?<x>)(?<-x>)", "", DotNet)(
     Sequence(
@@ -355,11 +355,11 @@ class IRBuilderSuite extends munit.FunSuite with IRHelper:
   check("(*NOTEMPTY)", "", PCRE)(Empty)
 
   // Caret
-  check("^", "", DotNet, Java, JavaScript, PCRE, Perl(), Python())(Assert(IRAssertKind.TextBegin))
+  check("^", "", DotNet, Java(), JavaScript, PCRE, Perl(), Python())(Assert(IRAssertKind.TextBegin))
 
   // Backslash assertions
-  check("\\A", "", DotNet, Java, PCRE, Perl(), Python(), Ruby())(Assert(IRAssertKind.TextBegin))
-  check("\\z", "", DotNet, Java, PCRE, Perl(), Ruby())(Assert(IRAssertKind.TextEnd))
+  check("\\A", "", DotNet, Java(), PCRE, Perl(), Python(), Ruby())(Assert(IRAssertKind.TextBegin))
+  check("\\z", "", DotNet, Java(), PCRE, Perl(), Ruby())(Assert(IRAssertKind.TextEnd))
   // `a\Z` does not match `a\n` in Python, where `\Z` is the end of the text.
   check("\\Z", "", Python())(Assert(IRAssertKind.TextEnd))
   check("\\b", "", JavaScript, PCRE)(Assert(IRAssertKind.WordBoundary(ASCIIWord)))
@@ -369,13 +369,13 @@ class IRBuilderSuite extends munit.FunSuite with IRHelper:
   // Java's `\b` without `U` takes a non-spacing mark after a letter or a digit as a word character.
   locally:
     val marks = IRClassLookup.javaWordMarks
-    check("\\b", "", Java)(Assert(IRAssertKind.MarkWordBoundary(ASCIIWord, marks)))
-    check("\\B", "", Java)(Assert(IRAssertKind.NotMarkWordBoundary(ASCIIWord, marks)))
+    check("\\b", "", Java())(Assert(IRAssertKind.MarkWordBoundary(ASCIIWord, marks)))
+    check("\\B", "", Java())(Assert(IRAssertKind.NotMarkWordBoundary(ASCIIWord, marks)))
     test("IRBuilder.build: Java's word marks"):
       assert(marks.marks.contains(0x0301) && marks.marks.contains(0x1d167) && !marks.extenders.contains(0x1d167))
       assert(marks.bases.contains('a') && marks.bases.contains(0x0660) && !marks.bases.contains('_'))
       assert(!marks.bases.contains(0x1d400) && !marks.bases.contains(0x2160))
-  checkWith("\\b", "U", Java)(_ => Assert(IRAssertKind.WordBoundary(IRClassLookup.Java.word(flagsOf(Java, "U")))))
+  checkWith("\\b", "U", Java())(_ => Assert(IRAssertKind.WordBoundary(IRClassLookup.Java.word(flagsOf(Java(), "U")))))
   // ECMAScript's WordCharacters with `u` and `i` includes U+017F and U+212A, which fold to `s` and `k`.
   check("\\b", "iu", JavaScript)(Assert(IRAssertKind.WordBoundary(ASCIIWord.union(CharSet.of(0x17f, 0x212a)))))
   check("\\b{wb}", "", Perl())(
@@ -386,11 +386,11 @@ class IRBuilderSuite extends munit.FunSuite with IRHelper:
       ExpectedNodes.Backslash(BackslashKind.Assert(AssertKind.NonBoundary(Some(BoundaryModifier.GcbModifier))))
     )
   )
-  check("\\b{g}", "", Java)(
+  check("\\b{g}", "", Java())(
     Unsupported(ExpectedNodes.Backslash(BackslashKind.Assert(AssertKind.Boundary(Some(BoundaryModifier.GModifier)))))
   )
   // The checkers search once from the start of the input, where `\G` is.
-  check("\\G", "", DotNet, Java, PCRE, Perl(), Ruby())(Assert(IRAssertKind.TextBegin))
+  check("\\G", "", DotNet, Java(), PCRE, Perl(), Ruby())(Assert(IRAssertKind.TextBegin))
   check("\\K", "", PCRE, Perl(), Ruby())(ResetMatchStart)
 
   // Back-reference
@@ -408,7 +408,7 @@ class IRBuilderSuite extends munit.FunSuite with IRHelper:
     )
 
   checkWith("(a)\\1", "", All*)(d => Sequence(Capture(1, None, char('a')), referenceOf(d)))
-  checkWith("(a)(?i)\\1", "", DotNet, Java, PCRE, Perl(), Ruby()): d =>
+  checkWith("(a)(?i)\\1", "", DotNet, Java(), PCRE, Perl(), Ruby()): d =>
     Sequence(Capture(1, None, char('a')), Empty, referenceOf(d, "i"))
   checkWith("(a)\\1", "", Perl(utf8 = false))(d =>
     Sequence(Capture(1, None, char('a')), referenceOf(d, unicode = false))
@@ -453,20 +453,20 @@ class IRBuilderSuite extends munit.FunSuite with IRHelper:
   check("[\\xC3\\xA9-\\u{E9 EA}]", "", Ruby())(Chars(CharSet.range(0xe9, 0xea)))
 
   // Quoting and case commands are their nodes, and a quantifier after `\E` repeats the last one.
-  check("\\Qa\\E", "", Java, PCRE, Perl())(char('a'))
-  check("x\\Qab\\E*", "", Java, PCRE, Perl())(Sequence(char('x'), char('a'), Repeat(char('b'), Unbounded(0, Greedy))))
-  check("a\\Q\\Eb", "", Java, PCRE)(Sequence(char('a'), char('b')))
+  check("\\Qa\\E", "", Java(), PCRE, Perl())(char('a'))
+  check("x\\Qab\\E*", "", Java(), PCRE, Perl())(Sequence(char('x'), char('a'), Repeat(char('b'), Unbounded(0, Greedy))))
+  check("a\\Q\\Eb", "", Java(), PCRE)(Sequence(char('a'), char('b')))
   check("\\Ua\\E", "", Perl())(char('A'))
   check("\\Uab\\E", "", Perl())(Sequence(char('A'), char('B')))
-  check("[\\Qa\\E]", "", Java, PCRE, Perl())(char('a'))
-  check("[\\Qab\\E]", "", Java, PCRE, Perl())(Chars(CharSet.of('a', 'b')))
-  check("[x\\Qab\\E]", "", Java, PCRE, Perl())(Chars(CharSet.of('a', 'b', 'x')))
-  check("[\\Qa\\E-\\Qc\\E]", "", Java, PCRE, Perl())(Chars(CharSet.range('a', 'c')))
+  check("[\\Qa\\E]", "", Java(), PCRE, Perl())(char('a'))
+  check("[\\Qab\\E]", "", Java(), PCRE, Perl())(Chars(CharSet.of('a', 'b')))
+  check("[x\\Qab\\E]", "", Java(), PCRE, Perl())(Chars(CharSet.of('a', 'b', 'x')))
+  check("[\\Qa\\E-\\Qc\\E]", "", Java(), PCRE, Perl())(Chars(CharSet.range('a', 'c')))
   check("[A-\\LC\\E]", "", Perl())(Chars(CharSet.range('A', 'c')))
 
   // Java's CANON_EQ makes a character-level node unsupported.
-  check("a(?c)b", "", Java)(Sequence(char('a'), Empty, Unsupported(ExpectedNodes.Literal('b'))))
-  check("a", "c", Java)(Unsupported(ExpectedNodes.Literal('a')))
+  check("a(?c)b", "", Java())(Sequence(char('a'), Empty, Unsupported(ExpectedNodes.Literal('b'))))
+  check("a", "c", Java())(Unsupported(ExpectedNodes.Literal('a')))
 
   // Pattern
   checkPattern("(a)", "", All*): pattern =>
@@ -487,14 +487,14 @@ class IRBuilderSuite extends munit.FunSuite with IRHelper:
   // .NET's `e` matches `(?:(a)|b)\1c` to `bc` too.
   checkPattern("", "e", DotNet): pattern =>
     assertEquals(pattern.backReference, IRBackReferenceSemantics(true, IRBackReferenceChoice.FirstSet))
-  checkPattern("", "", DotNet, Java, PCRE, Perl(), Python()): pattern =>
+  checkPattern("", "", DotNet, Java(), PCRE, Perl(), Python()): pattern =>
     assertEquals(pattern.backReference, IRBackReferenceSemantics(false, IRBackReferenceChoice.FirstSet))
   // `^(?<n>a)(?<n>ab)\k<n>b` does not match `aabab` in Ruby, which takes `ab` and does not backtrack to `a`.
   checkPattern("", "", Ruby()): pattern =>
     assertEquals(pattern.backReference, IRBackReferenceSemantics(false, IRBackReferenceChoice.LastMatching))
 
   test("IRBuilder.build: keeps the source location"):
-    val pattern = build("a(?:b)*+", "", Java)
+    val pattern = build("a(?:b)*+", "", Java())
     pattern.node.data match
       case Sequence(Seq(a, atomic)) =>
         assertEquals(a.loc, codes.quine.labs.resyntax.ast.SourceLocation(0, 1))
@@ -513,7 +513,7 @@ class IRBuilderSuite extends munit.FunSuite with IRHelper:
 
     assert(patternOf(JavaScript).captures.resetsEachIteration)
     assert(patternOf(Perl()).captures.keptOnBacktracking)
-    assert(patternOf(Java).captures.heldAfterAtomicMatch)
+    assert(patternOf(Java()).captures.heldAfterAtomicMatch)
     assert(patternOf(DotNet).captures.restoredByNegativeCondition)
     assert(patternOf(Ruby()).captures.unsetWhileOpen)
     assertEquals(
@@ -612,28 +612,28 @@ class IRBuilderSuite extends munit.FunSuite with IRHelper:
   // ICU's `\b` skips the characters of `Grapheme_Extend` and `Cf`, and `(?w)` makes it UAX #29's.
   locally:
     val marks = IRClassLookup.icuWordMarks
-    check("\\b", "", ICU)(Assert(IRAssertKind.MarkWordBoundary(marks.bases, marks)))
-    check("\\B", "", ICU)(Assert(IRAssertKind.NotMarkWordBoundary(marks.bases, marks)))
+    check("\\b", "", ICU())(Assert(IRAssertKind.MarkWordBoundary(marks.bases, marks)))
+    check("\\B", "", ICU())(Assert(IRAssertKind.NotMarkWordBoundary(marks.bases, marks)))
     test("IRBuilder.build: ICU's word marks"):
       assert(marks.marks.contains(0x00ad) && marks.marks.contains(0x0301) && marks.marks.contains(0x200d))
       assert(marks.bases.contains('a') && marks.bases.contains('_') && !marks.bases.contains(0x200d))
-  check("\\b", "w", ICU)(Unsupported(ExpectedNodes.Backslash(BackslashKind.Assert(AssertKind.Boundary(None)))))
-  check("(?w:\\B)", "", ICU)(Unsupported(ExpectedNodes.Backslash(BackslashKind.Assert(AssertKind.NonBoundary(None)))))
-  check("^", "w", ICU)(Assert(IRAssertKind.TextBegin))
+  check("\\b", "w", ICU())(Unsupported(ExpectedNodes.Backslash(BackslashKind.Assert(AssertKind.Boundary(None)))))
+  check("(?w:\\B)", "", ICU())(Unsupported(ExpectedNodes.Backslash(BackslashKind.Assert(AssertKind.NonBoundary(None)))))
+  check("^", "w", ICU())(Assert(IRAssertKind.TextBegin))
   // ICU's look-behind tries the starts by the lengths in characters, where a literal under `i` may be its folding.
-  check("(?<=ab)", "", ICU)(
+  check("(?<=ab)", "", ICU())(
     LookBehind(false, Sequence(char('a'), char('b')), Forward(Seq(IRLookBehindStartRange(2, 2))))
   )
-  checkPattern("(?<=ß)", "i", ICU): pattern =>
+  checkPattern("(?<=ß)", "i", ICU()): pattern =>
     val LookBehind(_, _, m) = pattern.node.data: @unchecked
     assertEquals(m, Forward(Seq(IRLookBehindStartRange(0, 2))))
-  checkPattern("(?<=.\\p{L})", "s", ICU): pattern =>
+  checkPattern("(?<=.\\p{L})", "s", ICU()): pattern =>
     val LookBehind(_, _, m) = pattern.node.data: @unchecked
     assertEquals(m, Forward(Seq(IRLookBehindStartRange(2, 3))))
   // ICU repeats a bounded repetition without checking an empty iteration.
   test("IRBuilder.build: ICU's empty iterations"):
     assertEquals(
-      build("a", "", ICU).emptyIteration,
+      build("a", "", ICU()).emptyIteration,
       IREmptyIterationSemantics(IREmptyIteration.ExitFromMin, IREmptyIteration.Ignore, false)
     )
 

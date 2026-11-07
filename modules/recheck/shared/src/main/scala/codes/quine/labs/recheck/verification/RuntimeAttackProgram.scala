@@ -61,11 +61,11 @@ object RuntimeAttackProgram:
       case _: Dialect.Python         => Right(python(pattern, flags, mode, attack))
       case _: Dialect.PythonRegex    => Right(pythonRegex(pattern, flags, mode, attack))
       case _: Dialect.Ruby           => Right(ruby(pattern, flags, mode, attack))
-      case Dialect.Java              => Right(java(pattern, flags, mode, attack))
+      case _: Dialect.Java           => Right(java(pattern, flags, mode, attack))
       case Dialect.DotNet            => Right(dotnet(pattern, flags, mode, attack))
       case perlDialect: Dialect.Perl => perl(source, pattern, flags, perlDialect, mode, attack)
       case Dialect.PCRE              => php(source, pattern, flags, mode, attack)
-      case Dialect.ICU               => Right(icu(pattern, flags, mode, attack))
+      case _: Dialect.ICU            => Right(icu(pattern, flags, mode, attack))
       case boost: Dialect.BoostRegex => Right(boostRegex(pattern, flags, boost, attack))
 
   /** Returns the units of the mode that the engine of the dialect reads from the source.
@@ -98,10 +98,10 @@ object RuntimeAttackProgram:
       val command = program.executor.scriptCommandLine(name)
       val php = "<?php\n"
       val content = dialect match
-        case Dialect.Java              => s"// Run: $command\n" + javaProgram(javaString(program.script))
+        case _: Dialect.Java           => s"// Run: $command\n" + javaProgram(javaString(program.script))
         case Dialect.DotNet            => s"// Run: $command\n" + dotnetProgram(quote(program.script))
         case Dialect.PCRE              => s"$php// Run: $command\n" + program.script.stripPrefix(php)
-        case Dialect.ICU               => s"// Run: $command\n" + icuProgram(cppString(program.script))
+        case _: Dialect.ICU            => s"// Run: $command\n" + icuProgram(cppString(program.script))
         case boost: Dialect.BoostRegex =>
           s"// Run: $command\n" + boostRegexProgram(cppString(program.script), hasICU(boost))
         case Dialect.JavaScript => s"// Run: $command\n" + program.script
@@ -115,11 +115,11 @@ object RuntimeAttackProgram:
     case _: Dialect.Python      => "runtime-attack.py"
     case _: Dialect.PythonRegex => "runtime-attack.py"
     case _: Dialect.Ruby        => "runtime-attack.rb"
-    case Dialect.Java           => "runtime-attack.java"
+    case _: Dialect.Java        => "runtime-attack.java"
     case Dialect.DotNet         => "runtime-attack.cs"
     case _: Dialect.Perl        => "runtime-attack.pl"
     case Dialect.PCRE           => "runtime-attack.php"
-    case Dialect.ICU            => "runtime-attack.cpp"
+    case _: Dialect.ICU         => "runtime-attack.cpp"
     case _: Dialect.BoostRegex  => "runtime-attack.cpp"
 
   /** Returns a Java expression of the data, which is a join of literals for a long data. */

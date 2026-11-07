@@ -424,15 +424,15 @@ class InterpreterSuite extends munit.FunSuite:
   // The expected results are checked on Node, Python, Ruby, Java, .NET, Perl and PHP with PCRE2.
 
   test("Interpreter.run: atomic groups and possessive repeats"):
-    for dialect <- Seq(Java, Python(), PCRE) do
+    for dialect <- Seq(Java(), Python(), PCRE) do
       refutes("^(?>a|ab)c$", dialect, "abc")
       accepts("^(?>ab|a)c$", dialect, "abc")
       refutes("^a++a$", dialect, "aa")
       accepts("^a*+b", dialect, "aab")
       refutes("^(?>a+)a", dialect, "aaa")
-    accepts("^(?:a|ab)c$", Java, "abc")
+    accepts("^(?:a|ab)c$", Java(), "abc")
     // An atomic group keeps the captures in it.
-    accepts("^(?>(a))\\1$", Java, "aa")
+    accepts("^(?>(a))\\1$", Java(), "aa")
 
   test("Interpreter.run: counted repetitions of a read"):
     // A repetition of a read runs without a counter, and a repetition of a capture with it, in the same steps.
@@ -469,25 +469,25 @@ class InterpreterSuite extends munit.FunSuite:
 
   test("Interpreter.run: back-references to unset captures"):
     accepts("^(?:(a)|b)\\1$", JavaScript, "b")
-    for dialect <- Seq(Java, Python(), PCRE, Ruby(), DotNet, Perl()) do refutes("^(?:(a)|b)\\1$", dialect, "b")
+    for dialect <- Seq(Java(), Python(), PCRE, Ruby(), DotNet, Perl()) do refutes("^(?:(a)|b)\\1$", dialect, "b")
     // Only JavaScript resets the captures in a repetition on each iteration.
     accepts("^(?:(a)?b){2}\\1$", JavaScript, "abb")
     refutes("^(?:(a)?b){2}\\1$", JavaScript, "abba")
     accepts("^(?:(a)|b){1,2}\\1$", JavaScript, "ab")
     refutes("^(?:(a)|b){1,2}\\1$", JavaScript, "aba")
-    for dialect <- Seq(Java, Python(), PCRE, Ruby(), DotNet) do
+    for dialect <- Seq(Java(), Python(), PCRE, Ruby(), DotNet) do
       accepts("^(?:(a)?b){2}\\1$", dialect, "abba")
       refutes("^(?:(a)?b){2}\\1$", dialect, "abb")
       accepts("^(?:(a)|b){1,2}\\1$", dialect, "aba")
 
   test("Interpreter.run: back-references and capture tests in an open capture"):
     // They see the capture before it opens, which is from the previous iteration.
-    check("^(a|b\\1)+$", "aba", PCRE, Perl(), Java, DotNet, ICU)(Seq(g(0, 3), g(1, 3)))
-    check("^(a|b\\1)+$", "abab", PCRE, Perl(), Java, DotNet, ICU, Ruby())(NoMatch)
-    check("^(a|b\\1)+$", "aabaa", PCRE, Perl(), Java, DotNet, ICU)(Seq(g(0, 5), g(4, 5)))
-    check("^(a\\1?)+$", "aaa", PCRE, Perl(), Java, DotNet, ICU)(Seq(g(0, 3), g(1, 3)))
-    check("^(a|ab\\1)*$", "aaba", PCRE, Perl(), Java, DotNet, ICU)(Seq(g(0, 4), g(1, 4)))
-    check("^(a|(b\\1))+$", "aabaa", PCRE, Perl(), Java, DotNet, ICU)(Seq(g(0, 5), g(4, 5), g(2, 4)))
+    check("^(a|b\\1)+$", "aba", PCRE, Perl(), Java(), DotNet, ICU())(Seq(g(0, 3), g(1, 3)))
+    check("^(a|b\\1)+$", "abab", PCRE, Perl(), Java(), DotNet, ICU(), Ruby())(NoMatch)
+    check("^(a|b\\1)+$", "aabaa", PCRE, Perl(), Java(), DotNet, ICU())(Seq(g(0, 5), g(4, 5)))
+    check("^(a\\1?)+$", "aaa", PCRE, Perl(), Java(), DotNet, ICU())(Seq(g(0, 3), g(1, 3)))
+    check("^(a|ab\\1)*$", "aaba", PCRE, Perl(), Java(), DotNet, ICU())(Seq(g(0, 4), g(1, 4)))
+    check("^(a|(b\\1))+$", "aabaa", PCRE, Perl(), Java(), DotNet, ICU())(Seq(g(0, 5), g(4, 5), g(2, 4)))
     check("^(a(?(1)b|c))+$", "acab", PCRE, Perl(), Python(), DotNet)(Seq(g(0, 4), g(2, 4)))
     check("^(a(?(1)b|c))+$", "acac", PCRE, Perl(), Python(), DotNet)(NoMatch)
     // A capture in a look-behind matched backward opens at its end.
@@ -519,7 +519,7 @@ class InterpreterSuite extends munit.FunSuite:
   test("Interpreter.run: Perl's captures on backtracking"):
     def perlOnly(source: String, input: String)(using munit.Location): Unit =
       refutes(source, Perl(), input)
-      for dialect <- Seq(Java, Python(), PCRE, Ruby(), DotNet) do accepts(source, dialect, input)
+      for dialect <- Seq(Java(), Python(), PCRE, Ruby(), DotNet) do accepts(source, dialect, input)
 
     // A repetition matching nothing keeps the capture of an earlier iteration, whatever node Perl compiles it into.
     accepts("^(?:(a)?b){2}\\1$", Perl(), "abba")
@@ -550,8 +550,8 @@ class InterpreterSuite extends munit.FunSuite:
 
   test("Interpreter.run: case-insensitive back-references"):
     accepts("(?i)^(a)\\1$", Python(), "aA")
-    refutes("(?i)^(é)\\1$", Java, "éÉ")
-    accepts("(?iu)^(é)\\1$", Java, "éÉ")
+    refutes("(?i)^(é)\\1$", Java(), "éÉ")
+    accepts("(?iu)^(é)\\1$", Java(), "éÉ")
     accepts("^(a)(?i:\\1)$", PCRE, "aA")
     refutes("^(a)\\1$", PCRE, "aA")
     // Perl's `l` (the C locale) folds no character across `U+00FF` and `U+0100`.
@@ -622,7 +622,7 @@ class InterpreterSuite extends munit.FunSuite:
     refutes("\\A[\\xDFx]\\z", Perl(utf8 = false), "ss", "i")
     accepts("\\A[\\xDF\\p{L}]\\z", Perl(utf8 = false), "ss", "i")
     for dialect <- Seq(Ruby(), Perl()) do accepts("(?<=[ßx])y", dialect, "ssy", "i")
-    for dialect <- Seq(JavaScript, Python(), Java, DotNet, PCRE) do refutes("(?<=[ßx])y", dialect, "ssy", "i")
+    for dialect <- Seq(JavaScript, Python(), Java(), DotNet, PCRE) do refutes("(?<=[ßx])y", dialect, "ssy", "i")
     for dialect <- Seq(Ruby(), Perl()) do
       accepts("(?<=[ßx])y", dialect, "ßy", "i")
       accepts("(?<=[ß])y", dialect, "ßy", "i")
@@ -660,7 +660,7 @@ class InterpreterSuite extends munit.FunSuite:
     accepts("\\A(\\N{U+DF})\\1\\z", Perl(utf8 = false), "\u00dfss", "i")
 
   test("Interpreter.run: line terminators"):
-    for dialect <- Seq(Python(), Java, PCRE, Perl(), DotNet) do
+    for dialect <- Seq(Python(), Java(), PCRE, Perl(), DotNet) do
       accepts("^a$", dialect, "a\n")
       refutes("^a$", dialect, "a\n\n")
     refutes("^a$", JavaScript, "a\n")
@@ -670,9 +670,9 @@ class InterpreterSuite extends munit.FunSuite:
     refutes("a\\n^", Ruby(), "a\n")
     accepts("a\\n^", Ruby(), "a\nb")
     // Java's `\r\n` is one line terminator.
-    refutes("(?m)\\r$", Java, "\r\n")
-    refutes("(?m)^\\n", Java, "\r\n")
-    accepts("(?m)a$", Java, "a\r\n")
+    refutes("(?m)\\r$", Java(), "\r\n")
+    refutes("(?m)^\\n", Java(), "\r\n")
+    accepts("(?m)a$", Java(), "a\r\n")
     accepts("(*CRLF)(?m)a$", PCRE, "a\r\nb")
     refutes("(*CRLF)(?m)a$", PCRE, "a\nb")
 
@@ -692,7 +692,7 @@ class InterpreterSuite extends munit.FunSuite:
 
   test("Interpreter.run: unit modes"):
     accepts("^.$", Python(), "😀")
-    accepts("^.$", Java, "😀")
+    accepts("^.$", Java(), "😀")
     refutes("^.$", DotNet, "😀")
     // PCRE without `u` reads bytes, and a literal is its UTF-8 bytes.
     accepts("^é$", PCRE, UString(0xc3, 0xa9))
@@ -735,11 +735,11 @@ class InterpreterSuite extends munit.FunSuite:
 
   test("Interpreter.run: \\G"):
     // `\G` matches only at the start of the search, not at a later starting position.
-    check("\\Gb", "ab", PCRE, Perl(), Ruby(), Java, DotNet)(NoMatch)
-    check("a\\Gb", "ab", PCRE, Perl(), Ruby(), Java, DotNet)(NoMatch)
-    check("\\Ga", "ab", PCRE, Perl(), Ruby(), Java, DotNet)(Seq(g(0, 1)))
-    check("(?:x|\\G)a", "ab", PCRE, Perl(), Ruby(), Java, DotNet)(Seq(g(0, 1)))
-    check("(?:a|\\G)b", "xb", PCRE, Perl(), Ruby(), Java, DotNet)(NoMatch)
+    check("\\Gb", "ab", PCRE, Perl(), Ruby(), Java(), DotNet)(NoMatch)
+    check("a\\Gb", "ab", PCRE, Perl(), Ruby(), Java(), DotNet)(NoMatch)
+    check("\\Ga", "ab", PCRE, Perl(), Ruby(), Java(), DotNet)(Seq(g(0, 1)))
+    check("(?:x|\\G)a", "ab", PCRE, Perl(), Ruby(), Java(), DotNet)(Seq(g(0, 1)))
+    check("(?:a|\\G)b", "xb", PCRE, Perl(), Ruby(), Java(), DotNet)(NoMatch)
 
   test("Interpreter.run: lazy repetitions of an empty body"):
     // .NET 10 got these wrong, and .NET 11 fixes them (dotnet/runtime#120872).
@@ -938,59 +938,61 @@ class InterpreterSuite extends munit.FunSuite:
   test("Interpreter.run: Java's captures"):
     // Java does not restore the captures in an atomic group or a look-around once it matches, even at a later starting
     // position, but a repetition restores them as in the other dialects.
-    check("^(?:(.)b)*cb\\1$", "abcba", Java, PCRE, Perl(), Python(), Ruby(), DotNet, JavaScript)(Seq(g(0, 5), g(0, 1)))
-    check("^(?:(.)b)*?cb\\1$", "abcba", Java)(Seq(g(0, 5), g(0, 1)))
-    check("(?:(a)b)+x|b\\1", "aba", Java, PCRE, Perl(), Python(), Ruby(), DotNet)(NoMatch)
-    check("(?>(a))x|.\\1", "aa", Java)(Seq(g(0, 2), g(0, 1)))
-    check("(?=(a))x|.\\1", "aa", Java)(Seq(g(0, 2), g(0, 1)))
-    check("(?!(a))|.\\1", "aa", Java)(Seq(g(0, 2), g(0, 1)))
-    check("(?<=(b))x|.\\1", "bab", Java)(Seq(g(1, 3), g(0, 1)))
-    check("(?<!(b))x|.\\1", "bab", Java)(Seq(g(1, 3), g(0, 1)))
-    check("(a)*+x|.\\1", "aa", Java)(Seq(g(0, 2), g(1, 2)))
-    check("(?:(a))?+x|.\\1", "aa", Java)(Seq(g(0, 2), g(0, 1)))
-    check("(?:(a)|b)*+x|.\\1", "aa", Java)(Seq(g(0, 2), g(1, 2)))
-    check("(a)*x|.\\1", "aa", Java)(NoMatch)
-    check("(?:(a)|b)*x|.\\1", "aa", Java)(NoMatch)
-    check("^(?:(a)(b))*(?:\\1\\2)$", "abab", Java)(Seq(g(0, 4), g(0, 1), g(1, 2)))
+    check("^(?:(.)b)*cb\\1$", "abcba", Java(), PCRE, Perl(), Python(), Ruby(), DotNet, JavaScript)(
+      Seq(g(0, 5), g(0, 1))
+    )
+    check("^(?:(.)b)*?cb\\1$", "abcba", Java())(Seq(g(0, 5), g(0, 1)))
+    check("(?:(a)b)+x|b\\1", "aba", Java(), PCRE, Perl(), Python(), Ruby(), DotNet)(NoMatch)
+    check("(?>(a))x|.\\1", "aa", Java())(Seq(g(0, 2), g(0, 1)))
+    check("(?=(a))x|.\\1", "aa", Java())(Seq(g(0, 2), g(0, 1)))
+    check("(?!(a))|.\\1", "aa", Java())(Seq(g(0, 2), g(0, 1)))
+    check("(?<=(b))x|.\\1", "bab", Java())(Seq(g(1, 3), g(0, 1)))
+    check("(?<!(b))x|.\\1", "bab", Java())(Seq(g(1, 3), g(0, 1)))
+    check("(a)*+x|.\\1", "aa", Java())(Seq(g(0, 2), g(1, 2)))
+    check("(?:(a))?+x|.\\1", "aa", Java())(Seq(g(0, 2), g(0, 1)))
+    check("(?:(a)|b)*+x|.\\1", "aa", Java())(Seq(g(0, 2), g(1, 2)))
+    check("(a)*x|.\\1", "aa", Java())(NoMatch)
+    check("(?:(a)|b)*x|.\\1", "aa", Java())(NoMatch)
+    check("^(?:(a)(b))*(?:\\1\\2)$", "abab", Java())(Seq(g(0, 4), g(0, 1), g(1, 2)))
     // Java's `\R` backtracks from `\r\n` to `\r`, also under a quantifier.
-    check("^\\R\n$", "\r\n", Java)(Seq(g(0, 2)))
-    check("^\\R*\n$", "\r\n", Java)(Seq(g(0, 2)))
-    check("^(?:\\R)?\n$", "\r\n", Java)(Seq(g(0, 2)))
+    check("^\\R\n$", "\r\n", Java())(Seq(g(0, 2)))
+    check("^\\R*\n$", "\r\n", Java())(Seq(g(0, 2)))
+    check("^(?:\\R)?\n$", "\r\n", Java())(Seq(g(0, 2)))
 
   test("Interpreter.run: empty iterations"):
     // JavaScript rejects an optional empty iteration, and the others end the repetition with it, from an iteration that
     // differs among them: Python from an optional one, Perl, .NET and PCRE's unbounded one from the last mandatory one,
     // and Java from any one.
     // PCRE's bounded one repeats copies of the node.
-    check("^(?:()|a){2}\\1$", "a", Java, Perl())(Seq(g(0, 1), g(1, 1)))
+    check("^(?:()|a){2}\\1$", "a", Java(), Perl())(Seq(g(0, 1), g(1, 1)))
     check("^(?:()|a){2}\\1$", "a", PCRE, Python(), DotNet)(Seq(g(0, 1), g(0, 0)))
     check("^(?:()|a){2}\\1$", "a", JavaScript)(Seq(g(0, 1)))
-    check("^(?:()|a){0,2}\\1$", "a", Java, Perl(), Python(), DotNet)(Seq(g(0, 1), g(1, 1)))
+    check("^(?:()|a){0,2}\\1$", "a", Java(), Perl(), Python(), DotNet)(Seq(g(0, 1), g(1, 1)))
     check("^(?:()|a){0,2}\\1$", "a", PCRE)(Seq(g(0, 1), g(0, 0)))
-    check("^(?:()|a){1,2}\\1$", "a", Java, Perl(), DotNet)(Seq(g(0, 1), g(1, 1)))
+    check("^(?:()|a){1,2}\\1$", "a", Java(), Perl(), DotNet)(Seq(g(0, 1), g(1, 1)))
     check("^(?:()|a){1,2}\\1$", "a", PCRE, Python())(Seq(g(0, 1), g(0, 0)))
-    check("^(?:()|a){2,}\\1$", "a", Java, PCRE, Perl(), Python(), DotNet)(Seq(g(0, 1), g(1, 1)))
-    check("^(?:()|a)*?\\1$", "a", Java, PCRE, Perl(), Python(), DotNet)(Seq(g(0, 1), g(1, 1)))
-    check("^(?:()|a)+\\1$", "a", Java, PCRE, Perl(), Python(), DotNet)(Seq(g(0, 1), g(1, 1)))
+    check("^(?:()|a){2,}\\1$", "a", Java(), PCRE, Perl(), Python(), DotNet)(Seq(g(0, 1), g(1, 1)))
+    check("^(?:()|a)*?\\1$", "a", Java(), PCRE, Perl(), Python(), DotNet)(Seq(g(0, 1), g(1, 1)))
+    check("^(?:()|a)+\\1$", "a", Java(), PCRE, Perl(), Python(), DotNet)(Seq(g(0, 1), g(1, 1)))
     check("^(?:()|a)+\\1$", "a", JavaScript)(Seq(g(0, 1)))
-    check("^(?:()|a){3}\\1$", "aa", Java, Perl())(Seq(g(0, 2), g(2, 2)))
+    check("^(?:()|a){3}\\1$", "aa", Java(), Perl())(Seq(g(0, 2), g(2, 2)))
     check("^(?:()|a){3}\\1$", "aa", PCRE, Python(), DotNet)(Seq(g(0, 2), g(0, 0)))
-    check("^(?:()|a){1,3}\\1$", "aa", Java, Perl(), DotNet)(Seq(g(0, 2), g(2, 2)))
+    check("^(?:()|a){1,3}\\1$", "aa", Java(), Perl(), DotNet)(Seq(g(0, 2), g(2, 2)))
     check("^(?:()|a){1,3}\\1$", "aa", PCRE, Python())(Seq(g(0, 2), g(0, 0)))
-    check("(?:(a?))?\\1\\1$", "aa", Java, PCRE, Perl(), Python(), DotNet)(Seq(g(2, 2), g(2, 2)))
+    check("(?:(a?))?\\1\\1$", "aa", Java(), PCRE, Perl(), Python(), DotNet)(Seq(g(2, 2), g(2, 2)))
     check("(?:(a?))?\\1\\1$", "aa", JavaScript)(Seq(g(2, 2)))
-    check("^(?:(a)*(a)?|(?:(a)|())|b?)?\\4", "b", Java, PCRE, Perl(), Python(), DotNet)(
+    check("^(?:(a)*(a)?|(?:(a)|())|b?)?\\4", "b", Java(), PCRE, Perl(), Python(), DotNet)(
       Seq(g(0, 0), unset, unset, unset, g(0, 0))
     )
     check("^(?:(a)*(a)?|(?:(a)|())|b?)?\\4", "b", JavaScript)(Seq(g(0, 1)))
-    check("^(?:(a?)|()(a?))+\\3c", "cc", Java, PCRE, Perl(), DotNet)(Seq(g(0, 1), unset, g(0, 0), g(0, 0)))
+    check("^(?:(a?)|()(a?))+\\3c", "cc", Java(), PCRE, Perl(), DotNet)(Seq(g(0, 1), unset, g(0, 0), g(0, 0)))
     check("^(?:(a?)|()(a?))+\\3c", "cc", Python())(Seq(g(0, 1), g(0, 0), g(0, 0), g(0, 0)))
     check("^(?:(a?)|()(a?))+\\3c", "cc", JavaScript)(Seq(g(0, 1), g(0, 0)))
-    check("(?:()(a?)|()(a?)){2}\\4\\1b", "bb", Java)(NoMatch)
+    check("(?:()(a?)|()(a?)){2}\\4\\1b", "bb", Java())(NoMatch)
     check("(?:()(a?)|()(a?)){2}\\4\\1b", "bb", PCRE, Perl(), Python(), DotNet)(
       Seq(g(0, 1), g(0, 0), g(0, 0), g(0, 0), g(0, 0))
     )
-    check("^(?:b?(?:|(a))|b?)+", "aaca", Java, PCRE, Python(), DotNet)(Seq(g(0, 0)))
+    check("^(?:b?(?:|(a))|b?)+", "aaca", Java(), PCRE, Python(), DotNet)(Seq(g(0, 0)))
     check("^(?:b?(?:|(a))|b?)+", "aaca", JavaScript)(Seq(g(0, 2), g(1, 2)))
 
   test("Interpreter.run: python-regex's empty iterations"):
@@ -1052,21 +1054,21 @@ class InterpreterSuite extends munit.FunSuite:
   test("Interpreter.run: look-behinds"):
     // .NET and JavaScript match a look-behind backward, and the others forward from the starts before the position.
     check("(?<=(a|aa))b", "aab", JavaScript, DotNet)(Seq(g(2, 3), g(1, 2)))
-    check("(?<=(a|aa))b", "aab", Java, PCRE, Perl())(Seq(g(2, 3), g(0, 2)))
+    check("(?<=(a|aa))b", "aab", Java(), PCRE, Perl())(Seq(g(2, 3), g(0, 2)))
     check("(?<=(a)|(aa))b", "aab", JavaScript, DotNet, PCRE, Ruby())(Seq(g(2, 3), g(1, 2)))
-    check("(?<=(a)|(aa))b", "aab", Java, Perl())(Seq(g(2, 3), unset, g(0, 2)))
-    check("(?<=(aa)|(a))b", "aab", JavaScript, DotNet, Java, PCRE, Perl(), Ruby())(Seq(g(2, 3), g(0, 2)))
-    check("(?<=(a{2})|(a))b", "aaab", JavaScript, DotNet, Java, PCRE, Perl(), Ruby())(Seq(g(3, 4), g(1, 3)))
-    check("(?<=(a{1,3}?))b", "aaab", Java, PCRE, Perl())(Seq(g(3, 4), g(0, 3)))
+    check("(?<=(a)|(aa))b", "aab", Java(), Perl())(Seq(g(2, 3), unset, g(0, 2)))
+    check("(?<=(aa)|(a))b", "aab", JavaScript, DotNet, Java(), PCRE, Perl(), Ruby())(Seq(g(2, 3), g(0, 2)))
+    check("(?<=(a{2})|(a))b", "aaab", JavaScript, DotNet, Java(), PCRE, Perl(), Ruby())(Seq(g(3, 4), g(1, 3)))
+    check("(?<=(a{1,3}?))b", "aaab", Java(), PCRE, Perl())(Seq(g(3, 4), g(0, 3)))
     check("(?<=(b)c|(a)bc)d", "abcd", PCRE, Ruby())(Seq(g(3, 4), g(1, 2)))
-    check("(?<=(b)c|(a)bc)d", "abcd", Java, Perl())(Seq(g(3, 4), unset, g(0, 1)))
-    check("(?<=(a)bc|(b)c)d", "abcd", Java, PCRE, Perl(), Ruby())(Seq(g(3, 4), g(0, 1)))
+    check("(?<=(b)c|(a)bc)d", "abcd", Java(), Perl())(Seq(g(3, 4), unset, g(0, 1)))
+    check("(?<=(a)bc|(b)c)d", "abcd", Java(), PCRE, Perl(), Ruby())(Seq(g(3, 4), g(0, 1)))
     check("(?<=(a)\\1)b", "aab", JavaScript)(Seq(g(2, 3), g(1, 2)))
     check("(?<=(a)\\1)b", "aab", PCRE)(Seq(g(2, 3), g(0, 1)))
     check("(?<=(a)\\1)b", "aab", DotNet)(NoMatch)
     // The match must end at the position.
-    check("(?<=ab?+)b", "ab", Java, PCRE, Perl())(NoMatch)
-    check("(?<=(?<=(a))(b))c", "abc", Java, PCRE, Perl(), Python(), Ruby())(Seq(g(2, 3), g(0, 1), g(1, 2)))
+    check("(?<=ab?+)b", "ab", Java(), PCRE, Perl())(NoMatch)
+    check("(?<=(?<=(a))(b))c", "abc", Java(), PCRE, Perl(), Python(), Ruby())(Seq(g(2, 3), g(0, 1), g(1, 2)))
     check("(?(?<=(a|aa))b|x)", "aab", PCRE, Perl())(Seq(g(2, 3), g(0, 2)))
     check("(?(?<=(a|aa))b|x)", "aab", DotNet)(Seq(g(2, 3)))
     check("(a)?(?<=(?(1)a{4}))x", "aaaax", PCRE)(Seq(g(3, 5), g(3, 4)))
@@ -1083,8 +1085,8 @@ class InterpreterSuite extends munit.FunSuite:
     check("(?<=(?:a(*ACCEPT))bc)x", "ax", PCRE)(NoMatch)
     check("(?<=(?:a(*ACCEPT))bc)x", "ax", Perl())(Seq(g(1, 2)))
     // Java steps back by code points, and an unbounded look-behind tries all the starts before the position.
-    check("(?<=(.))x", "\uD83D\uDE00x", Java)(Seq(g(1, 2), g(0, 1)))
-    check("(?<=(\\X\\X))c", "abc", Java)(Seq(g(2, 3), g(0, 2)))
-    check("(?<=(a?+a))b", "aaab", Java)(Seq(g(3, 4), g(1, 3)))
-    check("(?<=(a*))b", "aaab", Java)(Seq(g(3, 4), g(0, 3)))
-    check("(?<=xy(a*))b", "aaab", Java)(NoMatch)
+    check("(?<=(.))x", "\uD83D\uDE00x", Java())(Seq(g(1, 2), g(0, 1)))
+    check("(?<=(\\X\\X))c", "abc", Java())(Seq(g(2, 3), g(0, 2)))
+    check("(?<=(a?+a))b", "aaab", Java())(Seq(g(3, 4), g(1, 3)))
+    check("(?<=(a*))b", "aaab", Java())(Seq(g(3, 4), g(0, 3)))
+    check("(?<=xy(a*))b", "aaab", Java())(NoMatch)

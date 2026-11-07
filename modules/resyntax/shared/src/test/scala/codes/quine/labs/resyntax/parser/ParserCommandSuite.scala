@@ -142,10 +142,10 @@ class ParserCommandSuite extends munit.FunSuite with ParserHelper:
   check("(?1)", "", PCRE, Perl())(Command(IndexedCall(1)))
   check("(?+1)", "", PCRE, Perl())(Command(RelativeCall(1)))
   check("(?-1)", "", PCRE, Perl())(Command(RelativeCall(-1)))
-  check("(?-x)", "", DotNet, Java, PCRE, Perl(), Ruby()):
+  check("(?-x)", "", DotNet, Java(), PCRE, Perl(), Ruby()):
     Command(CommandKind.InlineFlag(FlagSetDiff(FlagSet(), Some(FlagSet(verbose = true)))))
   error("(?-x)", "", Python())("Invalid group at 0")
-  check("(?-x:a)", "", DotNet, Java, PCRE, Perl(), Python(), Ruby()):
+  check("(?-x:a)", "", DotNet, Java(), PCRE, Perl(), Python(), Ruby()):
     Group(GroupKind.InlineFlag(FlagSetDiff(FlagSet(), Some(FlagSet(verbose = true)))), Literal('a'))
   check("(?-i:a)", "", JavaScript):
     Group(GroupKind.InlineFlag(FlagSetDiff(FlagSet(), Some(FlagSet(ignoreCase = true)))), Literal('a'))

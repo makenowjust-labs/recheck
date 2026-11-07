@@ -31,7 +31,7 @@ object AttackPatternStyle:
       // C++ has no expression repeating a string, so Python's literals show Boost.Regex's bytes or code points.
       case _: Dialect.Python | _: Dialect.PythonRegex | _: Dialect.BoostRegex => Python(bytes)
       case _: Dialect.Ruby                                                    => Ruby(bytes)
-      case Dialect.Java | Dialect.ICU                                         => Java
+      case _: Dialect.Java | _: Dialect.ICU                                   => Java
       case Dialect.DotNet                                                     => CSharp
       case _: Dialect.Perl                                                    => Perl
       case Dialect.PCRE                                                       => PHP(bytes)

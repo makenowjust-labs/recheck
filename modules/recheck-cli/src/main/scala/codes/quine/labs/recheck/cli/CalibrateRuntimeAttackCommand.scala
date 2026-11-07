@@ -16,6 +16,7 @@ import codes.quine.labs.recheck.parameters.Parameters
 import codes.quine.labs.recheck.verification.RuntimeAttackExecutor
 import codes.quine.labs.resyntax.charset.UnitMode
 import codes.quine.labs.resyntax.dialect.Dialect
+import codes.quine.labs.resyntax.dialect.UsageKind
 
 /** `recheck calibrate-runtime-attack` command implementation. */
 object CalibrateRuntimeAttackCommand:
@@ -113,6 +114,9 @@ object CalibrateRuntimeAttackCommand:
           // The timeout is of the strings of these parameters, so the options have the ones that are not the defaults.
           val options = Seq(
             Option.when(params.dialect != Parameters.DefaultDialect)(s"--dialect=${params.dialect.name}"),
+            Option.when(params.dialect.usageKind != UsageKind.Match):
+              s"--usage=${params.dialect.usageKind.name}"
+            ,
             Option.when(params.runtimeAttackLimit != Parameters.DefaultRuntimeAttackLimit):
               s"--runtime-attack-limit=${params.runtimeAttackLimit}"
             ,

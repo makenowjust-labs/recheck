@@ -1,11 +1,11 @@
 Input     : /^a$/
-Dialect   : python (type: bytes)
+Dialect   : python (type: bytes, usage: match)
 Status    : safe
 Complexity: safe
 Checker   : automaton
 ---
 Input         : /^(a|a)*$/
-Dialect       : python (type: bytes)
+Dialect       : python (type: bytes, usage: match)
 Status        : vulnerable
 Complexity    : exponential
 Attack string : b'a' * 31 + b'!'
@@ -13,19 +13,19 @@ Hotspot       : /^(<hot>a</>|<hot>a</>)*$/
 Checker       : automaton
 ---
 Input  : /(a/
-Dialect: python (type: bytes)
+Dialect: python (type: bytes, usage: match)
 Status : unknown
 Error  : invalid RegExp (Unclosed group at 2)
 Checker: (none)
 ---
 Input     : /^a$/
-Dialect   : ruby (encoding: ASCII-8BIT)
+Dialect   : ruby (encoding: ASCII-8BIT, usage: match)
 Status    : safe
 Complexity: safe
 Checker   : automaton
 ---
 Input         : /^(a|a)*$/
-Dialect       : ruby (encoding: ASCII-8BIT)
+Dialect       : ruby (encoding: ASCII-8BIT, usage: match)
 Status        : vulnerable
 Complexity    : exponential
 Attack string : "a".b + "a".b * 31 + "!".b
@@ -33,7 +33,7 @@ Hotspot       : /^(<hot>a</>|<hot>a</>)*$/
 Checker       : automaton
 ---
 Input  : /(a/
-Dialect: ruby (encoding: ASCII-8BIT)
+Dialect: ruby (encoding: ASCII-8BIT, usage: match)
 Status : unknown
 Error  : invalid RegExp (Unclosed group at 2)
 Checker: (none)

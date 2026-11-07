@@ -13,7 +13,7 @@ Complexity: safe
 Checker   : automaton
 ---
 Input         : /(?:|(?:a|a)*c)/E
-Dialect       : boost-regex
+Dialect       : boost-regex (type: char, usage: match)
 Status        : vulnerable
 Complexity    : exponential
 Attack string : b'a' + b'a' * 31
@@ -21,7 +21,7 @@ Hotspot       : /(?:|(?:<hot>a</>|<hot>a</>)*c)/E
 Checker       : automaton
 ---
 Input         : /(?:|(?:a|a)*c)/I
-Dialect       : boost-regex
+Dialect       : boost-regex (type: char, usage: match)
 Status        : vulnerable
 Complexity    : exponential
 Attack string : b'a' + b'a' * 31 + b'!'
@@ -29,7 +29,7 @@ Hotspot       : /(?:|(?:<hot>a</>|<hot>a</>)*c)/I
 Checker       : automaton
 ---
 Input     : /(?:|(?:a|a)*c)/
-Dialect   : boost-regex
+Dialect   : boost-regex (type: char, usage: match)
 Status    : safe
 Complexity: safe
 Checker   : automaton

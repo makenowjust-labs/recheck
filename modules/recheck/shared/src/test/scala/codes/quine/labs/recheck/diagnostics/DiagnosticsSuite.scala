@@ -87,7 +87,7 @@ class DiagnosticsSuite extends munit.FunSuite:
         )
         .toString,
       s"""|Input         : /a*a*$$/
-          |Dialect       : ruby (encoding: UTF-8)
+          |Dialect       : ruby (encoding: UTF-8, usage: match)
           |Status        : vulnerable
           |Complexity    : 2nd degree polynomial
           |Attack string : "a" * 2 + "!"
@@ -116,7 +116,7 @@ class DiagnosticsSuite extends munit.FunSuite:
         )
         .toString,
       s"""|Input     : /a*a*$$/
-          |Dialect   : ruby (encoding: UTF-8)
+          |Dialect   : ruby (encoding: UTF-8, usage: match)
           |Status    : safe
           |Complexity: linear
           |Checker   : fuzz
@@ -167,7 +167,7 @@ class DiagnosticsSuite extends munit.FunSuite:
         .Unknown("", "", Dialect.Python(), None, Diagnostics.ErrorKind.Cancel, Seq.empty, None)
         .toString,
       s"""|Input  : //
-          |Dialect: python (type: str)
+          |Dialect: python (type: str, usage: match)
           |Status : unknown
           |Error  : cancel
           |Checker: (none)""".stripMargin
@@ -177,7 +177,7 @@ class DiagnosticsSuite extends munit.FunSuite:
         .Unknown(
           "",
           "",
-          Dialect.PythonRegex(Dialect.Python.Type.Bytes),
+          Dialect.PythonRegex(Dialect.Python.Type.Bytes, Dialect.Python.Usage.FullMatch),
           None,
           Diagnostics.ErrorKind.Cancel,
           Seq.empty,
@@ -185,11 +185,25 @@ class DiagnosticsSuite extends munit.FunSuite:
         )
         .toString,
       s"""|Input  : //
-          |Dialect: python-regex (type: bytes)
+          |Dialect: python-regex (type: bytes, usage: full-match)
           |Status : unknown
           |Error  : cancel
           |Checker: (none)""".stripMargin
     )
+    for (dialect, shown) <- Seq(
+        Dialect.Java(Dialect.Java.Usage.PrefixMatch) -> "java (usage: prefix-match)",
+        Dialect.ICU() -> "icu (usage: match)",
+        Dialect.BoostRegex(Dialect.BoostRegex.Type.U32Regex) -> "boost-regex (type: u32regex, usage: match)"
+      )
+    do
+      assertEquals(
+        Diagnostics.Unknown("", "", dialect, None, Diagnostics.ErrorKind.Cancel, Seq.empty, None).toString,
+        s"""|Input  : //
+            |Dialect: $shown
+            |Status : unknown
+            |Error  : cancel
+            |Checker: (none)""".stripMargin
+      )
     assertEquals(
       Diagnostics
         .Unknown(
@@ -203,7 +217,7 @@ class DiagnosticsSuite extends munit.FunSuite:
         )
         .toString,
       s"""|Input  : /a*a*$$/
-          |Dialect: ruby (encoding: UTF-8)
+          |Dialect: ruby (encoding: UTF-8, usage: match)
           |Status : unknown
           |Error  : runtime attacks refuted
           |Checker: fuzz

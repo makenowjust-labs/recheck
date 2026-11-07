@@ -22,7 +22,7 @@ class IRNodeSuite extends munit.FunSuite with IRHelper:
     assertEquals(range("(?=(.))"), Some((1, 1)))
     assertEquals(range("(?<=(.))"), Some((1, 1)))
     for source <- Seq("\\b", "^", "$", "a", "\\d", "[a]", ".", "(?:a)\\1") do assertEquals(range(source), None, source)
-    assertEquals(node("(?>(a))", dialect = Dialect.Java).captureRange, Some((1, 1)))
+    assertEquals(node("(?>(a))", dialect = Dialect.Java()).captureRange, Some((1, 1)))
 
   test("IRNode#canMatchEmpty"):
     val cases = Seq(
@@ -77,5 +77,5 @@ class IRNodeSuite extends munit.FunSuite with IRHelper:
     assertEquals(message("a\\b{wb}", Dialect.Perl()), "unsupported syntax (Boundary) at 1")
     assertEquals(message("(*UTF)\\C", Dialect.PCRE), "unsupported syntax (CodeUnit) at 6")
     assertEquals(message("()\\g<1>", Dialect.PCRE), "unsupported syntax (EscapeCall) at 2")
-    assertEquals(message("(?c)a", Dialect.Java), "unsupported syntax (Literal) at 4")
+    assertEquals(message("(?c)a", Dialect.Java()), "unsupported syntax (Literal) at 4")
     assertEquals(node("a", "r", Dialect.PythonRegex()).unsupportedMessage, "unsupported flag (r)")

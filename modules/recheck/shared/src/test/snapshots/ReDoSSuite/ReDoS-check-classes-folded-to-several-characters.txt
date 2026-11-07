@@ -1,5 +1,5 @@
 Input         : /\A[ßx]*\z/i
-Dialect       : ruby (encoding: UTF-8)
+Dialect       : ruby (encoding: UTF-8, usage: match)
 Status        : vulnerable
 Complexity    : exponential
 Attack string : "ſ" + "ſſſſ" * 29
@@ -21,7 +21,7 @@ Hotspot       : /\A<hot>[ßẞ]</>*\z/i
 Checker       : automaton
 ---
 Input         : /\A(?:[ß]|ss)*\z/i
-Dialect       : ruby (encoding: UTF-8)
+Dialect       : ruby (encoding: UTF-8, usage: match)
 Status        : vulnerable
 Complexity    : exponential
 Attack string : "ſ" + "ſſſſ" * 29

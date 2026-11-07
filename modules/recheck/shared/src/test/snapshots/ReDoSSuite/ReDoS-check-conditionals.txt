@@ -13,7 +13,7 @@ Complexity: linear
 Checker   : automaton
 ---
 Input     : /^(a)?(?(1)b+|c)$/
-Dialect   : python (type: str)
+Dialect   : python (type: str, usage: match)
 Status    : safe
 Complexity: safe
 Checker   : fuzz

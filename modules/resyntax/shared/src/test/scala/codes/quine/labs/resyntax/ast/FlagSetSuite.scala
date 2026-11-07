@@ -20,28 +20,28 @@ class FlagSetSuite extends munit.FunSuite:
   check("J", PCRE)(_.dupNames)
   check("L", Python())(_.localeUpper)
   check("S", PCRE)(_.analyze)
-  check("U", Java, PCRE)(_.ungreedy)
+  check("U", Java(), PCRE)(_.ungreedy)
   check("X", PCRE)(_.extra)
   check("a", Perl(), Python(), Ruby())(_.ascii)
-  check("c", Java, Perl())(_.continue)
-  check("d", Java, JavaScript, Perl(), Ruby())(_.hasIndices)
+  check("c", Java(), Perl())(_.continue)
+  check("d", Java(), JavaScript, Perl(), Ruby())(_.hasIndices)
   check("e", DotNet, Perl())(_.evaluate)
   check("eim", DotNet)(_ == FlagSet(evaluate = true, ignoreCase = true, multiline = true))
   check("g", JavaScript, Perl())(_.global)
-  check("i", DotNet, Java, JavaScript, PCRE, Perl(), Python(), Ruby())(_.ignoreCase)
+  check("i", DotNet, Java(), JavaScript, PCRE, Perl(), Python(), Ruby())(_.ignoreCase)
   check("l", DotNet, Perl())(_.localeLower)
-  check("m", DotNet, Java, JavaScript, PCRE, Perl(), Python(), Ruby())(_.multiline)
+  check("m", DotNet, Java(), JavaScript, PCRE, Perl(), Python(), Ruby())(_.multiline)
   check("n", DotNet, PCRE, Perl(), Ruby())(_.explicitCapture)
   check("o", Perl(), Ruby())(_.once)
   check("p", Perl())(_.preserve)
   check("r", PCRE, Perl())(_.nonDestructive)
-  check("s", DotNet, Java, JavaScript, PCRE, Perl(), Python())(_.dotAll)
-  check("u", Java, JavaScript, PCRE, Perl(), Python(), Ruby())(_.unicode)
+  check("s", DotNet, Java(), JavaScript, PCRE, Perl(), Python())(_.dotAll)
+  check("u", Java(), JavaScript, PCRE, Perl(), Python(), Ruby())(_.unicode)
   check("v", JavaScript)(_.unicodeSets)
-  check("x", DotNet, Java, PCRE, Perl(), Python(), Ruby())(_.verbose)
+  check("x", DotNet, Java(), PCRE, Perl(), Python(), Ruby())(_.verbose)
   check("x", Perl())(!_.verboseMore)
   check("xx", Perl())(f => f.verbose && f.verboseMore)
-  check("xx", DotNet, Java, PCRE, Python(), Ruby())(f => f.verbose && !f.verboseMore)
+  check("xx", DotNet, Java(), PCRE, Python(), Ruby())(f => f.verbose && !f.verboseMore)
   check("y", JavaScript)(_.sticky)
   // PHP skips spaces and line breaks in the modifiers: `/A/ i\n` matches `a`.
   check(" i\n\r", PCRE)(_ == FlagSet(ignoreCase = true))
@@ -52,8 +52,8 @@ class FlagSetSuite extends munit.FunSuite:
   check("aa", Perl())(f => f.ascii && f.asciiRestrict)
 
   error("ii", JavaScript)("Duplicated flag 'i' at 1")
-  error("z", DotNet, Java, JavaScript, PCRE, Perl(), Python(), Ruby())("Unknown flag 'z' at 0")
-  error(" ", DotNet, Java, JavaScript, Perl(), Python(), Ruby())("Unknown flag ' ' at 0")
+  error("z", DotNet, Java(), JavaScript, PCRE, Perl(), Python(), Ruby())("Unknown flag 'z' at 0")
+  error(" ", DotNet, Java(), JavaScript, Perl(), Python(), Ruby())("Unknown flag ' ' at 0")
   // `new RegExp('a', 'uv')` is a `SyntaxError`.
   error("uv", JavaScript)("Incompatible flags 'u' and 'v'")
   // `new Regex("a", RegexOptions.ECMAScript | RegexOptions.Singleline)` throws `ArgumentOutOfRangeException`.
@@ -98,7 +98,7 @@ class FlagSetSuite extends munit.FunSuite:
   error("Lu", PythonRegex())("Incompatible flags 'L' and 'u'")
 
   // ICU's flags are the inline letters, of which `d` is UNIX_LINES and `w` is UWORD.
-  check("dimswx", ICU): f =>
+  check("dimswx", ICU()): f =>
     f == FlagSet(
       hasIndices = true,
       ignoreCase = true,
@@ -107,7 +107,7 @@ class FlagSetSuite extends munit.FunSuite:
       word = true,
       verbose = true
     )
-  error("u", ICU)("Unknown flag 'u' at 0")
+  error("u", ICU())("Unknown flag 'u' at 0")
 
   // Boost.Regex's flags are its syntax options, where `i` is `icase` and `x` is `mod_x`.
   // The others are `M` (`no_mod_m`), `N` (`newline_alt`), `S` (`no_mod_s`) and `c` (`collate`), and the match flags

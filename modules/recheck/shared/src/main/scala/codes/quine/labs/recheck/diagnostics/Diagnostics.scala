@@ -104,14 +104,17 @@ object Diagnostics:
             |  Runtime attack: ${r.runtimeAttack}""".stripMargin
       items.mkString("\n\nRefuted attacks:\n", "\n", "")
 
-  /** Returns the dialect with its settings on one line (e.g. `python (type: str)`). */
+  /** Returns the dialect with its settings on one line (e.g. `python (type: str, usage: match)`). */
   private def show(dialect: Dialect): String =
     val settings = dialect match
-      case Dialect.Python(tpe)        => Seq(s"type: ${tpe.name}")
-      case Dialect.PythonRegex(tpe)   => Seq(s"type: ${tpe.name}")
-      case Dialect.Ruby(encoding)     => Seq(s"encoding: ${encoding.name}")
-      case Dialect.Perl(utf8, source) => Seq(s"utf8: $utf8", s"source: ${source.name}")
-      case _                          => Seq.empty
+      case Dialect.Java(usage)             => Seq(s"usage: ${usage.name}")
+      case Dialect.Python(tpe, usage)      => Seq(s"type: ${tpe.name}", s"usage: ${usage.name}")
+      case Dialect.PythonRegex(tpe, usage) => Seq(s"type: ${tpe.name}", s"usage: ${usage.name}")
+      case Dialect.Ruby(encoding, usage)   => Seq(s"encoding: ${encoding.name}", s"usage: ${usage.name}")
+      case Dialect.Perl(utf8, source)      => Seq(s"utf8: $utf8", s"source: ${source.name}")
+      case Dialect.ICU(usage)              => Seq(s"usage: ${usage.name}")
+      case Dialect.BoostRegex(tpe, usage)  => Seq(s"type: ${tpe.name}", s"usage: ${usage.name}")
+      case _                               => Seq.empty
     if settings.isEmpty then dialect.name else settings.mkString(s"${dialect.name} (", ", ", ")")
 
   /** Checker is the checker that gives the diagnostics. */

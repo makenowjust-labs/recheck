@@ -66,4 +66,4 @@ trait ParserHelper:
 
   val PerlString: Dialect = Perl(source = PerlSource.String)
 
-  val All: Seq[Dialect] = Seq(DotNet, Java, JavaScript, PCRE, Perl(), Python(), Ruby())
+  val All: Seq[Dialect] = Seq(DotNet, Java(), JavaScript, PCRE, Perl(), Python(), Ruby())

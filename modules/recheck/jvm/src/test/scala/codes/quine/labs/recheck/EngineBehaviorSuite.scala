@@ -366,7 +366,7 @@ class EngineBehaviorSuite extends munit.FunSuite with RuntimeHelper:
           |    }
           |}
           |""".stripMargin
-    assertEquals(cases(JavaExecutor(SourceFile("Main.java", program))), extendedModel(all, "x", Dialect.Java))
+    assertEquals(cases(JavaExecutor(SourceFile("Main.java", program))), extendedModel(all, "x", Dialect.Java()))
 
   // Checked with Perl.
   runtimeTest("Perl: the extended mode", "perl"):
@@ -513,7 +513,7 @@ class EngineBehaviorSuite extends munit.FunSuite with RuntimeHelper:
           |    }
           |}
           |""".stripMargin
-    assertEquals(cases(JavaExecutor(SourceFile("Main.java", program))), openCaptureModel(all, Dialect.Java))
+    assertEquals(cases(JavaExecutor(SourceFile("Main.java", program))), openCaptureModel(all, Dialect.Java()))
 
   // Checked with .NET.
   runtimeTest(".NET: back-references in an open capture", "dotnet"):
@@ -1499,7 +1499,7 @@ class EngineBehaviorSuite extends munit.FunSuite with RuntimeHelper:
   def icuModel(patterns: Seq[(String, String, String)]): Seq[String] =
     patterns.map: (source, flags, subject) =>
       try
-        val ir = ReDoS.parse(source, flags, Dialect.ICU)
+        val ir = ReDoS.parse(source, flags, Dialect.ICU())
         val input = ir.mode.decode(subject)
         val result = Interpreter.run(ProgramBuilder.build(ir, false), input, options)
         def utf16(n: Int): Int = if n < 0 then n else ir.mode.encode(input.slice(0, n)).length
@@ -1590,7 +1590,7 @@ class EngineBehaviorSuite extends munit.FunSuite with RuntimeHelper:
            |""".stripMargin
     val input = icuSets.map((flags, source) => s"$flags\n${utf16Hex(source)}\n").mkString
     val model = icuSets.map: (flags, source) =>
-      chars(source, flags, Dialect.ICU).intervals.map((s, e) => f"$s%x-${e - 1}%x,").mkString
+      chars(source, flags, Dialect.ICU()).intervals.map((s, e) => f"$s%x-${e - 1}%x,").mkString
     assertEquals(cases(ICUExecutor(SourceFile("Sets.cpp", program)), input, icuCommand), model)
 
   /** The cases of Boost.Regex, `(type, flags, pattern, subject)`, which recheck models as Boost.Regex matches them.

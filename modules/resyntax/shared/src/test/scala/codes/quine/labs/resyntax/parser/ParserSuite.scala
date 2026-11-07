@@ -23,36 +23,36 @@ class ParserSuite extends munit.FunSuite with ParserHelper:
   error(")", "", All*)("Unmatched ')' at 0")
 
   // Comment
-  checkSameTree(" ", "", "x", DotNet, Java, PCRE, Perl(), Python(), Ruby())(Sequence())
-  checkSameTree("# foo", "", "x", DotNet, Java, PCRE, Perl(), Python(), Ruby())(Sequence())
+  checkSameTree(" ", "", "x", DotNet, Java(), PCRE, Perl(), Python(), Ruby())(Sequence())
+  checkSameTree("# foo", "", "x", DotNet, Java(), PCRE, Perl(), Python(), Ruby())(Sequence())
   checkSameTree("# \\\nfoo", "", "x", Python())(Sequence())
   // Checked with Python.
   error("#\\", "x", Python())("Invalid backslash escape at 1")
-  // The whitespace and the comment ends are checked with .NET, Java, PHP with PCRE2, Perl, Python and Ruby.
-  checkSameTree("a\t\n\f\r b", "ab", "x", DotNet, Java, PCRE, Perl(), Python(), Ruby()):
+  // The whitespace and the comment ends are checked with .NET, Java(), PHP with PCRE2, Perl, Python and Ruby.
+  checkSameTree("a\t\n\f\r b", "ab", "x", DotNet, Java(), PCRE, Perl(), Python(), Ruby()):
     Sequence(Literal('a'), Literal('b'))
-  checkSameTree("a\u000bb", "ab", "x", DotNet, Java, PCRE, Perl(), Python())(Sequence(Literal('a'), Literal('b')))
+  checkSameTree("a\u000bb", "ab", "x", DotNet, Java(), PCRE, Perl(), Python())(Sequence(Literal('a'), Literal('b')))
   check("a\u000bb", "x", Ruby())(Sequence(Literal('a'), Literal(0x0b), Literal('b')))
-  check("\u00a0*", "x", DotNet, Java, Perl(), Python(), Ruby())(Repeat(Literal(0xa0), Star(Greedy)))
+  check("\u00a0*", "x", DotNet, Java(), Perl(), Python(), Ruby())(Repeat(Literal(0xa0), Star(Greedy)))
   check("\u00a0*", "xu", PCRE)(Repeat(Literal(0xa0), Star(Greedy)))
   checkSameTree("a\u0085\u200e\u200f\u2028\u2029b", "ab", "x", Perl()):
     Sequence(Literal('a'), Literal('b'))
   checkSameTree("a\u0085\u200e\u200f\u2028\u2029b", "ab", "xu", PCRE):
     Sequence(Literal('a'), Literal('b'))
-  check("a\u2028b", "x", DotNet, Java, Python(), Ruby())(Sequence(Literal('a'), Literal(0x2028), Literal('b')))
-  check("\u0085*", "x", DotNet, Java, Python(), Ruby())(Repeat(Literal(0x85), Star(Greedy)))
+  check("a\u2028b", "x", DotNet, Java(), Python(), Ruby())(Sequence(Literal('a'), Literal(0x2028), Literal('b')))
+  check("\u0085*", "x", DotNet, Java(), Python(), Ruby())(Repeat(Literal(0x85), Star(Greedy)))
   error("\u0085*", "x", Perl())("Nothing to repeat at 1")
   error("\u0085*", "xu", PCRE)("Nothing to repeat at 1")
   // In a byte mode, U+0085 is the bytes C2 85, whose byte 85 the engines skip as whitespace.
   check("\u0085*", "x", PCRE, Perl(utf8 = false))(Repeat(ByteLiteral(0xc2), Star(Greedy)))
   checkSameTree("#c\r)", "", "x", DotNet, PCRE, Perl(), Python(), Ruby())(Sequence())
-  error("#c\r)", "x", Java)("Unmatched ')' at 3")
-  checkSameTree("#c\r)", "", "xd", Java)(Sequence())
-  checkSameTree("(?d)#c\r)", "(?d)", "x", Java):
+  error("#c\r)", "x", Java())("Unmatched ')' at 3")
+  checkSameTree("#c\r)", "", "xd", Java())(Sequence())
+  checkSameTree("(?d)#c\r)", "(?d)", "x", Java()):
     Command(InlineFlag(FlagSetDiff(FlagSet(hasIndices = true), None)))
-  error("#c\u0085)", "x", Java)("Unmatched ')' at 3")
-  checkSameTree("#c\u2028*", "\u2028*", "x", Java)(Repeat(Literal(0x2028), Star(Greedy)))
-  checkSameTree("#c\u0000a", "\u0000a", "x", Java)(Sequence(Literal(0x00), Literal('a')))
+  error("#c\u0085)", "x", Java())("Unmatched ')' at 3")
+  checkSameTree("#c\u2028*", "\u2028*", "x", Java())(Repeat(Literal(0x2028), Star(Greedy)))
+  checkSameTree("#c\u0000a", "\u0000a", "x", Java())(Sequence(Literal(0x00), Literal('a')))
   checkSameTree("#c\u0000a", "", "x", DotNet, PCRE, Perl(), Python(), Ruby())(Sequence())
   checkSameTree("(*NUL)#c\u0000a", "(*NUL)a", "x", PCRE)(Sequence(Command(StartOption("NUL", None)), Literal('a')))
   checkSameTree("(*CR)#c\n)", "(*CR)", "xu", PCRE)(Command(StartOption("CR", None)))
@@ -63,7 +63,7 @@ class ParserSuite extends munit.FunSuite with ParserHelper:
   checkSameTree("(*CR)(*LF)#c\r)", "(*CR)(*LF)", "x", PCRE):
     Sequence(Command(StartOption("CR", None)), Command(StartOption("LF", None)))
   // Java turns the extended mode on and off in the middle of a pattern.
-  checkSameTree("(?x)a b(?-x) c", "(?x)ab(?-x) c", "", Java):
+  checkSameTree("(?x)a b(?-x) c", "(?x)ab(?-x) c", "", Java()):
     Sequence(
       Command(InlineFlag(FlagSetDiff(FlagSet(verbose = true), None))),
       Literal('a'),
@@ -78,7 +78,7 @@ class ParserSuite extends munit.FunSuite with ParserHelper:
 
   // Sequence:
   check("ab", "", All*)(Sequence(Literal('a'), Literal('b')))
-  check("\uD83D\uDE00", "", Java, Perl(), Python(), Ruby())(Literal(0x1f600))
+  check("\uD83D\uDE00", "", Java(), Perl(), Python(), Ruby())(Literal(0x1f600))
   check("\uD83D\uDE00", "", DotNet, JavaScript)(Sequence(Literal(0xd83d), Literal(0xde00)))
   check("\uD83D\uDE00", "u", PCRE)(Literal(0x1f600))
   // A source read by its bytes has its characters, whose bytes the IR builder takes.
@@ -87,25 +87,25 @@ class ParserSuite extends munit.FunSuite with ParserHelper:
   // Repeat:
   check("a*", "", All*)(Repeat(Literal('a'), Star(Greedy)))
   check("a*?", "", All*)(Repeat(Literal('a'), Star(Lazy)))
-  check("a*+", "", Java, PCRE, Perl(), Python(), Ruby())(Repeat(Literal('a'), Star(Possessive)))
+  check("a*+", "", Java(), PCRE, Perl(), Python(), Ruby())(Repeat(Literal('a'), Star(Possessive)))
   check("a+", "", All*)(Repeat(Literal('a'), Plus(Greedy)))
   check("a+?", "", All*)(Repeat(Literal('a'), Plus(Lazy)))
-  check("a++", "", Java, PCRE, Perl(), Python(), Ruby())(Repeat(Literal('a'), Plus(Possessive)))
+  check("a++", "", Java(), PCRE, Perl(), Python(), Ruby())(Repeat(Literal('a'), Plus(Possessive)))
   check("a?", "", All*)(Repeat(Literal('a'), Question(Greedy)))
   check("a??", "", All*)(Repeat(Literal('a'), Question(Lazy)))
-  check("a?+", "", Java, PCRE, Perl(), Python(), Ruby())(Repeat(Literal('a'), Question(Possessive)))
+  check("a?+", "", Java(), PCRE, Perl(), Python(), Ruby())(Repeat(Literal('a'), Question(Possessive)))
   check("a{2}", "", All*)(Repeat(Literal('a'), Exact(2, Greedy)))
-  check("a{2}?", "", DotNet, Java, JavaScript, PCRE, Perl(), Python())(Repeat(Literal('a'), Exact(2, Lazy)))
+  check("a{2}?", "", DotNet, Java(), JavaScript, PCRE, Perl(), Python())(Repeat(Literal('a'), Exact(2, Lazy)))
   check("a{2}?", "", Ruby())(Repeat(Repeat(Literal('a'), Exact(2, Greedy)), Question(Greedy)))
-  check("a{2}+", "", Java, PCRE, Perl(), Python())(Repeat(Literal('a'), Exact(2, Possessive)))
+  check("a{2}+", "", Java(), PCRE, Perl(), Python())(Repeat(Literal('a'), Exact(2, Possessive)))
   check("a{2}+", "", Ruby())(Repeat(Repeat(Literal('a'), Exact(2, Greedy)), Plus(Greedy)))
   check("a{2,}", "", All*)(Repeat(Literal('a'), Unbounded(2, Greedy)))
   check("a{2,}?", "", All*)(Repeat(Literal('a'), Unbounded(2, Lazy)))
-  check("a{2,}+", "", Java, PCRE, Perl(), Python())(Repeat(Literal('a'), Unbounded(2, Possessive)))
+  check("a{2,}+", "", Java(), PCRE, Perl(), Python())(Repeat(Literal('a'), Unbounded(2, Possessive)))
   check("a{2,}+", "", Ruby())(Repeat(Repeat(Literal('a'), Unbounded(2, Greedy)), Plus(Greedy)))
   check("a{2,3}", "", All*)(Repeat(Literal('a'), Bounded(2, 3, Greedy)))
   check("a{2,3}?", "", All*)(Repeat(Literal('a'), Bounded(2, 3, Lazy)))
-  check("a{2,3}+", "", Java, PCRE, Perl(), Python())(Repeat(Literal('a'), Bounded(2, 3, Possessive)))
+  check("a{2,3}+", "", Java(), PCRE, Perl(), Python())(Repeat(Literal('a'), Bounded(2, 3, Possessive)))
   check("a{2,3}+", "", Ruby())(Repeat(Repeat(Literal('a'), Bounded(2, 3, Greedy)), Plus(Greedy)))
   // Ruby repeats these repeats again also in the extended mode.
   check("a{2}?", "x", Ruby())(Repeat(Repeat(Literal('a'), Exact(2, Greedy)), Question(Greedy)))
@@ -115,12 +115,14 @@ class ParserSuite extends munit.FunSuite with ParserHelper:
   error("a{65536}", "", PCRE)("Number too big in {} quantifier at 2")
   check("a{,100000}", "", Ruby())(Repeat(Literal('a'), MaxBounded(100000, Greedy)))
   error("a{,100001}", "", Ruby())("Number too big in {} quantifier at 3")
-  check("a{2147483646}", "", DotNet, Java, JavaScript, Perl(), Python())(
+  check("a{2147483646}", "", DotNet, Java(), JavaScript, Perl(), Python())(
     Repeat(Literal('a'), Exact(2147483646, Greedy))
   )
   error("a{2147483647}", "", Perl())("Number too big in {} quantifier at 2")
-  check("a{1,2147483647}", "", DotNet, Java, JavaScript, Python())(Repeat(Literal('a'), Bounded(1, 2147483647, Greedy)))
-  error("a{1,2147483648}", "", DotNet, Java)("Number too big in {} quantifier at 4")
+  check("a{1,2147483647}", "", DotNet, Java(), JavaScript, Python())(
+    Repeat(Literal('a'), Bounded(1, 2147483647, Greedy))
+  )
+  error("a{1,2147483648}", "", DotNet, Java())("Number too big in {} quantifier at 4")
   checkSameTree("a{4294967294}", "a{2147483647}", "", JavaScript, Python()):
     Repeat(Literal('a'), Exact(Int.MaxValue, Greedy))
   error("a{4294967295}", "", Python())("Number too big in {} quantifier at 2")
@@ -129,7 +131,7 @@ class ParserSuite extends munit.FunSuite with ParserHelper:
   checkSameTree("a{02}b{1,03}", "a{2}b{1,3}", "", All*):
     Sequence(Repeat(Literal('a'), Exact(2, Greedy)), Repeat(Literal('b'), Bounded(1, 3, Greedy)))
   check("a{3,2}", "", Perl())(Repeat(Literal('a'), Bounded(3, 2, Greedy)))
-  error("a{3,2}", "", DotNet, Java, JavaScript, PCRE, Python(), Ruby())("Numbers out of order in {} quantifier at 1")
+  error("a{3,2}", "", DotNet, Java(), JavaScript, PCRE, Python(), Ruby())("Numbers out of order in {} quantifier at 1")
   check("a{,3}", "", PCRE, Perl(), Python(), Ruby())(Repeat(Literal('a'), MaxBounded(3, Greedy)))
   check("a{,3}?", "", PCRE, Perl(), Python(), Ruby())(Repeat(Literal('a'), MaxBounded(3, Lazy)))
   check("a{,3}+", "", PCRE, Perl(), Python())(Repeat(Literal('a'), MaxBounded(3, Possessive)))
@@ -153,7 +155,7 @@ class ParserSuite extends munit.FunSuite with ParserHelper:
   checkSameTree("a{ ,3}", "a{,3}", "", PCRE, Perl())(Repeat(Literal('a'), MaxBounded(3, Greedy)))
   check("a{ 2}", "", DotNet, JavaScript, Python(), Ruby()):
     Sequence(Literal('a'), Literal('{'), Literal(' '), Literal('2'), Literal('}'))
-  error("a{", "", Java)("Incomplete quantifier at 1")
+  error("a{", "", Java())("Incomplete quantifier at 1")
   check("\\d{", "", DotNet, JavaScript, PCRE, Python(), Ruby())(Sequence(Backslash(EscapeClass(Digit)), Literal('{')))
   error("\\d{", "", Perl())("Unescaped left brace at 2")
   // Perl's lexer removes the commands of a regex literal, so the regex compiler does not see them before `{`.
@@ -173,30 +175,30 @@ class ParserSuite extends munit.FunSuite with ParserHelper:
   error("a{", "u", JavaScript)("Incomplete quantifier at 1")
   error("*", "", All*)("Nothing to repeat at 0")
   check("a**", "", Ruby())(Repeat(Repeat(Literal('a'), Star(Greedy)), Star(Greedy)))
-  error("a**", "", DotNet, Java, JavaScript, PCRE, Perl(), Python())("Nested quantifier at 2")
-  error("a*++", "", Java, PCRE, Perl(), Python())("Nested quantifier at 3")
+  error("a**", "", DotNet, Java(), JavaScript, PCRE, Perl(), Python())("Nested quantifier at 2")
+  error("a*++", "", Java(), PCRE, Perl(), Python())("Nested quantifier at 3")
   // Java ignores a curly quantifier that follows another quantifier or nothing.
-  checkSameTree("a{2}{3}", "a{2}", "", Java)(Repeat(Literal('a'), Exact(2, Greedy)))
-  checkSameTree("a*?{2,}+", "a*?", "", Java)(Repeat(Literal('a'), Star(Lazy)))
+  checkSameTree("a{2}{3}", "a{2}", "", Java())(Repeat(Literal('a'), Exact(2, Greedy)))
+  checkSameTree("a*?{2,}+", "a*?", "", Java())(Repeat(Literal('a'), Star(Lazy)))
   error("a{2}{3}", "", DotNet, JavaScript, PCRE, Perl(), Python())("Nested quantifier at 7")
-  error("a{2}*", "", Java)("Nested quantifier at 4")
-  checkSameTree("({1})", "()", "", Java)(Group(IndexedCapture, Sequence()))
-  checkSameTree("( {2,})", "()", "x", Java)(Group(IndexedCapture, Sequence()))
+  error("a{2}*", "", Java())("Nested quantifier at 4")
+  checkSameTree("({1})", "()", "", Java())(Group(IndexedCapture, Sequence()))
+  checkSameTree("( {2,})", "()", "x", Java())(Group(IndexedCapture, Sequence()))
   check("({1})", "", Perl())(Group(IndexedCapture, Sequence(Literal('{'), Literal('1'), Literal('}'))))
   error("({1})", "", DotNet, JavaScript, PCRE, Python(), Ruby())("Nothing to repeat at 4")
-  checkSameTree("a *", "a*", "x", DotNet, Java, PCRE, Perl(), Python(), Ruby())(Repeat(Literal('a'), Star(Greedy)))
-  checkSameTree("a{2} {3}", "a{2}", "x", Java)(Repeat(Literal('a'), Exact(2, Greedy)))
-  checkSameTree("a| {1}", "a|", "x", Java)(Disjunction(Literal('a'), Sequence()))
+  checkSameTree("a *", "a*", "x", DotNet, Java(), PCRE, Perl(), Python(), Ruby())(Repeat(Literal('a'), Star(Greedy)))
+  checkSameTree("a{2} {3}", "a{2}", "x", Java())(Repeat(Literal('a'), Exact(2, Greedy)))
+  checkSameTree("a| {1}", "a|", "x", Java())(Disjunction(Literal('a'), Sequence()))
   checkSameTree("a| {1}", "a|{1}", "x", Perl()):
     Disjunction(Literal('a'), Sequence(Literal('{'), Literal('1'), Literal('}')))
   error("a*+", "", DotNet, JavaScript)("Nested quantifier at 2")
-  check("^*", "", DotNet, Java, Perl(), Ruby())(Repeat(Caret(), Star(Greedy)))
+  check("^*", "", DotNet, Java(), Perl(), Ruby())(Repeat(Caret(), Star(Greedy)))
   error("^*", "", JavaScript, PCRE, Python())("Nothing to repeat at 1")
-  check("$+", "", DotNet, Java, Perl(), Ruby())(Repeat(Dollar(), Plus(Greedy)))
+  check("$+", "", DotNet, Java(), Perl(), Ruby())(Repeat(Dollar(), Plus(Greedy)))
   error("$*", "", JavaScript, PCRE, Python())("Nothing to repeat at 1")
-  check("\\b?", "", DotNet, Java, Perl(), Ruby())(Repeat(Backslash(Assert(Boundary(None))), Question(Greedy)))
+  check("\\b?", "", DotNet, Java(), Perl(), Ruby())(Repeat(Backslash(Assert(Boundary(None))), Question(Greedy)))
   error("\\b?", "", JavaScript, PCRE, Python())("Nothing to repeat at 2")
-  check("\\A{2}", "", DotNet, Java, Perl(), Ruby())(Repeat(Backslash(Assert(Begin)), Exact(2, Greedy)))
+  check("\\A{2}", "", DotNet, Java(), Perl(), Ruby())(Repeat(Backslash(Assert(Begin)), Exact(2, Greedy)))
   error("\\A{2}", "", PCRE, Python())("Nothing to repeat at 5")
   error("(?=a)*", "u", JavaScript)("Nothing to repeat at 5")
   error("(?<=a)*", "", JavaScript)("Nothing to repeat at 6")
@@ -219,16 +221,16 @@ class ParserSuite extends munit.FunSuite with ParserHelper:
   checkSameTree("a{2}(?#x)?", "a{2}?", "", Ruby()):
     Repeat(Repeat(Literal('a'), Exact(2, Greedy)), Question(Greedy))
   error("a{2}(?#x)?", "", Python())("Nested quantifier at 9")
-  checkSameTree("a+ ?", "a+?", "x", DotNet, Java, PCRE, Perl())(Repeat(Literal('a'), Plus(Lazy)))
-  checkSameTree("a+ #x\n?", "a+?", "x", DotNet, Java, PCRE, Perl())(Repeat(Literal('a'), Plus(Lazy)))
-  checkSameTree("a{1,2} ?", "a{1,2}?", "x", DotNet, Java, PCRE, Perl())(Repeat(Literal('a'), Bounded(1, 2, Lazy)))
+  checkSameTree("a+ ?", "a+?", "x", DotNet, Java(), PCRE, Perl())(Repeat(Literal('a'), Plus(Lazy)))
+  checkSameTree("a+ #x\n?", "a+?", "x", DotNet, Java(), PCRE, Perl())(Repeat(Literal('a'), Plus(Lazy)))
+  checkSameTree("a{1,2} ?", "a{1,2}?", "x", DotNet, Java(), PCRE, Perl())(Repeat(Literal('a'), Bounded(1, 2, Lazy)))
   check("a+ ?", "x", Ruby())(Repeat(Repeat(Literal('a'), Plus(Greedy)), Question(Greedy)))
   error("a+ ?", "x", Python())("Nested quantifier at 3")
   // Java skips whitespace and comments in `{n,m}` except before the first digit (checked with Java).
-  checkSameTree("a{1 0}", "a{10}", "x", Java)(Repeat(Literal('a'), Exact(10, Greedy)))
-  checkSameTree("a{1 ,2 }", "a{1,2}", "x", Java)(Repeat(Literal('a'), Bounded(1, 2, Greedy)))
-  checkSameTree("a{1,#c\n}", "a{1,}", "x", Java)(Repeat(Literal('a'), Unbounded(1, Greedy)))
-  error("a{ 1}", "x", Java)("Incomplete quantifier at 1")
+  checkSameTree("a{1 0}", "a{10}", "x", Java())(Repeat(Literal('a'), Exact(10, Greedy)))
+  checkSameTree("a{1 ,2 }", "a{1,2}", "x", Java())(Repeat(Literal('a'), Bounded(1, 2, Greedy)))
+  checkSameTree("a{1,#c\n}", "a{1,}", "x", Java())(Repeat(Literal('a'), Unbounded(1, Greedy)))
+  error("a{ 1}", "x", Java())("Incomplete quantifier at 1")
 
   // Caret
   check("^", "", All*)(Caret())
@@ -245,7 +247,7 @@ class ParserSuite extends munit.FunSuite with ParserHelper:
       ("a", "", JavaScript, UnitMode.UTF16, Text),
       ("a", "u", JavaScript, UnitMode.UTF16CodePoint, Text),
       ("a", "v", JavaScript, UnitMode.UTF16CodePoint, Text),
-      ("a", "", Java, UnitMode.UTF16CodePoint, Text),
+      ("a", "", Java(), UnitMode.UTF16CodePoint, Text),
       ("a", "", DotNet, UnitMode.UTF16, Text),
       ("a", "", Python(), UnitMode.CodePoint, Text),
       ("a", "", Python(Python.Type.Bytes), UnitMode.Byte, Latin1),
@@ -294,13 +296,13 @@ class ParserSuite extends munit.FunSuite with ParserHelper:
     Backslash(EscapeBackReference(BareBackReference, IndexedReference(12)))
 
   // ICU repeats `^` and `$`, but not the other zero-width assertions, and repeats a literal across `\Q\E`.
-  check("^*$?", "", ICU)(Sequence(Repeat(Caret(), Star(Greedy)), Repeat(Dollar(), Question(Greedy))))
-  error("\\b*", "", ICU)("Nothing to repeat at 2")
-  checkSameTree("a\\Q\\E*", "a*", "", ICU)(Repeat(Literal('a'), Star(Greedy)))
-  error("a{16777216}", "", ICU)("Number too big in {} quantifier at 2")
-  error("a}", "", ICU)("Incomplete quantifier at 1")
-  error("a{2}{3}", "", ICU)("Nested quantifier at 7")
-  error("a{,2}", "", ICU)("Incomplete quantifier at 1")
+  check("^*$?", "", ICU())(Sequence(Repeat(Caret(), Star(Greedy)), Repeat(Dollar(), Question(Greedy))))
+  error("\\b*", "", ICU())("Nothing to repeat at 2")
+  checkSameTree("a\\Q\\E*", "a*", "", ICU())(Repeat(Literal('a'), Star(Greedy)))
+  error("a{16777216}", "", ICU())("Number too big in {} quantifier at 2")
+  error("a}", "", ICU())("Incomplete quantifier at 1")
+  error("a{2}{3}", "", ICU())("Nested quantifier at 7")
+  error("a{,2}", "", ICU())("Incomplete quantifier at 1")
 
   // Boost.Regex's quantifiers skip any whitespace in braces, and `N` (`newline_alt`) reads `\n` as `|`.
   checkSameTree("a{ 1 ,\n2 }", "a{1,2}", "", BoostRegex())(Repeat(Literal('a'), Bounded(1, 2, Greedy)))

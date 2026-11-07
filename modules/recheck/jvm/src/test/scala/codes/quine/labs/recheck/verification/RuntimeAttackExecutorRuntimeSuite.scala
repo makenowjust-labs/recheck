@@ -131,17 +131,17 @@ class RuntimeAttackExecutorRuntimeSuite extends munit.FunSuite with RuntimeHelpe
     assertFinish(execute("^(?:é|é)*$", "", Dialect.Ruby(), attack("é", 3, "\u0000"), command = command))
 
   runtimeTest("Java", "java"):
-    val r = execute("^(a|a)*$", "", Dialect.Java, attack("a", 31, "\u0000"))
+    val r = execute("^(a|a)*$", "", Dialect.Java(), attack("a", 31, "\u0000"))
     assertFinish(r)
     assert(clue(r.runtime).startsWith("java "))
     // `java.util.regex` recurses on each iteration of a group, which is not an effective attack.
-    val overflow = execute("^(?:a|b)*$", "", Dialect.Java, attack("a", 100000, "!"))
+    val overflow = execute("^(?:a|b)*$", "", Dialect.Java(), attack("a", 100000, "!"))
     assertEquals(overflow.result, RuntimeAttackResult.EngineError("StackOverflowError"))
     assert(!overflow.isConfirmed)
     // The data of the program keeps a character out of the BMP.
     val astral =
       AttackPattern(Seq((UString.empty, UnitMode.CodePoint.decode("😀"), 0)), UnitMode.CodePoint.decode("!"), 3)
-    assertFinish(execute("^(?:😀)*!$", "", Dialect.Java, astral))
+    assertFinish(execute("^(?:😀)*!$", "", Dialect.Java(), astral))
 
   runtimeTest(".NET", "dotnet"):
     // The first run builds the program, which takes some seconds.
@@ -202,11 +202,11 @@ class RuntimeAttackExecutorRuntimeSuite extends munit.FunSuite with RuntimeHelpe
       Dialect.JavaScript -> "node",
       Dialect.Python() -> "python3",
       Dialect.Ruby() -> "ruby",
-      Dialect.Java -> "java",
+      Dialect.Java() -> "java",
       Dialect.DotNet -> "dotnet",
       Dialect.Perl() -> "perl",
       Dialect.PCRE -> "php",
-      Dialect.ICU -> "c++",
+      Dialect.ICU() -> "c++",
       Dialect.BoostRegex() -> "c++",
       Dialect.BoostRegex(Dialect.BoostRegex.Type.U32Regex) -> "c++"
     )
@@ -224,25 +224,25 @@ class RuntimeAttackExecutorRuntimeSuite extends munit.FunSuite with RuntimeHelpe
 
   // Checked with ICU, which has no time limit and a backtrack stack of 8,000,000 bytes by default.
   runtimeTest("ICU", "c++"):
-    val r = execute("^(a|a)*$", "", Dialect.ICU, attack("a", 31, "\u0000"), command = icuCommand)
+    val r = execute("^(a|a)*$", "", Dialect.ICU(), attack("a", 31, "\u0000"), command = icuCommand)
     assertEquals(r.result, RuntimeAttackResult.Timeout)
     assert(clue(r.runtime).matches("icu [0-9.]+ \\(Unicode [0-9.]+\\)"))
-    assertFinish(execute("^(a|a)*$", "", Dialect.ICU, attack("a", 3, "\u0000"), command = icuCommand))
+    assertFinish(execute("^(a|a)*$", "", Dialect.ICU(), attack("a", 3, "\u0000"), command = icuCommand))
     // ICU's full case folding makes `ß` and `ss` ambiguous.
-    val folding = execute("^(?:ss|ß)*$", "i", Dialect.ICU, attack("ß", 31, "!"), command = icuCommand)
+    val folding = execute("^(?:ss|ß)*$", "i", Dialect.ICU(), attack("ß", 31, "!"), command = icuCommand)
     assertEquals(folding.result, RuntimeAttackResult.Timeout)
     // The backtrack stack overflows even on a linear matching.
-    val overflow = execute("^(?:a|b)*$", "", Dialect.ICU, attack("a", 1_000_000, "!"), 10.seconds, icuCommand)
+    val overflow = execute("^(?:a|b)*$", "", Dialect.ICU(), attack("a", 1_000_000, "!"), 10.seconds, icuCommand)
     assertEquals(overflow.result, RuntimeAttackResult.EngineError("U_REGEX_STACK_OVERFLOW"))
 
   runtimeTest("ICU: the command of the runtime", "c++"):
     // A failed compiler, which runs first for its version, tells its output.
     val command = Some("sh -c 'echo no ICU >&2; exit 1'")
-    val ex = intercept[UnexpectedException](execute("a", "", Dialect.ICU, attack("a", 3, ""), command = command))
+    val ex = intercept[UnexpectedException](execute("a", "", Dialect.ICU(), attack("a", 3, ""), command = command))
     assertEquals(ex.getMessage, "cannot run `sh -c 'echo no ICU >&2; exit 1' --version`:\nno ICU")
     // A pattern that ICU rejects, though recheck accepts it, exits with the error.
     val invalid =
-      intercept[UnexpectedException](execute("[&-c]", "", Dialect.ICU, attack("a", 3, ""), command = icuCommand))
+      intercept[UnexpectedException](execute("[&-c]", "", Dialect.ICU(), attack("a", 3, ""), command = icuCommand))
     assertEquals(invalid.getMessage, "U_REGEX_INVALID_RANGE at 4")
 
   // Checked with Boost.Regex, whose complexity limit stops most attacks of short patterns within a second.
@@ -315,7 +315,7 @@ class RuntimeAttackExecutorRuntimeSuite extends munit.FunSuite with RuntimeHelpe
          |echo recheck:start
          |echo recheck:engine-error StackOverflowError""".stripMargin
     )
-    val r = execute("a", "", Dialect.Java, attack("a", 3, ""), command = Some(s"\"$java\""))
+    val r = execute("a", "", Dialect.Java(), attack("a", 3, ""), command = Some(s"\"$java\""))
     assertEquals(
       r,
       RuntimeAttack("fake -cp RecheckRuntimeAttack", 1.second, RuntimeAttackResult.EngineError("StackOverflowError"))
@@ -328,7 +328,7 @@ class RuntimeAttackExecutorRuntimeSuite extends munit.FunSuite with RuntimeHelpe
       s"`$exit -m jdk.compiler/com.sun.tools.javac.Main --release 17 -d RecheckRuntimeAttack RecheckRuntimeAttack.java && " +
         s"$exit -cp RecheckRuntimeAttack RecheckRuntimeAttack` exited with 3"
     ):
-      execute("a", "", Dialect.Java, attack("a", 3, ""), command = Some(exit))
+      execute("a", "", Dialect.Java(), attack("a", 3, ""), command = Some(exit))
 
   runtimeTest("RuntimeAttackExecutor.execute: the deadline of the context", "node"):
     given Context = Context(timeout = 50.millis)

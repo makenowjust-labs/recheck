@@ -112,6 +112,11 @@ class CalibrateRuntimeAttackCommandSuite extends munit.FunSuite:
       "  recheck --dialect=ruby --runtime-attack-limit=1000 --max-runtime-attack-string-size=2000 " +
         "--runtime-attack-timeout=250ms <pattern>"
     )
+    val fullMatch = Parameters(dialect = Dialect.Python(usage = Dialect.Python.Usage.FullMatch))
+    assertEquals(
+      calibration.copy(params = fullMatch).toString.linesIterator.toSeq.last,
+      "  recheck --dialect=python --usage=full-match --runtime-attack-timeout=250ms <pattern>"
+    )
 
     // There is no timeout when no reference is measured.
     val none = calibration.copy(measurements = measurements.drop(2).take(1))

@@ -152,6 +152,21 @@ describe("paramsOf", () => {
     ).toEqual({ name: "javascript" });
   });
 
+  test("hides the settings newer than the release", () => {
+    const beta1: Build = { type: "release", version: "5.0.0-beta.1" };
+    const names = (build: Build) =>
+      paramsOf(build, "java").map(({ name }) => name);
+    expect(names(beta1)).toContain("dialect");
+    expect(names(beta1)).not.toContain("dialectUsage");
+    expect(names({ type: "release", version: "5.0.0-beta.2" })).toContain(
+      "dialectUsage",
+    );
+    expect(
+      parseParams({ dialect: "java", dialectUsage: "full-match" }, beta1)
+        .dialect,
+    ).toEqual({ name: "java" });
+  });
+
   test("hides the parameters of the other dialects", () => {
     const names = (dialect?: string) =>
       paramsOf(dev, dialect).map(({ name }) => name);

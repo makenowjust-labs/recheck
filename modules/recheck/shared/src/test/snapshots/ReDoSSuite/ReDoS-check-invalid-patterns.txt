@@ -1,5 +1,5 @@
 Input  : /(?<=a+)/
-Dialect: python (type: str)
+Dialect: python (type: str, usage: match)
 Status : unknown
 Error  : invalid RegExp (Look-behind requires fixed-width pattern at 0)
 Checker: (none)

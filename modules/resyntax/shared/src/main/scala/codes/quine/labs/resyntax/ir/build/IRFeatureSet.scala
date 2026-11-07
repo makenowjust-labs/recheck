@@ -491,7 +491,9 @@ object IRFeatureSet:
     val isRuby = dialect.isRuby
     val isICU = dialect.isICU
     val isBoostRegex = dialect.isBoostRegex
-    val isBoostRegexChar = dialect == Dialect.BoostRegex(Dialect.BoostRegex.Type.Char)
+    val isBoostRegexChar = dialect match
+      case Dialect.BoostRegex(tpe, _) => tpe == Dialect.BoostRegex.Type.Char
+      case _                          => false
 
     val bsr = startOptions.reverseIterator.collectFirst:
       case "BSR_ANYCRLF" => true
@@ -585,12 +587,12 @@ object IRFeatureSet:
       rejectsBacktrackControlInLongestMatch = isBoostRegex && flagSet.preserve,
       lookBehindRule = dialect match
         case Dialect.DotNet | Dialect.JavaScript | _: Dialect.PythonRegex => IRLookBehindRule.Unrestricted
-        case Dialect.Java                                                 => IRLookBehindRule.Java
+        case _: Dialect.Java                                              => IRLookBehindRule.Java
         case Dialect.PCRE                                                 => IRLookBehindRule.PCRE
         case _: Dialect.Perl                                              => IRLookBehindRule.Perl
         case _: Dialect.Python                                            => IRLookBehindRule.Python
         case _: Dialect.Ruby                                              => IRLookBehindRule.Ruby
-        case Dialect.ICU                                                  => IRLookBehindRule.ICU
+        case _: Dialect.ICU                                               => IRLookBehindRule.ICU
         case _: Dialect.BoostRegex                                        => IRLookBehindRule.BoostRegex,
       hasNativeString = isPerl,
       matchesUTF8String = dialect match
@@ -599,14 +601,14 @@ object IRFeatureSet:
       hasUTF8Source = dialect == Dialect.Perl(true, PerlSource.String),
       caseEquivalenceKind = dialect match
         case Dialect.DotNet         => IRCaseEquivalenceKind.DotNet
-        case Dialect.Java           => IRCaseEquivalenceKind.Java
+        case _: Dialect.Java        => IRCaseEquivalenceKind.Java
         case Dialect.JavaScript     => IRCaseEquivalenceKind.JavaScript
         case Dialect.PCRE           => IRCaseEquivalenceKind.PCRE
         case _: Dialect.Perl        => IRCaseEquivalenceKind.Perl
         case _: Dialect.Python      => IRCaseEquivalenceKind.Python
         case _: Dialect.PythonRegex => IRCaseEquivalenceKind.PythonRegex
         case _: Dialect.Ruby        => IRCaseEquivalenceKind.Ruby
-        case Dialect.ICU            => IRCaseEquivalenceKind.ICU
+        case _: Dialect.ICU         => IRCaseEquivalenceKind.ICU
         case _: Dialect.BoostRegex  => IRCaseEquivalenceKind.BoostRegex,
       multiCharFoldingKind =
         if isPerl then IRMultiCharFoldingKind.Perl
@@ -619,25 +621,25 @@ object IRFeatureSet:
       classLookupKind = dialect match
         case Dialect.DotNet if flagSet.evaluate => IRClassLookupKind.DotNetECMAScript
         case Dialect.DotNet                     => IRClassLookupKind.DotNet
-        case Dialect.Java                       => IRClassLookupKind.Java
+        case _: Dialect.Java                    => IRClassLookupKind.Java
         case Dialect.JavaScript                 => IRClassLookupKind.JavaScript
         case Dialect.PCRE                       => IRClassLookupKind.PCRE
         case _: Dialect.Perl                    => IRClassLookupKind.Perl
         case _: Dialect.Python                  => IRClassLookupKind.Python
         case _: Dialect.PythonRegex             => IRClassLookupKind.PythonRegex
         case _: Dialect.Ruby                    => IRClassLookupKind.Ruby
-        case Dialect.ICU                        => IRClassLookupKind.ICU
+        case _: Dialect.ICU                     => IRClassLookupKind.ICU
         case _: Dialect.BoostRegex              => IRClassLookupKind.BoostRegex,
       propertyLookupKind = dialect match
         case Dialect.DotNet         => Some(IRPropertyLookupKind.DotNet)
-        case Dialect.Java           => Some(IRPropertyLookupKind.Java)
+        case _: Dialect.Java        => Some(IRPropertyLookupKind.Java)
         case Dialect.JavaScript     => Some(IRPropertyLookupKind.JavaScript)
         case Dialect.PCRE           => Some(IRPropertyLookupKind.PCRE)
         case _: Dialect.Perl        => Some(IRPropertyLookupKind.Perl)
         case _: Dialect.Python      => None
         case _: Dialect.PythonRegex => Some(IRPropertyLookupKind.PythonRegex)
         case _: Dialect.Ruby        => Some(IRPropertyLookupKind.Ruby)
-        case Dialect.ICU            => Some(IRPropertyLookupKind.ICU)
+        case _: Dialect.ICU         => Some(IRPropertyLookupKind.ICU)
         case _: Dialect.BoostRegex  => Some(IRPropertyLookupKind.BoostRegex),
       caselessPropertyKind =
         if isDotNet || isPCRE then IRCaselessPropertyKind.CasedLetter
@@ -655,7 +657,9 @@ object IRFeatureSet:
       ignoresClassPOSIXWordBoundaryNegation = isBoostRegex,
       negatesClassBeforeSubtraction = isDotNet,
       backtracksIntoGeneralNewline = isJava,
-      hasASCIIGeneralNewline = dialect == Dialect.PythonRegex(Dialect.Python.Type.Bytes),
+      hasASCIIGeneralNewline = dialect match
+        case Dialect.PythonRegex(tpe, _) => tpe == Dialect.Python.Type.Bytes
+        case _                           => false,
       nonNewlineExcludesLineTerminators = isPCRE,
       hasPCREGraphemeCluster = isPCRE,
       hasCharsetGraphemeCluster = isPythonRegex,

@@ -20,7 +20,7 @@ class BuildingContextSuite extends munit.FunSuite with IRHelper:
   // `^` with `m` matches the empty string except in Java.
   check("^", "m", DotNet, Python(), PythonRegex())(Assert(LineBegin(LT.LF, AfterTerminator)))
   check("^", "m", JavaScript)(Assert(LineBegin(LT.JavaScript, AfterTerminator)))
-  check("^", "m", Java)(Assert(LineBegin(LT.Java, Never)))
+  check("^", "m", Java())(Assert(LineBegin(LT.Java, Never)))
   check("^", "m", PCRE, Perl())(Assert(LineBegin(LT.LF, InputBegin)))
   check("^", "", Ruby())(Assert(LineBegin(LT.LF, InputBegin)))
   check("^", "m", Ruby())(Assert(LineBegin(LT.LF, InputBegin)))
@@ -28,25 +28,25 @@ class BuildingContextSuite extends munit.FunSuite with IRHelper:
   // `a$` matches `a\n` except in JavaScript; Java also before `\r\n`, `\r`, U+0085 and U+2028 at the end.
   check("$", "", JavaScript)(Assert(TextEnd))
   check("$", "", DotNet, PCRE, Perl(), Python(), PythonRegex())(Assert(ChompTextEnd(LT.LF)))
-  check("$", "", Java)(Assert(ChompTextEnd(LT.Java)))
+  check("$", "", Java())(Assert(ChompTextEnd(LT.Java)))
   check("$", "", Ruby())(Assert(LineEnd(LT.LF)))
   check("$", "m", DotNet, PCRE, Perl(), Python(), Ruby())(Assert(LineEnd(LT.LF)))
   check("$", "m", JavaScript)(Assert(LineEnd(LT.JavaScript)))
-  check("$", "m", Java)(Assert(LineEnd(LT.Java)))
+  check("$", "m", Java())(Assert(LineEnd(LT.Java)))
   // `a$` with `D` does not match `a\n`, but `(?m)a$` with `D` matches `a\nb`.
   check("$", "D", PCRE)(Assert(TextEnd))
   check("$", "mD", PCRE)(Assert(LineEnd(LT.LF)))
   // `\Z` is like `$` without `m`, except in Python.
   check("\\Z", "", DotNet, PCRE, Perl(), Ruby())(Assert(ChompTextEnd(LT.LF)))
   check("\\Z", "D", PCRE)(Assert(ChompTextEnd(LT.LF)))
-  check("\\Z", "", Java)(Assert(ChompTextEnd(LT.Java)))
+  check("\\Z", "", Java())(Assert(ChompTextEnd(LT.Java)))
 
   // ICU's line terminators have VT and FF: `a$` matches `a\f`, and `(?m)^` matches only the empty string at the end.
-  check("^", "m", ICU)(Assert(LineBegin(LT.ICU, InputBegin)))
-  check("$", "", ICU)(Assert(ChompTextEnd(LT.ICU)))
-  check("$", "dm", ICU)(Assert(LineEnd(LT.LF)))
+  check("^", "m", ICU())(Assert(LineBegin(LT.ICU, InputBegin)))
+  check("$", "", ICU())(Assert(ChompTextEnd(LT.ICU)))
+  check("$", "dm", ICU())(Assert(LineEnd(LT.LF)))
   // ICU's `d` changes `$`, but not `\Z`: `(?d)a\Z` matches `a\f`.
-  check("$\\Z", "d", ICU)(Sequence(Assert(ChompTextEnd(LT.LF)), Assert(ChompTextEnd(LT.ICU))))
+  check("$\\Z", "d", ICU())(Sequence(Assert(ChompTextEnd(LT.LF)), Assert(ChompTextEnd(LT.ICU))))
 
   // .NET's `l` (AnyNewLine) has the line terminators of ICU: `(?m)^` matches after the last one, and not between `\r`
   // and `\n`.
@@ -83,8 +83,8 @@ class BuildingContextSuite extends munit.FunSuite with IRHelper:
     Seq(Chars(UnitMode.ScalarValue.universe.diff(CharSet.of(0x0a, 0x0c, 0x0d, 0x85, 0x2028, 0x2029))))
 
   // Java's `d` (UNIX_LINES): `(?d)a$` does not match `a\r`.
-  check("$", "d", Java)(Assert(ChompTextEnd(LT.LF)))
-  check("(?d)^(?-d)^", "m", Java)(
+  check("$", "d", Java())(Assert(ChompTextEnd(LT.LF)))
+  check("(?d)^(?-d)^", "m", Java())(
     Sequence(Empty, Assert(LineBegin(LT.LF, Never)), Empty, Assert(LineBegin(LT.Java, Never)))
   )
 
@@ -104,19 +104,19 @@ class BuildingContextSuite extends munit.FunSuite with IRHelper:
     val begin = d match
       case JavaScript                          => LineBegin(LT.JavaScript, AfterTerminator)
       case DotNet | _: Python | _: PythonRegex => LineBegin(LT.LF, AfterTerminator)
-      case Java                                => LineBegin(LT.Java, Never)
+      case _: Java                             => LineBegin(LT.Java, Never)
       case PCRE | _: Perl | _: Ruby            => LineBegin(LT.LF, InputBegin)
-      case ICU                                 => LineBegin(LT.ICU, InputBegin)
+      case _: ICU                              => LineBegin(LT.ICU, InputBegin)
       case _: BoostRegex                       => LineBegin(LT.BoostRegexChar, AfterTerminator)
     Sequence(Assert(begin), Assert(if d == Ruby() || d.isBoostRegex then begin else TextBegin))
   )
   // `(?:(?m))^a` does not match `b\na`, but `(?:(?m)x|^)a` matches it.
   check("(?:(?m))^", "", DotNet, PCRE, Perl())(Sequence(Empty, Assert(TextBegin)))
-  checkWith("(?:(?m)|^)", "", DotNet, Java, PCRE, Perl())(d =>
+  checkWith("(?:(?m)|^)", "", DotNet, Java(), PCRE, Perl())(d =>
     val begin = d match
-      case DotNet => LineBegin(LT.LF, AfterTerminator)
-      case Java   => LineBegin(LT.Java, Never)
-      case _      => LineBegin(LT.LF, InputBegin)
+      case DotNet  => LineBegin(LT.LF, AfterTerminator)
+      case _: Java => LineBegin(LT.Java, Never)
+      case _       => LineBegin(LT.LF, InputBegin)
     IRNodeData.Disjunction(Empty, Assert(begin))
   )
   check("(?-m:^)", "m", DotNet, PCRE, Perl())(Assert(TextBegin))
@@ -130,18 +130,18 @@ class BuildingContextSuite extends munit.FunSuite with IRHelper:
 
   def any(s: String, flags: String, dialect: Dialect): IRNodeData = Chars(build(s, flags, dialect).universe)
 
-  checkChars("a(?i)b(?-i)c", "", DotNet, Java, PCRE, Perl())(_ => Seq(char('a'), caseless('b'), char('c')))
+  checkChars("a(?i)b(?-i)c", "", DotNet, Java(), PCRE, Perl())(_ => Seq(char('a'), caseless('b'), char('c')))
   checkChars("a(?i:b)c", "", All*)(_ => Seq(char('a'), caseless('b'), char('c')))
-  checkChars("(?:a(?i)b|c)d", "", DotNet, Java, PCRE, Perl())(_ =>
+  checkChars("(?:a(?i)b|c)d", "", DotNet, Java(), PCRE, Perl())(_ =>
     Seq(char('a'), caseless('b'), caseless('c'), char('d'))
   )
   checkChars("(?i)a|b", "", Python())(_ => Seq(caseless('a'), caseless('b')))
   // Ruby's `m` is dot-all: `(?m:.)` matches `\n`.
   checkChars(".(?m:.)", "", Ruby())(d => charsIn(".", "", d) :+ any(".", "", d))
   checkChars(".", "m", Ruby())(d => Seq(any(".", "", d)))
-  checkChars(".", "s", DotNet, Java, JavaScript, PCRE, Perl(), Python())(d => Seq(any(".", "", d)))
-  checkChars(".", "m", DotNet, Java, JavaScript, PCRE, Perl(), Python())(d => charsIn(".", "", d))
-  checkChars(".(?d).", "", Java)(d => charsIn(".", "", d) ++ charsIn(".", "d", d))
+  checkChars(".", "s", DotNet, Java(), JavaScript, PCRE, Perl(), Python())(d => Seq(any(".", "", d)))
+  checkChars(".", "m", DotNet, Java(), JavaScript, PCRE, Perl(), Python())(d => charsIn(".", "", d))
+  checkChars(".(?d).", "", Java())(d => charsIn(".", "", d) ++ charsIn(".", "d", d))
   checkChars("(*ANY).", "", PCRE)(_ =>
     Seq(Chars(UnitMode.Byte.universe.diff(CharSet.of(0x0a, 0x0b, 0x0c, 0x0d, 0x85))))
   )
@@ -149,10 +149,10 @@ class BuildingContextSuite extends munit.FunSuite with IRHelper:
   // Unicode modes.
   test("IRCharFlagSet: the defaults"):
     assertEquals(flagsOf(JavaScript, "v").unicodeSets, true)
-    assertEquals(flagsOf(Java).unicodeCase, false)
-    assertEquals(flagsOf(Java, "u").unicodeCase, true)
-    assertEquals(flagsOf(Java, "U").unicodeCase, true)
-    assertEquals(flagsOf(Java, "U").unicodeClass, true)
+    assertEquals(flagsOf(Java()).unicodeCase, false)
+    assertEquals(flagsOf(Java(), "u").unicodeCase, true)
+    assertEquals(flagsOf(Java(), "U").unicodeCase, true)
+    assertEquals(flagsOf(Java(), "U").unicodeClass, true)
     assertEquals(flagsOf(PCRE).unicodeClass, false)
     // PHP's `u` sets UCP as well as UTF: `\w` with `u` matches `é`.
     assertEquals(flagsOf(PCRE, "u").unicodeClass, true)

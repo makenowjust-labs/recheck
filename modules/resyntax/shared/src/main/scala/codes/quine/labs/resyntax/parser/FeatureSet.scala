@@ -915,8 +915,8 @@ object FeatureSet:
         readsLeadingCurlyAsLiteral = isPerl,
         maxRepeatCount = dialect match
           case Dialect.DotNet         => 2147483647L
-          case Dialect.Java           => 2147483647L
-          case Dialect.ICU            => 16777215L
+          case _: Dialect.Java        => 2147483647L
+          case _: Dialect.ICU         => 16777215L
           case Dialect.JavaScript     => Long.MaxValue
           case _: Dialect.BoostRegex  => Long.MaxValue
           case Dialect.PCRE           => 65535L

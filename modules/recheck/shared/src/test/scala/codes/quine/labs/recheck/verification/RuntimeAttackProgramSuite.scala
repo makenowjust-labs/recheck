@@ -174,12 +174,12 @@ class RuntimeAttackProgramSuite extends munit.FunSuite:
     assertEquals(line(bytes, "string"), "string = \"\\xE9\".b * 3 + \"\\x00\".b")
 
   test("RuntimeAttackProgram.generate: Java"):
-    val program = generate("f\"oo\\d\r", "iU", Dialect.Java)
+    val program = generate("f\"oo\\d\r", "iU", Dialect.Java())
     assertEquals(program.executor, JavaExecutor(programFile(program)))
     assertEquals(programFile(program).name, "RecheckRuntimeAttack.java")
     assertEquals(program.script, "iU\n00660022006f006f005c0064000d\n1:0078\n2:0079\n1:007a\n")
     assert(programFile(program).content.contains("catch (StackOverflowError | OutOfMemoryError e)"))
-    assertEquals(generate("", "cdimsuxU", Dialect.Java).script.linesIterator.next(), "cdimsuxU")
+    assertEquals(generate("", "cdimsuxU", Dialect.Java()).script.linesIterator.next(), "cdimsuxU")
     assert(programFile(program).content.contains("case 'c' -> Pattern.CANON_EQ;"))
 
   test("RuntimeAttackProgram.generate: .NET"):
@@ -194,7 +194,7 @@ class RuntimeAttackProgramSuite extends munit.FunSuite:
     assert(programFile(program).content.contains("'e' => RegexOptions.ECMAScript,"))
 
   test("RuntimeAttackProgram.generate: ICU"):
-    val program = generate("f\"oo\\d\r", "dimswx", Dialect.ICU)
+    val program = generate("f\"oo\\d\r", "dimswx", Dialect.ICU())
     assertEquals(program.executor, ICUExecutor(programFile(program)))
     assertEquals(programFile(program).name, "RecheckRuntimeAttack.cpp")
     assertEquals(program.script, "dimswx\n00660022006f006f005c0064000d\n1:0078\n2:0079\n1:007a\n")
@@ -236,16 +236,16 @@ class RuntimeAttackProgramSuite extends munit.FunSuite:
   test("RuntimeAttackProgram.generate: the data of Java and .NET"):
     val repeat =
       AttackPattern(Seq((UString.empty, UnitMode.CodePoint.decode("a"), 0)), UnitMode.CodePoint.decode("!"), 31)
-    assertEquals(generate("^a*$", "i", Dialect.Java, repeat).script, "i\n005e0061002a0024\n31:0061\n1:0021\n")
+    assertEquals(generate("^a*$", "i", Dialect.Java(), repeat).script, "i\n005e0061002a0024\n31:0061\n1:0021\n")
     // Java's data has the UTF-16 encoding of the code points, and .NET's has the UTF-16 code units as they are.
     val astral = AttackPattern(Seq((UString.empty, UnitMode.CodePoint.decode("😀"), 0)), UString.empty, 2)
-    assertEquals(generate("😀", "", Dialect.Java, astral).script, "-\nd83dde00\n2:d83dde00\n")
+    assertEquals(generate("😀", "", Dialect.Java(), astral).script, "-\nd83dde00\n2:d83dde00\n")
     val utf16 = AttackPattern(Seq((UString.empty, UString(0xd83d, 0xde00), 0)), UString.empty, 2)
     assertEquals(generate("😀", "", Dialect.DotNet, utf16).script, "-\nd83dde00\n2:d83dde00\n")
-    assertEquals(generate("", "", Dialect.Java, AttackPattern(Seq.empty, UString.empty, 0)).script, "-\n-\n")
+    assertEquals(generate("", "", Dialect.Java(), AttackPattern(Seq.empty, UString.empty, 0)).script, "-\n-\n")
     // A negative repeat count is zero.
     val negative = AttackPattern(Seq((UString.empty, UnitMode.CodePoint.decode("a"), -3)), UString.empty, 2)
-    assertEquals(generate("a", "i", Dialect.Java, negative).script, "i\n0061\n0:0061\n")
+    assertEquals(generate("a", "i", Dialect.Java(), negative).script, "i\n0061\n0:0061\n")
 
   test("RuntimeAttackProgram.generate: Perl"):
     val program = generate("f/o$", "ix", Dialect.Perl())
@@ -399,7 +399,7 @@ class RuntimeAttackProgramSuite extends munit.FunSuite:
     assertEquals(php.command, "php runtime-attack.php")
     assert(clue(php.content).startsWith("<?php\n// Run: php runtime-attack.php\necho "))
     // Java and .NET have the data in the program.
-    val java = script("foo", Dialect.Java)
+    val java = script("foo", Dialect.Java())
     assertEquals(java.command, "java --source 17 runtime-attack.java")
     assert(java.content.startsWith("// Run: java --source 17 runtime-attack.java\nimport "))
     assert(
@@ -410,7 +410,7 @@ class RuntimeAttackProgramSuite extends munit.FunSuite:
     assert(dotnet.content.startsWith("// Run: dotnet run runtime-attack.cs\nusing "))
     assert(clue(dotnet.content).contains("var lines = \"-\\n0066006f006f\\n1:0078\\n2:0079\\n1:007a\\n\".Split("))
     // ICU's program has the data in itself.
-    val icu = script("foo", Dialect.ICU)
+    val icu = script("foo", Dialect.ICU())
     assertEquals(
       icu.command,
       "c++ runtime-attack.cpp -o runtime-attack -licui18n -licuuc -licudata && ./runtime-attack"
@@ -433,11 +433,11 @@ class RuntimeAttackProgramSuite extends munit.FunSuite:
       "c++ runtime-attack.cpp -o runtime-attack -licui18n -licuuc -licudata && ./runtime-attack"
     )
     // Java splits long data into literals, since a string constant has at most 65535 bytes.
-    val long = script("a" * 2500, Dialect.Java).content
+    val long = script("a" * 2500, Dialect.Java()).content
     assert(clue(long).contains("String[] lines = String.join(\"\", \"-\\n00610061"))
     assert(long.contains("006100\", \"61\\n1:0078\\n2:0079\\n1:007a\\n\").split("))
     // ICU joins the literals of long data in C++.
-    val longICU = script("a" * 2500, Dialect.ICU).content
+    val longICU = script("a" * 2500, Dialect.ICU()).content
     assert(clue(longICU).contains("std::istringstream lines(std::string(\"-\\n00610061"))
     assert(longICU.contains("006100\"\n    \"61\\n1:0078\\n2:0079\\n1:007a\\n\"));"))
 
@@ -447,11 +447,11 @@ class RuntimeAttackProgramSuite extends munit.FunSuite:
       Dialect.Python(Dialect.Python.Type.Bytes),
       Dialect.PythonRegex(),
       Dialect.Ruby(),
-      Dialect.Java,
+      Dialect.Java(),
       Dialect.DotNet,
       Dialect.Perl(utf8 = false, source = PerlSource.String),
       Dialect.PCRE,
-      Dialect.ICU,
+      Dialect.ICU(),
       Dialect.BoostRegex()
     )
     assertEquals(
