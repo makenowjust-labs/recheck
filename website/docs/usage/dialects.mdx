@@ -74,6 +74,53 @@ The ESLint plugin (`eslint-plugin-redos`) checks JavaScript regular expressions 
 | [`icu`](dialects/icu.mdx)                   | ICU4C 79.1 regular expressions                 | `utf16-code-point`                                 |
 | [`boost-regex`](dialects/boost-regex.mdx)   | Boost.Regex 1.92.0 of the perl syntax          | `byte` (`char`), or `scalar-value` (`u32regex`)    |
 
+## Usage of the Pattern
+
+How a program uses a regular expression changes the time of the matching, and the `usage` setting of a dialect tells it.
+It is one of the following.
+
+- `match` (default) searches for the first match from each position of the input (e.g. Python's `search`).
+- `prefix-match` tries a match only at the start of the input (e.g. Python's `match`), as `\A(?:...)` does.
+- `full-match` takes only a match of the whole input (e.g. Python's `fullmatch`), as `\A(?:...)\z` does.
+
+A full match may take exponential time where a search finishes at once (e.g. `(a|a)*` against `'a' * 31 + '!'`), and a prefix match may take linear time where a search takes quadratic time (e.g. `a*b` against `'a' * 30000`).
+
+The `java`, `python`, `python-regex`, `icu` and `boost-regex` dialects have the three usages, and `ruby` has `match` and `prefix-match`.
+Each dialect's page tells the API of each usage.
+The other dialects have no API of these matches, so write the anchors in the pattern (e.g. `^(?:...)$` in JavaScript, or `\A(?:...)\z` in .NET, Perl and PCRE), or use JavaScript's `y` flag or PCRE's `A` modifier for a prefix match.
+
+<Tabs>
+<TabItem value="cli" label="CLI">
+
+```console
+$ recheck --dialect=python --usage=full-match '/(a|a)*/'
+```
+
+</TabItem>
+<TabItem value="js" label="JavaScript">
+
+```tsx
+import { check } from "recheck";
+
+await check("(a|a)*", "", {
+  dialect: { name: "python", usage: "full-match" },
+});
+```
+
+</TabItem>
+<TabItem value="scala" label="Scala">
+
+```scala
+import codes.quine.labs.recheck.ReDoS
+import codes.quine.labs.recheck.parameters.Parameters
+import codes.quine.labs.resyntax.dialect.Dialect
+
+ReDoS.check("(a|a)*", "", Parameters(dialect = Dialect.Python(usage = Dialect.Python.Usage.FullMatch)))
+```
+
+</TabItem>
+</Tabs>
+
 ## Matching Units
 
 A (matching) unit is what a pattern reads as one character: `.` matches exactly one unit.

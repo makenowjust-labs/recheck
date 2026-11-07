@@ -10,13 +10,20 @@ Describes how `recheck` checks a regular expression of the `boost-regex` dialect
 
 ## Engine
 
-`recheck` follows the syntax and the semantics of the perl syntax of Boost.Regex (`boost::regex_constants::perl`, which is the default and the same as `ECMAScript`), searched by `regex_search` with `match_default` and the given match flags (see [Flags and Units](#flags-and-units)).
+`recheck` follows the syntax and the semantics of the perl syntax of Boost.Regex (`boost::regex_constants::perl`, which is the default and the same as `ECMAScript`), searched by `regex_search` with `match_default` and the given match flags (see [Flags and Units](#flags-and-units)) unless `usage` tells another call.
 The POSIX syntaxes (e.g. `extended` and `basic`) are not supported.
 
 ## Settings
 
 - `type` is the character type of the pattern and its input: `char` (default) for `boost::regex`, or `u32regex` for `boost::u32regex`, which uses ICU.
   `wchar_t` (`boost::wregex`) is not supported.
+- `usage` is how the program uses the pattern (see [Usage of the Pattern](../dialects.mdx#usage-of-the-pattern)), one of the following.
+
+| `usage`           | API                                                        |
+| ----------------- | ---------------------------------------------------------- |
+| `match` (default) | `regex_search` (`u32regex_search`)                         |
+| `prefix-match`    | `regex_search` (`u32regex_search`) with `match_continuous` |
+| `full-match`      | `regex_match` (`u32regex_match`)                           |
 
 <Tabs>
 <TabItem value="cli" label="CLI">
@@ -24,6 +31,7 @@ The POSIX syntaxes (e.g. `extended` and `basic`) are not supported.
 ```console
 $ recheck --dialect=boost-regex '/^(a|a)*$/'
 $ recheck --dialect=boost-regex --boost-regex-type=u32regex '/^(a|a)*$/'
+$ recheck --dialect=boost-regex --usage=full-match '/(a|a)*/'
 ```
 
 </TabItem>
@@ -35,6 +43,9 @@ import { check } from "recheck";
 await check("^(a|a)*$", "", { dialect: "boost-regex" });
 await check("^(a|a)*$", "", {
   dialect: { name: "boost-regex", type: "u32regex" },
+});
+await check("(a|a)*", "", {
+  dialect: { name: "boost-regex", usage: "full-match" },
 });
 ```
 
@@ -48,6 +59,7 @@ import codes.quine.labs.resyntax.dialect.Dialect
 
 ReDoS.check("^(a|a)*$", "", Parameters(dialect = Dialect.BoostRegex()))
 ReDoS.check("^(a|a)*$", "", Parameters(dialect = Dialect.BoostRegex(Dialect.BoostRegex.Type.U32Regex)))
+ReDoS.check("(a|a)*", "", Parameters(dialect = Dialect.BoostRegex(usage = Dialect.BoostRegex.Usage.FullMatch)))
 ```
 
 </TabItem>
@@ -106,6 +118,7 @@ The following constructs are not supported, and they are reported as `unsupporte
 - `recheck` does not reproduce the following behaviors of Boost.Regex.
   - A back-reference inside its own group matches the empty string, since Boost.Regex sets only the start of the capture on entering the group (e.g. `^(a\1?){4}$` does not match `"aaaaaaaaaa"`); `recheck` matches the capture of the previous iteration.
   - The captures in an atomic group or a look-ahead are not restored on backtracking (e.g. `(?>(a))b|\1` matches `"ac"`); `recheck` restores them.
+  - `regex_match` fails when `\K` moves the start of the match from the start of the input, without trying another match (e.g. `a\Kb|ab` does not match `"ab"`); `recheck` takes it as a match, which takes the same time.
   - In `u32regex`, the line terminators and `\v` are compared by the low 16 bits of a code point (e.g. U+12028 is a line terminator); `recheck` compares the code points.
   - In `u32regex`, `[[:print:]]` matches `\t`, `\n` and the other spaces of ICU's `u_isspace` too; `recheck` matches the characters out of the general category `C`.
   - The negated escape classes in a class are joined before the negation (e.g. `[\D\W]` does not match `"a"`); `recheck` joins them as the other items.
@@ -115,7 +128,7 @@ The following constructs are not supported, and they are reported as `unsupporte
 ## Runtime-Attack Verification
 
 - Command: `c++ <file>.cpp -o <file>` once, with `-licui18n -licuuc -licudata` after it for `u32regex`, and then the compiled program.
-- Matching: `regex_search` with `match_results` (`u32regex_search` for `u32regex`), `match_default` and the given match flags, with Boost.Regex's default limits.
+- Matching: `regex_search`, `regex_search` with `match_continuous`, or `regex_match`, as `usage` tells (`u32regex_search` or `u32regex_match` for `u32regex`), with `match_results`, the given match flags and Boost.Regex's default limits.
 - Engine limits: `error_complexity`.
 - Engine errors: `error_stack`, `std::bad_alloc`.
 
