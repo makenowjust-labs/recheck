@@ -310,6 +310,12 @@ class IRPropertyLookupSuite extends munit.FunSuite with IRHelper:
     )
   do chars(s"\\p{$name}", "", Perl())(expected)
 
+  test("IRPropertyLookup.isPerlUserDefinedName"):
+    for name <- Seq("IsVowel", "InKana", "Is_", "main::IsVowel", "Foo::Bar::In_X") do
+      assert(IRPropertyLookup.isPerlUserDefinedName(name), name)
+    for name <- Seq("Is", "isVowel", "IS_X", "Is-Vowel", "Is Vowel", "Is\u00c9", "utf8::IsAlpha", "::IsFoo", "1::IsFoo")
+    do assert(!IRPropertyLookup.isPerlUserDefinedName(name), name)
+
   // Perl's `Age`, `Present_In` and the binary properties with a value
   chars("\\p{Age=6.0}", "", Perl())(value(PropertyTable.Age, "6.0"))
   chars("\\p{In=6.0}", "", Perl())(PropertyTable.presentIn(PropertyTable.Age.value("6.0").get))

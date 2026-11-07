@@ -179,6 +179,96 @@ class EngineBehaviorSuite extends munit.FunSuite with RuntimeHelper:
       perlSource <- Seq(PerlSource.Literal, PerlSource.String)
     do check(source, Dialect.Perl(utf8, perlSource))
 
+  /** Returns the code points of the set up to the maximum as ranges (e.g. `41-5a,61`). */
+  def ranges(set: CharSet, max: Int): String =
+    set
+      .intersect(CharSet.range(0, max))
+      .intervals
+      .map((start, end) => if start == end - 1 then f"$start%x" else f"$start%x-${end - 1}%x")
+      .mkString(",")
+
+  /** Returns a Perl program printing the code points up to the maximum that each pattern matches as ranges, where
+    * `upgrade` makes the strings UTF-8, or `error` for a pattern that Perl rejects.
+    */
+  def perlRanges(sources: Seq[String], max: Int, upgrade: Boolean): String =
+    val patterns = sources.map(s => AttackPatternStyle.Perl.literal(UnitMode.CodePoint.decode(s)))
+    s"""|no warnings;
+        |for my $$source (${patterns.mkString(", ")}) {
+        |  my $$p = $$source;
+        |  utf8::upgrade($$p) if ${if upgrade then 1 else 0};
+        |  my $$r = eval { qr/\\A(?:$$p)\\z/ };
+        |  if (!$$r) { print "case:error\\n"; next }
+        |  my @rs; my $$start;
+        |  for my $$c (0..$max) {
+        |    my $$s = chr($$c);
+        |    utf8::upgrade($$s) if ${
+         if upgrade then 1 else 0
+       };
+        |    if ($$s =~ $$r) { $$start //= $$c }
+        |    elsif (defined $$start) { push @rs, [$$start, $$c - 1]; undef $$start }
+        |  }
+        |  push @rs, [$$start, $max] if defined $$start;
+        |  print 'case:' . join(',', map { $$_->[0] == $$_->[1] ? sprintf('%x', $$_->[0]) : sprintf('%x-%x', @$$_) } @rs) . "\\n";
+        |}
+        |""".stripMargin
+
+  // Checked with Perl.
+  runtimeTest("Perl: extended bracketed character classes", "perl"):
+    val sources = Seq(
+      "(?[ [a-z] - [aeiou] ])",
+      "(?[ [a-c] ^ [b-d] & [c] ])",
+      "(?[ [a] + [b] | [c] - [b] ])",
+      "(?[ ! [a] & [\\x00-\\x7F] ])",
+      "(?[ !! [a] ])",
+      "(?[ ( [a-c] - [b] ) + [x] ])",
+      "(?[ [:word:] - [:^lower:] ])",
+      "(?[ [:foo:] ])",
+      "(?[ [ ^ a ] & [ab] ])",
+      "(?[ [a] # c\n + [b] (?#d) ])",
+      "(?[ \\x61 - \\x63 ])",
+      "(?[ \\p{Lu} & [A-Ca-c] ])",
+      "(?[ \\h + \\v ])",
+      "(?[ [\\x00-\\xFF] & [:^print:] ])",
+      "(?i)(?[ [a] & [A] ])",
+      "(?i)(?[ [\\xDF] ])",
+      "(?i)(?[ [k] + [s] ])",
+      "(?iaa)(?[ [k] + [s] ])",
+      "(?i)(?[ \\p{Lu} & [a-c] ])",
+      "(?i)(?[ [:upper:] & [a-c] ])",
+      "(?a)(?[ \\w ])",
+      "(?l)(?[ \\w ])",
+      "(?il)(?[ [\\xE0] ])",
+      "(?[ \\w ])",
+      "(?[ [a] ])?\\w",
+      "(?[ (?^i:(?[ [a] ])) & [A] ])",
+      "(?i)(?[ (?^:(?[ [a] ])) ])",
+      "(?[ (?^a:(?[ \\w ])) ])",
+      "(?[ (?^:(?i)(?[ [a] ])) ])",
+      "(?[ (?^x: (?[ [a] ]) ) ])",
+      "(?[ a ])",
+      "(?[ [a] [b] ])",
+      "(?[ ([a] ])",
+      "(?[ [a] ] )",
+      "(?[ \\q ])",
+      "(?[ \\0 ])",
+      "(?[ \\x4 ])",
+      "(?[ [\\w-z] ])",
+      "(?[ \\N{U+0_0_4_1} ])",
+      "(?[ \\N{U+_41} ])",
+      "(?[ \\N{U+41_} ])",
+      "(?[ \\N{U+4__1} ])",
+      "(?[ (?^:[a]) ])",
+      "(?[ (?^:(?[ [a] ])(?^i)) ])",
+      "(?[ (?^:(*FAIL)(?[ [a] ])) ])",
+      "(?[ (?^:(?[ [a] ])(*FAIL)) ])"
+    )
+    for (utf8, max) <- Seq((true, 0x2ff), (false, 0xff)) do
+      val dialect = Dialect.Perl(utf8, PerlSource.String)
+      val model = sources.map: source =>
+        try ranges(chars(source, "", dialect), max)
+        catch case _: InvalidRegExpException => "error"
+      assertEquals(cases(PerlExecutor, perlRanges(sources, max, upgrade = utf8)), model, s"utf8: $utf8")
+
   def php(regexes: Seq[String], subjects: UString): String =
     val style = AttackPatternStyle.PHP(bytes = false)
     def literal(s: String): String = style.literal(UnitMode.CodePoint.decode(s))

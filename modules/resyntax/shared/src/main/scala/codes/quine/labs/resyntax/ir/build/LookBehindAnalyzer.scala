@@ -172,6 +172,7 @@ private[build] final class LookBehindAnalyzer(
           case _                            => None
       case NodeData.Caret() | NodeData.Dollar() => Some(Width(0, 0))
       case NodeData.Class(_, _)                 => Some(charWidth(Seq(IRBuilder.Atom(node.data, node))))
+      case NodeData.ExtendedClass(_)            => Some(Width(1, 1))
       case NodeData.Literal(_) | NodeData.ByteLiteral(_) | NodeData.UnicodeList(_) | NodeData.Expansion(_) =>
         widthOfSequence(atoms(node).map(atom => Some(charWidth(Seq(atom)))))
       // ICU's `.` with `s` reads `\r\n` as one character.

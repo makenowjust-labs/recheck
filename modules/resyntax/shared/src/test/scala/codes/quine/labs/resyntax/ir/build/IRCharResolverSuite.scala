@@ -38,6 +38,8 @@ class IRCharResolverSuite extends munit.FunSuite:
 
   def gc(name: String): CharSet = PropertyTable.GeneralCategory.value(name).get.set
 
+  val CompatibilityWord: CharSet = CompatibilityPropertyTable.Word
+
   /** Drops the empty nodes of inline flags, start options and case commands (e.g. `(?i)`). */
   def strip(data: IRNodeData): IRNodeData = data match
     case Sequence(nodes) =>
@@ -219,7 +221,7 @@ class IRCharResolverSuite extends munit.FunSuite:
 
     assert(!set("\\w").contains(0xe9))
     assert(set("(?u)\\w").contains(0xe9))
-    for switch <- Seq("\\x{100}?", "\\o{400}?", "\\p{L}?", "\\N{U+41}?", "\\N{LATIN SMALL LETTER A}?") do
+    for switch <- Seq("\\x{100}?", "\\o{400}?", "\\p{L}?", "\\N{U+41}?", "\\N{LATIN SMALL LETTER A}?", "(?[[a]])?") do
       assert(set(s"$switch\\w").contains(0xe9), switch)
     assert(!set("\\xFF?\\w").contains(0xe9))
     assert(!set("(?:(?u)a)?\\w").contains(0xe9))
@@ -692,6 +694,8 @@ class IRCharResolverSuite extends munit.FunSuite:
       ("(?-i:ß)", "i", 1),
       ("\\xDF", "i", 1),
       ("\\xDF|\\x{100}", "i", 2),
+      ("\\xDF|(?[[a]])", "i", 2),
+      ("(?[[\\xDF]])", "i", 1),
       ("\\N{U+DF}", "i", 2),
       ("[aß]", "i", 2),
       ("[ﬃa]", "i", 3),
@@ -875,6 +879,44 @@ class IRCharResolverSuite extends munit.FunSuite:
   test("IRBuilder.build: \\X does not depend on case-insensitivity"):
     for dialect <- Seq(Java(), Perl(), Ruby()) do
       assert(build("\\X", "i", dialect).node.equalsWithoutLoc(build("\\X", "", dialect).node))
+
+  // Perl's extended classes
+  chars("(?[ [a-z] - [aeiou] ])", "", Perl())(CharSet.range('a', 'z').diff(of("aeiou")))
+  chars("(?[ [a-c] ^ [b-d] ])", "", Perl())(of("ad"))
+  chars("(?[ [a] + [b] | [c] & [b-c] ])", "", Perl())(of("abc"))
+  chars("(?[ ! [a] & [ab] ])", "", Perl())(of("b"))
+  chars("(?[ ( [a-c] - [b] ) ])", "", Perl())(of("ac"))
+  chars("(?[ ! [^a] ])", "", Perl())(of("a"))
+  chars("(?[ ! [a] ])", "", Perl(utf8 = false))(CharSet.range(0, 0xff).diff(of("a")))
+  chars("(?[ [ a b ] ])", "", Perl())(of("ab"))
+  chars("(?[ [ a\t- c ] ])", "", Perl())(of("abc"))
+  // A source read by its bytes has the bytes of a non-ASCII character in a bracketed class.
+  chars("(?[ [é] ])", "", Perl(utf8 = false))(CharSet.of(0xc3, 0xa9))
+  chars("(?[ [aé-ü] ])", "", Perl(utf8 = false))(of("a").union(CharSet.range(0xa9, 0xc3)))
+  // The operands fold before the operations, and no operand matches a folding to several characters.
+  chars("(?[ [a] & [A] ])", "i", Perl())(of("aA"))
+  checkSet("(?[ [\\xDF] ])", "i", Perl())(set => set.contains(0xdf) && set.contains(0x1e9e) && !set.contains('s'))
+  chars("(?[ [k] ])", "iaa", Perl())(of("kK"))
+  chars("(?[ \\p{Lu} & [a-c] ])", "i", Perl())(of("abcABC"))
+  // The operands use Unicode rules under `d` and `l`, but keep the ASCII rules of `a`.
+  chars("(?[ \\w & [\\x80-\\xFF] ])", "", Perl(utf8 = false))(CompatibilityWord.intersect(CharSet.range(0x80, 0xff)))
+  chars("(?[ \\w & [\\x80-\\xFF] ])", "l", Perl())(CompatibilityWord.intersect(CharSet.range(0x80, 0xff)))
+  chars("(?[ \\w & [\\x80-\\xFF] ])", "a", Perl())(CharSet.empty)
+  chars("(?[ [\\xE0] ])", "il", Perl())(of("\u00c0\u00e0"))
+  // An interpolated extended class has the flags of its group.
+  chars("(?[ (?^i:(?[ [a] ])) & [A] ])", "", Perl())(of("A"))
+  chars("(?[ (?^:(?[ [a] ])) & [A] ])", "i", Perl())(of("a"))
+  chars("(?[ (?^:(?i)(?[ [a] ])) ])", "", Perl())(of("aA"))
+  // A name that may be a user-defined property is looked up on compiling, which IR does not know.
+  unsupported("(?[ \\p{IsAlpha} ])", "", Perl())
+  unsupported("(?[ [\\P{main::InFoo}] ])", "", Perl())
+  unsupported("(?[ \\P{IsAlpha} ])", "", Perl())
+  unsupported("(?[ \\p{main::IsFoo} ])", "", Perl())
+  unsupported("(?[ \\N{DIGIT ONE} ])", "", Perl())
+  chars("(?[ \\p{isalpha} & [a1] ])", "", Perl())(of("a"))
+  chars("(?[ \\p{Script=Latin} & [a1] ])", "", Perl())(of("a"))
+  chars("(?[ \\pL & [a1] ])", "", Perl())(of("a"))
+  chars("(?[ [\\p{Alpha}] & [a1] ])", "", Perl())(of("a"))
 
   test("IRCharResolver.prune"):
     val a = IRNode(Chars(CharSet.single('a')))

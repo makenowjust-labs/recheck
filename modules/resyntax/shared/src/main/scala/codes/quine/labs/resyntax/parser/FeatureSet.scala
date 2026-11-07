@@ -365,6 +365,8 @@ object FeatureSet:
       hasClassPOSIXWordBoundary: Boolean,
       // .NET
       hasClassSubtraction: Boolean,
+      // Perl
+      hasExtendedClass: Boolean,
       // python-regex
       hasPythonRegexClass: Boolean,
       // python-regex (with `V1`)
@@ -413,6 +415,7 @@ object FeatureSet:
         hasBackslashQuoteSet = isJavaScript && flagSet.unicodeSets,
         hasClassPOSIXWordBoundary = isBoostRegex || isPCRE,
         hasClassSubtraction = isDotNet,
+        hasExtendedClass = isPerl,
         hasPythonRegexClass = isPythonRegex,
         hasClassSetOperator = isPythonRegex && flagSet.version1,
         treatsBackReferenceBackslashInClassAsLiteral = isPCRE || isPerl || isRuby,

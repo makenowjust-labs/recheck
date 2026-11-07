@@ -9,6 +9,8 @@ import codes.quine.labs.resyntax.ast.BacktrackStrategy
 import codes.quine.labs.resyntax.ast.ClassItemData
 import codes.quine.labs.resyntax.ast.EscapeClassKind
 import codes.quine.labs.resyntax.ast.EscapeStyle
+import codes.quine.labs.resyntax.ast.ExtendedClassItem
+import codes.quine.labs.resyntax.ast.ExtendedClassOperatorKind
 import codes.quine.labs.resyntax.ast.NodeData
 import codes.quine.labs.resyntax.ast.Quantifier
 import codes.quine.labs.resyntax.ast.QuoteLiteral
@@ -31,14 +33,18 @@ import codes.quine.labs.resyntax.ir.build.IRCharResolver.*
   * universe of the mode, which has the characters of the input.
   *
   * With `perlUnicodeRules`, a Perl pattern uses Unicode rules even under `/d` (a UTF-8 pattern, or one with a code
-  * point above `U+00FF`, `\p{...}`, `\N{...}` or `\b{...}`). With `readsSourceBytes`, the engine reads the source by
-  * its UTF-8 bytes, so a non-ASCII character written in the source is its bytes.
+  * point above `U+00FF`, `\p{...}`, `\N{...}`, `\b{...}` or an extended bracketed character class). With
+  * `readsSourceBytes`, the engine reads the source by its UTF-8 bytes, so a non-ASCII character written in the source
+  * is its bytes.
+  *
+  * `charFlagsOf` gives the flags at a character-level node, which an extended class interpolated in another uses.
   */
 private[build] final class IRCharResolver(
     featureSet: IRFeatureSet,
     mode: UnitMode,
     perlUnicodeRules: Boolean,
-    readsSourceBytes: Boolean
+    readsSourceBytes: Boolean,
+    charFlagsOf: SyntaxNode => Option[IRCharFlagSet]
 ):
 
   private val universe = mode.universe
@@ -134,6 +140,7 @@ private[build] final class IRCharResolver(
       node.data match
         case NodeData.Dot()                                      => dot(flags)
         case NodeData.Class(invert, _)                           => klass(invert, node.child(0), flags, node.loc)
+        case NodeData.ExtendedClass(_)                           => chars(extendedClass(node.child(0), flags))
         case NodeData.Backslash(BackslashKind.EscapeClass(kind)) =>
           val data = escapeClass(kind, flags, node.loc)
           if isProperty(kind) then withRubyFoldings(data, flags, node.loc) else data
@@ -953,6 +960,66 @@ private[build] final class IRCharResolver(
     val restricted = set.intersect(universe)
     if flags.ignoreCase && featureSet.closesCaselessClassPOSIX then equivalence(flags).closure(restricted)
     else restricted
+
+  // ---------------------------------------------------------------------------------------------------------------
+  // Perl's extended classes
+
+  /** Evaluates Perl's extended bracketed character class (perlrecharclass "Extended Bracketed Character Classes").
+    *
+    * Its operands use Unicode rules under `d` and `l`, and they match no folding to several characters (e.g. `[ß]` does
+    * not match `ss` under `i`).
+    */
+  private def extendedClass(node: SyntaxNode, flags: IRCharFlagSet): CharSet =
+    node.extendedItem match
+      case ExtendedClassItem.Operand(item) =>
+        validateDefinedProperty(item)
+        val operandFlags = flags.charset match
+          case IRCharset.Default | IRCharset.Locale => flags.copy(charset = IRCharset.Unicode)
+          case _                                    => flags
+        given ClassLocations = ClassLocations(node.child(0), node.loc)
+        classItem(item, operandFlags).chars.intersect(universe)
+      case ExtendedClassItem.Interpolation(_) =>
+        val inner = interpolatedClass(node.child(0))
+        // The capture analysis records the flags at every extended class.
+        // $COVERAGE-OFF$
+        val innerFlags = charFlagsOf(inner).getOrElse(throw new IllegalStateException(s"No flags: $inner"))
+        // $COVERAGE-ON$
+        extendedClass(inner.child(0), innerFlags)
+      case ExtendedClassItem.Operation(kind, _, _) =>
+        val l = extendedClass(node.child(0), flags)
+        val r = extendedClass(node.child(1), flags)
+        kind match
+          case ExtendedClassOperatorKind.Ampersand                            => l.intersect(r)
+          case ExtendedClassOperatorKind.Plus | ExtendedClassOperatorKind.Bar => l.union(r)
+          case ExtendedClassOperatorKind.Minus                                => l.diff(r)
+          case ExtendedClassOperatorKind.Caret                                => l.union(r).diff(l.intersect(r))
+      case ExtendedClassItem.Complement(_) => extendedClass(node.child(0), flags).complement(universe)
+      case ExtendedClassItem.Paren(_)      => extendedClass(node.child(0), flags)
+
+  /** Returns the extended class node in the group of an interpolated extended class (e.g. `(?^u:(?[ \p{Thai} ]))`). */
+  private def interpolatedClass(node: SyntaxNode): SyntaxNode =
+    node.data match
+      case NodeData.Group(_, _) => interpolatedClass(node.child(0))
+      case NodeData.Sequence(_) =>
+        interpolatedClass(node.dataChildren.filterNot(_.data.isInstanceOf[NodeData.Command]).head)
+      case _ => node
+
+  /** Validates the properties in an operand of Perl's extended class, where a name that may be a user-defined property
+    * (e.g. `\p{IsVowel}`) must be defined on compiling, which IR does not know.
+    */
+  private def validateDefinedProperty(item: ClassItemData): Unit =
+    item match
+      case ClassItemData.ClassUnion(items)         => items.foreach(validateDefinedProperty)
+      case ClassItemData.ClassNest(_, item)        => validateDefinedProperty(item)
+      case ClassItemData.ClassBackslashClass(kind) =>
+        val name = kind match
+          case EscapeClassKind.UnicodeProperty(name)                                         => Some(name)
+          case EscapeClassKind.NonUnicodeProperty(name)                                      => Some(name)
+          case EscapeClassKind.UnicodePropertyValue(name, value) if value.startsWith(":")    => Some(s"$name:$value")
+          case EscapeClassKind.NonUnicodePropertyValue(name, value) if value.startsWith(":") => Some(s"$name:$value")
+          case _                                                                             => None
+        if name.exists(IRPropertyLookup.isPerlUserDefinedName) then throw new NotModeledException
+      case _ => ()
 
 private[build] object IRCharResolver:
 

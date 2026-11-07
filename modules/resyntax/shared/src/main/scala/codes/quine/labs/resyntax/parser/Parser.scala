@@ -20,6 +20,8 @@ import codes.quine.labs.resyntax.ast.CommandKind
 import codes.quine.labs.resyntax.ast.ConditionalTest
 import codes.quine.labs.resyntax.ast.EscapeClassKind
 import codes.quine.labs.resyntax.ast.EscapeStyle
+import codes.quine.labs.resyntax.ast.ExtendedClassItem
+import codes.quine.labs.resyntax.ast.ExtendedClassOperatorKind
 import codes.quine.labs.resyntax.ast.FlagSet
 import codes.quine.labs.resyntax.ast.FlagSetDiff
 import codes.quine.labs.resyntax.ast.Green
@@ -85,7 +87,9 @@ object Parser:
       verboseMore: Boolean,
       unixLines: Boolean,
       allowsDuplicatedGroupName: Boolean,
-      explicitCapture: Boolean
+      explicitCapture: Boolean,
+      // Perl's `use re 'strict'`, which applies in an extended bracketed character class.
+      strict: Boolean
   )
 
   private[parser] object ParsingContext:
@@ -96,7 +100,8 @@ object Parser:
       verboseMore = featureSet.comment.verboseMore,
       unixLines = featureSet.unixLines,
       allowsDuplicatedGroupName = featureSet.group.allowsDuplicatedGroupName,
-      explicitCapture = featureSet.group.explicitCapture
+      explicitCapture = featureSet.group.explicitCapture,
+      strict = false
     )
 
   /** Parses the source in the dialect, and returns its syntax tree, whose root has the source as its text, with how the
@@ -1015,7 +1020,8 @@ private[parser] final class Parser(
       case 'C' =>
         parseCalloutGroup(stack, start)
       case _ =>
-        if featureSet.inlineFlag.allowsInlineFlagSign then parseSignedInlineFlagGroup(stack, start)
+        if featureSet.charClass.hasExtendedClass && currentChar == '[' then parseExtendedClass(stack, start)
+        else if featureSet.inlineFlag.allowsInlineFlagSign then parseSignedInlineFlagGroup(stack, start)
         else parseInlineFlagGroup(stack, start)
 
   private def parseNonCaptureGroup(stack: mutable.Stack[Parsed[NodeData]], start: Int): Unit =
@@ -2828,6 +2834,11 @@ private[parser] final class Parser(
       val value = parseBracedCodePoint(16)
       return BackslashKind.Escape(EscapeStyle.HexBracket, value)
 
+    if context.strict then
+      val digits = source.slice(offset, offset + 3).takeWhile(isHexDigit(_)).length
+      assert(digits >= 2, "Non-hex character")
+      assert(digits == 2, "Use \\x{...} for more than two hex characters")
+
     if !isHexDigit then
       if featureSet.escape.allowsBackslashXWithoutDigit then return BackslashKind.Escape(EscapeStyle.Hex0, 0x00)
       assert(featureSet.escape.allowsBrokenBackslashHex, "Invalid backslash escape")
@@ -3081,6 +3092,9 @@ private[parser] final class Parser(
 
     val size = if currentChar <= '3' || !featureSet.escape.limitsOctalTo0377ByDigits then 3 else 2
     val start = offset
+    if context.strict then
+      val digits = source.slice(offset, offset + 4).takeWhile(isOctalDigit(_)).length
+      assert(digits == 3, "Need exactly 3 octal digits")
     val value = parseOctalDigits(size)
     if value > 0xff && !featureSet.escape.allowsOctalAbove0377 then fail("Octal escape value too large", start)
     BackslashKind.Escape(EscapeStyle.BareOctal, value)
@@ -3236,6 +3250,7 @@ private[parser] final class Parser(
   private def parseBackslashUnknown(): BackslashKind =
     assert(!isEnd, "Invalid backslash escape")
     val value = currentCodePoint
+    assert(!(context.strict && (isAlphabetic || isDigit)), "Unrecognized escape")
 
     if isAlphabetic then assert(featureSet.escape.allowsAlphabeticUnknownBackslash, "Invalid backslash escape")
     else if isDotNetWord(value) then assert(featureSet.escape.allowsWordUnknownBackslash, "Invalid backslash escape")
@@ -3532,9 +3547,9 @@ private[parser] final class Parser(
         if !isCollatingRange then
           if !begin.isInstanceOf[ClassItemData.ClassValue] then
             if !begin.isInstanceOf[ClassItemData.ClassNest] then
-              assert(featureSet.charClass.allowsBrokenClassRangeBegin, "Invalid class range", start)
+              assert(featureSet.charClass.allowsBrokenClassRangeBegin && !context.strict, "Invalid class range", start)
           else if !end.isInstanceOf[ClassItemData.ClassNest] then
-            assert(featureSet.charClass.allowsBrokenClassRangeEnd, "Invalid class range", start)
+            assert(featureSet.charClass.allowsBrokenClassRangeEnd && !context.strict, "Invalid class range", start)
 
         addClassPart(seq, part)
         if featureSet.charClass.consumesBrokenClassRange || isCollatingRange then
@@ -3783,6 +3798,7 @@ private[parser] final class Parser(
   private def parseClassBackslash(start: Int): ClassPart =
     next()
     if isLiteralBackslashInClass then
+      assert(!context.strict, "Unrecognized escape")
       val kind = BackslashKind.Unknown(currentChar.toInt)
       next()
       return leaf(start)(ClassItemData.ClassBackslashValue(kind)(_))
@@ -4307,6 +4323,181 @@ private[parser] final class Parser(
         val items = values.map(value => node(offset, offset)(ClassItemData.ClassLiteral(value)(_)))
         ClassList(items.toVector, isUnicodeList = false, start, offset)
 
+  /** Parses Perl's extended bracketed character class after `(?` (e.g. `(?[ [a-z] - [aeiou] ])`).
+    *
+    * Perl reads it with `xx` and under `use re 'strict'`, and skips white space and comments between its items.
+    */
+  private def parseExtendedClass(stack: mutable.Stack[Parsed[NodeData]], start: Int): Unit =
+    val outer = context
+    next()
+    val item = protectContext:
+      context = context.copy(inClass = true, verboseMore = true, strict = true)
+      nest(start)(parseExtendedClassItem(outer))
+    assert(!isEnd, "Syntax error in (?[...])")
+    assert(currentChar != ')', "Unexpected ')'")
+    assert(currentChar == ']', "Unexpected character")
+    assert(source.startsWith("])", offset), "Unexpected ']' with no following ')' in (?[...")
+    reset(offset + 2)
+    stack.push(node(start, children = Seq(item))(NodeData.ExtendedClass(item.green)(_)))
+
+  /** Parses the operations of the lowest precedence in Perl's extended class, which are left-associative. */
+  private def parseExtendedClassItem(outer: ParsingContext): Parsed[ExtendedClassItem] =
+    val savedDepth = depth
+    var item = parseExtendedClassTerm(outer)
+    var continue = true
+    while continue do
+      extendedClassOperatorKind.filter(_ != ExtendedClassOperatorKind.Ampersand) match
+        case Some(kind) =>
+          enter(offset)
+          next()
+          item = extendedClassOperation(kind, item, parseExtendedClassTerm(outer))
+        case None => continue = false
+    depth = savedDepth
+    item
+
+  /** Parses the intersections in Perl's extended class, which take precedence over the other operations. */
+  private def parseExtendedClassTerm(outer: ParsingContext): Parsed[ExtendedClassItem] =
+    val savedDepth = depth
+    var item = parseExtendedClassUnary(outer)
+    while !isEnd && currentChar == '&' do
+      enter(offset)
+      next()
+      item = extendedClassOperation(ExtendedClassOperatorKind.Ampersand, item, parseExtendedClassUnary(outer))
+    depth = savedDepth
+    item
+
+  private def extendedClassOperation(
+      kind: ExtendedClassOperatorKind,
+      left: Parsed[ExtendedClassItem],
+      right: Parsed[ExtendedClassItem]
+  ): Parsed[ExtendedClassItem] =
+    node(left.start, right.end, Seq(left, right))(ExtendedClassItem.Operation(kind, left.green, right.green)(_))
+
+  private def extendedClassOperatorKind: Option[ExtendedClassOperatorKind] =
+    if isEnd then None
+    else
+      (currentChar: @switch) match
+        case '&' => Some(ExtendedClassOperatorKind.Ampersand)
+        case '+' => Some(ExtendedClassOperatorKind.Plus)
+        case '|' => Some(ExtendedClassOperatorKind.Bar)
+        case '-' => Some(ExtendedClassOperatorKind.Minus)
+        case '^' => Some(ExtendedClassOperatorKind.Caret)
+        case _   => None
+
+  /** Parses an operand, a complement or parentheses in Perl's extended class, and skips the blanks around it. */
+  private def parseExtendedClassUnary(outer: ParsingContext): Parsed[ExtendedClassItem] =
+    skipExtendedClassBlank()
+    assert(!isEnd, "Syntax error in (?[...])")
+    val start = offset
+    val item = (currentChar: @switch) match
+      case '!' =>
+        next()
+        val inner = nest(start)(parseExtendedClassUnary(outer))
+        node(start, inner.end, Seq(inner))(ExtendedClassItem.Complement(inner.green)(_))
+      case '(' =>
+        if isExtendedClassInterpolationAhead then parseExtendedClassInterpolation(outer)
+        else
+          next()
+          val inner = nest(start)(parseExtendedClassItem(outer))
+          assert(!isEnd, "Syntax error in (?[...])")
+          assert(currentChar != ']', "Unmatched (", start)
+          expect(')', "Unexpected character")
+          node(start, children = Seq(inner))(ExtendedClassItem.Paren(inner.green)(_))
+      case '[' | '\\' =>
+        val operand = if currentChar == '[' then parseExtendedClassBracket() else parseExtendedClassBackslash()
+        node(start, children = Seq(operand))(ExtendedClassItem.Operand(operand.green)(_))
+      case ']' | ')' =>
+        fail("Incomplete expression within '(?[ ])'")
+      case _ =>
+        if extendedClassOperatorKind.isDefined then fail("Unexpected binary operator with no preceding operand")
+        fail("Unexpected character")
+    skipExtendedClassBlank()
+    if !isEnd && "[\\!(".contains(currentChar) then fail("Operand with no preceding operator")
+    item
+
+  /** Skips the white space and the comments (`#...` and `(?#...)`) in Perl's extended class as trivia. */
+  private def skipExtendedClassBlank(): Unit =
+    var continue = true
+    while continue do
+      continue = skipComment()
+      if source.startsWith("(?#", offset) then
+        val start = offset
+        reset(offset + 2)
+        parseCommentGroup(start)
+        continue = true
+
+  /** Checks whether an interpolated extended class follows, which starts with `(?^` or `(?` and a flag of Perl's
+    * `STD_PAT_MODS` (e.g. `(?^u:(?[ ... ]))`).
+    */
+  private def isExtendedClassInterpolationAhead: Boolean =
+    source.startsWith("(?", offset) && offset + 2 < source.length && "^msixn".contains(source.charAt(offset + 2))
+
+  /** Parses an interpolated extended class, which is a group with flags of an extended class, read in the context out
+    * of the enclosing extended class.
+    *
+    * Perl allows only comments and flag commands around the class, and non-capturing groups with flags around it.
+    */
+  private def parseExtendedClassInterpolation(outer: ParsingContext): Parsed[ExtendedClassItem] =
+    val start = offset
+    val stack = mutable.Stack.empty[Parsed[NodeData]]
+    protectContext:
+      context = outer
+      parseGroup(stack)
+    val group = stack.pop()
+    group.green match
+      case NodeData.Group(_: GroupKind.InlineFlag | _: GroupKind.ResetFlag, child) if isExtendedClassBody(child) =>
+        node(start, children = Seq(group))(ExtendedClassItem.Interpolation(group.green)(_))
+      case _ => fail("Expecting interpolated extended charclass", start)
+
+  private def isExtendedClassBody(node: NodeData): Boolean =
+    node match
+      case NodeData.ExtendedClass(_)                                                                      => true
+      case NodeData.Group(GroupKind.NonCapture | _: GroupKind.InlineFlag | _: GroupKind.ResetFlag, child) =>
+        isExtendedClassBody(child)
+      case NodeData.Sequence(nodes) =>
+        nodes.filterNot(isFlagCommand) match
+          case IndexedSeq(node) => isExtendedClassBody(node)
+          case _                => false
+      case _ => false
+
+  private def isFlagCommand(node: NodeData): Boolean =
+    node match
+      case NodeData.Command(_: CommandKind.InlineFlag | _: CommandKind.ResetFlag) => true
+      case _                                                                      => false
+
+  /** Parses a bracketed class or a POSIX class as an operand of Perl's extended class.
+    *
+    * `[:name:]` with a known name is a POSIX class, and any other `[` starts a bracketed class (e.g. `[:foo:]` is
+    * `[:fo]`).
+    */
+  private def parseExtendedClassBracket(): Parsed[ClassItemData] =
+    val start = offset
+    val posix = findClassPOSIXEnd(start)
+      .map(end => (end, source.slice(start + 2, end)))
+      .filter((_, body) => source.charAt(start + 1) == ':' && ClassPOSIXNames.contains(body.stripPrefix("^")))
+    posix match
+      case Some((end, body)) =>
+        reset(end + 2)
+        leaf(start)(ClassItemData.ClassPOSIX(body.startsWith("^"), body.stripPrefix("^"))(_))
+      case None =>
+        next()
+        skipBlank()
+        val invert = startWith("^")
+        val item = nest(start)(parseClassItem(!allowsClassEmpty(invert)))
+        expect(']', "Unclosed ']'")
+        node(start, children = Seq(item))(ClassItemData.ClassNest(invert, item.green)(_))
+
+  /** Parses an escape as an operand of Perl's extended class. */
+  private def parseExtendedClassBackslash(): Parsed[ClassItemData] =
+    val start = offset
+    val item = classItem(parseClassBackslash(start))
+    item.green match
+      // Perl reads the bytes after the first one out of the escape, where `0x85` is a blank.
+      case value: ClassItemData.ClassValue if classUnits(value).size > 1 =>
+        if classUnits(value).tail.forall(_ == 0x85) then throw new SplitCharacterException(start + 1)
+        fail("Unexpected character", start + 1)
+      case _ => item
+
   private def parseCloseCurly(stack: mutable.Stack[Parsed[NodeData]]): Unit =
     assert(featureSet.quantifier.allowsBrokenCloseCurly, "Incomplete quantifier")
     val start = offset
@@ -4668,8 +4859,8 @@ private[parser] final class Parser(
     val (value, count) = parseBracedDigits(radix)
 
     // Perl reads `\x{}` as `\x{0}`, but rejects `\o{}`.
-    if featureSet.escape.allowsLooseBraceEscape && (count > 0 || radix == 16 || currentChar != '}') then
-      while !isEnd && currentChar != '}' do next()
+    if featureSet.escape.allowsLooseBraceEscape && !context.strict && (count > 0 || radix == 16 || currentChar != '}')
+    then while !isEnd && currentChar != '}' do next()
     else
       assert(count > 0, "Invalid backslash escape")
       skipBraceBlank()

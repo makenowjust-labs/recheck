@@ -54,3 +54,6 @@ class ParserNestingSuite extends munit.FunSuite with ParserHelper:
   nesting("class intersections", "v", JavaScript)(n => "[a" + "&&a" * (n - 1) + "]", 2 + (Max - 1) * 3)
   nesting("class differences", "v", JavaScript)(n => "[a" + "--a" * (n - 1) + "]", 2 + (Max - 1) * 3)
   nesting("repeats", "", Ruby())(n => "a" + "*" * (n + 1), Max + 2)
+  nesting("extended class complements", "", Perl())(n => "(?[" + "!" * (n - 2) + "[a]])", Max + 2)
+  nesting("extended class parentheses", "", Perl())(n => "(?[" + "(" * (n - 2) + "[a]" + ")" * (n - 2) + "])", Max + 2)
+  nesting("extended class operations", "", Perl())(n => "(?[[a]" + "+[a]" * (n - 2) + "])", 4 * Max - 1)

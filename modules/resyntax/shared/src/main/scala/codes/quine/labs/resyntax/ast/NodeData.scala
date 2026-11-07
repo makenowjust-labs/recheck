@@ -11,27 +11,29 @@ sealed abstract class NodeData extends Green with Product with Serializable:
     case NodeData.Group(_, node)       => IndexedSeq(node)
     case NodeData.Command(kind)        => kind.children
     case NodeData.Class(_, item)       => IndexedSeq(item)
+    case NodeData.ExtendedClass(item)  => IndexedSeq(item)
     case NodeData.UnicodeList(nodes)   => nodes
     case NodeData.Expansion(nodes)     => nodes
     case _                             => IndexedSeq.empty
 
   /** Returns the node with the text, whose elements refer to the same children. */
   def withText(text: Text): NodeData = this match
-    case node: NodeData.Disjunction => node.copy()(text)
-    case node: NodeData.Sequence    => node.copy()(text)
-    case node: NodeData.Repeat      => node.copy()(text)
-    case node: NodeData.Flagged     => node.copy()(text)
-    case node: NodeData.Group       => node.copy()(text)
-    case node: NodeData.Command     => node.copy()(text)
-    case node: NodeData.Caret       => node.copy()(text)
-    case node: NodeData.Dollar      => node.copy()(text)
-    case node: NodeData.Dot         => node.copy()(text)
-    case node: NodeData.Backslash   => node.copy()(text)
-    case node: NodeData.Class       => node.copy()(text)
-    case node: NodeData.Literal     => node.copy()(text)
-    case node: NodeData.ByteLiteral => node.copy()(text)
-    case node: NodeData.UnicodeList => node.copy()(text)
-    case node: NodeData.Expansion   => node.copy()(text)
+    case node: NodeData.Disjunction   => node.copy()(text)
+    case node: NodeData.Sequence      => node.copy()(text)
+    case node: NodeData.Repeat        => node.copy()(text)
+    case node: NodeData.Flagged       => node.copy()(text)
+    case node: NodeData.Group         => node.copy()(text)
+    case node: NodeData.Command       => node.copy()(text)
+    case node: NodeData.Caret         => node.copy()(text)
+    case node: NodeData.Dollar        => node.copy()(text)
+    case node: NodeData.Dot           => node.copy()(text)
+    case node: NodeData.Backslash     => node.copy()(text)
+    case node: NodeData.Class         => node.copy()(text)
+    case node: NodeData.ExtendedClass => node.copy()(text)
+    case node: NodeData.Literal       => node.copy()(text)
+    case node: NodeData.ByteLiteral   => node.copy()(text)
+    case node: NodeData.UnicodeList   => node.copy()(text)
+    case node: NodeData.Expansion     => node.copy()(text)
 
 object NodeData:
 
@@ -123,6 +125,14 @@ object NodeData:
     * }}}
     */
   final case class Class(invert: Boolean, item: ClassItemData)(val text: Text) extends NodeData
+
+  /** ExtendedClass is Perl's extended bracketed character class (e.g. `(?[ [a-z] - [aeiou] ])`).
+    *
+    * {{{
+    * ExtendedClass ::= "(?[" ExtendedClassItem "])"
+    * }}}
+    */
+  final case class ExtendedClass(item: ExtendedClassItem)(val text: Text) extends NodeData
 
   /** Literal is a character written as itself. */
   final case class Literal(value: Int)(val text: Text) extends NodeData

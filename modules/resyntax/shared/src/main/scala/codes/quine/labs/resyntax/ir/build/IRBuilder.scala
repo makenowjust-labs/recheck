@@ -66,7 +66,7 @@ object IRBuilder:
     val perlUTF8Pattern = featureSet.hasNativeString && (featureSet.hasUTF8Source || usesPerlUnicodeSyntax(node) ||
       featureSet.matchesUTF8String && hasNonASCIILiteral(node))
     val readsSourceBytes = result.sourceEncoding == SourceEncoding.UTF8
-    val chars = new IRCharResolver(featureSet, mode, perlUnicodeRules, readsSourceBytes)
+    val chars = new IRCharResolver(featureSet, mode, perlUnicodeRules, readsSourceBytes, table.charFlagsOf)
     val lookBehindAnalyzer =
       new LookBehindAnalyzer(
         table,
@@ -282,11 +282,13 @@ object IRBuilder:
     * effect?").
     *
     * `/d` uses Unicode rules when the pattern or the string is UTF-8, so a pattern of byte strings uses them only by a
-    * code point above `U+00FF`, `\p{...}`, `\N{...}` (including `\N{U+...}`) or `\b{...}`.
+    * code point above `U+00FF`, `\p{...}`, `\N{...}` (including `\N{U+...}`), `\b{...}` or an extended bracketed
+    * character class.
     */
   private def usesPerlUnicodeSyntax(node: SyntaxNode): Boolean =
     deepExists(node.green):
       case AssertKind.Boundary(Some(_)) | AssertKind.NonBoundary(Some(_)) => true
+      case NodeData.ExtendedClass(_)                                      => true
       case BackslashKind.Escape(EscapeStyle.NamedHex, _)                  => true
       case BackslashKind.Escape(_, value)                                 => value > 0xff
       case _: EscapeClassKind.CharName                                    => true
@@ -392,8 +394,8 @@ private[build] class IRBuilder(
       case NodeData.Caret()                                   => Left(buildCaret())
       case NodeData.Dollar()                                  => Left(buildDollar())
       case NodeData.Backslash(kind)                           => Left(buildBackslash(node, kind))
-      case NodeData.Dot() | NodeData.Class(_, _) | NodeData.Literal(_) | NodeData.ByteLiteral(_) |
-          NodeData.UnicodeList(_) | NodeData.Expansion(_) =>
+      case NodeData.Dot() | NodeData.Class(_, _) | NodeData.ExtendedClass(_) | NodeData.Literal(_) |
+          NodeData.ByteLiteral(_) | NodeData.UnicodeList(_) | NodeData.Expansion(_) =>
         Left(buildCharacter(node))
     result match
       case Left(data) => IRNode(data, node.loc)

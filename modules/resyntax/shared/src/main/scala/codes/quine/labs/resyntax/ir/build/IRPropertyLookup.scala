@@ -844,6 +844,18 @@ private[build] object IRPropertyLookup:
       case "posixxdigit"                                        => o(ASCII_POSIX("xdigit"))
       case _                                                    => None
 
+  /** Checks whether Perl may take the name of a property as a user-defined one, which is an identifier longer than two
+    * characters starting with `In` or `Is`, after package names other than `utf8` (e.g. `IsVowel` and `main::InKana`).
+    */
+  def isPerlUserDefinedName(name: String): Boolean =
+    val parts = name.split("::", -1).toSeq
+    val local = parts.last
+    def isIdentifier(part: String): Boolean =
+      part.nonEmpty && !part.head.isDigit && part.forall(c => c < 0x80 && (c.isLetterOrDigit || c == '_'))
+
+    parts.forall(isIdentifier) && parts.init != Seq("utf8") && local.length > 2 &&
+    (local.startsWith("In") || local.startsWith("Is"))
+
   def perl(name: String, value: Option[String]): PropertyResult =
     value match
       // The parser splits a package-qualified name (e.g. `Foo::IsBar`) at the first `:`.

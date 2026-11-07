@@ -36,6 +36,22 @@ object ExpectedNodes:
 
   def Class(invert: Boolean, item: ClassItemData): NodeData.Class = NodeData.Class(invert, item)(NoText)
 
+  def ExtendedClass(item: ExtendedClassItem): NodeData.ExtendedClass = NodeData.ExtendedClass(item)(NoText)
+
+  def Operand(item: ClassItemData): ExtendedClassItem.Operand = ExtendedClassItem.Operand(item)(NoText)
+
+  def Interpolation(node: NodeData): ExtendedClassItem.Interpolation = ExtendedClassItem.Interpolation(node)(NoText)
+
+  def Operation(
+      kind: ExtendedClassOperatorKind,
+      left: ExtendedClassItem,
+      right: ExtendedClassItem
+  ): ExtendedClassItem.Operation = ExtendedClassItem.Operation(kind, left, right)(NoText)
+
+  def Complement(item: ExtendedClassItem): ExtendedClassItem.Complement = ExtendedClassItem.Complement(item)(NoText)
+
+  def Paren(item: ExtendedClassItem): ExtendedClassItem.Paren = ExtendedClassItem.Paren(item)(NoText)
+
   def Literal(value: Int): NodeData.Literal = NodeData.Literal(value)(NoText)
 
   def ByteLiteral(bytes: Int*): NodeData.ByteLiteral = NodeData.ByteLiteral(bytes.toIndexedSeq)(NoText)
