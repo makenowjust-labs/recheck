@@ -2982,7 +2982,8 @@ private[parser] final class Parser(
     if featureSet.escape.hasBackslashCharNameHex && startWith("U+") then
       val start = offset
       assert(isHexDigit, "Invalid backslash escape")
-      val value = validateCodePoint(parseHexDigits(Int.MaxValue), start)
+      val (digits, _) = parseBracedDigits(16)
+      val value = validateCodePoint(digits, start)
       expect('}', "Invalid backslash escape")
       return BackslashKind.Escape(EscapeStyle.NamedHex, value)
 
@@ -4664,13 +4665,7 @@ private[parser] final class Parser(
     skipBraceBlank()
     skipEscapeComment()
     val start = offset
-    var value = 0L
-    var count = 0
-    while !isEnd && (if radix == 8 then isOctalDigit else isHexDigit) do
-      value = (value * radix + Character.digit(currentChar, radix)).min(Long.MaxValue / 16)
-      count += 1
-      next()
-      skipEscapeComment()
+    val (value, count) = parseBracedDigits(radix)
 
     // Perl reads `\x{}` as `\x{0}`, but rejects `\o{}`.
     if featureSet.escape.allowsLooseBraceEscape && (count > 0 || radix == 16 || currentChar != '}') then
@@ -4680,6 +4675,24 @@ private[parser] final class Parser(
       skipBraceBlank()
     expect('}', "Invalid backslash escape")
     validateCodePoint(value, start)
+
+  /** Parses the digits of a code point in braces, and returns the value and the number of the digits. */
+  private def parseBracedDigits(radix: Int): (Long, Int) =
+    var value = 0L
+    var count = 0
+    def isDigitOfRadix(c: Char): Boolean = if radix == 8 then isOctalDigit(c) else isHexDigit(c)
+
+    // Perl skips an underscore before a digit (e.g. `\x{4_1}` and `\x{_41}`).
+    def isUnderscoreBeforeDigit: Boolean =
+      featureSet.escape.allowsLooseBraceEscape && currentChar == '_' && source.lift(offset + 1).exists(isDigitOfRadix)
+
+    while !isEnd && (isDigitOfRadix(currentChar) || isUnderscoreBeforeDigit) do
+      if isUnderscoreBeforeDigit then next()
+      value = (value * radix + Character.digit(currentChar, radix)).min(Long.MaxValue / 16)
+      count += 1
+      next()
+      skipEscapeComment()
+    (value, count)
 
   private def validateCodePoint(value: Long, pos: Int): Int =
     val max: Long =

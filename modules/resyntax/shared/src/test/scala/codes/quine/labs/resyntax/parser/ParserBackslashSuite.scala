@@ -344,6 +344,12 @@ class ParserBackslashSuite extends munit.FunSuite with ParserHelper:
   checkSameTree("\\x{ 41 }", "\\x{41}", "", PCRE, Perl())(Backslash(Escape(HexBracket, 0x41)))
   checkSameTree("\\x{4G}", "\\x{4}", "", Perl())(Backslash(Escape(HexBracket, 0x04)))
   error("\\x{4G}", "", Java(), PCRE)("Invalid backslash escape at 4")
+  // Perl skips an underscore before a digit (checked with Perl).
+  checkSameTree("\\x{4_1}", "\\x{41}", "", Perl())(Backslash(Escape(HexBracket, 0x41)))
+  checkSameTree("\\x{_41_}", "\\x{41}", "", Perl())(Backslash(Escape(HexBracket, 0x41)))
+  checkSameTree("\\x{4__1}", "\\x{4}", "", Perl())(Backslash(Escape(HexBracket, 0x04)))
+  checkSameTree("\\o{1_01}", "\\o{101}", "", Perl())(Backslash(Escape(Octal, 0x41)))
+  error("\\x{4_1}", "", PCRE)("Invalid backslash escape at 4")
   error("\\x{100}", "", PCRE)("Code point too large at 3")
   check("\\x{10FFFF}", "u", PCRE)(Backslash(Escape(HexBracket, 0x10ffff)))
   // PCRE2 disallows a surrogate in UTF mode.
@@ -517,6 +523,12 @@ class ParserBackslashSuite extends munit.FunSuite with ParserHelper:
   check("\\N{U+41}", "u", PCRE)(Backslash(Escape(NamedHex, 0x41)))
   error("\\N{U+41}", "", PCRE)("Invalid backslash escape at 3")
   error("\\N{U+}", "", Perl())("Invalid backslash escape at 5")
+  // Perl skips an underscore only between digits here (checked with Perl).
+  checkSameTree("\\N{U+0_0_4_1}", "\\N{U+41}", "", Perl())(Backslash(Escape(NamedHex, 0x41)))
+  error("\\N{U+_41}", "", Perl())("Invalid backslash escape at 5")
+  error("\\N{U+41_}", "", Perl())("Invalid backslash escape at 7")
+  error("\\N{U+4__1}", "", Perl())("Invalid backslash escape at 6")
+  error("\\N{U+4_1}", "u", PCRE)("Invalid backslash escape at 6")
   check("\\N{LATIN SMALL LETTER A}", "", Java(), Perl(), Python())(
     Backslash(EscapeClass(CharName("LATIN SMALL LETTER A")))
   )
