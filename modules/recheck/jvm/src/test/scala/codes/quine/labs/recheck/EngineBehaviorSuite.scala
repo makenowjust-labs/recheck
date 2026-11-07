@@ -269,6 +269,28 @@ class EngineBehaviorSuite extends munit.FunSuite with RuntimeHelper:
         catch case _: InvalidRegExpException => "error"
       assertEquals(cases(PerlExecutor, perlRanges(sources, max, upgrade = utf8)), model, s"utf8: $utf8")
 
+  // Checked with Perl.
+  runtimeTest("Perl: the internal properties", "perl"):
+    // recheck's Unicode data is newer than Perl's, so the sets are compared on the characters of Unicode 17.0.
+    // `_Perl_Any_Folds` is not compared, since Unicode 18.0 adds foldings to older characters (e.g. U+0277).
+    val names = Seq(
+      "_Perl_IDStart",
+      "_perl_idcont",
+      "_PERL_CHARNAME_BEGIN",
+      "_Perl_Charname_Continue",
+      "_Perl_Word_But_NonCont",
+      "_Perl_Quotemeta",
+      "_Perl_PatWS",
+      "_Perl_Nchar",
+      "_Perl_Surrogate",
+      "_Perl_Folds_To_Multi_Char",
+      "_Perl_Is_In_Multi_Char_Fold"
+    )
+    val sources = names.map(name => s"(?[ \\p{$name} & \\p{In=17.0} ])")
+    val dialect = Dialect.Perl(utf8 = true, PerlSource.String)
+    val model = sources.map(source => ranges(chars(source, "", dialect), 0x10ffff))
+    assertEquals(cases(PerlExecutor, perlRanges(sources, 0x10ffff, upgrade = true)), model)
+
   def php(regexes: Seq[String], subjects: UString): String =
     val style = AttackPatternStyle.PHP(bytes = false)
     def literal(s: String): String = style.literal(UnitMode.CodePoint.decode(s))

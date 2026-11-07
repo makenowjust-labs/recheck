@@ -2,10 +2,12 @@ package codes.quine.labs.resyntax.ir
 package build
 
 import codes.quine.labs.resyntax.charset.BinaryProperty
+import codes.quine.labs.resyntax.charset.CaseMapping
 import codes.quine.labs.resyntax.charset.CharSet
 import codes.quine.labs.resyntax.charset.ClassSet
 import codes.quine.labs.resyntax.charset.CompatibilityPropertyTable
 import codes.quine.labs.resyntax.charset.EnumeratedProperty
+import codes.quine.labs.resyntax.charset.FullCaseFolding
 import codes.quine.labs.resyntax.charset.NumericProperty
 import codes.quine.labs.resyntax.charset.Property
 import codes.quine.labs.resyntax.charset.PropertyTable
@@ -844,6 +846,46 @@ private[build] object IRPropertyLookup:
       case "posixxdigit"                                        => o(ASCII_POSIX("xdigit"))
       case _                                                    => None
 
+  /** Looks up Perl's internal property, whose name starts with `_Perl_` and matches ignoring only cases (mktables of
+    * perl 5.44).
+    *
+    * `_Perl_Problematic_Locale_Folds` and `_Perl_Problematic_Locale_Foldeds_Start` are not modeled, since mktables
+    * makes them by a pass over the folding table that depends on its order.
+    */
+  private def perlInternal(name: String): Option[PropertyResult] =
+    val word = CompatibilityPropertyTable.Word
+    lazy val idStart = binary("XID_Start").union(of("_")).intersect(word)
+    lazy val idContinue = binary("XID_Continue").intersect(word)
+    lazy val multiFoldings = FullCaseFolding.multiCodePointFoldings
+    lowerASCII(name) match
+      case "_perl_idstart"        => Some(found(idStart))
+      case "_perl_idcont"         => Some(found(idContinue))
+      case "_perl_charname_begin" => Some(found(gc("L").intersect(CompatibilityPropertyTable.Alpha).intersect(idStart)))
+      case "_perl_charname_continue" => Some(found(idContinue.union(of(" ()-"))))
+      case "_perl_word_but_noncont"  => Some(found(word.diff(binary("XID_Continue"))))
+      case "_perl_quotemeta"         =>
+        val sets = Seq(
+          gc("Cc"),
+          CompatibilityPropertyTable.Space,
+          binary("Pattern_White_Space"),
+          ASCII_POSIX("ascii").diff(word),
+          binary("Pattern_Syntax"),
+          binary("Default_Ignorable_Code_Point")
+        )
+        Some(found(CharSet.union(sets)))
+      case "_perl_patws"                 => Some(found(binary("Pattern_White_Space")))
+      case "_perl_nchar"                 => Some(found(binary("Noncharacter_Code_Point")))
+      case "_perl_surrogate"             => Some(found(gc("Cs")))
+      case "_perl_folds_to_multi_char"   => Some(found(CharSet.union(multiFoldings.values.toSeq)))
+      case "_perl_is_in_multi_char_fold" => Some(found(CharSet.of(multiFoldings.keys.flatMap(_.iterator).toSeq*)))
+      case "_perl_any_folds"             =>
+        val simple = CaseMapping.SimpleFold
+        val singles = simple.domain.diff(CharSet.union(multiFoldings.values.toSeq))
+        val targets = simple.image(singles).union(CharSet.of(multiFoldings.keys.flatMap(_.iterator).toSeq*))
+        Some(found(simple.domain.union(CharSet.union(multiFoldings.values.toSeq)).union(targets)))
+      case "_perl_problematic_locale_folds" | "_perl_problematic_locale_foldeds_start" => Some(NotModeled)
+      case _                                                                           => None
+
   /** Checks whether Perl may take the name of a property as a user-defined one, which is an identifier longer than two
     * characters starting with `In` or `Is`, after package names other than `utf8` (e.g. `IsVowel` and `main::InKana`).
     */
@@ -888,6 +930,7 @@ private[build] object IRPropertyLookup:
         perlSpecial(raw)
           .orElse(perlSpecial(key))
           .map((set, kind) => found(set, kind))
+          .orElse(perlInternal(name))
           .orElse(perlGeneralCategory.get(key).map(foundValue))
           // A bare script name is Script_Extensions since Perl 5.26.
           .orElse(perlScriptExtensions.get(key).map(foundValue))
