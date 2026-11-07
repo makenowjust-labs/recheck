@@ -57,16 +57,16 @@ object RuntimeAttackProgram:
   ): Either[String, RuntimeAttackProgram] =
     val pattern = encodeSource(source, dialect, mode)
     dialect match
-      case Dialect.JavaScript        => Right(javascript(pattern, flags, mode, attack))
-      case _: Dialect.Python         => Right(python(pattern, flags, mode, attack))
-      case _: Dialect.PythonRegex    => Right(pythonRegex(pattern, flags, mode, attack))
-      case _: Dialect.Ruby           => Right(ruby(pattern, flags, mode, attack))
-      case _: Dialect.Java           => Right(java(pattern, flags, mode, attack))
-      case Dialect.DotNet            => Right(dotnet(pattern, flags, mode, attack))
-      case perlDialect: Dialect.Perl => perl(source, pattern, flags, perlDialect, mode, attack)
-      case Dialect.PCRE              => php(source, pattern, flags, mode, attack)
-      case _: Dialect.ICU            => Right(icu(pattern, flags, mode, attack))
-      case boost: Dialect.BoostRegex => Right(boostRegex(pattern, flags, boost, attack))
+      case Dialect.JavaScript            => Right(javascript(pattern, flags, mode, attack))
+      case Dialect.Python(_, usage)      => Right(python(pattern, flags, mode, usage, attack))
+      case Dialect.PythonRegex(_, usage) => Right(pythonRegex(pattern, flags, mode, usage, attack))
+      case Dialect.Ruby(_, usage)        => Right(ruby(pattern, flags, mode, usage, attack))
+      case Dialect.Java(usage)           => Right(java(pattern, flags, mode, usage, attack))
+      case Dialect.DotNet                => Right(dotnet(pattern, flags, mode, attack))
+      case perlDialect: Dialect.Perl     => perl(source, pattern, flags, perlDialect, mode, attack)
+      case Dialect.PCRE                  => php(source, pattern, flags, mode, attack)
+      case Dialect.ICU(usage)            => Right(icu(pattern, flags, mode, usage, attack))
+      case boost: Dialect.BoostRegex     => Right(boostRegex(pattern, flags, boost, attack))
 
   /** Returns the units of the mode that the engine of the dialect reads from the source.
     *
@@ -158,8 +158,16 @@ object RuntimeAttackProgram:
           |""".stripMargin
     RuntimeAttackProgram(NodeExecutor, script)
 
-  /** Returns the Python program for `python3`, using `re.search` in the C locale. */
-  private def python(pattern: UString, flags: String, mode: UnitMode, attack: AttackPattern): RuntimeAttackProgram =
+  /** Returns the Python program for `python3`, using the method of `re` that the usage tells (e.g. `search`) in the C
+    * locale.
+    */
+  private def python(
+      pattern: UString,
+      flags: String,
+      mode: UnitMode,
+      usage: Dialect.Python.Usage,
+      attack: AttackPattern
+  ): RuntimeAttackProgram =
     val style = AttackPatternStyle.Python(bytes = mode == UnitMode.Byte)
     val options = flags.distinct.collect:
       case c @ ('i' | 'm' | 's' | 'x' | 'a' | 'u' | 'L') => s"re.${c.toUpper}"
@@ -174,7 +182,7 @@ object RuntimeAttackProgram:
           |sys.stdout.flush()
           |start = time.perf_counter_ns()
           |try:
-          |    regex.search(string)
+          |    regex.${pythonMethodName(usage)}(string)
           |except (RecursionError, MemoryError) as e:
           |    sys.stdout.write('$EngineErrorLine ' + type(e).__name__ + '\\n')
           |    sys.exit(0)
@@ -182,7 +190,8 @@ object RuntimeAttackProgram:
           |""".stripMargin
     RuntimeAttackProgram(PythonExecutor, script)
 
-  /** Returns the Python program using the `regex` package for `python3`, using `search` in the C locale.
+  /** Returns the Python program using the `regex` package for `python3`, using the method that the usage tells (e.g.
+    * `search`) in the C locale.
     *
     * The program writes why to the standard error and exits with `1` when it cannot import the package.
     */
@@ -190,6 +199,7 @@ object RuntimeAttackProgram:
       pattern: UString,
       flags: String,
       mode: UnitMode,
+      usage: Dialect.Python.Usage,
       attack: AttackPattern
   ): RuntimeAttackProgram =
     val style = AttackPatternStyle.Python(bytes = mode == UnitMode.Byte)
@@ -218,7 +228,7 @@ object RuntimeAttackProgram:
           |sys.stdout.flush()
           |start = time.perf_counter_ns()
           |try:
-          |    pattern.search(string)
+          |    pattern.${pythonMethodName(usage)}(string)
           |except (RecursionError, MemoryError) as e:
           |    sys.stdout.write('$EngineErrorLine ' + type(e).__name__ + '\\n')
           |    sys.exit(0)
@@ -226,8 +236,22 @@ object RuntimeAttackProgram:
           |""".stripMargin
     RuntimeAttackProgram(PythonRegexExecutor, script)
 
-  /** Returns the Ruby program for `ruby`, using `Regexp#match?` without `Regexp.timeout`. */
-  private def ruby(pattern: UString, flags: String, mode: UnitMode, attack: AttackPattern): RuntimeAttackProgram =
+  /** Returns the name of the method of a compiled Python pattern for the usage, which `re` and `regex` share. */
+  private def pythonMethodName(usage: Dialect.Python.Usage): String = usage match
+    case Dialect.Python.Usage.Match       => "search"
+    case Dialect.Python.Usage.PrefixMatch => "match"
+    case Dialect.Python.Usage.FullMatch   => "fullmatch"
+
+  /** Returns the Ruby program for `ruby` without `Regexp.timeout`, using `Regexp#match?` for `Match` and
+    * `String#start_with?` for `PrefixMatch`.
+    */
+  private def ruby(
+      pattern: UString,
+      flags: String,
+      mode: UnitMode,
+      usage: Dialect.Ruby.Usage,
+      attack: AttackPattern
+  ): RuntimeAttackProgram =
     val style = AttackPatternStyle.Ruby(bytes = mode == UnitMode.Byte)
     // The character set options `a`, `d` and `u` have no `Regexp` option, but have the inline options, the last of
     // which wins.
@@ -241,6 +265,9 @@ object RuntimeAttackProgram:
       if prefix.isEmpty then style.literal(pattern)
       else s"${style.literal(mode.decode(prefix))} + ${style.literal(pattern)}"
     val input = attack.toString(style)
+    val call = usage match
+      case Dialect.Ruby.Usage.Match       => "regex.match?(string)"
+      case Dialect.Ruby.Usage.PrefixMatch => "string.start_with?(regex)"
     val script =
       s"""|$$stdout.sync = true
           |Regexp.timeout = nil if Regexp.respond_to?(:timeout=)
@@ -250,7 +277,7 @@ object RuntimeAttackProgram:
           |puts "$StartLine"
           |start = Process.clock_gettime(Process::CLOCK_MONOTONIC, :millisecond)
           |begin
-          |  regex.match?(string)
+          |  $call
           |rescue RegexpError, NoMemoryError, SystemStackError => e
           |  puts "$EngineErrorLine #{e.class}"
           |  exit
@@ -259,21 +286,31 @@ object RuntimeAttackProgram:
           |""".stripMargin
     RuntimeAttackProgram(RubyExecutor, script)
 
-  /** Returns the data for the Java program for `java`, using `Matcher#find`. */
-  private def java(pattern: UString, flags: String, mode: UnitMode, attack: AttackPattern): RuntimeAttackProgram =
+  /** Returns the data for the Java program for `java`, using the method of `Matcher` that the usage tells (e.g.
+    * `find`).
+    */
+  private def java(
+      pattern: UString,
+      flags: String,
+      mode: UnitMode,
+      usage: Dialect.Java.Usage,
+      attack: AttackPattern
+  ): RuntimeAttackProgram =
     val options = flags.distinct.filter(c => "cdimsuxU".contains(c))
-    RuntimeAttackProgram(JavaExecutor(JavaSource), encodeData(options, pattern, attack, utf16Units(mode)))
+    val data = encodeDataWithUsage(usage.name, options, pattern, attack, utf16Units(mode))
+    RuntimeAttackProgram(JavaExecutor(JavaSource), data)
 
-  /** The Java program, which reads the data of [[encodeData]] from the standard input. */
+  /** The Java program, which reads the data of [[encodeDataWithUsage]] from the standard input. */
   private val JavaSource: SourceFile =
     SourceFile(
       "RecheckRuntimeAttack.java",
       javaProgram("new String(System.in.readAllBytes(), StandardCharsets.US_ASCII)")
     )
 
-  /** Returns the Java program reading the data of [[encodeData]] from the expression. */
+  /** Returns the Java program reading the data of [[encodeDataWithUsage]] from the expression. */
   private def javaProgram(data: String): String =
     s"""|import java.nio.charset.StandardCharsets;
+        |import java.util.regex.Matcher;
         |import java.util.regex.Pattern;
         |
         |class RecheckRuntimeAttack {
@@ -287,7 +324,7 @@ object RuntimeAttackProgram:
         |    System.out.println("$RuntimeLine java " + Runtime.version());
         |    String[] lines = $data.split("\\n");
         |    int flags = 0;
-        |    for (char c : lines[0].toCharArray()) {
+        |    for (char c : lines[1].toCharArray()) {
         |      flags |= switch (c) {
         |        case 'c' -> Pattern.CANON_EQ;
         |        case 'd' -> Pattern.UNIX_LINES;
@@ -300,9 +337,9 @@ object RuntimeAttackProgram:
         |        default -> 0;
         |      };
         |    }
-        |    Pattern pattern = Pattern.compile(lines[1].equals("-") ? "" : decode(lines[1]), flags);
+        |    Pattern pattern = Pattern.compile(lines[2].equals("-") ? "" : decode(lines[2]), flags);
         |    StringBuilder builder = new StringBuilder();
-        |    for (int i = 2; i < lines.length; i++) {
+        |    for (int i = 3; i < lines.length; i++) {
         |      int colon = lines[i].indexOf(':');
         |      builder.append(decode(lines[i].substring(colon + 1)).repeat(Integer.parseInt(lines[i].substring(0, colon))));
         |    }
@@ -311,7 +348,12 @@ object RuntimeAttackProgram:
         |    System.out.flush();
         |    long start = System.nanoTime();
         |    try {
-        |      pattern.matcher(input).find();
+        |      Matcher matcher = pattern.matcher(input);
+        |      switch (lines[0]) {
+        |        case "prefix-match" -> matcher.lookingAt();
+        |        case "full-match" -> matcher.matches();
+        |        default -> matcher.find();
+        |      }
         |    } catch (StackOverflowError | OutOfMemoryError e) {
         |      System.out.println("$EngineErrorLine " + e.getClass().getSimpleName());
         |      return;
@@ -387,14 +429,21 @@ object RuntimeAttackProgram:
         |Console.WriteLine("$TimeLine " + stopwatch.ElapsedMilliseconds);
         |""".stripMargin
 
-  /** Returns the data for the C++ program using ICU4C's `uregex_find`, with ICU's default limits: no time limit and a
-    * backtrack stack of 8,000,000 bytes.
+  /** Returns the data for the C++ program using ICU4C's function that the usage tells (e.g. `uregex_find`), with ICU's
+    * default limits: no time limit and a backtrack stack of 8,000,000 bytes.
     */
-  private def icu(pattern: UString, flags: String, mode: UnitMode, attack: AttackPattern): RuntimeAttackProgram =
+  private def icu(
+      pattern: UString,
+      flags: String,
+      mode: UnitMode,
+      usage: Dialect.ICU.Usage,
+      attack: AttackPattern
+  ): RuntimeAttackProgram =
     val options = flags.distinct.filter(c => "dimswx".contains(c))
-    RuntimeAttackProgram(ICUExecutor(ICUSource), encodeData(options, pattern, attack, utf16Units(mode)))
+    val data = encodeDataWithUsage(usage.name, options, pattern, attack, utf16Units(mode))
+    RuntimeAttackProgram(ICUExecutor(ICUSource), data)
 
-  /** The C++ program, which reads the data of [[encodeData]] from the standard input. */
+  /** The C++ program, which reads the data of [[encodeDataWithUsage]] from the standard input. */
   private val ICUSource: SourceFile =
     SourceFile("RecheckRuntimeAttack.cpp", icuProgram("std::string(std::istreambuf_iterator<char>(std::cin), {})"))
 
@@ -405,7 +454,7 @@ object RuntimeAttackProgram:
   // MSVC limits a string literal to 16380 bytes.
   private val CppLiteralSize: Int = 10000
 
-  /** Returns the C++ program reading the data of [[encodeData]] from the expression.
+  /** Returns the C++ program reading the data of [[encodeDataWithUsage]] from the expression.
     *
     * It hides ICU's C++ API, which needs C++17, so that a compiler of an older standard by default compiles it.
     */
@@ -444,7 +493,8 @@ object RuntimeAttackProgram:
         |  std::printf("$RuntimeLine icu %s (Unicode %s)\\n", versionString, unicodeString);
         |  std::fflush(stdout);
         |  std::istringstream lines($data);
-        |  std::string flagsLine, patternLine, line;
+        |  std::string usage, flagsLine, patternLine, line;
+        |  std::getline(lines, usage);
         |  std::getline(lines, flagsLine);
         |  std::getline(lines, patternLine);
         |  uint32_t flags = 0;
@@ -482,7 +532,13 @@ object RuntimeAttackProgram:
         |  std::printf("$StartLine\\n");
         |  std::fflush(stdout);
         |  auto start = std::chrono::steady_clock::now();
-        |  uregex_find(regex, 0, &status);
+        |  if (usage == "prefix-match") {
+        |    uregex_lookingAt(regex, 0, &status);
+        |  } else if (usage == "full-match") {
+        |    uregex_matches(regex, 0, &status);
+        |  } else {
+        |    uregex_find(regex, 0, &status);
+        |  }
         |  auto time = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - start);
         |  if (status == U_REGEX_TIME_OUT) {
         |    std::printf("$EngineLimitLine %s\\n", u_errorName(status));
@@ -499,25 +555,24 @@ object RuntimeAttackProgram:
         |}
         |""".stripMargin
 
-  /** Returns the data for the C++ program using Boost.Regex's `regex_search` with `match_results`, or `u32regex_search`
-    * for `u32regex`, with Boost.Regex's default limits: the complexity limit gives an engine limit, and the stack limit
-    * and the memory give engine errors.
+  /** Returns the data for the C++ program using Boost.Regex's function that the usage tells (e.g. `regex_search`) with
+    * `match_results` and the match flags, or its function of `u32regex` (e.g. `u32regex_search`), with Boost.Regex's
+    * default limits: the complexity limit gives an engine limit, and the stack limit and the memory give engine errors.
     */
-  // The method of the matching will be `match_continuous` for a match at the start, and `regex_match` for a full match.
   private def boostRegex(pattern: UString, flags: String, dialect: Dialect.BoostRegex, attack: AttackPattern) =
     val options = flags.distinct.filter(c => "EILMNSZcipx".contains(c))
     val executor =
       if hasICU(dialect) then BoostRegexExecutor(BoostRegexICUSource, hasICU = true)
       else BoostRegexExecutor(BoostRegexSource, hasICU = false)
-    RuntimeAttackProgram(executor, encodeData(options, pattern, attack, wideUnits))
+    RuntimeAttackProgram(executor, encodeDataWithUsage(dialect.usage.name, options, pattern, attack, wideUnits))
 
   private def hasICU(dialect: Dialect.BoostRegex): Boolean = dialect.`type` == Dialect.BoostRegex.Type.U32Regex
 
   /** The C++ expression of the standard input. */
   private val StdinData: String = "std::string(std::istreambuf_iterator<char>(std::cin), {})"
 
-  /** The C++ programs of Boost.Regex over `char` and of `u32regex`, which read the data of [[encodeData]] from the
-    * standard input.
+  /** The C++ programs of Boost.Regex over `char` and of `u32regex`, which read the data of [[encodeDataWithUsage]] from
+    * the standard input.
     */
   private val BoostRegexSource: SourceFile =
     SourceFile("RecheckRuntimeAttack.cpp", boostRegexProgram(StdinData, hasICU = false))
@@ -525,8 +580,10 @@ object RuntimeAttackProgram:
   private val BoostRegexICUSource: SourceFile =
     SourceFile("RecheckRuntimeAttack.cpp", boostRegexProgram(StdinData, hasICU = true))
 
-  /** Returns the C++ program of Boost.Regex reading the data of [[encodeData]] from the expression, which uses
+  /** Returns the C++ program of Boost.Regex reading the data of [[encodeDataWithUsage]] from the expression, which uses
     * `u32regex` with `hasICU`.
+    *
+    * A prefix match starts the match flags with `match_continuous`, and the flag letters add the others.
     */
   private def boostRegexProgram(data: String, hasICU: Boolean): String =
     val headers = if hasICU then "#include <boost/regex/icu.hpp>\n#include <unicode/uversion.h>\n" else ""
@@ -538,9 +595,9 @@ object RuntimeAttackProgram:
       else "regex.assign(std::string(pattern.begin(), pattern.end()), options);"
     val matchResults =
       if hasICU then "boost::match_results<std::vector<std::uint32_t>::const_iterator>" else "boost::smatch"
-    val search =
-      if hasICU then "boost::u32regex_search(input.cbegin(), input.cend(), match, regex, flags);"
-      else "boost::regex_search(subject, match, regex, flags);"
+    def call(function: String): String =
+      if hasICU then s"boost::u32$function(input.cbegin(), input.cend(), match, regex, flags);"
+      else s"boost::$function(subject, match, regex, flags);"
     s"""|#include <boost/regex.hpp>
         |#include <boost/version.hpp>
         |$headers
@@ -570,11 +627,12 @@ object RuntimeAttackProgram:
         |$icuVersion  std::printf("\\n");
         |  std::fflush(stdout);
         |  std::istringstream lines($data);
-        |  std::string flagsLine, patternLine, line;
+        |  std::string usage, flagsLine, patternLine, line;
+        |  std::getline(lines, usage);
         |  std::getline(lines, flagsLine);
         |  std::getline(lines, patternLine);
         |  boost::regbase::flag_type options = boost::regbase::perl;
-        |  boost::match_flag_type flags = boost::match_default;
+        |  boost::match_flag_type flags = usage == "prefix-match" ? boost::match_continuous : boost::match_default;
         |  for (char c : flagsLine) {
         |    switch (c) {
         |      case 'E': flags |= boost::match_not_null; break;
@@ -611,7 +669,11 @@ object RuntimeAttackProgram:
         |  std::fflush(stdout);
         |  auto start = std::chrono::steady_clock::now();
         |  try {
-        |    $search
+        |    if (usage == "full-match") {
+        |      ${call("regex_match")}
+        |    } else {
+        |      ${call("regex_search")}
+        |    }
         |  } catch (const boost::regex_error &e) {
         |    if (e.code() == boost::regex_constants::error_complexity) {
         |      std::printf("$EngineLimitLine %s\\n", e.what());
@@ -654,6 +716,17 @@ object RuntimeAttackProgram:
       lines.addOne(s"${math.max(0, attack.n + m)}:${units(t)}")
     if attack.suffix.nonEmpty then lines.addOne(s"1:${units(attack.suffix)}")
     lines.result().mkString("", "\n", "\n")
+
+  /** Returns the data of [[encodeData]] after a line of the name of the usage (e.g. `full-match`), which lets the
+    * usages share a compiled program.
+    */
+  private def encodeDataWithUsage(
+      usage: String,
+      flags: String,
+      pattern: UString,
+      attack: AttackPattern,
+      units: UString => String
+  ): String = s"$usage\n${encodeData(flags, pattern, attack, units)}"
 
   /** Returns the UTF-16 units of the string of the mode in four hexadecimal digits each (e.g. `0061` of `a`). */
   private def utf16Units(mode: UnitMode)(s: UString): String = mode.encode(s).map(c => hex(c, 4)).mkString

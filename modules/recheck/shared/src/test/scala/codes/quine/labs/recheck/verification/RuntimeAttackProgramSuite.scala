@@ -101,6 +101,12 @@ class RuntimeAttackProgramSuite extends munit.FunSuite:
     val bytes = generate("éa", "", Dialect.Python(Dialect.Python.Type.Bytes), nonASCII)
     assertEquals(line(bytes, "regex"), "regex = re.compile(b'\\xe9a', 0)")
     assertEquals(line(bytes, "string"), "string = b'\\xe9' * 3 + b'\\x00'")
+    // The usages call `match` and `fullmatch`.
+    def call(usage: Dialect.Python.Usage): String =
+      line(generate("a", "", Dialect.Python(usage = usage)), "    regex.")
+
+    assertEquals(call(Dialect.Python.Usage.PrefixMatch), "    regex.match(string)")
+    assertEquals(call(Dialect.Python.Usage.FullMatch), "    regex.fullmatch(string)")
 
   test("RuntimeAttackProgram.generate: python-regex"):
     val program = generate("f'o\\.", "iV1x", Dialect.PythonRegex())
@@ -137,6 +143,15 @@ class RuntimeAttackProgramSuite extends munit.FunSuite:
     val bytes = generate("éa", "", Dialect.PythonRegex(Dialect.Python.Type.Bytes), nonASCII)
     assertEquals(line(bytes, "pattern"), "pattern = regex.compile(b'\\xe9a', 0)")
     assertEquals(line(bytes, "string"), "string = b'\\xe9' * 3 + b'\\x00'")
+    def call(usage: Dialect.Python.Usage): String =
+      line(generate("a", "", Dialect.PythonRegex(usage = usage)), "    pattern.")
+
+    assertEquals(call(Dialect.Python.Usage.PrefixMatch), "    pattern.match(string)")
+    assertEquals(call(Dialect.Python.Usage.FullMatch), "    pattern.fullmatch(string)")
+    // `p` is the flag of the compiled pattern, which the function of the usage takes.
+    val posixFull = generate("a", "p", Dialect.PythonRegex(usage = Dialect.Python.Usage.FullMatch))
+    assertEquals(line(posixFull, "pattern"), "pattern = regex.compile('a', regex.P)")
+    assertEquals(line(posixFull, "    pattern."), "    pattern.fullmatch(string)")
 
   test("RuntimeAttackProgram.generate: Ruby"):
     val program = generate("a#{b}\"", "ix", Dialect.Ruby())
@@ -172,15 +187,30 @@ class RuntimeAttackProgramSuite extends munit.FunSuite:
     val bytes = generate("é", "n", Dialect.Ruby(), nonASCII)
     assertEquals(line(bytes, "regex"), "regex = Regexp.new(\"\\xC3\\xA9\".b, Regexp::NOENCODING)")
     assertEquals(line(bytes, "string"), "string = \"\\xE9\".b * 3 + \"\\x00\".b")
+    // A prefix match is `String#start_with?`.
+    val prefix = generate("a", "", Dialect.Ruby(usage = Dialect.Ruby.Usage.PrefixMatch))
+    assertEquals(line(prefix, "  string."), "  string.start_with?(regex)")
 
   test("RuntimeAttackProgram.generate: Java"):
     val program = generate("f\"oo\\d\r", "iU", Dialect.Java())
     assertEquals(program.executor, JavaExecutor(programFile(program)))
     assertEquals(programFile(program).name, "RecheckRuntimeAttack.java")
-    assertEquals(program.script, "iU\n00660022006f006f005c0064000d\n1:0078\n2:0079\n1:007a\n")
+    assertEquals(program.script, "match\niU\n00660022006f006f005c0064000d\n1:0078\n2:0079\n1:007a\n")
     assert(programFile(program).content.contains("catch (StackOverflowError | OutOfMemoryError e)"))
-    assertEquals(generate("", "cdimsuxU", Dialect.Java()).script.linesIterator.next(), "cdimsuxU")
+    assert(generate("", "cdimsuxU", Dialect.Java()).script.startsWith("match\ncdimsuxU\n"))
     assert(programFile(program).content.contains("case 'c' -> Pattern.CANON_EQ;"))
+    assert(programFile(program).content.contains("        default -> matcher.find();\n"))
+    // The usages share the program, whose data tells the usage.
+    def javaProgram(usage: Dialect.Java.Usage): RuntimeAttackProgram = generate("foo", "", Dialect.Java(usage))
+
+    val prefix = javaProgram(Dialect.Java.Usage.PrefixMatch)
+    assertEquals(prefix.executor, program.executor)
+    assertEquals(prefix.script, "prefix-match\n-\n0066006f006f\n1:0078\n2:0079\n1:007a\n")
+    assert(programFile(prefix).content.contains("        case \"prefix-match\" -> matcher.lookingAt();\n"))
+    val full = javaProgram(Dialect.Java.Usage.FullMatch)
+    assertEquals(full.executor, program.executor)
+    assertEquals(full.script, "full-match\n-\n0066006f006f\n1:0078\n2:0079\n1:007a\n")
+    assert(programFile(full).content.contains("        case \"full-match\" -> matcher.matches();\n"))
 
   test("RuntimeAttackProgram.generate: .NET"):
     val program = generate("foo", "in", Dialect.DotNet)
@@ -197,12 +227,29 @@ class RuntimeAttackProgramSuite extends munit.FunSuite:
     val program = generate("f\"oo\\d\r", "dimswx", Dialect.ICU())
     assertEquals(program.executor, ICUExecutor(programFile(program)))
     assertEquals(programFile(program).name, "RecheckRuntimeAttack.cpp")
-    assertEquals(program.script, "dimswx\n00660022006f006f005c0064000d\n1:0078\n2:0079\n1:007a\n")
+    assertEquals(program.script, "match\ndimswx\n00660022006f006f005c0064000d\n1:0078\n2:0079\n1:007a\n")
     assert(
       programFile(program).content
         .contains("std::istringstream lines(std::string(std::istreambuf_iterator<char>(std::cin), {}));")
     )
     assert(programFile(program).content.contains("case 'w': flags |= UREGEX_UWORD; break;"))
+    assert(
+      programFile(program).content.contains(
+        """|  if (usage == "prefix-match") {
+           |    uregex_lookingAt(regex, 0, &status);
+           |  } else if (usage == "full-match") {
+           |    uregex_matches(regex, 0, &status);
+           |  } else {
+           |    uregex_find(regex, 0, &status);
+           |  }
+           |""".stripMargin
+      )
+    )
+    // The usages share the program, whose data tells the usage.
+    for usage <- Dialect.ICU.Usage.values do
+      val icu = generate("foo", "", Dialect.ICU(usage))
+      assertEquals(icu.executor, program.executor)
+      assertEquals(icu.script, s"${usage.name}\n-\n0066006f006f\n1:0078\n2:0079\n1:007a\n")
 
   test("RuntimeAttackProgram.generate: Boost.Regex"):
     // The flags are the syntax options and the match flags, and the units are bytes over `char` and code points in
@@ -212,7 +259,7 @@ class RuntimeAttackProgramSuite extends munit.FunSuite:
     assertEquals(programFile(program).name, "RecheckRuntimeAttack.cpp")
     assertEquals(
       program.script,
-      "EILMNSZcipx\n000000c3000000a90000005c00000064\n1:00000078\n2:00000079\n1:0000007a\n"
+      "match\nEILMNSZcipx\n000000c3000000a90000005c00000064\n1:00000078\n2:00000079\n1:0000007a\n"
     )
     val content = programFile(program).content
     assert(content.contains("case 'N': options |= boost::regbase::newline_alt; break;"))
@@ -227,25 +274,53 @@ class RuntimeAttackProgramSuite extends munit.FunSuite:
     assertEquals(u32.executor, BoostRegexExecutor(programFile(u32), hasICU = true))
     assertEquals(
       u32.script,
-      "-\n000000e90000005c000000780000007b00000031000000460000003600000030000000300000007d\n3:000000e9\n1:00000000\n"
+      "match\n-\n000000e90000005c000000780000007b00000031000000460000003600000030000000300000007d\n" +
+        "3:000000e9\n1:00000000\n"
     )
     val u32Content = programFile(u32).content
     assert(u32Content.contains("#include <boost/regex/icu.hpp>"))
     assert(u32Content.contains("boost::u32regex_search(input.cbegin(), input.cend(), match, regex, flags);"))
+    // A prefix match is a search starting with `match_continuous`, and a full match is `regex_match`, which add the
+    // match flags (e.g. `match_posix` of `p`).
+    val initialFlags = "flags = usage == \"prefix-match\" ? boost::match_continuous : boost::match_default;\n"
+    assert(content.contains(initialFlags))
+    assert(u32Content.contains(initialFlags))
+    assert(
+      content.contains(
+        """|    if (usage == "full-match") {
+           |      boost::regex_match(subject, match, regex, flags);
+           |    } else {
+           |      boost::regex_search(subject, match, regex, flags);
+           |    }
+           |""".stripMargin
+      )
+    )
+    assert(u32Content.contains("boost::u32regex_match(input.cbegin(), input.cend(), match, regex, flags);"))
+    // The usages share the program of the type, whose data tells the usage.
+    for
+      (tpe, executor) <- Seq(
+        Dialect.BoostRegex.Type.Char -> program.executor,
+        Dialect.BoostRegex.Type.U32Regex -> u32.executor
+      )
+      usage <- Dialect.BoostRegex.Usage.values
+    do
+      val boost = generate("foo", "p", Dialect.BoostRegex(tpe, usage))
+      assertEquals(boost.executor, executor)
+      assert(clue(boost.script).startsWith(s"${usage.name}\np\n000000660000006f0000006f\n"))
 
   test("RuntimeAttackProgram.generate: the data of Java and .NET"):
     val repeat =
       AttackPattern(Seq((UString.empty, UnitMode.CodePoint.decode("a"), 0)), UnitMode.CodePoint.decode("!"), 31)
-    assertEquals(generate("^a*$", "i", Dialect.Java(), repeat).script, "i\n005e0061002a0024\n31:0061\n1:0021\n")
+    assertEquals(generate("^a*$", "i", Dialect.Java(), repeat).script, "match\ni\n005e0061002a0024\n31:0061\n1:0021\n")
     // Java's data has the UTF-16 encoding of the code points, and .NET's has the UTF-16 code units as they are.
     val astral = AttackPattern(Seq((UString.empty, UnitMode.CodePoint.decode("😀"), 0)), UString.empty, 2)
-    assertEquals(generate("😀", "", Dialect.Java(), astral).script, "-\nd83dde00\n2:d83dde00\n")
+    assertEquals(generate("😀", "", Dialect.Java(), astral).script, "match\n-\nd83dde00\n2:d83dde00\n")
     val utf16 = AttackPattern(Seq((UString.empty, UString(0xd83d, 0xde00), 0)), UString.empty, 2)
     assertEquals(generate("😀", "", Dialect.DotNet, utf16).script, "-\nd83dde00\n2:d83dde00\n")
-    assertEquals(generate("", "", Dialect.Java(), AttackPattern(Seq.empty, UString.empty, 0)).script, "-\n-\n")
+    assertEquals(generate("", "", Dialect.Java(), AttackPattern(Seq.empty, UString.empty, 0)).script, "match\n-\n-\n")
     // A negative repeat count is zero.
     val negative = AttackPattern(Seq((UString.empty, UnitMode.CodePoint.decode("a"), -3)), UString.empty, 2)
-    assertEquals(generate("a", "i", Dialect.Java(), negative).script, "i\n0061\n0:0061\n")
+    assertEquals(generate("a", "i", Dialect.Java(), negative).script, "match\ni\n0061\n0:0061\n")
 
   test("RuntimeAttackProgram.generate: Perl"):
     val program = generate("f/o$", "ix", Dialect.Perl())
@@ -403,7 +478,8 @@ class RuntimeAttackProgramSuite extends munit.FunSuite:
     assertEquals(java.command, "java --source 17 runtime-attack.java")
     assert(java.content.startsWith("// Run: java --source 17 runtime-attack.java\nimport "))
     assert(
-      clue(java.content).contains("String[] lines = \"-\\n0066006f006f\\n1:0078\\n2:0079\\n1:007a\\n\".split(\"\\n\");")
+      clue(java.content)
+        .contains("String[] lines = \"match\\n-\\n0066006f006f\\n1:0078\\n2:0079\\n1:007a\\n\".split(\"\\n\");")
     )
     val dotnet = script("foo", Dialect.DotNet)
     assertEquals(dotnet.command, "dotnet run runtime-attack.cs")
@@ -418,7 +494,7 @@ class RuntimeAttackProgramSuite extends munit.FunSuite:
     assert(icu.content.startsWith(s"// Run: ${icu.command}\n#define "))
     assert(
       clue(icu.content).contains(
-        "std::istringstream lines(std::string(\"-\\n0066006f006f\\n1:0078\\n2:0079\\n1:007a\\n\"));"
+        "std::istringstream lines(std::string(\"match\\n-\\n0066006f006f\\n1:0078\\n2:0079\\n1:007a\\n\"));"
       )
     )
     assert(RuntimeAttackProgram.generateScript("a$x", "", Dialect.Perl(), UnitMode.CodePoint, attack).isLeft)
@@ -426,7 +502,9 @@ class RuntimeAttackProgramSuite extends munit.FunSuite:
     val boost = script("foo", Dialect.BoostRegex())
     assertEquals(boost.command, "c++ runtime-attack.cpp -o runtime-attack && ./runtime-attack")
     assert(boost.content.startsWith(s"// Run: ${boost.command}\n#include <boost/regex.hpp>\n"))
-    assert(clue(boost.content).contains("std::istringstream lines(std::string(\"-\\n000000660000006f0000006f\\n"))
+    assert(
+      clue(boost.content).contains("std::istringstream lines(std::string(\"match\\n-\\n000000660000006f0000006f\\n")
+    )
     val boostICU = script("foo", Dialect.BoostRegex(Dialect.BoostRegex.Type.U32Regex))
     assertEquals(
       boostICU.command,
@@ -434,12 +512,19 @@ class RuntimeAttackProgramSuite extends munit.FunSuite:
     )
     // Java splits long data into literals, since a string constant has at most 65535 bytes.
     val long = script("a" * 2500, Dialect.Java()).content
-    assert(clue(long).contains("String[] lines = String.join(\"\", \"-\\n00610061"))
-    assert(long.contains("006100\", \"61\\n1:0078\\n2:0079\\n1:007a\\n\").split("))
+    assert(clue(long).contains("String[] lines = String.join(\"\", \"match\\n-\\n00610061"))
+    assert(long.contains("0061\", \"00610061\\n1:0078\\n2:0079\\n1:007a\\n\").split("))
     // ICU joins the literals of long data in C++.
     val longICU = script("a" * 2500, Dialect.ICU()).content
-    assert(clue(longICU).contains("std::istringstream lines(std::string(\"-\\n00610061"))
-    assert(longICU.contains("006100\"\n    \"61\\n1:0078\\n2:0079\\n1:007a\\n\"));"))
+    assert(clue(longICU).contains("std::istringstream lines(std::string(\"match\\n-\\n00610061"))
+    assert(longICU.contains("0061\"\n    \"00610061\\n1:0078\\n2:0079\\n1:007a\\n\"));"))
+    // The data in the standalone programs of Java, ICU and Boost.Regex tells the usage.
+    val javaFull = script("foo", Dialect.Java(Dialect.Java.Usage.FullMatch)).content
+    assert(clue(javaFull).contains("String[] lines = \"full-match\\n-\\n"))
+    val icuPrefix = script("foo", Dialect.ICU(Dialect.ICU.Usage.PrefixMatch)).content
+    assert(clue(icuPrefix).contains("lines(std::string(\"prefix-match\\n-\\n"))
+    val boostFull = script("foo", Dialect.BoostRegex(usage = Dialect.BoostRegex.Usage.FullMatch)).content
+    assert(clue(boostFull).contains("lines(std::string(\"full-match\\n-\\n"))
 
   test("RuntimeAttackProgram.generate: the commands of the runtimes"):
     val dialects = Seq(

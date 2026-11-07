@@ -67,6 +67,29 @@ class RuntimeAttackExecutorRuntimeSuite extends munit.FunSuite with RuntimeHelpe
     assert(clue(r).result.isInstanceOf[RuntimeAttackResult.Finish])
     assert(!r.isConfirmed)
 
+  /** The attack string `'cb' + 'a'.repeat(31) + '\0'`, on which a search of `b(a|a)*$` takes exponential time from `b`,
+    * but a prefix match fails at `c`.
+    */
+  val prefixed: AttackPattern =
+    AttackPattern(Seq((UnitMode.CodePoint.decode("cb"), UnitMode.CodePoint.decode("a"), 0)), UString(0), 31)
+
+  /** Checks that a search of the prefixed pattern times out, and a prefix match of it finishes. */
+  def assertPrefixMatch(source: String, search: Dialect, prefixMatch: Dialect, command: Option[String] = None)(using
+      munit.Location
+  ): Unit =
+    assertEquals(execute(source, "", search, prefixed, command = command).result, RuntimeAttackResult.Timeout)
+    assertFinish(execute(source, "", prefixMatch, prefixed, command = command))
+
+  /** Checks that a search of the pattern finishes on `'a'.repeat(31) + '\0'`, and a full match of it times out. */
+  def assertFullMatch(source: String, search: Dialect, fullMatch: Dialect, command: Option[String] = None)(using
+      munit.Location
+  ): Unit =
+    assertFinish(execute(source, "", search, attack("a", 31, "\u0000"), command = command))
+    assertEquals(
+      execute(source, "", fullMatch, attack("a", 31, "\u0000"), command = command).result,
+      RuntimeAttackResult.Timeout
+    )
+
   runtimeTest("JavaScript", "node"):
     val r = execute("^(a|a)*$", "", Dialect.JavaScript, attack("a", 31, "\u0000"))
     assertEquals(r.result, RuntimeAttackResult.Timeout)
@@ -98,6 +121,10 @@ class RuntimeAttackExecutorRuntimeSuite extends munit.FunSuite with RuntimeHelpe
     val unicode = execute("^(\\w|\\w)*$", "", Dialect.Python(), attack("é", 31, "\u0000"), command = command)
     assertEquals(unicode.result, RuntimeAttackResult.Timeout)
 
+  runtimeTest("Python: the usages", "python3"):
+    assertPrefixMatch("b(a|a)*$", Dialect.Python(), Dialect.Python(usage = Dialect.Python.Usage.PrefixMatch))
+    assertFullMatch("(a|a)*", Dialect.Python(), Dialect.Python(usage = Dialect.Python.Usage.FullMatch))
+
   // Checked with Python's regex package.
   runtimeTest("python-regex", "python3"):
     val r = execute("^(a|a)*$", "", Dialect.PythonRegex(), attack("a", 31, "\u0000"))
@@ -110,6 +137,11 @@ class RuntimeAttackExecutorRuntimeSuite extends munit.FunSuite with RuntimeHelpe
       execute("^(?:é|é)*$", "", bytes, attack("é", 31, "\u0000")).result,
       RuntimeAttackResult.Timeout
     )
+
+  runtimeTest("python-regex: the usages", "python3"):
+    val prefixMatch = Dialect.PythonRegex(usage = Dialect.Python.Usage.PrefixMatch)
+    assertPrefixMatch("b(a|a)*$", Dialect.PythonRegex(), prefixMatch)
+    assertFullMatch("(a|a)*", Dialect.PythonRegex(), Dialect.PythonRegex(usage = Dialect.Python.Usage.FullMatch))
 
   runtimeTest("python-regex: a Python without the package", "python3"):
     // `-S` leaves out the site packages, and the program tells why the import fails on the standard error.
@@ -124,6 +156,10 @@ class RuntimeAttackExecutorRuntimeSuite extends munit.FunSuite with RuntimeHelpe
     assertFinish(r)
     assert(clue(r.runtime).startsWith("ruby "))
     assertFinish(execute("^(?:é|é)*$", "n", Dialect.Ruby(), attack("Ã©", 31, "\u0000")))
+
+  runtimeTest("Ruby: the usages", "ruby"):
+    // A back-reference turns off Ruby's memoization.
+    assertPrefixMatch("b(a|a)*\\1$", Dialect.Ruby(), Dialect.Ruby(usage = Dialect.Ruby.Usage.PrefixMatch))
 
   runtimeTest("Ruby: the program in UTF-8", "ruby"):
     // The C locale would read a non-ASCII character of the program as an invalid US-ASCII byte.
@@ -142,6 +178,11 @@ class RuntimeAttackExecutorRuntimeSuite extends munit.FunSuite with RuntimeHelpe
     val astral =
       AttackPattern(Seq((UString.empty, UnitMode.CodePoint.decode("😀"), 0)), UnitMode.CodePoint.decode("!"), 3)
     assertFinish(execute("^(?:😀)*!$", "", Dialect.Java(), astral))
+
+  runtimeTest("Java: the usages", "java"):
+    // Java's greedy loops remember the failed positions, which a bounded repetition does not.
+    assertPrefixMatch("b(a|a){0,100}$", Dialect.Java(), Dialect.Java(Dialect.Java.Usage.PrefixMatch))
+    assertFullMatch("(a|a){0,100}", Dialect.Java(), Dialect.Java(Dialect.Java.Usage.FullMatch))
 
   runtimeTest(".NET", "dotnet"):
     // The first run builds the program, which takes some seconds.
@@ -235,6 +276,10 @@ class RuntimeAttackExecutorRuntimeSuite extends munit.FunSuite with RuntimeHelpe
     val overflow = execute("^(?:a|b)*$", "", Dialect.ICU(), attack("a", 1_000_000, "!"), 10.seconds, icuCommand)
     assertEquals(overflow.result, RuntimeAttackResult.EngineError("U_REGEX_STACK_OVERFLOW"))
 
+  runtimeTest("ICU: the usages", "c++"):
+    assertPrefixMatch("b(a|a)*$", Dialect.ICU(), Dialect.ICU(Dialect.ICU.Usage.PrefixMatch), icuCommand)
+    assertFullMatch("(a|a)*", Dialect.ICU(), Dialect.ICU(Dialect.ICU.Usage.FullMatch), icuCommand)
+
   runtimeTest("ICU: the command of the runtime", "c++"):
     // A failed compiler, which runs first for its version, tells its output.
     val command = Some("sh -c 'echo no ICU >&2; exit 1'")
@@ -286,6 +331,19 @@ class RuntimeAttackExecutorRuntimeSuite extends munit.FunSuite with RuntimeHelpe
     val unicode = execute("^(\\w|\u00e9)*$", "", u32, attack("\u00e9", 31, "!"), command = boostRegexCommand)
     assert(clue(unicode.result).isInstanceOf[RuntimeAttackResult.EngineLimit])
     assert(clue(unicode.runtime).matches("boost-regex [0-9.]+ \\(ICU [0-9.]+\\)"))
+
+  // Checked with Boost.Regex, whose complexity limit stops a search of `b(a|a)*$` and a full match of `(a|a)*`.
+  for tpe <- Dialect.BoostRegex.Type.values do
+    runtimeTest(s"Boost.Regex: the usages of ${tpe.name}", "c++"):
+      def executeUsage(source: String, usage: Dialect.BoostRegex.Usage, attack: AttackPattern): RuntimeAttack =
+        execute(source, "", Dialect.BoostRegex(tpe, usage), attack, command = boostRegexCommand)
+
+      val search = executeUsage("b(a|a)*$", Dialect.BoostRegex.Usage.Match, prefixed)
+      assert(clue(search.result).isInstanceOf[RuntimeAttackResult.EngineLimit])
+      assertFinish(executeUsage("b(a|a)*$", Dialect.BoostRegex.Usage.PrefixMatch, prefixed))
+      assertFinish(executeUsage("(a|a)*", Dialect.BoostRegex.Usage.Match, attack("a", 31, "\u0000")))
+      val full = executeUsage("(a|a)*", Dialect.BoostRegex.Usage.FullMatch, attack("a", 31, "\u0000"))
+      assert(clue(full.result).isInstanceOf[RuntimeAttackResult.EngineLimit])
 
   runtimeTest("Boost.Regex: the command of the runtime", "c++"):
     // A failed compiler, which runs first for its version, tells its output.

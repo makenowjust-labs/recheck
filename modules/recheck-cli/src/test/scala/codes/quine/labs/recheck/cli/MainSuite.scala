@@ -332,6 +332,8 @@ class MainSuite extends munit.FunSuite:
     assert(clue(python).contains("string = b'a' * "))
     val (java, _, _) = generate(diagnostics("--dialect=java", "/^(a|a)*$/").noSpaces)
     assert(clue(java).startsWith("// Run: java --source 17 runtime-attack.java\n"))
+    val (javaFull, _, _) = generate(diagnostics("--dialect=java", "--usage=full-match", "/(a|a)*/").noSpaces)
+    assert(clue(javaFull).contains("String[] lines = \"full-match\\n"))
     val perlArgs = Seq("--dialect=perl", "--perl-source=string", "--no-perl-utf8", "/^(a|a)*$x/")
     val (perl, _, _) = generate(diagnostics(perlArgs*).noSpaces)
     assert(clue(perl).startsWith("# Run: perl runtime-attack.pl\n"))
