@@ -6,7 +6,7 @@ import { parse } from "yaml";
 
 import { generateTypescriptType } from "../typescript.js";
 
-import type { Property, Schema } from "../index.js";
+import type { Property, Schema, Variant } from "../index.js";
 
 const schemaUrl = new URL(
   "../../../schema/parameters.schema.yaml",
@@ -29,6 +29,40 @@ const comment = (lines: string[], indent: string): string =>
 const defaultOf = (property: Property): string =>
   JSON.stringify(property.default ?? null);
 
+// A setting with `x-typescript-type` has a named type of its values, which the dialects having it share.
+const generateSettingTypesDts = (variants: Variant[]): string[] => {
+  const types = new Map<
+    string,
+    { key: string; values: string; names: string[] }
+  >();
+  for (const variant of variants) {
+    const { name, ...settings } = variant.properties ?? {};
+    for (const [key, setting] of Object.entries(settings)) {
+      const type = setting["x-typescript-type"];
+      if (type === undefined) continue;
+      const values = (setting.enum ?? [])
+        .map((v) => JSON.stringify(v))
+        .join(" | ");
+      const entry = types.get(type) ?? { key, values, names: [] };
+      if (entry.key !== key || entry.values !== values) {
+        throw new Error(`${type} has different values among the dialects`);
+      }
+      entry.names.push(`\`${name!.const}\``);
+      types.set(type, entry);
+    }
+  }
+  return [...types].flatMap(([type, { key, values, names }]) => [
+    comment(
+      [
+        `${type} is a value of the \`${key}\` setting of ${names.join(" and ")}.`,
+      ],
+      "",
+    ),
+    `export type ${type} = ${values};`,
+    "",
+  ]);
+};
+
 // The variants of `dialect` give the diagnostics' `Dialect` with every setting, and the parameter with optional ones.
 const generateDialectDts = (dialect: Property): string[] => {
   const variants = (dialect.oneOf ?? []).filter(
@@ -45,6 +79,7 @@ const generateDialectDts = (dialect: Property): string[] => {
       })
       .join("");
   return [
+    ...generateSettingTypesDts(variants),
     comment(
       [
         "Dialect is the dialect in the diagnostics, with every setting of the dialect.",

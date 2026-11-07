@@ -19,6 +19,9 @@ describe("generateTypescriptType", () => {
     expect(generateTypescriptType(properties["runtimeAttackCommand"]!)).toBe(
       '{ [name in Dialect["name"]]?: string }',
     );
+    expect(generateTypescriptType(settingsOf("java")["usage"]!)).toBe(
+      "JavaUsage",
+    );
   });
 
   test("lists the values of an enum", () => {

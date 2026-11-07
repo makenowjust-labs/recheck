@@ -18,10 +18,15 @@ export function checkSync(
 ): Diagnostics;
 
 export type {
+  BoostRegexUsage,
   Dialect,
   DialectParameter,
   DialectSettings,
+  ICUUsage,
+  JavaUsage,
   Parameters,
+  PythonUsage,
+  RubyUsage,
 } from "./parameters";
 
 /**
