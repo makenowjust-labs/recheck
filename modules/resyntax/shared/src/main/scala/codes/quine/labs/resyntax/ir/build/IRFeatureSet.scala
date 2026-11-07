@@ -6,6 +6,7 @@ import codes.quine.labs.resyntax.charset.UnitMode
 import codes.quine.labs.resyntax.dialect.Dialect
 import codes.quine.labs.resyntax.dialect.LineTerminatorSet
 import codes.quine.labs.resyntax.dialect.PerlSource
+import codes.quine.labs.resyntax.dialect.UsageKind
 
 /** IRFeatureSet is a set of feature flags on building IR. */
 final case class IRFeatureSet(
@@ -199,8 +200,11 @@ final case class IRFeatureSet(
     dotAllMatchesCRLF: Boolean,
     // ICU, Java, Python, python-regex
     validatesCharName: Boolean,
-    // JavaScript (with `y`), PCRE (with `A`)
+    // JavaScript (with `y`), PCRE (with `A`), Boost.Regex, ICU, Java, Python, python-regex, Ruby (with the usage
+    // `PrefixMatch` or `FullMatch`)
     anchored: Boolean,
+    // Boost.Regex, ICU, Java, Python, python-regex (with the usage `FullMatch`)
+    endAnchored: Boolean,
     // Boost.Regex (with `p`), python-regex (with `p`)
     longestMatch: Boolean,
     // Boost.Regex (with `E`): Anywhere, Boost.Regex (with `I`): AtStart, PCRE (with `(*NOTEMPTY)`): Anywhere, PCRE (with `(*NOTEMPTY_ATSTART)`): AtStart, the others: Never
@@ -672,7 +676,9 @@ object IRFeatureSet:
       hasUnsupportedWordBoundaryFlag = isICU,
       dotAllMatchesCRLF = isICU,
       validatesCharName = isICU || isJava || isPython || isPythonRegex,
-      anchored = isJavaScript && flagSet.sticky || isPCRE && flagSet.anchored,
+      anchored = isJavaScript && flagSet.sticky || isPCRE && flagSet.anchored ||
+        dialect.usageKind != UsageKind.Match,
+      endAnchored = dialect.usageKind == UsageKind.FullMatch,
       longestMatch = (isBoostRegex || isPythonRegex) && flagSet.preserve,
       notEmpty =
         if isBoostRegex && flagSet.notEmpty || isPCRE && startOptions.contains("NOTEMPTY") then IRNotEmpty.Anywhere

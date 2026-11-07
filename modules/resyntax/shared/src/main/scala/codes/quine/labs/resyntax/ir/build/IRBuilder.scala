@@ -80,7 +80,10 @@ object IRBuilder:
     val builder = new IRBuilder(context, table, backReferences, chars, lookBehindAnalyzer, hasCall(node))
     val root = unsupportedGlobalFlag(node, globalFlagSet, featureSet).getOrElse(builder.build(node))
     IRPattern(
-      root,
+      // A full match is the match of `\A(?:P)\z`, whose `\A` is `anchored`.
+      if featureSet.endAnchored then
+        IRNode(IRNodeData.Sequence(Seq(root, IRNode(IRNodeData.Assert(IRAssertKind.TextEnd)))))
+      else root,
       table.count,
       IRBackReferenceSemantics(featureSet.unsetBackReferenceMatchesEmpty, featureSet.backReferenceChoice),
       IRCaptureSemantics(

@@ -474,6 +474,39 @@ class IRBuilderSuite extends munit.FunSuite with IRHelper:
     assertEquals(pattern.anchored, false)
   checkPattern("", "y", JavaScript)(pattern => assertEquals(pattern.anchored, true))
   checkPattern("", "A", PCRE)(pattern => assertEquals(pattern.anchored, true))
+  // A prefix match is the match of `\A(?:P)`, and a full match is the match of `\A(?:P)\z`.
+  val prefixMatches: Seq[Dialect] = Seq(
+    Java(Java.Usage.PrefixMatch),
+    Python(usage = Python.Usage.PrefixMatch),
+    PythonRegex(usage = Python.Usage.PrefixMatch),
+    Ruby(usage = Ruby.Usage.PrefixMatch),
+    ICU(ICU.Usage.PrefixMatch),
+    BoostRegex(usage = BoostRegex.Usage.PrefixMatch)
+  )
+  val fullMatches: Seq[Dialect] = Seq(
+    Java(Java.Usage.FullMatch),
+    Python(usage = Python.Usage.FullMatch),
+    PythonRegex(usage = Python.Usage.FullMatch),
+    ICU(ICU.Usage.FullMatch),
+    BoostRegex(usage = BoostRegex.Usage.FullMatch)
+  )
+  check("a|b", "", prefixMatches*)(Disjunction(char('a'), char('b')))
+  check("a|b", "", fullMatches*)(Sequence(Disjunction(char('a'), char('b')), Assert(IRAssertKind.TextEnd)))
+  checkPattern("", "", prefixMatches ++ fullMatches*)(pattern => assertEquals(pattern.anchored, true))
+  // `p` takes the longest match of a prefix match and of a full match too.
+  locally:
+    val longestMatches = Seq(
+      PythonRegex(usage = Python.Usage.PrefixMatch),
+      PythonRegex(usage = Python.Usage.FullMatch),
+      BoostRegex(usage = BoostRegex.Usage.PrefixMatch),
+      BoostRegex(usage = BoostRegex.Usage.FullMatch)
+    )
+    checkPattern("a", "p", longestMatches*): pattern =>
+      assertEquals(pattern.anchored, true)
+      assertEquals(pattern.longestMatch, true)
+  check("a|b", "p", PythonRegex(usage = Python.Usage.FullMatch), BoostRegex(usage = BoostRegex.Usage.FullMatch))(
+    Sequence(Disjunction(char('a'), char('b')), Assert(IRAssertKind.TextEnd))
+  )
   checkPattern("", "", All*)(pattern => assertEquals(pattern.notEmpty, IRNotEmpty.Never))
   checkPattern("(*NOTEMPTY)", "", PCRE)(pattern => assertEquals(pattern.notEmpty, IRNotEmpty.Anywhere))
   checkPattern("(*NOTEMPTY_ATSTART)", "", PCRE)(pattern => assertEquals(pattern.notEmpty, IRNotEmpty.AtStart))

@@ -27,7 +27,9 @@ final case class IRPattern(
     emptyIteration: IREmptyIterationSemantics,
     /** Where the backtracking control verbs act in the dialect. */
     backtrackControl: IRBacktrackControlSemantics,
-    /** Whether a match starts only at the starting position (JavaScript `y`, PCRE `A`). */
+    /** Whether a match starts only at the starting position (JavaScript `y`, PCRE `A`, and the usages `PrefixMatch` and
+      * `FullMatch`).
+      */
     anchored: Boolean,
     /** Whether a search takes the longest match at a start position, as POSIX does, instead of the first one
       * (Boost.Regex's and python-regex's `p`).

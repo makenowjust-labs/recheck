@@ -84,6 +84,37 @@ class ReDoSSuite extends munit.FunSuite with SnapshotHelper:
       check("(*CRLF)^(?:a|.)*$", PCRE)
     )
 
+  testDiagnostics("ReDoS.check: usages"):
+    Seq(
+      // A full match backtracks every split of the `a`s to reach the end, but a search and a prefix match do not.
+      check("(a|a)*", Python()),
+      check("(a|a)*", Python(usage = Python.Usage.PrefixMatch)),
+      check("(a|a)*", BoostRegex()),
+      check("(a|a)*", Java(Java.Usage.FullMatch)),
+      check("(a|a)*", Python(usage = Python.Usage.FullMatch)),
+      check("(a|a)*", PythonRegex(usage = Python.Usage.FullMatch)),
+      check("(a|a)*", ICU(ICU.Usage.FullMatch)),
+      check("(a|a)*", BoostRegex(usage = BoostRegex.Usage.FullMatch)),
+      // A prefix match tries only the start of the input, which a search retries from each position.
+      check("a*b", Python()),
+      check("a*b", Ruby()),
+      check("a*b", BoostRegex()),
+      check("a*b", Java(Java.Usage.PrefixMatch)),
+      check("a*b", Python(usage = Python.Usage.PrefixMatch)),
+      check("a*b", PythonRegex(usage = Python.Usage.PrefixMatch)),
+      check("a*b", Ruby(usage = Ruby.Usage.PrefixMatch)),
+      check("a*b", ICU(ICU.Usage.PrefixMatch)),
+      check("a*b", BoostRegex(usage = BoostRegex.Usage.PrefixMatch)),
+      check("a*b", Java(Java.Usage.FullMatch)),
+      // `p` tries every path at the start of a prefix match too, and of a full match.
+      check("a*a*", PythonRegex(usage = Python.Usage.PrefixMatch), "p"),
+      check("a*a*", PythonRegex(usage = Python.Usage.PrefixMatch)),
+      check("a*a*", BoostRegex(usage = BoostRegex.Usage.PrefixMatch), "p"),
+      check("a*a*", BoostRegex(usage = BoostRegex.Usage.PrefixMatch)),
+      check("(a|a)*", PythonRegex(usage = Python.Usage.FullMatch), "p"),
+      check("(a|a)*", BoostRegex(usage = BoostRegex.Usage.FullMatch), "p")
+    )
+
   testDiagnostics("ReDoS.check: surrogates"):
     // Node and Java read a high surrogate followed by a low surrogate as one character, so the alternatives do not
     // overlap, unlike Python and Node without `u`, which double their time for each pair.
