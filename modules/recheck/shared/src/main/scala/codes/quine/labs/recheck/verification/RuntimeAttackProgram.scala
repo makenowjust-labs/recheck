@@ -3,11 +3,11 @@ package codes.quine.labs.recheck.verification
 import codes.quine.labs.recheck.diagnostics.AttackPattern
 import codes.quine.labs.recheck.diagnostics.AttackPatternStyle
 import codes.quine.labs.recheck.exec.BoostRegexExecutor
+import codes.quine.labs.recheck.exec.BrowserExecutor
 import codes.quine.labs.recheck.exec.DotNetExecutor
 import codes.quine.labs.recheck.exec.Executor
 import codes.quine.labs.recheck.exec.ICUExecutor
 import codes.quine.labs.recheck.exec.JavaExecutor
-import codes.quine.labs.recheck.exec.NodeExecutor
 import codes.quine.labs.recheck.exec.PHPExecutor
 import codes.quine.labs.recheck.exec.PerlExecutor
 import codes.quine.labs.recheck.exec.PythonExecutor
@@ -57,7 +57,8 @@ object RuntimeAttackProgram:
   ): Either[String, RuntimeAttackProgram] =
     val pattern = encodeSource(source, dialect, mode)
     dialect match
-      case Dialect.JavaScript(usage)     => Right(javascript(pattern, flags, mode, usage, attack))
+      case Dialect.JavaScript(usage) =>
+        Right(javascript(Executor.javascript, pattern, flags, mode, usage, attack))
       case Dialect.Python(_, usage)      => Right(python(pattern, flags, mode, usage, attack))
       case Dialect.PythonRegex(_, usage) => Right(pythonRegex(pattern, flags, mode, usage, attack))
       case Dialect.Ruby(_, usage)        => Right(ruby(pattern, flags, mode, usage, attack))
@@ -78,9 +79,11 @@ object RuntimeAttackProgram:
     case _ if mode.isCodePoint => UnitMode.UTF16CodePoint.decode(source)
     case _                     => mode.fromCodePoints(IArray.from(UnitMode.UTF16CodePoint.decode(source).iterator))
 
-  /** Returns the JavaScript program for `node`, using `RegExp#exec` for `Match` and `String#matchAll` for `MatchLoop`.
+  /** Returns the JavaScript program for the executor, which is `node` or [[BrowserExecutor]], using `RegExp#exec` for
+    * `Match` and `String#matchAll` for `MatchLoop`.
     */
-  private def javascript(
+  private[verification] def javascript(
+      executor: Executor,
       pattern: UString,
       flags: String,
       mode: UnitMode,
@@ -89,30 +92,50 @@ object RuntimeAttackProgram:
   ): RuntimeAttackProgram =
     val style = AttackPatternStyle.JavaScript(unicode = mode == UnitMode.UTF16CodePoint)
     val sourceString = style.literal(pattern)
-    val (call, allFlags) = usage match
-      case Dialect.JavaScript.Usage.Match => ("re.exec(input);", flags)
-      // `matchAll` throws an error without the `g` flag.
-      case Dialect.JavaScript.Usage.MatchLoop =>
-        ("for (const _ of input.matchAll(re));", if flags.contains('g') then flags else s"${flags}g")
+    val (call, allFlags) = javascriptCall(flags, usage)
     val flagsString = style.literal(mode.decode(allFlags))
-    // `process.stdout` may write to a pipe asynchronously, so it uses `writeSync`.
     val script =
-      s"""|const { writeSync } = require('node:fs');
-          |writeSync(1, '$RuntimeLine node ' + process.version + '\\n');
-          |const re = new RegExp($sourceString, $flagsString);
-          |const input = ${attack.toString(style)};
-          |writeSync(1, '$StartLine\\n');
-          |const start = performance.now();
-          |try {
-          |  $call
-          |} catch (e) {
-          |  if (!(e instanceof RangeError)) throw e;
-          |  writeSync(1, '$EngineErrorLine ' + e.message + '\\n');
-          |  process.exit(0);
-          |}
-          |writeSync(1, '$TimeLine ' + Math.floor(performance.now() - start) + '\\n');
-          |""".stripMargin
-    RuntimeAttackProgram(NodeExecutor, script)
+      if executor == BrowserExecutor then
+        // Firefox throws `InternalError` on too much recursion.
+        s"""|print('$RuntimeLine ' + runtime);
+            |const re = new RegExp($sourceString, $flagsString);
+            |const input = ${attack.toString(style)};
+            |print('$StartLine');
+            |const start = performance.now();
+            |try {
+            |  $call
+            |} catch (e) {
+            |  if (!(e instanceof RangeError) && e.name !== 'InternalError') throw e;
+            |  print('$EngineErrorLine ' + e.message);
+            |  return;
+            |}
+            |print('$TimeLine ' + Math.floor(performance.now() - start));
+            |""".stripMargin
+      else
+        // `process.stdout` may write to a pipe asynchronously, so it uses `writeSync`.
+        s"""|const { writeSync } = require('node:fs');
+            |writeSync(1, '$RuntimeLine node ' + process.version + '\\n');
+            |const re = new RegExp($sourceString, $flagsString);
+            |const input = ${attack.toString(style)};
+            |writeSync(1, '$StartLine\\n');
+            |const start = performance.now();
+            |try {
+            |  $call
+            |} catch (e) {
+            |  if (!(e instanceof RangeError)) throw e;
+            |  writeSync(1, '$EngineErrorLine ' + e.message + '\\n');
+            |  process.exit(0);
+            |}
+            |writeSync(1, '$TimeLine ' + Math.floor(performance.now() - start) + '\\n');
+            |""".stripMargin
+    RuntimeAttackProgram(executor, script)
+
+  /** Returns the statement matching `input` with the JavaScript regex `re` for the usage, and the flags of `re`. */
+  private def javascriptCall(flags: String, usage: Dialect.JavaScript.Usage): (String, String) = usage match
+    case Dialect.JavaScript.Usage.Match => ("re.exec(input);", flags)
+    // `matchAll` throws an error without the `g` flag.
+    case Dialect.JavaScript.Usage.MatchLoop =>
+      ("for (const _ of input.matchAll(re));", if flags.contains('g') then flags else s"${flags}g")
 
   /** Returns the Python program for `python3`, using the method of `re` that the usage tells (e.g. `search`) in the C
     * locale.
@@ -131,7 +154,7 @@ object RuntimeAttackProgram:
     val script =
       s"""|import locale, platform, re, sys, time
           |locale.setlocale(locale.LC_ALL, 'C')
-          |sys.stdout.write('$RuntimeLine python ' + platform.python_version() + '\\n')
+          |sys.stdout.write('$RuntimeLine python ' + platform.python_version() + (' (wasm32-wasi)' if sys.platform == 'wasi' else '') + '\\n')
           |regex = re.compile(${style.literal(pattern)}, ${union(options, "0")})
           |string = $input
           |sys.stdout.write('$StartLine\\n')
@@ -177,7 +200,7 @@ object RuntimeAttackProgram:
           |except ImportError as e:
           |    sys.stderr.write('The `regex` package is not available for ' + sys.executable + ' (' + str(e) + ')\\n')
           |    sys.exit(1)
-          |sys.stdout.write('$RuntimeLine python-regex ' + regex.__version__ + ' (python ' + platform.python_version() + ')\\n')
+          |sys.stdout.write('$RuntimeLine python-regex ' + regex.__version__ + ' (python ' + platform.python_version() + (', wasm32-wasi' if sys.platform == 'wasi' else '') + ')\\n')
           |pattern = regex.compile(${style.literal(pattern)}, ${union(options, "0")})
           |string = $input
           |sys.stdout.write('$StartLine\\n')
@@ -245,7 +268,7 @@ object RuntimeAttackProgram:
     val script =
       s"""|$library$$stdout.sync = true
           |Regexp.timeout = nil if Regexp.respond_to?(:timeout=)
-          |puts "$RuntimeLine ruby #{RUBY_VERSION}"
+          |puts "$RuntimeLine ruby #{RUBY_VERSION}#{" (#{RUBY_PLATFORM})" if RUBY_PLATFORM.start_with?('wasm')}"
           |regex = Regexp.new($regex, ${union(options, "0")})
           |string = $input
           |puts "$StartLine"

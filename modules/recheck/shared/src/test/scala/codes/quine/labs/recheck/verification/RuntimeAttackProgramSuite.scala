@@ -4,7 +4,9 @@ import codes.quine.labs.recheck.ReDoS
 import codes.quine.labs.recheck.context.Context
 import codes.quine.labs.recheck.diagnostics.AttackPattern
 import codes.quine.labs.recheck.exec.BoostRegexExecutor
+import codes.quine.labs.recheck.exec.BrowserExecutor
 import codes.quine.labs.recheck.exec.DotNetExecutor
+import codes.quine.labs.recheck.exec.Executor
 import codes.quine.labs.recheck.exec.ICUExecutor
 import codes.quine.labs.recheck.exec.JavaExecutor
 import codes.quine.labs.recheck.exec.NodeExecutor
@@ -54,10 +56,34 @@ class RuntimeAttackProgramSuite extends munit.FunSuite:
     program.script.linesIterator.find(_.startsWith(prefix)).getOrElse(fail(s"no line: $prefix\n${program.script}"))
 
   test("RuntimeAttackProgram.generate: JavaScript"):
-    val program = generate("foo", "i", Dialect.JavaScript())
-    assertEquals(program.executor, NodeExecutor)
-    assertEquals(
-      program.script,
+    def javascript(executor: Executor): RuntimeAttackProgram =
+      val mode = modeOf("foo", "i", Dialect.JavaScript())
+      RuntimeAttackProgram.javascript(
+        executor,
+        mode.decode("foo"),
+        "i",
+        mode,
+        Dialect.JavaScript.Usage.Match,
+        attack
+      )
+
+    assertEquals(generate("foo", "i", Dialect.JavaScript()), javascript(Executor.javascript))
+    val browser =
+      """|print('recheck:runtime ' + runtime);
+         |const re = new RegExp('foo', 'i');
+         |const input = 'x' + 'y'.repeat(2) + 'z';
+         |print('recheck:start');
+         |const start = performance.now();
+         |try {
+         |  re.exec(input);
+         |} catch (e) {
+         |  if (!(e instanceof RangeError) && e.name !== 'InternalError') throw e;
+         |  print('recheck:engine-error ' + e.message);
+         |  return;
+         |}
+         |print('recheck:time ' + Math.floor(performance.now() - start));
+         |""".stripMargin
+    val node =
       """|const { writeSync } = require('node:fs');
          |writeSync(1, 'recheck:runtime node ' + process.version + '\n');
          |const re = new RegExp('foo', 'i');
@@ -73,7 +99,8 @@ class RuntimeAttackProgramSuite extends munit.FunSuite:
          |}
          |writeSync(1, 'recheck:time ' + Math.floor(performance.now() - start) + '\n');
          |""".stripMargin
-    )
+    assertEquals(javascript(BrowserExecutor), RuntimeAttackProgram(BrowserExecutor, browser))
+    assertEquals(javascript(NodeExecutor), RuntimeAttackProgram(NodeExecutor, node))
     // `matchAll` needs the `g` flag, which the program adds.
     for (flags, expected) <- Seq("i" -> "ig", "gi" -> "gi") do
       val loop = generate("a", flags, Dialect.JavaScript(Dialect.JavaScript.Usage.MatchLoop))
@@ -87,7 +114,7 @@ class RuntimeAttackProgramSuite extends munit.FunSuite:
       program.script,
       """|import locale, platform, re, sys, time
          |locale.setlocale(locale.LC_ALL, 'C')
-         |sys.stdout.write('recheck:runtime python ' + platform.python_version() + '\n')
+         |sys.stdout.write('recheck:runtime python ' + platform.python_version() + (' (wasm32-wasi)' if sys.platform == 'wasi' else '') + '\n')
          |regex = re.compile('f\'o\\.', re.I | re.M)
          |string = 'x' + 'y' * 2 + 'z'
          |sys.stdout.write('recheck:start\n')
@@ -138,7 +165,7 @@ class RuntimeAttackProgramSuite extends munit.FunSuite:
          |except ImportError as e:
          |    sys.stderr.write('The `regex` package is not available for ' + sys.executable + ' (' + str(e) + ')\n')
          |    sys.exit(1)
-         |sys.stdout.write('recheck:runtime python-regex ' + regex.__version__ + ' (python ' + platform.python_version() + ')\n')
+         |sys.stdout.write('recheck:runtime python-regex ' + regex.__version__ + ' (python ' + platform.python_version() + (', wasm32-wasi' if sys.platform == 'wasi' else '') + ')\n')
          |pattern = regex.compile('f\'o\\.', regex.I | regex.V1 | regex.X)
          |string = 'x' + 'y' * 2 + 'z'
          |sys.stdout.write('recheck:start\n')
@@ -180,7 +207,7 @@ class RuntimeAttackProgramSuite extends munit.FunSuite:
       program.script,
       """|$stdout.sync = true
          |Regexp.timeout = nil if Regexp.respond_to?(:timeout=)
-         |puts "recheck:runtime ruby #{RUBY_VERSION}"
+         |puts "recheck:runtime ruby #{RUBY_VERSION}#{" (#{RUBY_PLATFORM})" if RUBY_PLATFORM.start_with?('wasm')}"
          |regex = Regexp.new("a\#{b}\"", Regexp::IGNORECASE | Regexp::EXTENDED)
          |string = "x" + "y" * 2 + "z"
          |puts "recheck:start"
@@ -531,7 +558,7 @@ class RuntimeAttackProgramSuite extends munit.FunSuite:
     )
     assertEquals(
       dialects.map(d => generate("a", "", d).executor.command),
-      Seq("node", "python3", "python3", "ruby", "java", "dotnet", "perl", "php", "c++", "c++")
+      Seq(Executor.javascript.command, "python3", "python3", "ruby", "java", "dotnet", "perl", "php", "c++", "c++")
     )
 
   test("RuntimeAttackProgram.generate: empty attack string"):

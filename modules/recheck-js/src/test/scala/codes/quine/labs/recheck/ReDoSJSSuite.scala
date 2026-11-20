@@ -4,6 +4,8 @@ import scala.scalajs.js
 
 import io.circe.DecodingFailure
 
+import codes.quine.labs.recheck.exec.Runner
+
 class ReDoSJSSuite extends munit.FunSuite:
   test("ReDoSJS.check"):
     assertEquals(
@@ -39,3 +41,40 @@ class ReDoSJSSuite extends munit.FunSuite:
     interceptMessage[DecodingFailure]("DecodingFailure at .dialect: Unknown encoding of ruby: str") {
       ReDoSJS.check("a", "", js.Dynamic.literal(dialect = js.Dynamic.literal(name = "ruby", encoding = "str")))
     }
+
+  test("ReDoSJS.check: runner"):
+    final class TimeoutRunner extends Runner:
+
+      def isAvailable(command: String, replacement: js.UndefOr[String]): Boolean = command == "browser"
+
+      def load(command: String, replacement: js.UndefOr[String], timeout: js.UndefOr[Double]): String | Null = null
+
+      def run(
+          command: String,
+          args: js.Array[String],
+          replacement: js.UndefOr[String],
+          input: String,
+          marker: String,
+          limit: js.UndefOr[Double],
+          timeout: js.UndefOr[Double]
+      ): Runner.Result =
+        new Runner.Result:
+          val code: Int | Null = null
+          val out: String = "recheck:runtime chrome 142\nrecheck:start\n"
+          val err: String = ""
+
+    def runtimeAttack(params: js.Any, runner: js.UndefOr[Runner]): String =
+      val diagnostics = ReDoSJS.check("^(a|a)*$", "", params, runner).asInstanceOf[js.Dictionary[js.Any]]
+      js.JSON.stringify(diagnostics("runtimeAttack"))
+
+    val params = js.Dynamic.literal(runtimeAttack = true)
+    assertEquals(
+      runtimeAttack(params, new TimeoutRunner),
+      """{"runtime":"chrome 142","timeout":1000,"result":{"kind":"timeout"},"isConfirmed":true}"""
+    )
+    assertEquals(runtimeAttack(params, js.undefined), "null")
+    assertEquals(runtimeAttack((), new TimeoutRunner), "null")
+    assertEquals(
+      runtimeAttack(js.Dynamic.literal(runtimeAttack = true, dialect = "ruby"), new TimeoutRunner),
+      "null"
+    )
