@@ -1,15 +1,20 @@
 import * as pure from "./pure";
 
+import type { Runner } from "./runner";
+
 declare global {
   /** A port to communicate to the parent process. */
   var port: {
     onMessage(callback: (message: string) => void): void;
     postMessage(message: string): void;
   };
+
+  /** The runner of the runtime attacks, or `null` where they do not run. */
+  var runner: Runner | null;
 }
 
 // Sets a handler to check.
-port.onMessage((message) => {
+port.onMessage(async (message) => {
   const request = JSON.parse(message);
   let logger: ((message: string) => void) | undefined = undefined;
   if (request.params.logger !== undefined) {
@@ -17,10 +22,15 @@ port.onMessage((message) => {
       port.postMessage(JSON.stringify({ id: request.id, message }));
     };
   }
-  const result = pure.check(request.source, request.flags, {
-    ...request.params,
-    logger,
-  });
+  if (runner !== null && request.params.runtimeAttack) {
+    await runner.start();
+  }
+  const result = pure.check(
+    request.source,
+    request.flags,
+    { ...request.params, logger },
+    runner ?? undefined,
+  );
   port.postMessage(JSON.stringify({ id: request.id, result }));
 });
 
