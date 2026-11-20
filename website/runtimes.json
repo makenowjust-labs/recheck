@@ -1,0 +1,14 @@
+{
+  "repository": "makenowjust-labs/recheck-runtimes-wasm",
+  "tag": "v2026.12.26",
+  "files": {
+    "ruby.wasm": {
+      "sha256": "ab7772c4f57d368ef216f50af363a945925ba966b4434b7021341909351d1920",
+      "dialects": ["ruby"]
+    },
+    "python.wasm": {
+      "sha256": "a34f48602e55f03f96419032c04885d81c1bf66ff78ee7dd2e527311a8614e2e",
+      "dialects": ["python", "python-regex"]
+    }
+  }
+}

@@ -19,10 +19,7 @@ describe("propertiesFor", () => {
     );
     expect(propertiesFor("playground").map(([name]) => name)).toEqual(
       names.filter(
-        (name) =>
-          name !== "logger" &&
-          name !== "runtimeAttack" &&
-          name !== "runtimeAttackCommand",
+        (name) => name !== "logger" && name !== "runtimeAttackCommand",
       ),
     );
   });

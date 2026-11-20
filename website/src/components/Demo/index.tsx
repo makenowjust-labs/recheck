@@ -1,18 +1,24 @@
+import useBaseUrl from '@docusaurus/useBaseUrl';
 import useDocusaurusContext from '@docusaurus/useDocusaurusContext';
 import React from 'react';
 import { FormProvider, useForm } from 'react-hook-form';
 
-import { availableBuilds, findBuild, formatBuild, sameBuild } from './builds';
+import { availableBuilds, findBuild, formatBuild, isAtLeast, sameBuild } from './builds';
 import { loadChecker } from './checker';
 import DemoInput from './DemoInput';
 import DemoResult from './DemoResult';
+import { isolate } from './isolation';
 import { extract, formValues, parseParams } from './params';
 import { decode, encode, makeSnapshot, sameRequest, summarize } from './permalink';
+import { runtimeCommandsOf } from './runtimes';
 
 import type { Diagnostics } from 'recheck';
 import type { InvalidInput, Snapshot } from './permalink';
 
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
+
+// The first release whose browser build runs the runtime attacks, which is the one after 5.0.0-beta.2.
+const BROWSER_RUNTIME_ATTACK_VERSION = '5.0.0-beta.3';
 
 const Demo: React.FC = () => {
   const { siteConfig } = useDocusaurusContext();
@@ -25,6 +31,13 @@ const Demo: React.FC = () => {
   const [log, setLog] = React.useState<string[]>([]);
   const [recorded, setRecorded] = React.useState<Snapshot | null>(null);
   const [error, setError] = React.useState<string | null>(null);
+  const [notice, setNotice] = React.useState<string | null>(null);
+  const isolationWorkerUrl = useBaseUrl('/isolation-worker.js');
+  const playgroundUrl = useBaseUrl('/playground/');
+
+  React.useEffect(() => {
+    void isolate(isolationWorkerUrl, playgroundUrl);
+  }, []);
   const abortControllerRef = React.useRef<AbortController | null>(null);
 
   const build = findBuild(builds, String(methods.watch('version'))) ?? defaultBuild;
@@ -43,6 +56,7 @@ const Demo: React.FC = () => {
     setCurrent(null);
     setLog([]);
     setError(null);
+    setNotice(null);
 
     const input = String(values['input']);
     const build = findBuild(builds, String(values['version'])) ?? defaultBuild;
@@ -68,11 +82,28 @@ const Demo: React.FC = () => {
       result = { status: 'invalid' };
     } else {
       const { logger, ...checkParams } = params;
+      const runsRuntimeAttack = isAtLeast(build, BROWSER_RUNTIME_ATTACK_VERSION);
+      if (checkParams.runtimeAttack) {
+        if (!runsRuntimeAttack) {
+          setNotice(`recheck ${formatBuild(build)} does not run the runtime-attack verification in the browser.`);
+        } else if (!window.crossOriginIsolated) {
+          setNotice('The runtime-attack verification does not run, since this browser does not isolate this page.');
+        }
+      }
       const controller = new AbortController();
       abortControllerRef.current = controller;
       try {
         result = await checker.check(extracted.source, extracted.flags, {
           ...checkParams,
+          ...(runsRuntimeAttack
+            ? {
+                runtimeAttackCommand: runtimeCommandsOf(
+                  siteConfig.customFields ?? {},
+                  siteConfig.baseUrl,
+                  window.location.origin,
+                ),
+              }
+            : {}),
           logger:
             logger === 'on'
               ? (message: string) => {
@@ -123,6 +154,12 @@ const Demo: React.FC = () => {
         {error !== null ? (
           <div className="alert alert--danger margin-vert--lg" role="alert">
             {error}
+          </div>
+        ) : null}
+
+        {notice !== null ? (
+          <div className="alert alert--warning margin-vert--lg" role="alert">
+            {notice}
           </div>
         ) : null}
 

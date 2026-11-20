@@ -5,10 +5,10 @@ import Hotspot from '../Hotspot';
 
 import { formatBuild } from './builds';
 import styles from './Demo.module.css';
-import { hotspotOf } from './permalink';
+import { describeRuntimeAttack, hotspotOf } from './permalink';
 
 import type { Build } from './builds';
-import type { DiagnosticsSnapshot, UpperBoundSnapshot } from './permalink';
+import type { DiagnosticsSnapshot, RefutedAttackSnapshot, UpperBoundSnapshot } from './permalink';
 
 const REPORTS_URL = 'https://github.com/makenowjust-labs/recheck/discussions/categories/reports';
 const REPORTS_EMAIL = 'make.just.on@gmail.com';
@@ -63,6 +63,21 @@ const UpperBoundRow: React.FC<{ source: string; upperBound: UpperBoundSnapshot }
       {upperBound.complexity.summary}
     </Badge>
     {upperBound.hotspot.length > 0 ? <Hotspot source={source} hotspot={hotspotOf(upperBound)} /> : null}
+  </Row>
+);
+
+// The attacks that the runtime-attack verification refuted before the result, in the order of the checking.
+const RefutedAttacksRow: React.FC<{ refutedAttacks: RefutedAttackSnapshot[] }> = ({ refutedAttacks }) => (
+  <Row title="Refuted Attacks">
+    {refutedAttacks.map(({ complexity, attackPattern, runtimeAttack }, index) => (
+      <div key={index}>
+        <Badge kind="secondary">{complexity}</Badge>
+        <pre>
+          <code>{attackPattern}</code>
+        </pre>
+        <p>{describeRuntimeAttack(runtimeAttack)}</p>
+      </div>
+    ))}
   </Row>
 );
 
@@ -169,10 +184,20 @@ const DemoResult: React.FC<Props> = ({ recorded = false, result, time, log, buil
             <Badge kind="secondary">{result.checker}</Badge>
           </Row>,
         );
+        if (result.runtimeAttack !== undefined) {
+          rows.push(
+            <Row title="Runtime Attack" key="runtime-attack">
+              <p>{describeRuntimeAttack(result.runtimeAttack)}</p>
+            </Row>,
+          );
+        }
         break;
     }
     if (result.status !== 'invalid' && result.upperBound !== undefined) {
       rows.push(<UpperBoundRow source={result.source} upperBound={result.upperBound} key="upper-bound" />);
+    }
+    if (result.status !== 'invalid' && result.refutedAttacks !== undefined) {
+      rows.push(<RefutedAttacksRow refutedAttacks={result.refutedAttacks} key="refuted-attacks" />);
     }
     if (permalink !== null) {
       rows.push(
