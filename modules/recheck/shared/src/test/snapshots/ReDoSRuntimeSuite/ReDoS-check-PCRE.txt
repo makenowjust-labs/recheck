@@ -1,0 +1,8 @@
+Input         : /^(a|a)*$/
+Dialect       : pcre
+Status        : vulnerable
+Complexity    : exponential
+Attack string : str_repeat('a', 31) . '!'
+Hotspot       : /^(<hot>a</>|<hot>a</>)*$/
+Runtime attack: confirmed (engine limit: Backtrack limit exhausted on php <version>, timeout: 1000 ms)
+Checker       : automaton
