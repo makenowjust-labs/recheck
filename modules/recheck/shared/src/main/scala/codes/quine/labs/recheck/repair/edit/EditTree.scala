@@ -4,29 +4,68 @@ package edit
 
 import scala.collection.mutable
 
+import codes.quine.labs.resyntax.ast.AssertKind
+import codes.quine.labs.resyntax.ast.AssertNameStyle
+import codes.quine.labs.resyntax.ast.BackReferenceStyle
 import codes.quine.labs.resyntax.ast.BackslashKind
 import codes.quine.labs.resyntax.ast.BacktrackStrategy
-import codes.quine.labs.resyntax.ast.ClassItem
-import codes.quine.labs.resyntax.ast.ClassItemData
 import codes.quine.labs.resyntax.ast.EscapeClassKind
+import codes.quine.labs.resyntax.ast.EscapeStyle
+import codes.quine.labs.resyntax.ast.Green
 import codes.quine.labs.resyntax.ast.GroupKind
-import codes.quine.labs.resyntax.ast.Node
+import codes.quine.labs.resyntax.ast.NameStyle
 import codes.quine.labs.resyntax.ast.NodeData
 import codes.quine.labs.resyntax.ast.Quantifier
 import codes.quine.labs.resyntax.ast.SourceLocation
+import codes.quine.labs.resyntax.ast.SyntaxNode
+import codes.quine.labs.resyntax.ast.Text
+import codes.quine.labs.resyntax.ast.TextElement
 import codes.quine.labs.resyntax.charset.CharSet
+import codes.quine.labs.resyntax.charset.UTF16Encoding
 import codes.quine.labs.resyntax.ir.IRNode
 import codes.quine.labs.resyntax.ir.IRNodeData
 import codes.quine.labs.resyntax.ir.IRPattern
-import codes.quine.labs.resyntax.parser.FeatureSet
+import codes.quine.labs.resyntax.printer.Printer
 
 /** AtomLoop is a greedy repetition of an atom without a maximum. */
-private[repair] final case class AtomLoop(set: CharSet, min: Int, atom: Node)
+private[repair] final case class AtomLoop(set: CharSet, min: Int, atom: SyntaxNode)
 
-/** EditTree is the syntax tree of a pattern that the edits read and build, with its IR, the features of its dialect,
-  * and the indices of the captures that a repair keeps.
+extension (node: SyntaxNode)
+
+  /** The pattern node of the node, without the trivia around the root (e.g. the blanks of ` a ` in the extended mode),
+    * which stay around the edited root (see [[EditTree.edit]]).
+    */
+  private[repair] def data: NodeData = node.green match
+    case data: NodeData =>
+      if node.parent.isEmpty && rootEdges(data) != (Seq.empty, Seq.empty) then
+        val elements = data.text.elements
+        val (leading, trailing) = rootEdges(data)
+        data.withText(Text(elements.slice(leading.size, elements.size - trailing.size)))
+      else data
+    // The edits read only the pattern nodes, not the items of a class.
+    // $COVERAGE-OFF$
+    case green => throw new IllegalArgumentException(s"not a pattern node: $green")
+    // $COVERAGE-ON$
+
+/** Returns the trivia at the start and at the end of the text of the root, which the parser puts around its node. */
+private def rootEdges(root: Green): (Seq[TextElement], Seq[TextElement]) =
+  def isTrivia(element: TextElement): Boolean = element.isInstanceOf[TextElement.Trivia]
+  val elements = root.text.elements
+  val leading = elements.takeWhile(isTrivia)
+  (leading, elements.drop(leading.size).reverse.takeWhile(isTrivia).reverse)
+
+/** EditTree is the syntax tree of a pattern that the edits read, with its IR, the syntax of its dialect, and the
+  * indices of the captures that a repair keeps.
+  *
+  * The edits read the nodes of the tree, and write the nodes that replace them with their texts, which keep the texts
+  * of the nodes of the tree in them. [[edit]] makes the tree of the replacements.
   */
-private[repair] final class EditTree(val node: Node, val ir: IRPattern, val features: FeatureSet, val kept: Set[Int]):
+private[repair] final class EditTree(
+    val root: SyntaxNode,
+    val ir: IRPattern,
+    val features: RepairFeatureSet,
+    val kept: Set[Int]
+):
 
   /** The sets of the atoms by their locations, unless a location has more than one. */
   private val sets: Map[SourceLocation, CharSet] =
@@ -55,35 +94,30 @@ private[repair] final class EditTree(val node: Node, val ir: IRPattern, val feat
     walk(ir.node)
     found.toMap
 
-  def children(n: Node): Seq[Node] = n.data match
-    case NodeData.Disjunction(ns) => ns
-    case NodeData.Sequence(ns)    => ns
-    case NodeData.Repeat(n, _, _) => Seq(n)
-    case NodeData.Group(_, n)     => Seq(n)
-    case _                        => Seq.empty
+  // ---------------------------------------------------------------------------------------------------------------
+  // Reading
 
-  /** Returns the items of a sequence other than the blanks. */
-  def items(ns: Seq[Node]): Seq[Node] = ns.filterNot(_.data.isInstanceOf[NodeData.Blank])
+  def children(n: SyntaxNode): Seq[SyntaxNode] = n.data match
+    case NodeData.Disjunction(_) | NodeData.Sequence(_) | NodeData.Repeat(_, _) | NodeData.Group(_, _) =>
+      n.dataChildren
+    case _ => Seq.empty
 
-  /** Returns the node without the blanks around it, if it is a sequence of one item and blanks. */
-  def unblank(n: Node): Node = n.data match
-    case NodeData.Sequence(ns) =>
-      items(ns) match
-        case Seq(item) => item
-        case _         => n
-    case _ => n
+  /** Returns the items of the node, which are its children for a sequence and itself for another node. */
+  def items(n: SyntaxNode): Seq[SyntaxNode] = n.data match
+    case NodeData.Sequence(_) => n.dataChildren
+    case _                    => Seq(n)
 
-  def isAtom(n: Node): Boolean = n.data match
-    case NodeData.Literal(_) | NodeData.Class(_, _) | NodeData.Dot | NodeData.Backslash(_) => true
-    case _                                                                                 => false
+  def isAtom(n: SyntaxNode): Boolean = n.data match
+    case NodeData.Literal(_) | NodeData.Class(_, _) | NodeData.Dot() | NodeData.Backslash(_) => true
+    case _                                                                                   => false
 
   /** The set of the atom, if it reads a character of the set. */
-  def setOf(n: Node): Option[CharSet] = if isAtom(n) then sets.get(n.loc) else None
+  def setOf(n: SyntaxNode): Option[CharSet] = if isAtom(n) then sets.get(n.loc) else None
 
-  def hasCapture(n: Node): Boolean = n.data match
-    case NodeData.Group(GroupKind.IndexedCapture | _: GroupKind.NamedCapture | _: GroupKind.PNamedCapture, _) => true
-    case NodeData.Group(_: GroupKind.Balance, _)                                                              => true
-    case _ => children(n).exists(hasCapture)
+  def hasCapture(n: SyntaxNode): Boolean = n.data match
+    case NodeData.Group(kind, _) if isCapture(kind) => true
+    case NodeData.Group(_: GroupKind.Balance, _)    => true
+    case _                                          => children(n).exists(hasCapture)
 
   def isCapture(kind: GroupKind): Boolean = kind match
     case GroupKind.IndexedCapture | _: GroupKind.NamedCapture | _: GroupKind.PNamedCapture => true
@@ -110,64 +144,106 @@ private[repair] final class EditTree(val node: Node, val ir: IRPattern, val feat
     case Quantifier.Bounded(_, k, _)                                          => Some(k)
     case Quantifier.MaxBounded(k, _)                                          => Some(k)
 
-  def loopOf(n: Node): Option[AtomLoop] = n.data match
-    case NodeData.Repeat(atom, q, _) if q.strategy == BacktrackStrategy.Greedy =>
+  def loopOf(n: SyntaxNode): Option[AtomLoop] = n.data match
+    case NodeData.Repeat(_, q) if q.strategy == BacktrackStrategy.Greedy =>
+      val atom = n.child(0)
       for set <- setOf(atom); m <- min(q) yield AtomLoop(set, m, atom)
     case _ => None
 
   /** The sets that the node reads in turn, if it reads a fixed number of atoms. */
-  def setWord(n: Node): Option[Seq[CharSet]] = n.data match
-    case NodeData.Sequence(ns) =>
-      items(ns).foldLeft(Option(Seq.empty[CharSet]))((word, item) => word.flatMap(w => setWord(item).map(w ++ _)))
-    case NodeData.Group(GroupKind.NonCapture, child)      => setWord(child)
-    case NodeData.Repeat(atom, Quantifier.Exact(k, _), _) => setOf(atom).map(Seq.fill(k)(_))
-    case _                                                => setOf(n).map(Seq(_))
+  def setWord(n: SyntaxNode): Option[Seq[CharSet]] = n.data match
+    case NodeData.Sequence(_)                       => setWordOf(n.dataChildren)
+    case NodeData.Group(GroupKind.NonCapture, _)    => setWord(n.child(0))
+    case NodeData.Repeat(_, Quantifier.Exact(k, _)) => setOf(n.child(0)).map(Seq.fill(k)(_))
+    case _                                          => setOf(n).map(Seq(_))
+
+  /** The sets that the nodes read in turn, if they read a fixed number of atoms. */
+  def setWordOf(ns: Seq[SyntaxNode]): Option[Seq[CharSet]] =
+    ns.foldLeft(Option(Seq.empty[CharSet]))((word, n) => word.flatMap(w => setWord(n).map(w ++ _)))
 
   /** The disjunction that the node is, out of the groups around it that do not capture or capture. */
-  def disjunctionIn(n: Node): Option[Node] = unblank(n).data match
-    case NodeData.Disjunction(_)                                                        => Some(unblank(n))
-    case NodeData.Group(kind, child) if kind == GroupKind.NonCapture || isCapture(kind) => disjunctionIn(child)
-    case _                                                                              => None
+  def disjunctionIn(n: SyntaxNode): Option[SyntaxNode] = n.data match
+    case NodeData.Disjunction(_)                                                    => Some(n)
+    case NodeData.Group(kind, _) if kind == GroupKind.NonCapture || isCapture(kind) => disjunctionIn(n.child(0))
+    case _                                                                          => None
 
   /** The first atom that the node reads, if it starts with one that it reads at least once. */
-  def firstAtom(n: Node): Option[Node] = unblank(n).data match
-    case NodeData.Sequence(ns) => items(ns).headOption.flatMap(firstAtom)
-    case NodeData.Group(kind, child) if kind == GroupKind.NonCapture || isCapture(kind) => firstAtom(child)
-    case NodeData.Repeat(atom, q, _) if minimumCount(q) >= 1                            => firstAtom(atom)
-    case _ => Option.when(isAtom(unblank(n)))(unblank(n))
+  def firstAtom(n: SyntaxNode): Option[SyntaxNode] = n.data match
+    case NodeData.Sequence(_) => n.dataChildren.headOption.flatMap(firstAtom)
+    case NodeData.Group(kind, _) if kind == GroupKind.NonCapture || isCapture(kind) => firstAtom(n.child(0))
+    case NodeData.Repeat(_, q) if minimumCount(q) >= 1                              => firstAtom(n.child(0))
+    case _                                                                          => Option.when(isAtom(n))(n)
 
   /** The characters that the node reads first, if it reads one first in each way. */
-  def firstSet(n: Node): Option[CharSet] = unblank(n).data match
-    case NodeData.Disjunction(ns) =>
-      ns.foldLeft(Option(CharSet.empty))((set, a) => set.flatMap(s => firstSet(a).map(s.union)))
-    case NodeData.Sequence(ns) => items(ns).headOption.flatMap(firstSet)
-    case NodeData.Group(kind, child) if kind == GroupKind.NonCapture || isCapture(kind) => firstSet(child)
-    case NodeData.Repeat(atom, q, _) if minimumCount(q) >= 1                            => firstSet(atom)
-    case _                                                                              => setOf(unblank(n))
+  def firstSet(n: SyntaxNode): Option[CharSet] = n.data match
+    case NodeData.Disjunction(_) =>
+      n.dataChildren.foldLeft(Option(CharSet.empty))((set, a) => set.flatMap(s => firstSet(a).map(s.union)))
+    case NodeData.Sequence(_) => n.dataChildren.headOption.flatMap(firstSet)
+    case NodeData.Group(kind, _) if kind == GroupKind.NonCapture || isCapture(kind) => firstSet(n.child(0))
+    case NodeData.Repeat(_, q) if minimumCount(q) >= 1                              => firstSet(n.child(0))
+    case _                                                                          => setOf(n)
+
+  /** Strips the groups around the node that do not capture, or capture one not kept, with the indices of the latter.
+    */
+  def strip(n: SyntaxNode): (SyntaxNode, Seq[Int]) = n.data match
+    case NodeData.Group(GroupKind.NonCapture, _)    => strip(n.child(0))
+    case NodeData.Group(kind, _) if isCapture(kind) =>
+      captureIndices.get(n.loc) match
+        case Some(index) if !kept.contains(index) =>
+          val (stripped, indices) = strip(n.child(0))
+          (stripped, index +: indices)
+        case _ => (n, Seq.empty)
+    case _ => (n, Seq.empty)
+
+  // ---------------------------------------------------------------------------------------------------------------
+  // Writing
 
   /** Returns a non-capture group of the nodes. */
-  def group(ns: Node*): Node = Node(NodeData.Group(GroupKind.NonCapture, sequence(ns)))
+  def group(ns: NodeData*): NodeData = groupOf(GroupKind.NonCapture, "(?:", sequence(ns))
 
-  /** Returns the nodes as one, a sequence of them unless it is only one, as the parser does. */
-  def sequence(ns: Seq[Node]): Node =
-    val flattened = ns.flatMap: n =>
-      n.data match
-        case NodeData.Sequence(items) => items
-        case _                        => Seq(n)
-    flattened match
-      case Seq(n) => n
-      case _      => Node(NodeData.Sequence(flattened))
+  def negativeLookAhead(n: NodeData): NodeData =
+    groupOf(GroupKind.NegativeLookAhead(AssertNameStyle.Symbolic), "(?!", n)
 
-  def repeat(n: Node, q: Quantifier): Node = Node(NodeData.Repeat(n, q))
+  def negativeLookBehind(n: NodeData): NodeData =
+    groupOf(GroupKind.NegativeLookBehind(AssertNameStyle.Symbolic), "(?<!", n)
+
+  def atomic(n: NodeData): NodeData = groupOf(GroupKind.Atomic(AssertNameStyle.Symbolic), "(?>", n)
+
+  private def groupOf(kind: GroupKind, open: String, n: NodeData): NodeData =
+    NodeData.Group(kind, n)(Text(Seq(TextElement.Piece(open), TextElement.Child(0), TextElement.Piece(")"))))
+
+  /** `\K`, which sets the start of the match. */
+  def cut: NodeData = NodeData.Backslash(BackslashKind.Assert(AssertKind.Cut))(Text(Seq(TextElement.Piece("\\K"))))
+
+  /** Returns the alternatives as a disjunction. */
+  def disjunction(ns: Seq[NodeData]): NodeData =
+    val elements = ns.indices.flatMap(i => (if i == 0 then Seq.empty else Seq(TextElement.Piece("|"))) :+ child(i))
+    NodeData.Disjunction(ns)(Text(elements))
+
+  /** Returns the nodes as one, a sequence of them unless it is only one, as the parser does.
+    *
+    * The items of a sequence among them are spliced into it with the text between them, and a node whose first
+    * character the node before it would read as a part is in a group (e.g. `1` after `\1`).
+    */
+  def sequence(ns: Seq[NodeData]): NodeData =
+    val builder = new SequenceBuilder
+    ns.foreach(builder.add)
+    builder.result()
+
+  /** Returns a repetition of the node, in a group if the quantifier would not repeat it as a whole. */
+  def repeat(n: NodeData, q: Quantifier): NodeData =
+    val text = quantifierText(q)
+    NodeData.Repeat(operand(n, text.head), q)(Text(Seq(child(0), TextElement.Piece(text))))
 
   /** Returns exactly the minimum of the loop. */
-  def minimum(loop: AtomLoop): Node =
-    if loop.min == 1 then loop.atom else repeat(loop.atom, Quantifier.Exact(loop.min, BacktrackStrategy.Greedy))
+  def minimum(loop: AtomLoop): NodeData =
+    if loop.min == 1 then loop.atom.data
+    else repeat(loop.atom.data, Quantifier.Exact(loop.min, BacktrackStrategy.Greedy))
 
   /** Returns the set of the atom without the characters of `removed`, as the complement of the escape's complement if
     * the atom is a class escape (e.g. `[^\S\n]` for `\s` without `\n`).
     */
-  def without(atom: Node, set: CharSet, removed: CharSet): Node =
+  def without(atom: SyntaxNode, set: CharSet, removed: CharSet): NodeData =
     val complements = Map[EscapeClassKind, EscapeClassKind](
       EscapeClassKind.Space -> EscapeClassKind.NonSpace,
       EscapeClassKind.Word -> EscapeClassKind.NonWord,
@@ -181,61 +257,193 @@ private[repair] final class EditTree(val node: Node, val ir: IRPattern, val feat
       case _                                                    => None
     complement match
       case Some(klass) =>
-        val escape = ClassItem(ClassItemData.ClassBackslashClass(klass))
-        val classItems = escape +: ClassBuilder.items(set.intersect(removed), features, ir.mode)
-        Node(NodeData.Class(true, ClassBuilder.union(classItems)))
-      case None => Node(ClassBuilder(set.diff(removed), features, ir.mode))
+        val items = ClassBuilder.escapeClass(klass) +: ClassBuilder.items(set.intersect(removed), features)
+        ClassBuilder.klass(true, ClassBuilder.union(items))
+      case None => ClassBuilder(set.diff(removed), features)
 
   /** Returns the tree where each node of the edits (the same object) becomes its nodes, which are spliced into the
     * sequence that it is in, and grouped if a repetition repeats them.
+    *
+    * The other nodes keep their texts, and the nodes around the edits get the texts with the replacements.
     */
-  def edit(edits: (Node, Seq[Node])*): Node =
-    def update(n: Node): Seq[Node] =
+  def edit(edits: (SyntaxNode, Seq[NodeData])*): NodeData =
+    def isEdited(n: SyntaxNode): Boolean = edits.exists((target, _) => (target eq n) || target.ancestors.exists(_ eq n))
+
+    def update(n: SyntaxNode): Seq[NodeData] =
       edits.find(_._1 eq n) match
         case Some((_, replacement)) => replacement
-        case None                   =>
-          val data = n.data match
-            case NodeData.Disjunction(ns)            => NodeData.Disjunction(ns.map(n => sequence(update(n))))
-            case NodeData.Sequence(ns)               => sequence(ns.flatMap(update)).data
-            case data @ NodeData.Repeat(child, _, _) =>
-              val repeated = update(child) match
-                case Seq(n) if !n.data.isInstanceOf[NodeData.Sequence] => n
-                case ns                                                => group(ns*)
-              data.copy(node = repeated)
-            case NodeData.Group(kind, child) => NodeData.Group(kind, sequence(update(child)))
-            case data                        => data
-          Seq(n.copy(data = data))
+        case None                   => if isEdited(n) then Seq(rebuild(n)) else Seq(n.data)
 
-    sequence(update(node))
+    def rebuild(n: SyntaxNode): NodeData = n.data match
+      case NodeData.Disjunction(_) => withChildren(n, n.dataChildren.map(c => sequence(update(c))))
+      case NodeData.Sequence(_)    => splice(n, n.dataChildren.map(update))
+      case NodeData.Repeat(_, _)   => withChildren(n, Seq(sequence(update(n.child(0)))))
+      case NodeData.Group(_, _)    => withChildren(n, Seq(sequence(update(n.child(0)))))
+      // The edits are not in the other nodes.
+      // $COVERAGE-OFF$
+      case data => data
+      // $COVERAGE-ON$
+
+    edits.find(_._1 eq root) match
+      // The trivia around the root stay around its replacement.
+      case Some((_, replacement)) =>
+        val (leading, trailing) = rootEdges(root.green)
+        val builder = new SequenceBuilder
+        leading.foreach(builder.addElement)
+        replacement.foreach(builder.add)
+        trailing.foreach(builder.addElement)
+        builder.result()
+      case None => sequence(update(root))
 
   /** Returns the tree without the alternative of the index in the disjunction. */
-  def removeAlternative(n: Node, alternatives: Seq[Node], i: Int): Node =
-    alternatives.patch(i, Nil, 1) match
+  def removeAlternative(n: SyntaxNode, i: Int): NodeData =
+    n.dataChildren.patch(i, Nil, 1).map(_.data) match
       case Seq(rest) => edit(n -> Seq(rest))
-      case rest      => edit(n -> Seq(Node(NodeData.Disjunction(rest))))
+      case rest      => edit(n -> Seq(disjunction(rest)))
 
-  /** Strips the groups around the node that do not capture, or capture one not kept, with the indices of the latter.
-    */
-  def strip(n: Node): (Node, Seq[Int]) = n.data match
-    case NodeData.Group(GroupKind.NonCapture, child) => strip(child)
-    case NodeData.Group(GroupKind.IndexedCapture | _: GroupKind.NamedCapture | _: GroupKind.PNamedCapture, child) =>
-      captureIndices.get(n.loc) match
-        case Some(index) if !kept.contains(index) =>
-          val (stripped, indices) = strip(child)
-          (stripped, index +: indices)
-        case _ => (n, Seq.empty)
-    case _ => (n, Seq.empty)
+  /** Returns the group of the node with the child, which keeps the text of the group (e.g. the name of a capture). */
+  def regroup(group: SyntaxNode, child: NodeData): NodeData = withChildren(group, Seq(child))
 
   /** Returns a copy of the node without the captures, where a group remains only if the parser needs it. */
-  def uncaptured(n: Node): Node = n.data match
-    case NodeData.Group(kind, child) if isCapture(kind) =>
-      val inner = uncaptured(child)
-      if unblank(inner).data.isInstanceOf[NodeData.Disjunction] then group(inner) else inner
-    case NodeData.Group(kind, child)         => n.copy(data = NodeData.Group(kind, uncaptured(child)))
-    case NodeData.Sequence(ns)               => sequence(ns.map(uncaptured))
-    case NodeData.Disjunction(ns)            => n.copy(data = NodeData.Disjunction(ns.map(uncaptured)))
-    case data @ NodeData.Repeat(child, _, _) =>
-      val inner = uncaptured(child)
-      val repeated = if isAtom(inner) || inner.data.isInstanceOf[NodeData.Group] then inner else group(inner)
-      n.copy(data = data.copy(node = repeated))
-    case _ => n
+  def uncaptured(n: SyntaxNode): NodeData = n.data match
+    case NodeData.Group(kind, _) if isCapture(kind) =>
+      uncaptured(n.child(0)) match
+        case inner: NodeData.Disjunction => group(inner)
+        case inner                       => inner
+    case NodeData.Group(_, _) | NodeData.Disjunction(_) | NodeData.Repeat(_, _) =>
+      withChildren(n, n.dataChildren.map(uncaptured))
+    case NodeData.Sequence(_) => splice(n, n.dataChildren.map(c => Seq(uncaptured(c))))
+    case data                 => data
+
+  /** Returns the node with the children of the same number in its text, where the child of a repetition is in a group
+    * if the quantifier would not repeat it as a whole.
+    */
+  private def withChildren(n: SyntaxNode, children: Seq[NodeData]): NodeData = n.data match
+    case NodeData.Disjunction(_) => NodeData.Disjunction(children)(n.green.text)
+    case NodeData.Sequence(_)    => NodeData.Sequence(children)(n.green.text)
+    case NodeData.Repeat(_, q)   => NodeData.Repeat(operand(children.head, quantifierText(q).head), q)(n.green.text)
+    case NodeData.Group(kind, _) => NodeData.Group(kind, children.head)(n.green.text)
+    // A node of other kinds has no children to replace.
+    // $COVERAGE-OFF$
+    case data => throw new IllegalArgumentException(s"no children to replace: $data")
+    // $COVERAGE-ON$
+
+  /** Returns the sequence with the nodes of each child spliced into its text. */
+  private def splice(n: SyntaxNode, parts: Seq[Seq[NodeData]]): NodeData =
+    val builder = new SequenceBuilder
+    for element <- n.green.text.elements do
+      element match
+        case TextElement.Child(index) => parts(index).foreach(builder.add)
+        case element                  => builder.addElement(element)
+    builder.result()
+
+  /** Returns the node to repeat, in a group unless a quantifier repeats it as a whole as the parser reads it. */
+  private def operand(n: NodeData, next: Char): NodeData =
+    val isRepeatable = n match
+      case NodeData.Literal(_) | NodeData.Class(_, _) | NodeData.Dot() | NodeData.Group(_, _) => true
+      case NodeData.Backslash(_: BackslashKind.Assert)                                        => false
+      case NodeData.Backslash(_) | NodeData.UnicodeList(_) | NodeData.Expansion(_)            => true
+      case _                                                                                  => false
+    if isRepeatable && !continues(n)(next) then n else group(n)
+
+  private def quantifierText(q: Quantifier): String =
+    val text = q match
+      case Quantifier.Star(_)              => "*"
+      case Quantifier.Plus(_)              => "+"
+      case Quantifier.Question(_)          => "?"
+      case Quantifier.Exact(n, _)          => s"{$n}"
+      case Quantifier.Bounded(min, max, _) => s"{$min,$max}"
+      case Quantifier.MaxBounded(max, _)   => s"{,$max}"
+      case Quantifier.Unbounded(min, _)    => s"{$min,}"
+    q.strategy match
+      case BacktrackStrategy.Greedy     => text
+      case BacktrackStrategy.Lazy       => s"$text?"
+      case BacktrackStrategy.Possessive => s"$text+"
+
+  /** Returns the characters that the last token of the node reads as its part when they follow it (e.g. a digit after
+    * `\1`, and `?` after `a*`).
+    */
+  private def continues(n: NodeData): Char => Boolean =
+    n.text.elements.reverseIterator.find(isWritten(n, _)) match
+      case Some(TextElement.Child(index)) =>
+        n.children(index) match
+          case child: NodeData => continues(child)
+          case _               => _ => false
+      case Some(TextElement.Piece(_)) =>
+        n match
+          case NodeData.Repeat(_, _)    => c => c == '?' || c == '+' || c == '*' || c == '{'
+          case NodeData.Backslash(kind) => backslashContinues(kind)
+          case NodeData.Literal(value) if features.mode.isCodePoint && UTF16Encoding.isHighSurrogate(value) =>
+            UTF16Encoding.isLowSurrogate(_)
+          case _ => _ => false
+      case _ => _ => false
+
+  private def isWritten(n: NodeData, element: TextElement): Boolean = element match
+    case TextElement.Child(index)   => n.children(index).width > 0
+    case TextElement.Piece(text)    => text.nonEmpty
+    case TextElement.Trivia(trivia) => trivia.text.nonEmpty
+
+  private def backslashContinues(kind: BackslashKind): Char => Boolean = kind match
+    case BackslashKind.EscapeBackReference(
+          BackReferenceStyle.BareBackReference | BackReferenceStyle.GBackReference(NameStyle.Bare),
+          _
+        ) =>
+      _.isDigit
+    case BackslashKind.Escape(EscapeStyle.BareOctal, _) => _.isDigit
+    case BackslashKind.Escape(EscapeStyle.Hex1, _)      => isHexDigit
+    case BackslashKind.Escape(EscapeStyle.Hex0, _)      => c => isHexDigit(c) || c == '{'
+    // Ruby reads `\k<`, `\g<` and `\p{` as escapes, but `\k`, `\g` and `\p` before another character as letters.
+    case BackslashKind.Unknown(value) if value.toChar.isLetter => c => c == '{' || c == '<' || c == '\''
+    case BackslashKind.EscapeClass(EscapeClassKind.NonNewline) => _ == '{'
+    case BackslashKind.Assert(AssertKind.Boundary(None) | AssertKind.NonBoundary(None)) => _ == '{'
+    case _                                                                              => _ => false
+
+  private def isHexDigit(c: Char): Boolean = c.isDigit || 'a' <= c && c <= 'f' || 'A' <= c && c <= 'F'
+
+  private def child(index: Int): TextElement = TextElement.Child(index)
+
+  /** SequenceBuilder builds a sequence of nodes and the text between them. */
+  private final class SequenceBuilder:
+
+    private val nodes = Seq.newBuilder[NodeData]
+    private val elements = Seq.newBuilder[TextElement]
+    private var count = 0
+    private var last: Option[NodeData] = None
+
+    /** Adds the node, or the items of a sequence with the text between them. */
+    def add(n: NodeData): Unit = n match
+      case NodeData.Sequence(_) =>
+        for element <- n.text.elements do
+          element match
+            case TextElement.Child(index) =>
+              n.children(index) match
+                case item: NodeData => add(item)
+                // The children of a sequence are pattern nodes.
+                // $COVERAGE-OFF$
+                case item => throw new IllegalArgumentException(s"not a pattern node: $item")
+                // $COVERAGE-ON$
+            case element => addElement(element)
+      case _ =>
+        val written = last match
+          case Some(before) if Printer.print(n).headOption.exists(continues(before)) => group(n)
+          case _                                                                     => n
+        nodes += written
+        elements += child(count)
+        count += 1
+        // An empty node keeps nothing apart (e.g. the characters of Perl's expansion after the first).
+        if written.width > 0 then last = Some(written)
+
+    /** Adds a part of the text between the nodes, which keeps them apart. */
+    def addElement(element: TextElement): Unit =
+      elements += element
+      last = None
+
+    /** Returns the sequence, or its only node with the text around it, as the parser makes the root. */
+    def result(): NodeData =
+      val ns = nodes.result()
+      val es = elements.result()
+      ns match
+        case Seq(n) =>
+          if es == Seq(child(0)) then n
+          else n.withText(Text(es.flatMap(e => if e == child(0) then n.text.elements else Seq(e))))
+        case _ => NodeData.Sequence(ns)(Text(es))

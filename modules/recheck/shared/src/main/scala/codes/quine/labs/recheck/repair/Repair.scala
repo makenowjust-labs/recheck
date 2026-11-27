@@ -15,7 +15,7 @@ import codes.quine.labs.recheck.exception.UnsupportedException
 import codes.quine.labs.recheck.parameters.Checker
 import codes.quine.labs.recheck.parameters.Parameters
 import codes.quine.labs.resyntax.ast.FlagSet
-import codes.quine.labs.resyntax.ast.Node
+import codes.quine.labs.resyntax.ast.Green
 import codes.quine.labs.resyntax.ast.NodeData
 import codes.quine.labs.resyntax.ast.Quantifier
 import codes.quine.labs.resyntax.ast.SourceLocation
@@ -23,8 +23,7 @@ import codes.quine.labs.resyntax.charset.UChar
 import codes.quine.labs.resyntax.charset.UString
 import codes.quine.labs.resyntax.dialect.Dialect
 import codes.quine.labs.resyntax.ir.IRPattern
-import codes.quine.labs.resyntax.parser.FeatureSet
-import codes.quine.labs.resyntax.parser.SourcePrescan
+import codes.quine.labs.resyntax.parser.ParseResult
 import codes.quine.labs.resyntax.printer.Printer
 
 /** Repair searches for a safe pattern that extracts the same as a vulnerable one. */
@@ -217,7 +216,8 @@ private[recheck] object Repair:
               comparison match
                 case Comparison.Equivalent   => true
                 case Comparison.Different(_) => matchesSame(current, next)
-                case Comparison.Unknown      => unboundedRepeats(next.node) >= unboundedRepeats(current.node)
+                case Comparison.Unknown      =>
+                  unboundedRepeats(next.parsed.root.green) >= unboundedRepeats(current.parsed.root.green)
           // Without an equivalent edit, the best ones differ on the longest input.
           compared
             .find(_._4 == Comparison.Equivalent)
@@ -294,37 +294,29 @@ private[recheck] object Repair:
           Result.Repaired(fixed, indices, checked.complexity, comparison)
 
   /** Counts the repetitions without a maximum in the syntax tree. */
-  private def unboundedRepeats(node: Node): Int =
-    val own = node.data match
-      case NodeData.Repeat(_, Quantifier.Star(_) | Quantifier.Plus(_) | Quantifier.Unbounded(_, _), _) => 1
-      case _                                                                                           => 0
-    val children = node.data match
-      case NodeData.Disjunction(ns)      => ns
-      case NodeData.Sequence(ns)         => ns
-      case NodeData.Repeat(n, _, _)      => Seq(n)
-      case NodeData.Group(_, n)          => Seq(n)
-      case NodeData.UnicodeList(ns, _)   => ns
-      case NodeData.CaseRegion(_, ps, _) => ps.map(_.value)
-      case _                             => Seq.empty
-    own + children.map(unboundedRepeats).sum
+  private def unboundedRepeats(node: Green): Int =
+    val own = node match
+      case NodeData.Repeat(_, Quantifier.Star(_) | Quantifier.Plus(_) | Quantifier.Unbounded(_, _)) => 1
+      case _                                                                                        => 0
+    own + node.children.map(unboundedRepeats).sum
 
-  /** Pattern is a pattern parsed in the dialect, with its syntax tree for the edits and its IR for the checks. */
-  final case class Pattern(
-      source: String,
-      flags: String,
-      dialect: Dialect,
-      flagSet: FlagSet,
-      node: Node,
-      ir: IRPattern
+  /** Pattern is a pattern parsed in the dialect, with its syntax tree for the edits and its IR for the checks.
+    *
+    * The source, the flags and the dialect decide the rest, so the equality of patterns compares only them.
+    */
+  final case class Pattern(source: String, flags: String, dialect: Dialect)(
+      val flagSet: FlagSet,
+      val parsed: ParseResult,
+      val ir: IRPattern
   ):
 
     /** Lists the candidates around the spots, which keep the captures of `kept`. */
     def candidates(spots: Set[SourceLocation], kept: Set[Int]): Seq[Candidate] =
-      val features = FeatureSet.from(SourcePrescan.from(source), dialect, flagSet, ir.mode)
-      new CandidateFinder(node, ir, features, kept).find(spots)
+      val features = RepairFeatureSet.from(dialect, flagSet, parsed.mode)
+      new CandidateFinder(parsed.root, ir, features, kept).find(spots)
 
-    /** Prints an edited tree of this pattern as a source with the same flags. */
-    def print(edited: Node): String = Printer.print(edited, flagSet, dialect, ir.mode)
+    /** Prints an edited tree of this pattern as a source. */
+    def print(edited: NodeData): String = Printer.print(edited)
 
   object Pattern:
 
@@ -333,8 +325,8 @@ private[recheck] object Repair:
       * It throws [[InvalidRegExpException]] or [[UnsupportedException]] as [[ReDoS.parse]] does.
       */
     def parse(source: String, flags: String, dialect: Dialect)(using ctx: Context): Pattern =
-      val (flagSet, node, ir) = ReDoS.parseTree(source, flags, dialect)
-      Pattern(source, flags, dialect, flagSet, node, ir)
+      val (flagSet, parsed, ir) = ReDoS.parseTree(source, flags, dialect)
+      Pattern(source, flags, dialect)(flagSet, parsed, ir)
 
   /** Scores keeps the scores of the patterns by their sources, and whether they are checked as `check` does. */
   final class Scores:

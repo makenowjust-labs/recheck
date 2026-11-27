@@ -191,13 +191,13 @@ object ReDoS:
   /** Parses the source into its flags, its syntax tree and its IR. */
   private[recheck] def parseTree(source: String, flags: String, dialect: Dialect)(using
       ctx: Context
-  ): (FlagSet, Node, IRPattern) =
+  ): (FlagSet, ParseResult, IRPattern) =
     ctx.log("parse: start")
     val flagSet = ctx.interrupt(parseFlags(flags, dialect))
     val result = ctx.interrupt(parseSource(source, flagSet, dialect))
     val ir = ctx.interrupt(buildIR(result, flagSet, dialect))
     ctx.log(s"parse: finish\n  pattern: /$source/$flags")
-    (flagSet, node, ir)
+    (flagSet, result, ir)
 
   private def parseFlags(flags: String, dialect: Dialect): FlagSet =
     try FlagSet.parse(flags, dialect)

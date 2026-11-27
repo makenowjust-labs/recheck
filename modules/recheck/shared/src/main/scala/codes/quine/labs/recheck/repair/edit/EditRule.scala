@@ -2,7 +2,7 @@ package codes.quine.labs.recheck
 package repair
 package edit
 
-import codes.quine.labs.resyntax.ast.Node
+import codes.quine.labs.resyntax.ast.SyntaxNode
 
 /** EditRule makes the candidates of a kind of edit at a hot node. */
 private[repair] trait EditRule:
@@ -31,4 +31,4 @@ private[repair] object EditRule:
   )
 
 /** Site is a hot node and the items that the matching reads after it. */
-private[repair] final case class Site(node: Node, after: Seq[Node])
+private[repair] final case class Site(node: SyntaxNode, after: Seq[SyntaxNode])

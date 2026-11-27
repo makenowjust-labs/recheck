@@ -2,46 +2,68 @@ package codes.quine.labs.recheck
 package repair
 
 import codes.quine.labs.resyntax.ast.BackslashKind
-import codes.quine.labs.resyntax.ast.ClassItem
 import codes.quine.labs.resyntax.ast.ClassItemData
+import codes.quine.labs.resyntax.ast.EscapeClassKind
 import codes.quine.labs.resyntax.ast.EscapeStyle
 import codes.quine.labs.resyntax.ast.NodeData
+import codes.quine.labs.resyntax.ast.Text
+import codes.quine.labs.resyntax.ast.TextElement
 import codes.quine.labs.resyntax.charset.CharSet
 import codes.quine.labs.resyntax.charset.UChar
 import codes.quine.labs.resyntax.charset.UnitMode
-import codes.quine.labs.resyntax.parser.FeatureSet
 
-/** ClassBuilder builds a node of a character set in the syntax that the features tell. */
+/** ClassBuilder builds a node of a character set with its text in the syntax of the dialect. */
 private[repair] object ClassBuilder:
 
   /** Builds the nonempty set as a character class, or as the character itself if it is a single word character. */
-  def apply(set: CharSet, features: FeatureSet, mode: UnitMode): NodeData =
+  def apply(set: CharSet, features: RepairFeatureSet): NodeData =
     if set.isEmpty then throw new IllegalArgumentException("an empty character set")
     if set.intervalCount == 1 && set.intervalEnd(0) - set.intervalStart(0) == 1 && isWord(set.head) then
-      NodeData.Literal(set.head)
+      NodeData.Literal(set.head)(piece(set.head.toChar.toString))
     else
-      val complement = set.complement(mode)
+      val complement = set.complement(features.mode)
       if complement.nonEmpty && complement.intervalCount < set.intervalCount then
-        NodeData.Class(true, union(items(complement, features, mode)))
-      else NodeData.Class(false, union(items(set, features, mode)))
+        klass(true, union(items(complement, features)))
+      else klass(false, union(items(set, features)))
+
+  /** Returns a class of the item. */
+  def klass(invert: Boolean, item: ClassItemData): NodeData =
+    val open = TextElement.Piece(if invert then "[^" else "[")
+    NodeData.Class(invert, item)(Text(Seq(open, TextElement.Child(0), TextElement.Piece("]"))))
 
   /** Returns the union of the items, or the item itself if it is only one, as the parser does. */
-  def union(items: Seq[ClassItem]): ClassItem =
+  def union(items: Seq[ClassItemData]): ClassItemData =
     items match
       case Seq(item) => item
-      case _         => ClassItem(ClassItemData.ClassUnion(items))
+      case _         => ClassItemData.ClassUnion(items)(Text(items.indices.map(TextElement.Child(_))))
+
+  /** Returns the escape of the class in a class (e.g. `\S`). */
+  def escapeClass(klass: EscapeClassKind): ClassItemData =
+    val letter = klass match
+      case EscapeClassKind.Digit    => "d"
+      case EscapeClassKind.NonDigit => "D"
+      case EscapeClassKind.Space    => "s"
+      case EscapeClassKind.NonSpace => "S"
+      case EscapeClassKind.Word     => "w"
+      case EscapeClassKind.NonWord  => "W"
+      // The edits write only the escapes of digits, spaces and words.
+      // $COVERAGE-OFF$
+      case klass => throw new IllegalArgumentException(s"an escape class without a letter: $klass")
+      // $COVERAGE-ON$
+    ClassItemData.ClassBackslashClass(klass)(piece(s"\\$letter"))
 
   private def isWord(c: UChar): Boolean =
     ('0' <= c && c <= '9') || ('A' <= c && c <= 'Z') || ('a' <= c && c <= 'z') || c == '_'
 
   /** Returns the items of a character class of the set. */
-  def items(set: CharSet, features: FeatureSet, mode: UnitMode): Seq[ClassItem] =
+  def items(set: CharSet, features: RepairFeatureSet): Seq[ClassItemData] =
     set.intervals.toSeq.flatMap: (start, end) =>
       val last = end - 1
-      if start == last then Seq(ClassItem.Value(value(start, features, mode)))
-      else if start + 1 == last then
-        Seq(ClassItem.Value(value(start, features, mode)), ClassItem.Value(value(last, features, mode)))
-      else Seq(ClassItem(ClassItemData.ClassRange(value(start, features, mode), value(last, features, mode))))
+      if start == last then Seq(value(start, features))
+      else if start + 1 == last then Seq(value(start, features), value(last, features))
+      else
+        val text = Text(Seq(TextElement.Child(0), TextElement.Piece("-"), TextElement.Child(1)))
+        Seq(ClassItemData.ClassRange(value(start, features), value(last, features))(text))
 
   /** The punctuations escaped by a backslash, which every dialect reads as themselves in a class. */
   private val escaped = "\\]^-[$.*+?(){}|/"
@@ -49,20 +71,22 @@ private[repair] object ClassBuilder:
   /** The punctuations written as they are. A space and `#` are not, because a verbose flag may skip them. */
   private val plain = "!\"%&',:;<=>@`~"
 
-  private def value(c: UChar, features: FeatureSet, mode: UnitMode): ClassItemData.ClassValue =
-    def escape(style: EscapeStyle): ClassItemData.ClassValue =
-      ClassItemData.ClassBackslashValue(BackslashKind.Escape(style, c))
+  private def value(c: UChar, features: RepairFeatureSet): ClassItemData.ClassValue =
+    def escape(style: EscapeStyle, text: String): ClassItemData.ClassValue =
+      ClassItemData.ClassBackslashValue(BackslashKind.Escape(style, c))(piece(text))
 
-    if isWord(c) || plain.contains(c.toChar) && c < 0x80 then ClassItemData.ClassLiteral(c)
+    if isWord(c) || plain.contains(c.toChar) && c < 0x80 then ClassItemData.ClassLiteral(c)(piece(c.toChar.toString))
     // The parser reads `\-` as an unknown escape, and the others as single escapes.
-    else if c == '-' then ClassItemData.ClassBackslashValue(BackslashKind.Unknown(c))
-    else if escaped.contains(c.toChar) && c < 0x80 then escape(EscapeStyle.Single(c.toChar))
-    else if c < 0x80 || mode == UnitMode.Byte then escape(EscapeStyle.Hex2)
-    else if features.escape.hasBackslashXBracket then escape(EscapeStyle.HexBracket)
-    else if features.escape.hasBackslashUnicodeBracket then escape(EscapeStyle.UnicodeBracket)
-    else if c <= 0xffff && features.escape.hasBackslashUnicodeHex then escape(EscapeStyle.UnicodeHex4)
-    else if features.escape.hasBackslashUnicodeHex8 then escape(EscapeStyle.UnicodeHex8)
+    else if c == '-' then ClassItemData.ClassBackslashValue(BackslashKind.Unknown(c))(piece("\\-"))
+    else if escaped.contains(c.toChar) && c < 0x80 then escape(EscapeStyle.Single(c.toChar), s"\\${c.toChar}")
+    else if c < 0x80 || features.mode == UnitMode.Byte then escape(EscapeStyle.Hex2, f"\\x$c%02X")
+    else if features.hasBackslashXBracket then escape(EscapeStyle.HexBracket, f"\\x{$c%X}")
+    else if features.hasBackslashUnicodeBracket then escape(EscapeStyle.UnicodeBracket, f"\\u{$c%X}")
+    else if c <= 0xffff && features.hasBackslashUnicodeHex then escape(EscapeStyle.UnicodeHex4, f"\\u$c%04X")
+    else if features.hasBackslashUnicodeHex8 then escape(EscapeStyle.UnicodeHex8, f"\\U$c%08X")
     // Every dialect has an escape for the units of its modes.
     // $COVERAGE-OFF$
     else throw new IllegalStateException(f"no escape for U+$c%04X")
     // $COVERAGE-ON$
+
+  private def piece(text: String): Text = Text(Seq(TextElement.Piece(text)))

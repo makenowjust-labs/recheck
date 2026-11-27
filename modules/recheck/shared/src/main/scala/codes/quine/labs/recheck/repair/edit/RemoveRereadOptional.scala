@@ -3,9 +3,9 @@ package repair
 package edit
 
 import codes.quine.labs.resyntax.ast.GroupKind
-import codes.quine.labs.resyntax.ast.Node
 import codes.quine.labs.resyntax.ast.NodeData
 import codes.quine.labs.resyntax.ast.Quantifier
+import codes.quine.labs.resyntax.ast.SyntaxNode
 
 /** RemoveRereadOptional removes an optional atom at the end of an alternative of the last item of a repeated body, if
   * another alternative reads its characters after the nullable items before, since the next iteration reads them then
@@ -16,40 +16,34 @@ private[repair] object RemoveRereadOptional extends EditRule:
   val keepsIterations: Boolean = false
 
   def candidates(tree: EditTree, site: Site): Seq[Candidate] = site.node.data match
-    case NodeData.Repeat(child, _, _) => removeRereadOptional(tree, child).map(Candidate(_))
-    case _                            => Seq.empty
+    case NodeData.Repeat(_, _) => removeRereadOptional(tree, site.node.child(0)).map(Candidate(_))
+    case _                     => Seq.empty
 
-  private def removeRereadOptional(tree: EditTree, child: Node): Seq[Node] =
+  private def removeRereadOptional(tree: EditTree, child: SyntaxNode): Seq[NodeData] =
     import tree.*
-    def isNullable(n: Node): Boolean = unblank(n).data match
-      case NodeData.Repeat(_, q, _)                    => minimumCount(q) == 0
-      case NodeData.Group(GroupKind.NonCapture, child) => isNullable(child)
-      case NodeData.Sequence(ns)                       => items(ns).forall(isNullable)
-      case NodeData.Disjunction(ns)                    => ns.exists(isNullable)
-      case _                                           => false
+    def isNullable(n: SyntaxNode): Boolean = n.data match
+      case NodeData.Repeat(_, q)                   => minimumCount(q) == 0
+      case NodeData.Group(GroupKind.NonCapture, _) => isNullable(n.child(0))
+      case NodeData.Sequence(_)                    => n.dataChildren.forall(isNullable)
+      case NodeData.Disjunction(_)                 => n.dataChildren.exists(isNullable)
+      case _                                       => false
 
-    def nonCapture(n: Node): Node = unblank(n).data match
-      case NodeData.Group(GroupKind.NonCapture, c) => nonCapture(c)
-      case _                                       => unblank(n)
-    val elements = nonCapture(child).data match
-      case NodeData.Sequence(ns) => items(ns)
-      case _                     => Seq(nonCapture(child))
+    def nonCapture(n: SyntaxNode): SyntaxNode = n.data match
+      case NodeData.Group(GroupKind.NonCapture, _) => nonCapture(n.child(0))
+      case _                                       => n
+    val elements = items(nonCapture(child))
     for
       last <- elements.lastOption.toSeq
       if elements.init.forall(isNullable)
       disjunction <- disjunctionIn(last).toSeq
-      alternatives = disjunction.data match
-        case NodeData.Disjunction(ns) => ns.map(unblank)
-        case _                        => Seq.empty
+      alternatives = disjunction.dataChildren
       (alternative, k) <- alternatives.zipWithIndex
-      altItems = alternative.data match
-        case NodeData.Sequence(ns) => items(ns)
-        case _                     => Seq(alternative)
+      altItems = items(alternative)
       if altItems.size >= 2
       optional = altItems.last
       word <- (optional.data match
-        case NodeData.Repeat(x, Quantifier.Question(_), _) => setWord(x)
-        case _                                             => None
+        case NodeData.Repeat(_, Quantifier.Question(_)) => setWord(optional.child(0))
+        case _                                          => None
       ).toSeq
       if alternatives.indices.exists: m =>
         m != k && setWord(alternatives(m)).exists(w => w.size == word.size && word.zip(w).forall(_.subsetOf(_)))

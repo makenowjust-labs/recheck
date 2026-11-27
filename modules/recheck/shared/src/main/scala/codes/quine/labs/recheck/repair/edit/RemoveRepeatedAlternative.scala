@@ -3,9 +3,9 @@ package repair
 package edit
 
 import codes.quine.labs.resyntax.ast.BacktrackStrategy
-import codes.quine.labs.resyntax.ast.Node
 import codes.quine.labs.resyntax.ast.NodeData
 import codes.quine.labs.resyntax.ast.Quantifier
+import codes.quine.labs.resyntax.ast.SyntaxNode
 import codes.quine.labs.resyntax.charset.CharSet
 
 /** RemoveRepeatedAlternative removes an alternative of a repetition if the earlier ones read each of its strings in
@@ -16,23 +16,21 @@ private[repair] object RemoveRepeatedAlternative extends EditRule:
   val keepsIterations: Boolean = false
 
   def candidates(tree: EditTree, site: Site): Seq[Candidate] = site.node.data match
-    case NodeData.Repeat(child, q, _) => removeRepeatedAlternative(tree, child, q).map(Candidate(_))
-    case _                            => Seq.empty
+    case NodeData.Repeat(_, q) => removeRepeatedAlternative(tree, site.node.child(0), q).map(Candidate(_))
+    case _                     => Seq.empty
 
-  private def removeRepeatedAlternative(tree: EditTree, child: Node, q: Quantifier): Seq[Node] =
+  private def removeRepeatedAlternative(tree: EditTree, child: SyntaxNode, q: Quantifier): Seq[NodeData] =
     import tree.*
     if q.strategy == BacktrackStrategy.Possessive then Seq.empty
     else
       for
         disjunction <- disjunctionIn(child).toSeq
-        alternatives = disjunction.data match
-          case NodeData.Disjunction(ns) => ns
-          case _                        => Seq.empty
-        words = alternatives.map(a => setWord(unblank(a)).filter(_.nonEmpty))
+        alternatives = disjunction.dataChildren
+        words = alternatives.map(a => setWord(a).filter(_.nonEmpty))
         i <- alternatives.indices.drop(1)
         word <- words(i)
         if !hasCapture(alternatives(i)) && readsInTurn(word, words.take(i).flatten)
-      yield removeAlternative(disjunction, alternatives, i)
+      yield removeAlternative(disjunction, i)
 
   /** Tests whether each string of the sets of `word` is a concatenation of strings of the sets of `words`. */
   private def readsInTurn(word: Seq[CharSet], words: Seq[Seq[CharSet]]): Boolean =

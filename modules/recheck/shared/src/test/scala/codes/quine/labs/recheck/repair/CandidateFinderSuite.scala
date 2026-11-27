@@ -26,7 +26,7 @@ class CandidateFinderSuite extends munit.FunSuite:
       .candidates(Set(SourceLocation(0, source.length)), kept1)
       .map: candidate =>
         val edited = pattern.print(candidate.node)
-        assert(Repair.Pattern.parse(edited, flags, dialect).node.equalsWithoutLoc(candidate.node), edited)
+        assertEquals(Repair.Pattern.parse(edited, flags, dialect).parsed.root.green, candidate.node, edited)
         (edited, candidate.removedCaptures, candidate.isFallback)
 
   /** Returns the sources of the candidates. */
