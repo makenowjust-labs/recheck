@@ -2,7 +2,9 @@ package codes.quine.labs.resyntax.parser
 
 import scala.annotation.switch
 import scala.annotation.tailrec
+import scala.collection.immutable.ArraySeq
 import scala.collection.mutable
+import scala.reflect.ClassTag
 import scala.util.boundary
 
 import codes.quine.labs.resyntax.ast.AssertKind
@@ -57,6 +59,8 @@ object Parser:
     * not overflow the stack.
     */
   val MaxNestingDepth: Int = 150
+
+  private val TextElementTag: ClassTag[TextElement] = ClassTag(classOf[TextElement])
 
   /** DecimalDigits is the decimal digits of Unicode (`Nd`), whose runs of ten start at zero. */
   private lazy val DecimalDigits: CharSet = PropertyTable.GeneralCategory.value("Nd").get.set
@@ -319,10 +323,14 @@ private[parser] final class Parser(
     if featureSet.reference.rejectsNumberedReferenceWithNamedCapture && groupNames.nonEmpty then
       for pos <- numberedReferenceOffset do fail("Numbered reference with named capture", pos)
     // The node of the whole pattern has the text around it (e.g. the blanks of ` a ` in the extended mode).
-    val (from, to) = range(node.start, node.end)
-    val (leading, trailing) = (gapElements(0, from), gapElements(to, original.length))
-    if leading.isEmpty && trailing.isEmpty then node.green
-    else node.green.withText(Some(Text(leading ++ node.green.text.get.elements ++ trailing)))
+    val (from, to) = (rangeFrom(node.start, node.end), rangeTo(node.start, node.end))
+    if from == 0 && to == original.length then node.green
+    else
+      val elements = new mutable.ArrayBuilder.ofRef[TextElement]()(using Parser.TextElementTag)
+      addGapElements(elements, 0, from)
+      elements ++= node.green.text.get.elements
+      addGapElements(elements, to, original.length)
+      node.green.withText(Some(Text(ArraySeq.unsafeWrapArray(elements.result()))))
 
   /** Records the text from the position to here as a trivia, unless it is empty. */
   private def addTrivia(start: Int, trivia: String => Trivia): Unit =
@@ -345,10 +353,14 @@ private[parser] final class Parser(
       readTrivia.dropRightInPlace(1)
 
   /** Returns the position in the original source of the code unit at the position. */
-  private def sourceStart(pos: Int): Int = rewritten.fold(pos)(_.sourceStart(pos))
+  private def sourceStart(pos: Int): Int = rewritten match
+    case Some(rewritten) => rewritten.sourceStart(pos)
+    case None            => pos
 
   /** Returns the position in the original source after the code unit before the position. */
-  private def sourceEnd(pos: Int): Int = rewritten.fold(pos)(_.sourceEnd(pos))
+  private def sourceEnd(pos: Int): Int = rewritten match
+    case Some(rewritten) => rewritten.sourceEnd(pos)
+    case None            => pos
 
   /** Returns the end of a node that ends here, which is before the comments that Ruby removes here. */
   private def nodeEnd: Int =
@@ -366,49 +378,68 @@ private[parser] final class Parser(
       end: Int = nodeEnd,
       children: Seq[Parsed[Green]] = Seq.empty
   )(make: Option[Text] => A): Parsed[A] =
-    val (from, to) = range(start, end)
-    val elements = Vector.newBuilder[TextElement]
-    var pos = from
-    for (child, index) <- children.zipWithIndex.sortBy((child, _) => (child.start, child.end)) do
-      val (childFrom, childTo) =
-        if child.start < child.end then range(child.start, child.end)
-        else
-          val at = sourceEnd(child.start).max(pos).min(to)
-          (at, at)
+    val to = rangeTo(start, end)
+    // The children are in the order of the source except in a few nodes.
+    val indexed =
+      if isInSourceOrder(children) then children.iterator.zipWithIndex
+      else children.zipWithIndex.sortBy((child, _) => (child.start, child.end)).iterator
+    val elements = new mutable.ArrayBuilder.ofRef[TextElement]()(using Parser.TextElementTag)
+    var pos = rangeFrom(start, end)
+    while indexed.hasNext do
+      val (child, index) = indexed.next()
+      val childFrom =
+        if child.start < child.end then rangeFrom(child.start, child.end) else sourceEnd(child.start).max(pos).min(to)
+      val childTo = if child.start < child.end then rangeTo(child.start, child.end) else childFrom
       // A character that Perl's lexer makes several of may be split across nodes (e.g. `\c\Uß`).
       if childFrom < pos || childTo > to then fail("Unsupported character split across nodes", child.start)
-      elements ++= gapElements(pos, childFrom)
+      addGapElements(elements, pos, childFrom)
       elements += TextElement.Child(index)
       pos = childTo
-    elements ++= gapElements(pos, to)
+    addGapElements(elements, pos, to)
 
-    val green = make(Some(Text(elements.result())))
-    val sameChildren = green.children.size == children.size && green.children.zip(children).forall(_ eq _.green)
+    val green = make(Some(Text(ArraySeq.unsafeWrapArray(elements.result()))))
+    val sameChildren = green.children.corresponds(children)(_ eq _.green)
     // $COVERAGE-OFF$
     if !sameChildren then throw new IllegalStateException(s"The children do not match the node: $green")
     // $COVERAGE-ON$
     Parsed(green, start, end)
 
-  /** Returns the elements of the text of the original source from `from` to `to`: the trivia there, and the pieces of
-    * the source between them.
-    */
-  private def gapElements(from: Int, to: Int): Seq[TextElement] =
-    val elements = Vector.newBuilder[TextElement]
-    var pos = from
-    for (triviaStart, (triviaEnd, t)) <- trivia.range(from, to) do
-      // A trivia is read between nodes.
-      // $COVERAGE-OFF$
-      if triviaEnd > to then throw new IllegalStateException(s"A trivia across a node: $t")
-      // $COVERAGE-ON$
-      if triviaStart > pos then elements += TextElement.Piece(original.substring(pos, triviaStart))
-      elements += TextElement.Trivia(t)
-      pos = triviaEnd
-    if to > pos then elements += TextElement.Piece(original.substring(pos, to))
-    elements.result()
+  private def isInSourceOrder(children: Seq[Parsed[Green]]): Boolean =
+    val iterator = children.iterator
+    if !iterator.hasNext then return true
+    var left = iterator.next()
+    while iterator.hasNext do
+      val right = iterator.next()
+      if left.start > right.start || left.start == right.start && left.end > right.end then return false
+      left = right
+    true
 
-  /** Returns the range in the original source of a range of `source`. */
-  private def range(start: Int, end: Int): (Int, Int) =
-    if start < end then (sourceStart(start), sourceEnd(end)) else (sourceEnd(start), sourceEnd(start))
+  /** Adds the elements of the text of the original source from `from` to `to`: the trivia there, and the pieces of the
+    * source between them.
+    */
+  private def addGapElements(elements: mutable.Growable[TextElement], from: Int, to: Int): Unit =
+    var pos = from
+    if trivia.nonEmpty then
+      val iterator = trivia.iteratorFrom(from)
+      var done = false
+      while !done && iterator.hasNext do
+        val (triviaStart, (triviaEnd, t)) = iterator.next()
+        if triviaStart >= to then done = true
+        else
+          // A trivia is read between nodes.
+          // $COVERAGE-OFF$
+          if triviaEnd > to then throw new IllegalStateException(s"A trivia across a node: $t")
+          // $COVERAGE-ON$
+          if triviaStart > pos then elements += TextElement.Piece(original.substring(pos, triviaStart))
+          elements += TextElement.Trivia(t)
+          pos = triviaEnd
+    if to > pos then elements += TextElement.Piece(original.substring(pos, to))
+
+  /** Returns the start in the original source of a range of `source`. */
+  private def rangeFrom(start: Int, end: Int): Int = if start < end then sourceStart(start) else sourceEnd(start)
+
+  /** Returns the end in the original source of a range of `source`. */
+  private def rangeTo(start: Int, end: Int): Int = sourceEnd(if start < end then end else start)
 
   /** Returns a node without children from the position to here. */
   private def leaf[A <: Green](start: Int)(make: Option[Text] => A): Parsed[A] = node(start)(make)
