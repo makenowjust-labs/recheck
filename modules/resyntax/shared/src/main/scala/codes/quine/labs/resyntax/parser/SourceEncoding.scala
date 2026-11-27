@@ -1,5 +1,8 @@
 package codes.quine.labs.resyntax.parser
 
+import codes.quine.labs.resyntax.charset.UnitMode
+import codes.quine.labs.resyntax.dialect.Dialect
+
 /** SourceEncoding is how the parser reads the characters of a pattern source. */
 enum SourceEncoding:
 
@@ -11,3 +14,11 @@ enum SourceEncoding:
 
   /** UTF8 reads the UTF-8 bytes of the source (PCRE without UTF mode, Perl's byte strings and Ruby's ASCII-8BIT). */
   case UTF8
+
+object SourceEncoding:
+
+  /** Returns the encoding of a source in the dialect whose input is in the unit mode. */
+  def from(dialect: Dialect, mode: UnitMode): SourceEncoding =
+    if mode != UnitMode.Byte then Text
+    else if dialect.isPython || dialect.isPythonRegex then Latin1
+    else UTF8

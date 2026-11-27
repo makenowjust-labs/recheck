@@ -40,10 +40,7 @@ object FeatureSet:
       readsNewlineAsAlternation = isBoostRegex && flagSet.newlineAlternation,
       limitsCodePointTo0xFF = (isBoostRegex && isByte) || (isPCRE && !isUnicode),
       readsAsUnicode = mode.isCodePoint,
-      sourceEncoding =
-        if !isByte then SourceEncoding.Text
-        else if isPython || isPythonRegex then SourceEncoding.Latin1
-        else SourceEncoding.UTF8,
+      sourceEncoding = SourceEncoding.from(dialect, mode),
       numberSyntax =
         if !isBoostRegex then NumberSyntax.Digits
         else if isByte then NumberSyntax.Stream

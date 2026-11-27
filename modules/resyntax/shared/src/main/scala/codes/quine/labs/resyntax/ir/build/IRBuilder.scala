@@ -25,9 +25,7 @@ import codes.quine.labs.resyntax.charset.FullCaseFolding
 import codes.quine.labs.resyntax.charset.UTF8Encoding
 import codes.quine.labs.resyntax.charset.UnitMode
 import codes.quine.labs.resyntax.dialect.Dialect
-import codes.quine.labs.resyntax.parser.FeatureSet
 import codes.quine.labs.resyntax.parser.SourceEncoding
-import codes.quine.labs.resyntax.parser.SourcePrescan
 
 object IRBuilder:
 
@@ -66,9 +64,8 @@ object IRBuilder:
     // Perl decides the widths in a look-behind on compiling the pattern, by whether the pattern itself is UTF-8.
     val perlUTF8Pattern = featureSet.hasNativeString && (featureSet.hasUTF8Source || usesPerlUnicodeSyntax(node) ||
       featureSet.matchesUTF8String && hasNonASCIILiteral(node))
-    // The switches that the encoding of the source depends on do not depend on the source.
-    val sourceEncoding = FeatureSet.from(SourcePrescan.from(""), dialect, flagSet, mode).sourceEncoding
-    val chars = new IRCharResolver(featureSet, mode, perlUnicodeRules, sourceEncoding == SourceEncoding.UTF8)
+    val readsSourceBytes = SourceEncoding.from(dialect, mode) == SourceEncoding.UTF8
+    val chars = new IRCharResolver(featureSet, mode, perlUnicodeRules, readsSourceBytes)
     val lookBehindAnalyzer =
       new LookBehindAnalyzer(
         table,

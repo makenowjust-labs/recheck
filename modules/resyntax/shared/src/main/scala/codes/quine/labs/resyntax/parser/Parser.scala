@@ -105,7 +105,7 @@ object Parser:
     * bytes (see [[SourceEncoding]]) is read by its characters, whose bytes the IR builder takes.
     */
   def parse(source: String, flagSet: FlagSet, dialect: Dialect, mode: UnitMode): SyntaxNode =
-    val encoding = FeatureSet.from(SourcePrescan.from(source), dialect, flagSet, mode).sourceEncoding
+    val encoding = SourceEncoding.from(dialect, mode)
     validateEncoding(source, encoding)
     val rewritten = dialect match
       case Dialect.Perl(_, PerlSource.Literal) =>
