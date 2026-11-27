@@ -157,7 +157,7 @@ object Parser:
   ): NodeData =
     val text = rewritten.fold(source)(_.text)
     val prescan = SourcePrescan.from(text)
-    val featureSet = FeatureSet.from(prescan, dialect, flagSet, mode)
+    val featureSet = FeatureSet.from(dialect, flagSet, mode)
     val parser = new Parser(text, rewritten, prescan, featureSet, Map.empty)
     // python-regex parses the pattern again in `V1` from the start, when it meets a `V1` inline flag.
     try
@@ -296,6 +296,17 @@ private[parser] final class Parser(
 
   /** Whether the engine reads the source by its bytes, whose non-ASCII characters are no syntax. */
   private val readsBytes: Boolean = featureSet.sourceEncoding == SourceEncoding.UTF8
+
+  /** Whether `\k` is a back-reference, which it is in JavaScript only with a named capture in the pattern. */
+  private val hasBackslashKBackReference: Boolean =
+    featureSet.reference.hasBackslashKBackReference ||
+      featureSet.reference.hasBackslashKBackReferenceWithNamedCapture && prescan.containsNamedCapture
+
+  /** The line terminators that end a `#` comment, which PCRE's newline start option at the start changes. */
+  private val commentTerminators: LineTerminatorSet =
+    if featureSet.comment.endsCommentByNewlineStartOption then
+      LineTerminatorSet.fromPCREStartOptions(prescan.startOptions).getOrElse(featureSet.comment.commentTerminators)
+    else featureSet.comment.commentTerminators
 
   /** The trivia read so far, by their starts in the original source, with their ends.
     *
@@ -2332,7 +2343,7 @@ private[parser] final class Parser(
 
   private def parseBackslashLowerK(): BackslashKind =
     if featureSet.reference.hasBackslashGKBackReference then return parseBackslashGKBackReference()
-    if !featureSet.reference.hasBackslashKBackReference || context.inClass then return parseBackslashUnknown()
+    if !hasBackslashKBackReference || context.inClass then return parseBackslashUnknown()
     if featureSet.reference.allowsNamelessBackslashKG && !source.lift(offset + 1).exists(c => c == '<' || c == '\'')
     then return parseBackslashUnknown()
 
@@ -4546,7 +4557,7 @@ private[parser] final class Parser(
 
   /** Skips a `#` comment up to its line terminator, which Java keeps (e.g. U+2028 after it is a literal). */
   private def skipLineComment(): Unit =
-    val terminators = if context.unixLines then LineTerminatorSet.LF else featureSet.comment.commentTerminators
+    val terminators = if context.unixLines then LineTerminatorSet.LF else commentTerminators
     val hasCRLF = terminators.crlf != LineTerminatorSet.CRLF.Ignored
     def isCRLF: Boolean = hasCRLF && source.startsWith("\r\n", offset)
     // Java's pattern buffer ends with NUL, so a NUL also ends a comment.

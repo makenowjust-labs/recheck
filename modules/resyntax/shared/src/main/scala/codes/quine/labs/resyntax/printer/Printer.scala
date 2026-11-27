@@ -28,7 +28,6 @@ import codes.quine.labs.resyntax.charset.UnitMode
 import codes.quine.labs.resyntax.dialect.Dialect
 import codes.quine.labs.resyntax.parser.FeatureSet
 import codes.quine.labs.resyntax.parser.PlainText
-import codes.quine.labs.resyntax.parser.SourcePrescan
 
 object Printer:
 
@@ -42,9 +41,7 @@ object Printer:
     * symbolic style).
     */
   def print(node: Green, flagSet: FlagSet, dialect: Dialect, mode: UnitMode): String =
-    // The switches that the printer reads do not depend on the source.
-    val featureSet = FeatureSet.from(SourcePrescan.from(""), dialect, flagSet, mode)
-    val printer = new Printer(featureSet)
+    val printer = new Printer(FeatureSet.from(dialect, flagSet, mode))
     node match
       case node: NodeData      => printer.writeNode(node)
       case item: ClassItemData => printer.writeClassItem(item)
