@@ -1,11 +1,12 @@
 package codes.quine.labs.resyntax.ir
 package build
 
+import scala.collection.mutable
+
 import codes.quine.labs.resyntax.ast.AssertKind
 import codes.quine.labs.resyntax.ast.BackslashKind
 import codes.quine.labs.resyntax.ast.BacktrackControlKind
 import codes.quine.labs.resyntax.ast.BacktrackStrategy
-import codes.quine.labs.resyntax.ast.ClassItem
 import codes.quine.labs.resyntax.ast.ClassItemData
 import codes.quine.labs.resyntax.ast.CommandKind
 import codes.quine.labs.resyntax.ast.ConditionalTest
@@ -14,16 +15,19 @@ import codes.quine.labs.resyntax.ast.EscapeStyle
 import codes.quine.labs.resyntax.ast.FlagSet
 import codes.quine.labs.resyntax.ast.FlagSetDiff
 import codes.quine.labs.resyntax.ast.GroupKind
-import codes.quine.labs.resyntax.ast.Node
 import codes.quine.labs.resyntax.ast.NodeData
 import codes.quine.labs.resyntax.ast.Quantifier
 import codes.quine.labs.resyntax.ast.Reference
 import codes.quine.labs.resyntax.ast.SourceLocation
+import codes.quine.labs.resyntax.ast.SyntaxNode
 import codes.quine.labs.resyntax.charset.CharSet
 import codes.quine.labs.resyntax.charset.FullCaseFolding
 import codes.quine.labs.resyntax.charset.UTF8Encoding
 import codes.quine.labs.resyntax.charset.UnitMode
 import codes.quine.labs.resyntax.dialect.Dialect
+import codes.quine.labs.resyntax.parser.FeatureSet
+import codes.quine.labs.resyntax.parser.SourceEncoding
+import codes.quine.labs.resyntax.parser.SourcePrescan
 
 object IRBuilder:
 
@@ -34,8 +38,7 @@ object IRBuilder:
     *
     * The unit mode is the one that `Parser.determineUnitMode` determines for the source of the node.
     */
-  def build(parsed: Node, flagSet: FlagSet, dialect: Dialect, mode: UnitMode): IRPattern =
-    val node = stripSource(parsed)
+  def build(node: SyntaxNode, flagSet: FlagSet, dialect: Dialect, mode: UnitMode): IRPattern =
     val starts = startOptions(node)
     // python-regex's global inline flags (e.g. `(?V1)`) apply to the whole pattern, so they join the flags.
     val globalFlagSet =
@@ -63,12 +66,15 @@ object IRBuilder:
     // Perl decides the widths in a look-behind on compiling the pattern, by whether the pattern itself is UTF-8.
     val perlUTF8Pattern = featureSet.hasNativeString && (featureSet.hasUTF8Source || usesPerlUnicodeSyntax(node) ||
       featureSet.matchesUTF8String && hasNonASCIILiteral(node))
-    val chars = new IRCharResolver(featureSet, mode, perlUnicodeRules)
+    // The switches that the encoding of the source depends on do not depend on the source.
+    val sourceEncoding = FeatureSet.from(SourcePrescan.from(""), dialect, flagSet, mode).sourceEncoding
+    val chars = new IRCharResolver(featureSet, mode, perlUnicodeRules, sourceEncoding == SourceEncoding.UTF8)
     val lookBehindAnalyzer =
       new LookBehindAnalyzer(
         table,
         resolver,
         featureSet,
+        chars,
         charWidth(table, chars, featureSet.lookBehindRule, mode, perlUTF8Pattern),
         node => table.charFlagsOf(node).flatMap(chars.rubyClassWidths(node, _))
       )
@@ -98,90 +104,6 @@ object IRBuilder:
       featureSet.notEmpty
     )
 
-  /** Returns the node without what only its source has: the blanks of the extended mode are removed, Ruby's `\u{...}`
-    * of several code points and the case regions become their nodes, and python-regex's `||` becomes a union.
-    *
-    * A sequence or a class union left with one item becomes the item, and a blank alone becomes an empty one.
-    */
-  private def stripSource(node: Node): Node = node.data match
-    case NodeData.Sequence(nodes) =>
-      expandNodes(nodes) match
-        case Seq(child) if nodes.size > 1 => stripSource(child)
-        case children                     => node.copy(data = NodeData.Sequence(children.map(stripSource)))
-    case NodeData.UnicodeList(nodes, _)   => node.copy(data = NodeData.Sequence(nodes.map(stripSource)))
-    case NodeData.CaseRegion(_, parts, _) =>
-      expandNodes(parts.map(_.value)) match
-        case Seq(child) => stripSource(child)
-        case children   => node.copy(data = NodeData.Sequence(children.map(stripSource)))
-    case NodeData.Blank(_)            => node.copy(data = NodeData.Sequence(Seq.empty))
-    case NodeData.Disjunction(nodes)  => node.copy(data = NodeData.Disjunction(nodes.map(stripSource)))
-    case data: NodeData.Repeat        => node.copy(data = data.copy(node = stripSource(data.node)))
-    case NodeData.Group(kind, child)  => node.copy(data = NodeData.Group(kind, stripSource(child)))
-    case NodeData.Command(kind)       => node.copy(data = NodeData.Command(stripCommandSource(kind)))
-    case NodeData.Class(invert, item) => node.copy(data = NodeData.Class(invert, stripClassSource(item)))
-    case _                            => node
-
-  /** Returns the nodes where Ruby's `\u{...}` and a case region are their nodes, without the blanks. */
-  private def expandNodes(nodes: Seq[Node]): Seq[Node] = nodes.flatMap: node =>
-    node.data match
-      case NodeData.UnicodeList(nodes, _)   => nodes
-      case NodeData.CaseRegion(_, parts, _) => expandNodes(parts.map(_.value))
-      case NodeData.Blank(_)                => Seq.empty
-      case _                                => Seq(node)
-
-  private def stripCommandSource(kind: CommandKind): CommandKind = kind match
-    case CommandKind.BranchReset(nodes)         => CommandKind.BranchReset(nodes.map(stripSource))
-    case CommandKind.Conditional(test, yes, no) =>
-      val stripped = test match
-        case test: ConditionalTest.LookAround                 => test.copy(node = stripSource(test.node))
-        case ConditionalTest.CalloutLookAround(callout, test) =>
-          ConditionalTest.CalloutLookAround(callout, test.copy(node = stripSource(test.node)))
-        case test => test
-      CommandKind.Conditional(stripped, stripSource(yes), no.map(stripSource))
-    case CommandKind.AbsenceExpression(absent, exp) =>
-      CommandKind.AbsenceExpression(stripSource(absent), stripSource(exp))
-    case CommandKind.AbsenceStopper(absent) => CommandKind.AbsenceStopper(stripSource(absent))
-    case kind                               => kind
-
-  private def stripClassSource(item: ClassItem): ClassItem = item.data match
-    case ClassItemData.ClassUnion(items) =>
-      expandClassItems(items) match
-        case Seq(child) if items.size > 1 => stripClassSource(child)
-        case children => ClassItem(ClassItemData.ClassUnion(children.map(stripClassSource)), item.loc)
-    case ClassItemData.ClassUnicodeList(items, _)   => ClassItem(ClassItemData.ClassUnion(items), item.loc)
-    case ClassItemData.ClassCaseRegion(_, parts, _) =>
-      expandClassItems(parts.map(_.value)) match
-        case Seq(child) => stripClassSource(child)
-        case children   => ClassItem(ClassItemData.ClassUnion(children.map(stripClassSource)), item.loc)
-    case ClassItemData.ClassBlank(_)                  => ClassItem(ClassItemData.ClassUnion(Seq.empty), item.loc)
-    case ClassItemData.ClassIntersection(left, right) =>
-      ClassItem(ClassItemData.ClassIntersection(stripClassSource(left), stripClassSource(right)), item.loc)
-    case ClassItemData.ClassDiff(left, right) =>
-      ClassItem(ClassItemData.ClassDiff(stripClassSource(left), stripClassSource(right)), item.loc)
-    case ClassItemData.ClassNestIntersection(left, right) =>
-      ClassItem(ClassItemData.ClassIntersection(stripClassSource(left), stripClassSource(right)), item.loc)
-    case ClassItemData.ClassNestDiff(left, right) =>
-      ClassItem(ClassItemData.ClassDiff(stripClassSource(left), stripClassSource(right)), item.loc)
-    case ClassItemData.ClassSymmetricDiff(left, right) =>
-      ClassItem(ClassItemData.ClassSymmetricDiff(stripClassSource(left), stripClassSource(right)), item.loc)
-    case ClassItemData.ClassExplicitUnion(left, right) =>
-      ClassItem(ClassItemData.ClassUnion(Seq(stripClassSource(left), stripClassSource(right))), item.loc)
-    case ClassItemData.ClassNest(invert, inner) =>
-      ClassItem(ClassItemData.ClassNest(invert, stripClassSource(inner)), item.loc)
-    case _ => item
-
-  /** Returns the items where Ruby's `\u{...}` and a case region are their items, without the blanks.
-    *
-    * The escapes of Ruby's `\u{...}` are among the items beside it, with which Ruby's escapes of bytes make a character
-    * (e.g. `\xC3\xA9` of `[\xC3\xA9-\u{E9 EA}]`).
-    */
-  private def expandClassItems(items: Seq[ClassItem]): Seq[ClassItem] = items.flatMap: item =>
-    item.data match
-      case ClassItemData.ClassUnicodeList(items, _)   => items
-      case ClassItemData.ClassCaseRegion(_, parts, _) => expandClassItems(parts.map(_.value))
-      case ClassItemData.ClassBlank(_)                => Seq.empty
-      case _                                          => Seq(item)
-
   /** Checks whether Perl takes the full case folding of the character under the flags (e.g. `ß` as `ss`). */
   private def perlFoldsMulti(value: Int, flags: IRCharFlagSet, perlUTF8Pattern: Boolean): Boolean =
     val hasASCII = FullCaseFolding(value).iterator.exists(_ < 0x80)
@@ -205,6 +127,8 @@ object IRBuilder:
     *
     * ICU's literal under `i` matches up to the characters of its full case folding, and literals in a row may match
     * fewer characters than them (e.g. `ss` matches `ß`).
+    *
+    * A character is an atom of a node (see [[Atom]]), whose flags are the node's.
     */
   private def charWidth(
       table: CaptureTable,
@@ -212,73 +136,72 @@ object IRBuilder:
       lookBehindRule: IRLookBehindRule,
       mode: UnitMode,
       perlUTF8Pattern: Boolean
-  ): Seq[Node] => LookBehindAnalyzer.Width =
+  ): Seq[Atom] => LookBehindAnalyzer.Width =
     import LookBehindAnalyzer.Width
     def single(n: Int): Width = Width(n, n)
 
     // Perl reads the bytes of a byte string as Latin-1 characters.
-    if !mode.isCodePoint && lookBehindRule != IRLookBehindRule.Perl then return nodes => single(nodes.size)
+    if !mode.isCodePoint && lookBehindRule != IRLookBehindRule.Perl then return atoms => single(atoms.size)
     lookBehindRule match
       case IRLookBehindRule.Perl =>
         def fold(value: Int, flags: IRCharFlagSet): Int =
           if perlFoldsMulti(value, flags, perlUTF8Pattern) then FullCaseFolding(value).length else 1
 
         def classWidth(data: ClassItemData, flags: IRCharFlagSet): Int = data match
-          case ClassItemData.ClassUnion(items) => items.map(i => classWidth(i.data, flags)).maxOption.getOrElse(1)
-          case value: ClassItemData.ClassValue => fold(value.value, flags)
-          case ClassItemData.ClassRange(b, e) if b.data.value == e.data.value => fold(b.data.value, flags)
-          case _                                                              => 1
+          case ClassItemData.ClassUnion(items)     => items.map(classWidth(_, flags)).maxOption.getOrElse(1)
+          case ClassItemData.ClassExpansion(items) => items.map(classWidth(_, flags)).maxOption.getOrElse(1)
+          case value: ClassItemData.ClassValue     => fold(value.value, flags)
+          case ClassItemData.ClassRange(b, e) if b.value == e.value => fold(b.value, flags)
+          case _                                                    => 1
 
-        nodes =>
-          val node = nodes.head
+        atoms =>
+          val atom = atoms.head
           val width = table
-            .charFlagsOf(node)
+            .charFlagsOf(atom.node)
             .fold(1): flags =>
-              node.data match
+              atom.data match
                 case NodeData.Literal(value)                                 => fold(value, flags)
                 case NodeData.Backslash(value: BackslashKind.BackslashValue) => fold(value.value, flags)
-                case NodeData.Class(false, item)                             => classWidth(item.data, flags)
+                case NodeData.Class(false, item)                             => classWidth(item, flags)
                 case _                                                       => 1
           Width(1, width.toLong)
       case IRLookBehindRule.Ruby =>
         def fold(value: Int): Int = FullCaseFolding(value).length.max(1)
 
-        nodes =>
-          val node = nodes.head
+        atoms =>
+          val atom = atoms.head
           table
-            .charFlagsOf(node)
+            .charFlagsOf(atom.node)
             .filter(_.ignoreCase)
             .fold(single(1)): flags =>
-              node.data match
-                case _ if nodes.size > 1 =>
-                  val bytes = nodes.collect:
-                    case Node(NodeData.Backslash(BackslashKind.Escape(_, b, _)), _) => b
-                  single(fold(UTF8Encoding.decode(bytes)))
+              atom.data match
+                case _ if atoms.size > 1 =>
+                  single(fold(UTF8Encoding.decode(atoms.flatMap(a => chars.rubyByteOf(a.data)))))
                 case NodeData.Literal(value)                                 => single(fold(value))
                 case NodeData.Backslash(value: BackslashKind.BackslashValue) => single(fold(value.value))
                 case NodeData.Class(false, _)                                =>
-                  chars.resolve(node, flags.copy(ignoreCase = false)) match
+                  chars.resolve(atom.node, flags.copy(ignoreCase = false)) match
                     case IRNodeData.Chars(set) if set.size == 1 => single(fold(set.head))
                     case _                                      =>
-                      chars.rubyClassWidths(node, flags).fold(single(1))(ws => Width(ws.min, ws.max.toLong))
+                      chars.rubyClassWidths(atom.node, flags).fold(single(1))(ws => Width(ws.min, ws.max.toLong))
                 case _ => single(1)
       case IRLookBehindRule.ICU =>
-        nodes =>
-          val node = nodes.head
-          val value = node.data match
+        atoms =>
+          val atom = atoms.head
+          val value = atom.data match
             case NodeData.Literal(value)                                 => Some(value)
             case NodeData.Backslash(value: BackslashKind.BackslashValue) => Some(value.value)
             case _                                                       => None
           value
-            .filter(_ => table.charFlagsOf(node).exists(_.ignoreCase))
+            .filter(_ => table.charFlagsOf(atom.node).exists(_.ignoreCase))
             .fold(single(1))(v => Width(0, FullCaseFolding(v).length.toLong))
-      case _ => nodes => single(nodes.size)
+      case _ => atoms => single(atoms.size)
 
   /** Returns the flags with python-regex's global inline flags anywhere in the pattern: `b`, `e`, `p`, `r`, `V0` and
     * `V1`.
     */
-  private def withGlobalInlineFlags(node: Node, flagSet: FlagSet): FlagSet =
-    inlineFlagSets(node).foldLeft(flagSet): (f, added) =>
+  private def withGlobalInlineFlags(node: SyntaxNode, flagSet: FlagSet): FlagSet =
+    inlineFlagSets(node.data).foldLeft(flagSet): (f, added) =>
       f.copy(
         bestMatch = f.bestMatch || added.bestMatch,
         evaluate = f.evaluate || added.evaluate,
@@ -289,26 +212,32 @@ object IRBuilder:
       )
 
   /** Returns the flags that the inline flags of the pattern add, in the source order. */
-  private def inlineFlagSets(node: Node): Seq[FlagSet] = node.data match
+  private def inlineFlagSets(node: NodeData): Seq[FlagSet] = node match
     case NodeData.Command(CommandKind.InlineFlag(diff))    => Seq(diff.added)
     case NodeData.Group(GroupKind.InlineFlag(diff), child) => diff.added +: inlineFlagSets(child)
-    case _                                                 => NodeKey.children(node).flatMap(inlineFlagSets)
+    case _                                                 => patternChildren(node).flatMap(inlineFlagSets)
+
+  /** Returns the child pattern nodes of the node, including the ones in commands, but not the class items. */
+  private def patternChildren(node: NodeData): Seq[NodeData] = node.children.collect { case child: NodeData => child }
 
   /** Validates python-regex's flags: the versions, and the character sets at the end of the pattern, which have the
     * inline flags out of groups.
     */
-  private def validatePythonRegexFlags(node: Node, globalFlagSet: FlagSet, mode: UnitMode): Unit =
+  private def validatePythonRegexFlags(node: SyntaxNode, globalFlagSet: FlagSet, mode: UnitMode): Unit =
     // `regex` raises `KeyError` on `V0` and `V1` together, which is a bug of its error message.
     if globalFlagSet.version0 && globalFlagSet.version1 then
       throw new IRBuildingException("VERSION0 and VERSION1 flags are incompatible", SourceLocation.Invalid)
 
-    def topLevel(node: Node): Seq[FlagSetDiff] = node.data match
-      case NodeData.Disjunction(nodes)                    => nodes.flatMap(topLevel)
-      case NodeData.Sequence(nodes)                       => nodes.flatMap(topLevel)
-      case NodeData.Command(CommandKind.InlineFlag(diff)) => Seq(diff)
-      case _                                              => Seq.empty
+    // The inline flags skipped by a quantifier apply after it at the top level (e.g. `(?a)` of `x(?a)*`).
+    def topLevel(node: NodeData): Seq[FlagSetDiff] = node match
+      case NodeData.Disjunction(nodes)                                        => nodes.flatMap(topLevel)
+      case NodeData.Sequence(nodes)                                           => nodes.flatMap(topLevel)
+      case NodeData.Command(CommandKind.InlineFlag(diff))                     => Seq(diff)
+      case NodeData.Repeat(NodeData.Flagged(_, flags), _)                     => flags.flatMap(topLevel)
+      case NodeData.Command(CommandKind.Fuzzy(NodeData.Flagged(_, flags), _)) => flags.flatMap(topLevel)
+      case _                                                                  => Seq.empty
 
-    val last = topLevel(node).foldLeft(globalFlagSet): (f, diff) =>
+    val last = topLevel(node.data).foldLeft(globalFlagSet): (f, diff) =>
       val removed = diff.removed.getOrElse(FlagSet())
       f.copy(
         ascii = (f.ascii || diff.added.ascii) && !removed.ascii,
@@ -321,8 +250,12 @@ object IRBuilder:
       throw new IRBuildingException("Cannot use UNICODE flag with a bytes pattern", SourceLocation.Invalid)
 
   /** Returns an unsupported node for python-regex's `r` (REVERSE), which changes the whole matching. */
-  private def unsupportedGlobalFlag(node: Node, globalFlagSet: FlagSet, featureSet: IRFeatureSet): Option[IRNode] =
-    def find(node: Node): Option[Node] = node.data match
+  private def unsupportedGlobalFlag(
+      node: SyntaxNode,
+      globalFlagSet: FlagSet,
+      featureSet: IRFeatureSet
+  ): Option[IRNode] =
+    def find(node: SyntaxNode): Option[SyntaxNode] = node.data match
       case NodeData.Command(CommandKind.InlineFlag(diff)) if diff.added.nonDestructive => Some(node)
       case NodeData.Group(GroupKind.InlineFlag(diff), _) if diff.added.nonDestructive  => Some(node)
       case _                                                                           =>
@@ -336,12 +269,12 @@ object IRBuilder:
           IRNode(IRNodeData.Unsupported(NodeData.Command(CommandKind.InlineFlag(FlagSetDiff(flagSet, None)))))
 
   /** Validates Python's flags with the global inline flags, which `re` validates together. */
-  private def validatePythonGlobalFlags(node: Node, flagSet: FlagSet): Unit =
-    def inline(node: Node): Seq[FlagSet] = node.data match
+  private def validatePythonGlobalFlags(node: SyntaxNode, flagSet: FlagSet): Unit =
+    def inline(node: NodeData): Seq[FlagSet] = node match
       case NodeData.Command(CommandKind.InlineFlag(diff)) => Seq(diff.added)
-      case _                                              => NodeKey.children(node).flatMap(inline)
+      case _                                              => patternChildren(node).flatMap(inline)
 
-    val flagSets = flagSet +: inline(node)
+    val flagSets = flagSet +: inline(node.data)
     def has(p: FlagSet => Boolean): Boolean = flagSets.exists(p)
 
     if has(_.ascii) && has(_.unicode) then
@@ -355,11 +288,11 @@ object IRBuilder:
     * `/d` uses Unicode rules when the pattern or the string is UTF-8, so a pattern of byte strings uses them only by a
     * code point above `U+00FF`, `\p{...}`, `\N{...}` (including `\N{U+...}`) or `\b{...}`.
     */
-  private def usesPerlUnicodeSyntax(node: Node): Boolean =
-    deepExists(node):
+  private def usesPerlUnicodeSyntax(node: SyntaxNode): Boolean =
+    deepExists(node.green):
       case AssertKind.Boundary(Some(_)) | AssertKind.NonBoundary(Some(_)) => true
-      case BackslashKind.Escape(EscapeStyle.NamedHex, _, _)               => true
-      case BackslashKind.Escape(_, value, _)                              => value > 0xff
+      case BackslashKind.Escape(EscapeStyle.NamedHex, _)                  => true
+      case BackslashKind.Escape(_, value)                                 => value > 0xff
       case _: EscapeClassKind.CharName                                    => true
       case _: EscapeClassKind.UnicodeProperty | _: EscapeClassKind.UnicodeBareProperty |
           _: EscapeClassKind.UnicodePropertyValue | _: EscapeClassKind.NonUnicodeProperty |
@@ -367,8 +300,8 @@ object IRBuilder:
         true
 
   /** Checks whether a Perl pattern has a non-ASCII literal, which makes a regex literal UTF-8 with `use utf8`. */
-  private def hasNonASCIILiteral(node: Node): Boolean =
-    deepExists(node):
+  private def hasNonASCIILiteral(node: SyntaxNode): Boolean =
+    deepExists(node.green):
       case NodeData.Literal(value)           => value >= 0x80
       case ClassItemData.ClassLiteral(value) => value >= 0x80
 
@@ -383,22 +316,21 @@ object IRBuilder:
         case _               => false
 
   /** Returns the names of PCRE's start options (e.g. `(*CRLF)`), which can appear only at the start. */
-  private def startOptions(node: Node): Seq[String] =
+  private def startOptions(node: SyntaxNode): Seq[String] =
     // They are in the first alternative of the pattern (e.g. `(*NOTEMPTY)a|b`).
-    def leading(node: Node): Seq[Node] = node.data match
+    def leading(node: NodeData): Seq[NodeData] = node match
       case NodeData.Sequence(nodes)         => nodes
       case NodeData.Disjunction(first +: _) => leading(first)
       case _                                => Seq(node)
 
-    leading(node).iterator
-      .map(_.data)
+    leading(node.data).iterator
       .takeWhile:
         case NodeData.Command(_: CommandKind.StartOption) => true
         case _                                            => false
       .collect { case NodeData.Command(CommandKind.StartOption(name, _)) => name }
       .toSeq
 
-  private def hasCall(node: Node): Boolean =
+  private def hasCall(node: SyntaxNode): Boolean =
     NodeKey.exists(node):
       _.data match
         case NodeData.Command(
@@ -411,6 +343,19 @@ object IRBuilder:
 
   /** The version of PCRE2 that the PCRE dialect follows, which `(?(VERSION>=10.0)...)` compares with. */
   val PCREVersion: (Int, Int) = (10, 49)
+
+  /** Atom is a character of a node (see [[IRCharResolver.atomsOf]]), which has the location and the flags of the node.
+    */
+  private[build] final case class Atom(data: NodeData, node: SyntaxNode)
+
+  /** Repeated is the repeat of literal characters in a sequence: the last character of a node, and Ruby's escapes of
+    * the bytes before it that make a character with it.
+    */
+  private[build] final case class Repeated(repeat: SyntaxNode, atoms: Seq[Atom])
+
+  /** Item is an item of a sequence to build: a node, a literal character of a node, or a repeat of literal characters.
+    */
+  private[build] type Item = SyntaxNode | Atom | Repeated
 
 private[build] class IRBuilder(
     initial: BuildingContext,
@@ -429,34 +374,40 @@ private[build] class IRBuilder(
 
   var context: BuildingContext = initial
 
-  def build(node: Node): IRNode =
+  def build(node: SyntaxNode): IRNode =
     val result = node.data match
-      case NodeData.Disjunction(children)                            => Left(buildDisjunction(children))
-      case NodeData.Sequence(children)                               => buildSequence(children)
-      case NodeData.Repeat(child, quantifier, _)                     => Left(buildRepeat(node, child, quantifier))
-      case NodeData.Group(kind, child)                               => buildGroup(node, kind, child)
-      case NodeData.Command(kind)                                    => buildCommand(node, kind)
-      case NodeData.Caret | NodeData.Dollar if isWordFlag            => Left(IRNodeData.Unsupported(node.data))
-      case NodeData.Caret                                            => Left(buildCaret())
-      case NodeData.Dollar                                           => Left(buildDollar())
-      case NodeData.Backslash(kind)                                  => Left(buildBackslash(node, kind))
-      case NodeData.Dot | NodeData.Class(_, _) | NodeData.Literal(_) => Left(buildCharacter(node))
-      // `IRBuilder.build` removes the blanks and expands Ruby's `\u{...}` and the case regions.
-      // $COVERAGE-OFF$
-      case NodeData.Blank(_) | NodeData.UnicodeList(_, _) | NodeData.CaseRegion(_, _, _) =>
-        throw new IllegalStateException(s"Unexpected source node: $node")
-      // $COVERAGE-ON$
+      case NodeData.Disjunction(_) => Left(buildDisjunction(node.dataChildren))
+      case NodeData.Sequence(_)    => buildSequence(node.dataChildren)
+      // A quantifier repeats the last character of literal characters (e.g. `\u{42}` of `\u{41 42}*`).
+      case NodeData.Repeat(child, _) if chars.isLiteral(child) => buildSequence(Seq(node))
+      // python-regex applies the inline flags skipped by a quantifier after it (e.g. `(?i)` of `a(?i)*`).
+      case NodeData.Repeat(NodeData.Flagged(_, _), quantifier) =>
+        val flagged = node.child(0)
+        val repeat = buildRepeat(node, build(flagged.child(0)), quantifier)
+        flagged.dataChildren.tail.foreach(build)
+        Left(repeat)
+      case NodeData.Repeat(_, quantifier) => Left(buildRepeat(node, build(node.child(0)), quantifier))
+      case NodeData.Flagged(_, _)         => buildSequence(node.dataChildren)
+      case NodeData.Group(kind, _)        => buildGroup(node, kind, node.child(0))
+      case NodeData.Command(kind)         => buildCommand(node, kind)
+      case NodeData.Caret() | NodeData.Dollar() if isWordFlag => Left(IRNodeData.Unsupported(node.data))
+      case NodeData.Caret()                                   => Left(buildCaret())
+      case NodeData.Dollar()                                  => Left(buildDollar())
+      case NodeData.Backslash(kind)                           => Left(buildBackslash(node, kind))
+      case NodeData.Dot() | NodeData.Class(_, _) | NodeData.Literal(_) | NodeData.UnicodeList(_) |
+          NodeData.Expansion(_) =>
+        Left(buildCharacter(node))
     result match
       case Left(data) => IRNode(data, node.loc)
       case Right(ir)  => ir
 
   def charFlags: IRCharFlagSet = context.charFlags
 
-  def buildCharacter(node: Node): IRNodeData =
+  def buildCharacter(node: SyntaxNode): IRNodeData =
     val flags = charFlags
     // Java's CANON_EQ matches canonically equivalent sequences, which the checkers do not handle.
     if flags.canonicalEquivalence then IRNodeData.Unsupported(node.data)
-    else if node.data == NodeData.Dot && isWordFlag then IRNodeData.Unsupported(node.data)
+    else if node.data == NodeData.Dot() && isWordFlag then IRNodeData.Unsupported(node.data)
     else chars.resolve(node, flags)
 
   /** Whether python-regex's `w` (WORD) is on, which changes the word boundaries and the line terminators. */
@@ -466,36 +417,75 @@ private[build] class IRBuilder(
   def isWordBoundaryFlag: Boolean = featureSet.hasUnsupportedWordBoundaryFlag && context.flagSet.word
 
   /** Builds a part, which is literal characters in a row, together (e.g. for multi-character case folding). */
-  def buildPart(nodes: Seq[Node]): Seq[IRNode] =
-    val part = nodes.map(node => (node, charFlags))
-    if part.exists(_._2.canonicalEquivalence) then
-      part.map((node, _) => IRNode(IRNodeData.Unsupported(node.data), node.loc))
-    else chars.literals(part)
+  def buildPart(atoms: Seq[IRBuilder.Atom]): Seq[IRNode] =
+    val flags = charFlags
+    if flags.canonicalEquivalence then atoms.map(atom => IRNode(IRNodeData.Unsupported(atom.data), atom.node.loc))
+    else chars.literals(atoms.map(atom => (atom.data, atom.node.loc, flags)))
 
-  def buildDisjunction(children: Seq[Node]): IRNodeData =
+  def buildDisjunction(children: Seq[SyntaxNode]): IRNodeData =
     // The flags at an alternative are the ones after the previous alternatives, as `(?i)` reaches the next ones.
     IRNodeData.Disjunction(children.map(build))
 
-  def buildSequence(children: Seq[Node]): Either[IRNodeData, IRNode] =
-    children match
-      case Seq()     => Left(IRNodeData.Empty)
-      case children0 =>
-        val children = chars.joinRubyByteRepeats(children0).toIndexedSeq
-        val nodes = Seq.newBuilder[IRNode]
-        var i = 0
-        while i < children.length do
-          if chars.isLiteral(children(i)) then
-            var j = i
-            while j < children.length && chars.isLiteral(children(j)) do j += 1
-            nodes ++= buildPart(children.slice(i, j))
-            i = j
-          else
-            nodes += build(children(i))
-            i += 1
-        // A part resolved together may become one node (e.g. `ss` under Ruby's case folding).
-        atomicCaptures(nodes.result()) match
-          case Seq(node) => Right(node)
-          case nodes     => Left(IRNodeData.Sequence(nodes))
+  def buildSequence(children: Seq[SyntaxNode]): Either[IRNodeData, IRNode] =
+    if children.isEmpty then return Left(IRNodeData.Empty)
+    val items = sequenceItems(children).toIndexedSeq
+    val nodes = Seq.newBuilder[IRNode]
+    var i = 0
+    while i < items.length do
+      items(i) match
+        case _: IRBuilder.Atom =>
+          var j = i
+          while j < items.length && items(j).isInstanceOf[IRBuilder.Atom] do j += 1
+          nodes ++= buildPart(items.slice(i, j).collect { case atom: IRBuilder.Atom => atom })
+          i = j
+        case IRBuilder.Repeated(repeat, atoms) =>
+          val NodeData.Repeat(_, quantifier) = repeat.data: @unchecked
+          // The characters before the last one that a part has (e.g. the bytes of a character) are out of the repeat.
+          val part = buildPart(atoms)
+          nodes ++= part.init
+          nodes += IRNode(buildRepeat(repeat, part.last, quantifier), repeat.loc)
+          i += 1
+        case node: SyntaxNode =>
+          nodes += build(node)
+          i += 1
+    // A part resolved together may become one node (e.g. `ss` under Ruby's case folding).
+    atomicCaptures(nodes.result()) match
+      case Seq(node) => Right(node)
+      case nodes     => Left(IRNodeData.Sequence(nodes))
+
+  /** Returns the items of a sequence, where literal nodes are their characters, and a repeat of literal characters
+    * repeats the last of them.
+    *
+    * Onigmo reads Ruby's escapes of the bytes of a character as one, so a repeat of the last byte repeats the character
+    * (e.g. `\xC3\xA9+` repeats `é`).
+    */
+  private def sequenceItems(children: Seq[SyntaxNode]): Seq[IRBuilder.Item] =
+    val out = mutable.ArrayBuffer.empty[IRBuilder.Item]
+    for child <- children do
+      child.data match
+        case data if chars.isLiteral(data) => out ++= chars.atomsOf(data).map(IRBuilder.Atom(_, child))
+        case NodeData.Repeat(repeated, _) if chars.isLiteral(repeated) =>
+          val atoms = chars.atomsOf(repeated).map(IRBuilder.Atom(_, child.child(0)))
+          out ++= atoms.init
+          val bytes = rubyLeadBytes(out, atoms.last)
+          out.dropRightInPlace(bytes.size)
+          out += IRBuilder.Repeated(child, bytes :+ atoms.last)
+        case _ => out += child
+    out.toSeq
+
+  /** Returns Ruby's escapes of the bytes at the end of the items, which make a character with the given byte. */
+  private def rubyLeadBytes(items: collection.IndexedSeq[IRBuilder.Item], last: IRBuilder.Atom): Seq[IRBuilder.Atom] =
+    if !chars.readsByteEscapesAsUTF8 || !chars.rubyByteOf(last.data).exists(UTF8Encoding.isContinuation) then
+      return Seq.empty
+    def byteOf(item: IRBuilder.Item): Option[Int] = item match
+      case atom: IRBuilder.Atom => chars.rubyByteOf(atom.data)
+      case _                    => None
+    var k = items.length
+    while k > 0 && byteOf(items(k - 1)).exists(UTF8Encoding.isContinuation) do k -= 1
+    val lead = if k > 0 then byteOf(items(k - 1)) else None
+    if lead.exists(b => UTF8Encoding.sequenceLength(b) == items.length - k + 2) then
+      items.slice(k - 1, items.length).collect { case atom: IRBuilder.Atom => atom }.toSeq
+    else Seq.empty
 
   /** Replaces `(?=(D))\1` with `(?>(D))`, which matches the same, when the capture has no other reference.
     *
@@ -511,8 +501,8 @@ private[build] class IRBuilder(
         IRNode(IRNodeData.Atomic(capture), SourceLocation(loc.start, next.end)) :: rest
       case (node, rest) => node :: rest
 
-  def buildRepeat(node: Node, child: Node, quantifier: Quantifier): IRNodeData =
-    val ir = build(child)
+  /** Builds the repeat of the node, whose repeated IR is `ir`. */
+  def buildRepeat(node: SyntaxNode, ir: IRNode, quantifier: Quantifier): IRNodeData =
     val strategy = quantifier.strategy match
       case BacktrackStrategy.Greedy if context.ungreedy => BacktrackStrategy.Lazy
       case BacktrackStrategy.Lazy if context.ungreedy   => BacktrackStrategy.Greedy
@@ -533,20 +523,19 @@ private[build] class IRBuilder(
     if quantifier.strategy == BacktrackStrategy.Possessive then IRNodeData.Atomic(IRNode(repeat, node.loc))
     else repeat
 
-  def buildCommand(node: Node, kind: CommandKind): Either[IRNodeData, IRNode] = kind match
+  def buildCommand(node: SyntaxNode, kind: CommandKind): Either[IRNodeData, IRNode] = kind match
     case CommandKind.InlineFlag(diff) =>
       context = context.update(diff)
       Left(IRNodeData.Empty)
-    case CommandKind.ResetFlag(flagSet, _) =>
+    case CommandKind.ResetFlag(flagSet) =>
       context = context.reset(flagSet)
       Left(IRNodeData.Empty)
-    case CommandKind.PBackReference(_)  => Left(buildBackReference(node))
-    case CommandKind.BranchReset(nodes) =>
+    case CommandKind.PBackReference(_) => Left(buildBackReference(node))
+    case CommandKind.BranchReset(_)    =>
       scoped:
-        nodes match
+        node.dataChildren match
           case Seq(node) => Right(build(node))
           case nodes     => Left(IRNodeData.Disjunction(nodes.map(build)))
-    case CommandKind.Comment(_) => Left(IRNodeData.Empty)
     // The start options are of the whole pattern, which `IRBuilder.build` reads.
     case CommandKind.StartOption(_, _)      => Left(IRNodeData.Empty)
     case CommandKind.RCall                  => Left(IRNodeData.Unsupported(node.data))
@@ -561,7 +550,9 @@ private[build] class IRBuilder(
     case CommandKind.CalloutString(_, _, _) => Left(IRNodeData.Unsupported(node.data))
     case CommandKind.Conditional(_, _, _) if featureSet.buildsConditionalAsUnsupported =>
       Left(IRNodeData.Unsupported(node.data))
-    case CommandKind.Conditional(test, yes, no) => buildConditional(node, test, yes, no)
+    case CommandKind.Conditional(test, _, no) =>
+      val yes = test.nodes.size
+      buildConditional(node, test, node.child(yes), no.map(_ => node.child(yes + 1)))
     // Boost.Regex rejects the verbs cutting the backtracking in a search for the longest match.
     case CommandKind.BacktrackControl(
           Some(
@@ -576,13 +567,22 @@ private[build] class IRBuilder(
           !kind.exists(k => k == BacktrackControlKind.Fail || k == BacktrackControlKind.F) =>
       Left(IRNodeData.Unsupported(node.data))
     case CommandKind.BacktrackControl(kind, name) => Left(buildBacktrackControl(kind, name))
-    case CommandKind.Fuzzy(_, _)                  => Left(IRNodeData.Unsupported(node.data))
-    case CommandKind.AbsenceExpression(_, _)      => Left(IRNodeData.Unsupported(node.data))
-    case CommandKind.AbsenceStopper(_)            => Left(IRNodeData.Unsupported(node.data))
-    case CommandKind.AbsenceRangeClear            => Left(IRNodeData.Unsupported(node.data))
+    // python-regex applies the inline flags skipped by a fuzzy constraint after it (e.g. `(?i)` of `a(?i){e}`).
+    case CommandKind.Fuzzy(NodeData.Flagged(_, _), _) =>
+      node.child(0).dataChildren.tail.foreach(build)
+      Left(IRNodeData.Unsupported(node.data))
+    case CommandKind.Fuzzy(_, _)             => Left(IRNodeData.Unsupported(node.data))
+    case CommandKind.AbsenceExpression(_, _) => Left(IRNodeData.Unsupported(node.data))
+    case CommandKind.AbsenceStopper(_)       => Left(IRNodeData.Unsupported(node.data))
+    case CommandKind.AbsenceRangeClear       => Left(IRNodeData.Unsupported(node.data))
 
-  def buildConditional(node: Node, test: ConditionalTest, yes: Node, no: Option[Node]): Either[IRNodeData, IRNode] =
-    def branch(node: Option[Node]): IRNode = node.fold(IRNode(IRNodeData.Empty))(n => scoped(build(n)))
+  def buildConditional(
+      node: SyntaxNode,
+      test: ConditionalTest,
+      yes: SyntaxNode,
+      no: Option[SyntaxNode]
+  ): Either[IRNodeData, IRNode] =
+    def branch(node: Option[SyntaxNode]): IRNode = node.fold(IRNode(IRNodeData.Empty))(n => scoped(build(n)))
 
     // The inline flags in the yes branch reach the no branch in .NET, PCRE and Perl, as they reach the next alternatives
     // of a group.
@@ -621,7 +621,7 @@ private[build] class IRBuilder(
         import scala.math.Ordering.Implicits.*
         val version = IRBuilder.PCREVersion
         Some(Left(if ge then version >= (major, minor) else version == (major, minor)))
-      case ConditionalTest.LookAround(kind, body)  => Some(Right(buildLookAroundCondition(kind, body)))
+      case ConditionalTest.LookAround(kind, _)     => Some(Right(buildLookAroundCondition(kind, node.child(0))))
       case ConditionalTest.CalloutLookAround(_, _) => None
     condition match
       case Some(Left(true))  => Right(branch(Some(yes)))
@@ -633,11 +633,11 @@ private[build] class IRBuilder(
       case None => Left(IRNodeData.Unsupported(node.data))
 
   /** Builds a look-around condition, where .NET reads a bare group name as a capture test (e.g. `(?(x)a|b)`). */
-  def buildLookAroundCondition(kind: Option[GroupKind.LookAround], body: Node): IRCondition =
+  def buildLookAroundCondition(kind: Option[GroupKind.LookAround], body: SyntaxNode): IRCondition =
     def dotNetName: Option[String] = body.data match
       case NodeData.Literal(c)      => Some(String(Character.toChars(c)))
       case NodeData.Sequence(nodes) =>
-        val cs = nodes.collect { case Node(NodeData.Literal(c), _) => String(Character.toChars(c)) }
+        val cs = nodes.collect { case NodeData.Literal(c) => String(Character.toChars(c)) }
         Option.when(cs.size == nodes.size)(cs.mkString)
       case _ => None
 
@@ -666,10 +666,10 @@ private[build] class IRBuilder(
       case Some(BacktrackControlKind.Mark) | None =>
         IRNodeData.BacktrackControl(IRBacktrackControl.Mark(name.getOrElse("")))
 
-  def buildLookBehind(negative: Boolean, child: Node): IRNodeData =
+  def buildLookBehind(negative: Boolean, child: SyntaxNode): IRNodeData =
     IRNodeData.LookBehind(negative, scoped(build(child)), lookBehindAnalyzer.determineLookBehindMatch(child))
 
-  def buildGroup(node: Node, kind: GroupKind, child: Node): Either[IRNodeData, IRNode] = kind match
+  def buildGroup(node: SyntaxNode, kind: GroupKind, child: SyntaxNode): Either[IRNodeData, IRNode] = kind match
     case GroupKind.IndexedCapture =>
       table.indexOf(node) match
         case Some(index) => Left(IRNodeData.Capture(index, None, scoped(build(child))))
@@ -686,7 +686,7 @@ private[build] class IRBuilder(
       Right(scoped:
         context = context.update(diff)
         build(child))
-    case GroupKind.ResetFlag(flagSet, _) =>
+    case GroupKind.ResetFlag(flagSet) =>
       Right(scoped:
         context = context.reset(flagSet)
         build(child))
@@ -699,23 +699,22 @@ private[build] class IRBuilder(
     case GroupKind.ScanSubstring(_, _) => Left(IRNodeData.Unsupported(node.data))
     case GroupKind.Absence             => Left(IRNodeData.Unsupported(node.data))
 
-  def buildNamedCapture(node: Node, name: String, child: Node): IRNodeData =
+  def buildNamedCapture(node: SyntaxNode, name: String, child: SyntaxNode): IRNodeData =
     val index = table.indexOf(node).getOrElse(throw new IllegalStateException(s"No capture index: $node"))
     val captureName = if CaptureAnalyzer.isNumericName(featureSet, name) then None else Some(name)
     IRNodeData.Capture(index, captureName, scoped(build(child)))
 
-  def buildBackslash(node: Node, kind: BackslashKind): IRNodeData = kind match
+  def buildBackslash(node: SyntaxNode, kind: BackslashKind): IRNodeData = kind match
     case _: BackslashKind.BackslashValue | _: BackslashKind.EscapeClass      => buildCharacter(node)
     case BackslashKind.EscapeBackReference(_, _: Reference.LeveledReference) => IRNodeData.Unsupported(node.data)
     case BackslashKind.EscapeBackReference(_, _)                             => buildBackReference(node)
     case BackslashKind.EscapeCall(_, _)                                      => IRNodeData.Unsupported(node.data)
     case BackslashKind.Assert(kind)                                          => buildAssert(node, kind)
-    case BackslashKind.CaseCommand(_)                                        => IRNodeData.Empty
 
-  def buildBackReference(node: Node): IRNodeData =
+  def buildBackReference(node: SyntaxNode): IRNodeData =
     chars.backReference(backReferences(NodeKey(node)), charFlags)
 
-  def buildAssert(node: Node, kind: AssertKind): IRNodeData = kind match
+  def buildAssert(node: SyntaxNode, kind: AssertKind): IRNodeData = kind match
     case AssertKind.Boundary(_) | AssertKind.NonBoundary(_) | AssertKind.WordStart | AssertKind.WordEnd
         if isWordFlag || isWordBoundaryFlag =>
       IRNodeData.Unsupported(node.data)

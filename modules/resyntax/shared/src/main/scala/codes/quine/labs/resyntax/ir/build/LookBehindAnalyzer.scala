@@ -10,10 +10,10 @@ import codes.quine.labs.resyntax.ast.BacktrackStrategy
 import codes.quine.labs.resyntax.ast.CommandKind
 import codes.quine.labs.resyntax.ast.EscapeClassKind
 import codes.quine.labs.resyntax.ast.GroupKind
-import codes.quine.labs.resyntax.ast.Node
 import codes.quine.labs.resyntax.ast.NodeData
 import codes.quine.labs.resyntax.ast.Quantifier
 import codes.quine.labs.resyntax.ast.Reference
+import codes.quine.labs.resyntax.ast.SyntaxNode
 import codes.quine.labs.resyntax.charset.FullCaseFolding
 import codes.quine.labs.resyntax.charset.UTF16Encoding
 import codes.quine.labs.resyntax.charset.UTF8Encoding
@@ -26,15 +26,16 @@ private[build] final class LookBehindAnalyzer(
     table: CaptureTable,
     resolver: ReferenceResolver,
     featureSet: IRFeatureSet,
+    chars: IRCharResolver,
     /** The width of a literal, an escape or a class in the engine's units, which differs from one for Perl's and Ruby's
       * multi-character case folding (e.g. `ß` up to two); Ruby's bytes of a character by escapes (e.g. `\xC3\xA9`) come
       * together.
       */
-    charWidth: Seq[Node] => Width,
+    charWidth: Seq[IRBuilder.Atom] => Width,
     /** The widths of the alternatives that Ruby makes of a class matching the foldings of its characters (e.g. `[ßx]`
       * is `[ßẞx]|ss|ss`), which are top-level alternatives as the body.
       */
-    rubyClassWidths: Node => Option[Seq[Int]]
+    rubyClassWidths: SyntaxNode => Option[Seq[Int]]
 ):
 
   /** The widths of the groups of each index that do not depend on the visited groups. */
@@ -44,7 +45,7 @@ private[build] final class LookBehindAnalyzer(
   private var recursions = 0
 
   /** Validates that the dialect accepts the look-behind, or throws [[IRBuildingException]]. */
-  def validateLookBehind(lookBehind: Node, body: Node, negative: Boolean): Unit =
+  def validateLookBehind(lookBehind: SyntaxNode, body: SyntaxNode, negative: Boolean): Unit =
     featureSet.lookBehindRule match
       case IRLookBehindRule.Unrestricted => ()
       case IRLookBehindRule.Java         =>
@@ -52,8 +53,8 @@ private[build] final class LookBehindAnalyzer(
           fail("Look-behind group does not have an obvious maximum length", lookBehind)
       case IRLookBehindRule.PCRE =>
         val branches = body.data match
-          case NodeData.Disjunction(nodes) => nodes
-          case _                           => Seq(body)
+          case NodeData.Disjunction(_) => body.dataChildren
+          case _                       => Seq(body)
         for branch <- branches; w <- width(branch, Set.empty) do
           if w.max == Inf then fail("Look-behind is not limited", lookBehind)
           if w.min != w.max && w.max > 255 then fail("Look-behind branch is too long", lookBehind)
@@ -76,8 +77,8 @@ private[build] final class LookBehindAnalyzer(
     *
     * A length above `Int.MaxValue`, which no input reaches, is `Int.MaxValue`.
     */
-  def determineLookBehindMatch(body: Node): IRLookBehindMatch =
-    def startRange(node: Node): IRLookBehindStartRange =
+  def determineLookBehindMatch(body: SyntaxNode): IRLookBehindMatch =
+    def startRange(node: SyntaxNode): IRLookBehindStartRange =
       val w = width(node, Set.empty, conditionals = true).getOrElse:
         throw new IllegalStateException("The width of a valid look-behind is unknown")
       IRLookBehindStartRange(toLength(w.min), toLength(w.max))
@@ -88,8 +89,8 @@ private[build] final class LookBehindAnalyzer(
       // PCRE matches each alternative of the body from its own lengths.
       case IRLookBehindRule.PCRE =>
         body.data match
-          case NodeData.Disjunction(nodes) => IRLookBehindMatch.Forward(nodes.map(startRange))
-          case _                           => IRLookBehindMatch.Forward(Seq(startRange(body)))
+          case NodeData.Disjunction(_) => IRLookBehindMatch.Forward(body.dataChildren.map(startRange))
+          case _                       => IRLookBehindMatch.Forward(Seq(startRange(body)))
       // Perl tries the starts from the minimum length to `(*ACCEPT)` too.
       case IRLookBehindRule.Perl =>
         val starts = startRange(body)
@@ -100,105 +101,131 @@ private[build] final class LookBehindAnalyzer(
       // Each top-level alternative of Ruby's look-behind has a fixed width, so matching it backward is the same.
       case IRLookBehindRule.Ruby => IRLookBehindMatch.Backward
 
+  /** Returns the characters of a literal node, where a character written in a source read by its bytes is its bytes
+    * (e.g. the two bytes of `é`).
+    */
+  private def atoms(node: SyntaxNode): Seq[IRBuilder.Atom] =
+    chars
+      .atomsOf(node.data)
+      .flatMap: atom =>
+        chars.sourceBytes(atom) match
+          case Some(bytes) => bytes.map(b => IRBuilder.Atom(NodeData.Literal(b), node))
+          case None        => Seq(IRBuilder.Atom(atom, node))
+
   /** Returns the width of the node for PCRE, Perl and Python, or `None` if it is unknown (e.g. a conditional).
     *
     * With `conditionals`, PCRE's conditional is the union of its branches, which its look-behind tries.
     */
-  private def width(node: Node, visiting: Set[Int], conditionals: Boolean = false): Option[Width] = node.data match
-    case NodeData.Disjunction(nodes) => widthOfAlternatives(nodes, visiting, conditionals)
-    // PCRE's length of a branch ends at `(*ACCEPT)` or `(*FAIL)` (e.g. `(?<=a(*ACCEPT)b)` is one).
-    case NodeData.Sequence(nodes0) =>
-      val nodes =
-        if featureSet.lookBehindRule == IRLookBehindRule.PCRE then nodes0.takeWhile(!isAcceptOrFail(_)) else nodes0
-      nodes.foldLeft(Option(Width(0, 0))): (acc, node) =>
-        for w1 <- acc; w2 <- width(node, visiting, conditionals)
-        yield Width(add(w1.min, w2.min), add(w1.max, w2.max))
-    case NodeData.Repeat(node, quantifier, _) =>
-      val (min, max) = bounds(quantifier)
-      // PCRE takes an unbounded repeat as unbounded even with a zero-width node (e.g. `(?<=(?:)*)`), except a look-ahead.
-      val zeroWidthIsBounded = featureSet.lookBehindRule != IRLookBehindRule.PCRE || (node.data match
-        case NodeData.Group(_: GroupKind.PositiveLookAhead | _: GroupKind.NegativeLookAhead, _) => true
-        case _                                                                                  => false)
-      width(node, visiting, conditionals).map: w =>
-        val maxWidth =
-          if w.max != 0 then mul(w.max, max)
-          else if max == Inf && !zeroWidthIsBounded then Inf
-          else 0
-        Width(mul(w.min, min), maxWidth)
-    case NodeData.Group(kind, node) =>
-      kind match
-        case _: GroupKind.LookAround | _: GroupKind.NonAtomicPositiveLookAhead |
-            _: GroupKind.NonAtomicPositiveLookBehind =>
-          Some(Width(0, 0))
-        case _ => width(node, visiting, conditionals)
-    case NodeData.Command(kind) =>
-      kind match
-        case _: CommandKind.Comment | _: CommandKind.InlineFlag | _: CommandKind.ResetFlag |
-            _: CommandKind.StartOption | CommandKind.Callout | _: CommandKind.CalloutInt |
-            _: CommandKind.CalloutString | _: CommandKind.BacktrackControl | _: CommandKind.InlineCode =>
-          Some(Width(0, 0))
-        // Perl takes the pattern of `(??{...})` as unbounded (e.g. `(?<=(??{"a"}))` is too long in Perl).
-        case _: CommandKind.EmbedCode         => Some(Width(0, Inf))
-        case CommandKind.BranchReset(nodes)   => widthOfAlternatives(nodes, visiting, conditionals)
-        case CommandKind.PBackReference(name) =>
-          backReferenceWidth(node, Reference.NamedReference(name), visiting)
-        // PCRE accepts `(?<=(?(1)a{300}))(a)`, so its rule for a conditional is unknown here.
-        case CommandKind.Conditional(_, yes, no)
-            if conditionals || featureSet.lookBehindRule != IRLookBehindRule.PCRE =>
-          widthOfAlternatives(yes +: no.toSeq, visiting, conditionals).map(w =>
-            if no.isEmpty then w.copy(min = 0) else w
-          )
-        case CommandKind.RCall            => Some(Width(0, Inf))
-        case CommandKind.IndexedCall(0)   => Some(Width(0, Inf))
-        case CommandKind.IndexedCall(n)   => callWidth(node, Reference.IndexedReference(n), visiting)
-        case CommandKind.RelativeCall(n)  => callWidth(node, Reference.RelativeReference(n), visiting)
-        case CommandKind.NamedCall(name)  => callWidth(node, Reference.NamedReference(name), visiting)
-        case CommandKind.PNamedCall(name) => callWidth(node, Reference.NamedReference(name), visiting)
-        case _                            => None
-    case NodeData.Caret | NodeData.Dollar           => Some(Width(0, 0))
-    case NodeData.Literal(_) | NodeData.Class(_, _) => Some(charWidth(Seq(node)))
-    // ICU's `.` with `s` reads `\r\n` as one character.
-    case NodeData.Dot =>
-      val crlf = featureSet.dotAllMatchesCRLF && table.charFlagsOf(node).exists(_.dotAll)
-      Some(Width(1, if crlf then 2 else 1))
-    case NodeData.Backslash(kind) =>
-      kind match
-        case BackslashKind.EscapeClass(EscapeClassKind.GeneralNewline)  => Some(Width(1, 2))
-        case BackslashKind.EscapeClass(EscapeClassKind.GraphemeCluster) => Some(Width(1, Inf))
-        case _: BackslashKind.BackslashValue                            => Some(charWidth(Seq(node)))
-        case _: BackslashKind.EscapeClass                               => Some(Width(1, 1))
-        case BackslashKind.EscapeBackReference(_, ref)                  => backReferenceWidth(node, ref, visiting)
-        case BackslashKind.EscapeCall(_, Reference.IndexedReference(0)) => Some(Width(0, Inf))
-        case BackslashKind.EscapeCall(_, ref)                           => callWidth(node, ref, visiting)
-        case _: BackslashKind.Assert | _: BackslashKind.CaseCommand     => Some(Width(0, 0))
-    // `IRBuilder.build` removes the blanks and expands Ruby's `\u{...}` and the case regions.
-    // $COVERAGE-OFF$
-    case NodeData.Blank(_) | NodeData.UnicodeList(_, _) | NodeData.CaseRegion(_, _, _) =>
-      throw new IllegalStateException(s"Unexpected source node: $node")
-    // $COVERAGE-ON$
+  private def width(node: SyntaxNode, visiting: Set[Int], conditionals: Boolean = false): Option[Width] =
+    node.data match
+      case NodeData.Disjunction(_) => widthOfAlternatives(node.dataChildren, visiting, conditionals)
+      // PCRE's length of a branch ends at `(*ACCEPT)` or `(*FAIL)` (e.g. `(?<=a(*ACCEPT)b)` is one).
+      case NodeData.Sequence(_) =>
+        val nodes =
+          if featureSet.lookBehindRule == IRLookBehindRule.PCRE then node.dataChildren.takeWhile(!isAcceptOrFail(_))
+          else node.dataChildren
+        widthOfSequence(nodes.map(width(_, visiting, conditionals)))
+      case NodeData.Flagged(_, _) => widthOfSequence(node.dataChildren.map(width(_, visiting, conditionals)))
+      // A quantifier repeats the last character of literal characters (e.g. `\u{42}` of `\u{41 42}*`).
+      case NodeData.Repeat(child, quantifier) if chars.isLiteral(child) =>
+        val widths = atoms(node.child(0)).map(atom => charWidth(Seq(atom)))
+        val last = repeatWidth(widths.last, quantifier, zeroWidthIsBounded = true)
+        widthOfSequence(widths.init.map(Some(_)) :+ Some(last))
+      case NodeData.Repeat(child, quantifier) =>
+        // PCRE takes an unbounded repeat as unbounded even with a zero-width node (e.g. `(?<=(?:)*)`), except a look-ahead.
+        val zeroWidthIsBounded = featureSet.lookBehindRule != IRLookBehindRule.PCRE || (child match
+          case NodeData.Group(_: GroupKind.PositiveLookAhead | _: GroupKind.NegativeLookAhead, _) => true
+          case _                                                                                  => false)
+        width(node.child(0), visiting, conditionals).map(repeatWidth(_, quantifier, zeroWidthIsBounded))
+      case NodeData.Group(kind, _) =>
+        kind match
+          case _: GroupKind.LookAround | _: GroupKind.NonAtomicPositiveLookAhead |
+              _: GroupKind.NonAtomicPositiveLookBehind =>
+            Some(Width(0, 0))
+          case _ => width(node.child(0), visiting, conditionals)
+      case NodeData.Command(kind) =>
+        kind match
+          case _: CommandKind.InlineFlag | _: CommandKind.ResetFlag | _: CommandKind.StartOption | CommandKind.Callout |
+              _: CommandKind.CalloutInt | _: CommandKind.CalloutString | _: CommandKind.BacktrackControl |
+              _: CommandKind.InlineCode =>
+            Some(Width(0, 0))
+          // Perl takes the pattern of `(??{...})` as unbounded (e.g. `(?<=(??{"a"}))` is too long in Perl).
+          case _: CommandKind.EmbedCode         => Some(Width(0, Inf))
+          case CommandKind.BranchReset(_)       => widthOfAlternatives(node.dataChildren, visiting, conditionals)
+          case CommandKind.PBackReference(name) =>
+            backReferenceWidth(node, Reference.NamedReference(name), visiting)
+          // PCRE accepts `(?<=(?(1)a{300}))(a)`, so its rule for a conditional is unknown here.
+          case CommandKind.Conditional(test, _, no)
+              if conditionals || featureSet.lookBehindRule != IRLookBehindRule.PCRE =>
+            widthOfAlternatives(node.dataChildren.drop(test.nodes.size), visiting, conditionals).map(w =>
+              if no.isEmpty then w.copy(min = 0) else w
+            )
+          case CommandKind.RCall            => Some(Width(0, Inf))
+          case CommandKind.IndexedCall(0)   => Some(Width(0, Inf))
+          case CommandKind.IndexedCall(n)   => callWidth(node, Reference.IndexedReference(n), visiting)
+          case CommandKind.RelativeCall(n)  => callWidth(node, Reference.RelativeReference(n), visiting)
+          case CommandKind.NamedCall(name)  => callWidth(node, Reference.NamedReference(name), visiting)
+          case CommandKind.PNamedCall(name) => callWidth(node, Reference.NamedReference(name), visiting)
+          case _                            => None
+      case NodeData.Caret() | NodeData.Dollar() => Some(Width(0, 0))
+      case NodeData.Class(_, _)                 => Some(charWidth(Seq(IRBuilder.Atom(node.data, node))))
+      case NodeData.Literal(_) | NodeData.UnicodeList(_) | NodeData.Expansion(_) =>
+        widthOfSequence(atoms(node).map(atom => Some(charWidth(Seq(atom)))))
+      // ICU's `.` with `s` reads `\r\n` as one character.
+      case NodeData.Dot() =>
+        val crlf = featureSet.dotAllMatchesCRLF && table.charFlagsOf(node).exists(_.dotAll)
+        Some(Width(1, if crlf then 2 else 1))
+      case NodeData.Backslash(kind) =>
+        kind match
+          case BackslashKind.EscapeClass(EscapeClassKind.GeneralNewline)  => Some(Width(1, 2))
+          case BackslashKind.EscapeClass(EscapeClassKind.GraphemeCluster) => Some(Width(1, Inf))
+          case _: BackslashKind.BackslashValue                            =>
+            widthOfSequence(atoms(node).map(atom => Some(charWidth(Seq(atom)))))
+          case _: BackslashKind.EscapeClass                               => Some(Width(1, 1))
+          case BackslashKind.EscapeBackReference(_, ref)                  => backReferenceWidth(node, ref, visiting)
+          case BackslashKind.EscapeCall(_, Reference.IndexedReference(0)) => Some(Width(0, Inf))
+          case BackslashKind.EscapeCall(_, ref)                           => callWidth(node, ref, visiting)
+          case _: BackslashKind.Assert                                    => Some(Width(0, 0))
 
-  private def isAcceptOrFail(node: Node): Boolean = node.data match
+  private def widthOfSequence(widths: Seq[Option[Width]]): Option[Width] =
+    widths.foldLeft(Option(Width(0, 0))): (acc, w) =>
+      for w1 <- acc; w2 <- w yield Width(add(w1.min, w2.min), add(w1.max, w2.max))
+
+  /** Returns the width of a repeat of a node of the width, where `zeroWidthIsBounded` tells whether an unbounded repeat
+    * of a zero-width node is bounded.
+    */
+  private def repeatWidth(w: Width, quantifier: Quantifier, zeroWidthIsBounded: Boolean): Width =
+    val (min, max) = bounds(quantifier)
+    val maxWidth =
+      if w.max != 0 then mul(w.max, max)
+      else if max == Inf && !zeroWidthIsBounded then Inf
+      else 0
+    Width(mul(w.min, min), maxWidth)
+
+  private def isAcceptOrFail(node: SyntaxNode): Boolean = node.data match
     case NodeData.Command(CommandKind.BacktrackControl(Some(kind), _)) =>
       kind == BacktrackControlKind.Accept || kind == BacktrackControlKind.Fail || kind == BacktrackControlKind.F
     case _ => false
 
   /** Returns the minimum length of the paths to `(*ACCEPT)` in the node, which ends a Perl look-behind there. */
-  private def perlAcceptMin(node: Node): Option[Long] = node.data match
+  private def perlAcceptMin(node: SyntaxNode): Option[Long] = node.data match
     case NodeData.Command(CommandKind.BacktrackControl(Some(BacktrackControlKind.Accept), _)) => Some(0)
-    case NodeData.Sequence(nodes)                                                             =>
+    case NodeData.Sequence(_)                                                                 =>
+      val nodes = node.dataChildren
       val prefixes = nodes.scanLeft(0L)((acc, node) => add(acc, width(node, Set.empty).fold(0L)(_.min)))
       nodes.zip(prefixes).flatMap((node, prefix) => perlAcceptMin(node).map(add(prefix, _))).minOption
-    case NodeData.Disjunction(nodes) => nodes.flatMap(perlAcceptMin).minOption
+    case NodeData.Disjunction(_) => node.dataChildren.flatMap(perlAcceptMin).minOption
     // `(*ACCEPT)` ends only an atomic group or a possessive repetition in Perl.
-    case NodeData.Repeat(_, quantifier, _) if quantifier.strategy == BacktrackStrategy.Possessive => None
-    case NodeData.Repeat(node, quantifier, _) if bounds(quantifier)._2 > 0                        => perlAcceptMin(node)
-    case NodeData.Group(_: GroupKind.LookAround | _: GroupKind.Atomic, _)                         => None
-    case NodeData.Group(_, node)                                                                  => perlAcceptMin(node)
-    case NodeData.Command(CommandKind.BranchReset(nodes))      => nodes.flatMap(perlAcceptMin).minOption
-    case NodeData.Command(CommandKind.Conditional(_, yes, no)) => (yes +: no.toSeq).flatMap(perlAcceptMin).minOption
-    case _                                                     => None
+    case NodeData.Repeat(_, quantifier) if quantifier.strategy == BacktrackStrategy.Possessive => None
+    case NodeData.Repeat(_, quantifier) if bounds(quantifier)._2 > 0      => perlAcceptMin(node.child(0))
+    case NodeData.Group(_: GroupKind.LookAround | _: GroupKind.Atomic, _) => None
+    case NodeData.Group(_, _)                                             => perlAcceptMin(node.child(0))
+    case NodeData.Command(CommandKind.BranchReset(_))          => node.dataChildren.flatMap(perlAcceptMin).minOption
+    case NodeData.Command(CommandKind.Conditional(test, _, _)) =>
+      node.dataChildren.drop(test.nodes.size).flatMap(perlAcceptMin).minOption
+    case _ => None
 
-  private def widthOfAlternatives(nodes: Seq[Node], visiting: Set[Int], conditionals: Boolean): Option[Width] =
+  private def widthOfAlternatives(nodes: Seq[SyntaxNode], visiting: Set[Int], conditionals: Boolean): Option[Width] =
     val widths = nodes.map(width(_, visiting, conditionals))
     if widths.exists(_.isEmpty) then None
     else Some(widths.flatten.reduceOption(union).getOrElse(Width(0, 0)))
@@ -206,7 +233,7 @@ private[build] final class LookBehindAnalyzer(
   /** Returns the width of a back-reference, which is the width of the referred groups in PCRE and Python, and unbounded
     * in Perl.
     */
-  private def backReferenceWidth(node: Node, ref: Reference, visiting: Set[Int]): Option[Width] =
+  private def backReferenceWidth(node: SyntaxNode, ref: Reference, visiting: Set[Int]): Option[Width] =
     if featureSet.lookBehindRule == IRLookBehindRule.Perl then return Some(Width(0, Inf))
     val site = table.siteOf(node)
     val indices = resolver.backReference(ref, site, node.loc)
@@ -216,7 +243,7 @@ private[build] final class LookBehindAnalyzer(
     else groupWidth(indices, visiting)
 
   /** Returns the width of a call, which is the width of the called groups, or unbounded for a recursion. */
-  private def callWidth(node: Node, ref: Reference.BaseReference, visiting: Set[Int]): Option[Width] =
+  private def callWidth(node: SyntaxNode, ref: Reference.BaseReference, visiting: Set[Int]): Option[Width] =
     val site = table.siteOf(node)
     val indices = resolver.resolveCall(ref, site, node.loc)
     if indices.exists(site.open.contains) then Some(Width(0, Inf)) else groupWidth(indices, visiting)
@@ -234,11 +261,7 @@ private[build] final class LookBehindAnalyzer(
       case Some(widths) => widths
       case None         =>
         val before = recursions
-        val widths = table
-          .groups(index)
-          .map: group =>
-            val NodeData.Group(_, child) = group.data: @unchecked
-            width(child, visiting + index)
+        val widths = table.groups(index).map(group => width(group.child(0), visiting + index))
         if recursions == before then groupWidths(index) = widths
         widths
 
@@ -248,16 +271,16 @@ private[build] final class LookBehindAnalyzer(
     * A class, an escape class and `.` count two units, a back-reference, `\X` and an unbounded repeat are unbounded, a
     * look-ahead counts as a consuming group, and a look-behind counts nothing.
     */
-  private def icuMaxLength(node: Node): Long = node.data match
-    case NodeData.Disjunction(nodes)          => nodes.map(icuMaxLength).max
-    case NodeData.Sequence(nodes)             => icuSequenceMaxLength(nodes)
-    case NodeData.Repeat(node, quantifier, _) =>
+  private def icuMaxLength(node: SyntaxNode): Long = node.data match
+    case NodeData.Disjunction(_)        => node.dataChildren.map(icuMaxLength).max
+    case NodeData.Sequence(_)           => icuSequenceMaxLength(node.dataChildren)
+    case NodeData.Repeat(_, quantifier) =>
       val (_, max) = bounds(quantifier)
-      if max == Inf then Inf else mul(icuMaxLength(node), max)
+      if max == Inf then Inf else mul(icuMaxLength(node.child(0)), max)
     case NodeData.Group(_: GroupKind.PositiveLookBehind | _: GroupKind.NegativeLookBehind, _) => 0
-    case NodeData.Group(_, node)                                                              => icuMaxLength(node)
+    case NodeData.Group(_, _)                                => icuMaxLength(node.child(0))
     case NodeData.Literal(_)                                 => icuLiteralMaxLength(Seq(node))
-    case NodeData.Dot | NodeData.Class(_, _)                 => 2
+    case NodeData.Dot() | NodeData.Class(_, _)               => 2
     case NodeData.Backslash(_: BackslashKind.BackslashValue) => icuLiteralMaxLength(Seq(node))
     case NodeData.Backslash(BackslashKind.EscapeClass(EscapeClassKind.GraphemeCluster)) => Inf
     case NodeData.Backslash(_: BackslashKind.EscapeClass)                               => 2
@@ -265,11 +288,11 @@ private[build] final class LookBehindAnalyzer(
     case _                                                                              => 0
 
   /** Returns the maximum length of the nodes in a row for ICU, where the literals in a row are a string. */
-  private def icuSequenceMaxLength(nodes: Seq[Node]): Long =
+  private def icuSequenceMaxLength(nodes: Seq[SyntaxNode]): Long =
     var length = 0L
     var rest = nodes
     while rest.nonEmpty do
-      val (literals, others) = rest.span(icuLiteralValue(_).isDefined)
+      val (literals, others) = rest.span(node => icuLiteralValue(node.data).isDefined)
       if literals.nonEmpty then length = add(length, icuLiteralMaxLength(literals))
       if others.nonEmpty then length = add(length, icuMaxLength(others.head))
       rest = others.drop(1)
@@ -278,8 +301,8 @@ private[build] final class LookBehindAnalyzer(
   /** Returns the maximum length of a string of ICU's literals, which counts its UTF-16 units, or under `i` the units of
     * its full case folding and at least two (e.g. `(?i)a` is two, `(?i)ab` is two, and `(?i)ß` is two by `ss`).
     */
-  private def icuLiteralMaxLength(nodes: Seq[Node]): Long =
-    val values = nodes.flatMap(icuLiteralValue)
+  private def icuLiteralMaxLength(nodes: Seq[SyntaxNode]): Long =
+    val values = nodes.flatMap(node => icuLiteralValue(node.data))
     def units(values: Seq[Int]): Long = values.map(UTF16Encoding.encode(_).length.toLong).sum
 
     nodes.headOption.flatMap(table.charFlagsOf) match
@@ -289,7 +312,7 @@ private[build] final class LookBehindAnalyzer(
       case _ => units(values)
 
   /** Returns the value of the node if it is a literal, which makes a string with the literals next to it in ICU. */
-  private def icuLiteralValue(node: Node): Option[Int] = node.data match
+  private def icuLiteralValue(node: NodeData): Option[Int] = node match
     case NodeData.Literal(value)                                 => Some(value)
     case NodeData.Backslash(value: BackslashKind.BackslashValue) => Some(value.value)
     case _                                                       => None
@@ -299,36 +322,36 @@ private[build] final class LookBehindAnalyzer(
     *
     * A look-around inside is not checked, which has its own rule.
     */
-  private def isBoostRegexForbidden(node: Node): Boolean = node.data match
+  private def isBoostRegexForbidden(node: SyntaxNode): Boolean = node.data match
     case NodeData.Group(_: GroupKind.LookAround, _)               => false
     case NodeData.Backslash(_: BackslashKind.EscapeBackReference) => true
-    case NodeData.Repeat(child, quantifier, _)                    =>
+    case NodeData.Repeat(child, quantifier)                       =>
       val (min, max) = bounds(quantifier)
       min != max || !isBoostRegexCharacter(child)
     case _ => NodeKey.children(node).exists(isBoostRegexForbidden)
 
   /** Checks whether the node matches one character, which Boost.Regex's look-behind can repeat. */
-  private def isBoostRegexCharacter(node: Node): Boolean = node.data match
-    case NodeData.Literal(_) | NodeData.Dot | NodeData.Class(_, _) => true
-    case NodeData.Backslash(_: BackslashKind.BackslashValue)       => true
-    case NodeData.Backslash(BackslashKind.EscapeClass(kind))       =>
+  private def isBoostRegexCharacter(node: NodeData): Boolean = node match
+    case NodeData.Literal(_) | NodeData.Dot() | NodeData.Class(_, _) => true
+    case NodeData.Backslash(_: BackslashKind.BackslashValue)         => true
+    case NodeData.Backslash(BackslashKind.EscapeClass(kind))         =>
       kind != EscapeClassKind.GeneralNewline && kind != EscapeClassKind.GraphemeCluster
     case _ => false
 
   /** Checks Onigmo's restriction: each top-level alternative has a fixed length, and some nodes are forbidden. */
-  private def isValidRubyLookBehind(body: Node, negative: Boolean): Boolean =
+  private def isValidRubyLookBehind(body: SyntaxNode, negative: Boolean): Boolean =
     if NodeKey.exists(body)(rubyForbidden(_, negative)) then return false
     val node = rubyUnwrap(body)
     node.data match
-      case NodeData.Disjunction(nodes) => nodes.forall(rubyWidth(_) != RubyWidth.Variable)
-      case _                           => rubyWidth(body) != RubyWidth.Variable || rubyClassWidths(node).isDefined
+      case NodeData.Disjunction(_) => node.dataChildren.forall(rubyWidth(_) != RubyWidth.Variable)
+      case _                       => rubyWidth(body) != RubyWidth.Variable || rubyClassWidths(node).isDefined
 
-  private def rubyUnwrap(node: Node): Node = node.data match
-    case NodeData.Group(GroupKind.NonCapture, child)                                    => rubyUnwrap(child)
-    case NodeData.Group(GroupKind.IndexedCapture, child) if table.indexOf(node).isEmpty => rubyUnwrap(child)
-    case _                                                                              => node
+  private def rubyUnwrap(node: SyntaxNode): SyntaxNode = node.data match
+    case NodeData.Group(GroupKind.NonCapture, _)                                    => rubyUnwrap(node.child(0))
+    case NodeData.Group(GroupKind.IndexedCapture, _) if table.indexOf(node).isEmpty => rubyUnwrap(node.child(0))
+    case _                                                                          => node
 
-  private def rubyForbidden(node: Node, negative: Boolean): Boolean = node.data match
+  private def rubyForbidden(node: SyntaxNode, negative: Boolean): Boolean = node.data match
     case NodeData.Group(
           _: GroupKind.PositiveLookAhead | _: GroupKind.NegativeLookAhead | _: GroupKind.Atomic | GroupKind.Absence,
           _
@@ -345,96 +368,115 @@ private[build] final class LookBehindAnalyzer(
           BackslashKind.EscapeClass(EscapeClassKind.GeneralNewline | EscapeClassKind.GraphemeCluster)
         ) =>
       true
-    case NodeData.Repeat(_, quantifier, _) => quantifier.strategy == BacktrackStrategy.Possessive
-    case _                                 => false
+    case NodeData.Repeat(_, quantifier) => quantifier.strategy == BacktrackStrategy.Possessive
+    case _                              => false
 
-  private def rubyWidth(node: Node): RubyWidth = node.data match
-    case NodeData.Disjunction(nodes) =>
-      val widths = nodes.map(rubyWidth)
+  private def rubyWidth(node: SyntaxNode): RubyWidth = node.data match
+    case NodeData.Disjunction(_) =>
+      val widths = node.dataChildren.map(rubyWidth)
       if widths.contains(RubyWidth.Variable) then RubyWidth.Variable
       else if widths.contains(RubyWidth.Unknown) then RubyWidth.Unknown
       else if widths.distinct.size == 1 then widths.head
       else RubyWidth.Variable
-    case NodeData.Sequence(nodes) =>
-      rubyChars(nodes.toIndexedSeq).foldLeft[RubyWidth](RubyWidth.Fixed(0)):
-        case (RubyWidth.Fixed(l), RubyWidth.Fixed(r))          => RubyWidth.Fixed(l + r)
-        case (RubyWidth.Variable, _) | (_, RubyWidth.Variable) => RubyWidth.Variable
-        case _                                                 => RubyWidth.Unknown
-    case NodeData.Repeat(node, quantifier, _) =>
-      bounds(quantifier) match
-        case (min, max) if min == max =>
-          rubyWidth(node) match
-            case RubyWidth.Fixed(n) => RubyWidth.Fixed(n * min)
-            case w                  => w
-        case _ => RubyWidth.Variable
+    case NodeData.Sequence(_) => rubySum(rubyChars(node.dataChildren))
+    // A quantifier repeats the last character of literal characters (e.g. `\u{42}` of `\u{41 42}*`).
+    case NodeData.Repeat(child, quantifier) if chars.isLiteral(child) =>
+      val widths = atoms(node.child(0)).map(atom => rubyCharWidth(Seq(atom)))
+      rubySum(widths.init :+ rubyRepeat(widths.last, quantifier))
+    case NodeData.Repeat(_, quantifier) => rubyRepeat(rubyWidth(node.child(0)), quantifier)
     case NodeData.Group(_: GroupKind.PositiveLookBehind | _: GroupKind.NegativeLookBehind, _) => RubyWidth.Fixed(0)
     // The other groups and commands are forbidden in a look-behind (see `rubyForbidden`).
-    case NodeData.Group(_, node)                         => rubyWidth(node)
+    case NodeData.Group(_, _)                            => rubyWidth(node.child(0))
     case NodeData.Command(_)                             => RubyWidth.Fixed(0)
-    case NodeData.Caret | NodeData.Dollar                => RubyWidth.Fixed(0)
+    case NodeData.Caret() | NodeData.Dollar()            => RubyWidth.Fixed(0)
     case NodeData.Backslash(_: BackslashKind.Assert)     => RubyWidth.Fixed(0)
     case NodeData.Backslash(_: BackslashKind.EscapeCall) => RubyWidth.Unknown
-    case NodeData.Literal(_) | NodeData.Class(_, _) | NodeData.Backslash(_: BackslashKind.BackslashValue) =>
-      rubyCharWidth(Seq(node))
+    case NodeData.Class(_, _)                            => rubyCharWidth(Seq(IRBuilder.Atom(node.data, node)))
+    case NodeData.Literal(_) | NodeData.UnicodeList(_) | NodeData.Backslash(_: BackslashKind.BackslashValue) =>
+      rubySum(rubyChars(Seq(node)))
     case NodeData.Backslash(_: BackslashKind.EscapeClass) =>
       if rubyClassWidths(node).isDefined then RubyWidth.Variable else RubyWidth.Fixed(1)
     case _ => RubyWidth.Fixed(1)
 
-  private def rubyCharWidth(nodes: Seq[Node]): RubyWidth =
-    val w = charWidth(nodes)
+  private def rubyRepeat(width: RubyWidth, quantifier: Quantifier): RubyWidth =
+    bounds(quantifier) match
+      case (min, max) if min == max =>
+        width match
+          case RubyWidth.Fixed(n) => RubyWidth.Fixed(n * min)
+          case w                  => w
+      case _ => RubyWidth.Variable
+
+  private def rubySum(widths: Seq[RubyWidth]): RubyWidth =
+    widths.foldLeft[RubyWidth](RubyWidth.Fixed(0)):
+      case (RubyWidth.Fixed(l), RubyWidth.Fixed(r))          => RubyWidth.Fixed(l + r)
+      case (RubyWidth.Variable, _) | (_, RubyWidth.Variable) => RubyWidth.Variable
+      case _                                                 => RubyWidth.Unknown
+
+  private def rubyCharWidth(atoms: Seq[IRBuilder.Atom]): RubyWidth =
+    val w = charWidth(atoms)
     if w.min == w.max then RubyWidth.Fixed(w.min) else RubyWidth.Variable
 
   /** Returns the widths of the nodes, where the escapes of the bytes of a character are together (e.g. `\xC3\xA9`). */
-  private def rubyChars(nodes: IndexedSeq[Node]): Seq[RubyWidth] =
-    def byte(node: Node): Option[Int] = node.data match
-      case NodeData.Backslash(BackslashKind.Escape(style, value, _)) if IRCharResolver.isRubyByte(style, value) =>
-        Some(value)
-      case _ => None
+  private def rubyChars(nodes: Seq[SyntaxNode]): Seq[RubyWidth] =
+    val items = nodes
+      .flatMap: node =>
+        if chars.isLiteral(node.data) then atoms(node) else Seq(node)
+      .toIndexedSeq
+    def byte(item: IRBuilder.Atom | SyntaxNode): Option[Int] = item match
+      case atom: IRBuilder.Atom => chars.rubyByteOf(atom.data)
+      case _                    => None
 
     val out = Seq.newBuilder[RubyWidth]
     var i = 0
-    while i < nodes.length do
-      val n = byte(nodes(i)).map(UTF8Encoding.sequenceLength).filter(_ >= 2).getOrElse(1)
-      if n >= 2 && i + n <= nodes.length && nodes
+    while i < items.length do
+      val n = byte(items(i)).map(UTF8Encoding.sequenceLength).filter(_ >= 2).getOrElse(1)
+      if n >= 2 && i + n <= items.length && items
           .slice(i + 1, i + n)
           .forall(byte(_).exists(UTF8Encoding.isContinuation))
       then
-        out += rubyCharWidth(nodes.slice(i, i + n))
+        out += rubyCharWidth(items.slice(i, i + n).collect { case atom: IRBuilder.Atom => atom })
         i += n
       else
-        out += rubyWidth(nodes(i))
+        out += (items(i) match
+          case atom: IRBuilder.Atom => rubyCharWidth(Seq(atom))
+          case node: SyntaxNode     => rubyWidth(node))
         i += 1
     out.result()
 
   /** Studies a node chain as `java.util.regex.Pattern`'s `TreeInfo` for the maximum length, where an alternation
     * studies its continuation from scratch, and the length overflows as `int`.
     */
-  private def studyJava(chain: List[Node], info: JavaInfo): JavaInfo = chain match
+  private def studyJava(chain: List[SyntaxNode], info: JavaInfo): JavaInfo = chain match
     case Nil          => info
     case node :: rest =>
       node.data match
-        case NodeData.Sequence(nodes)                                 => studyJava(nodes.toList ++ rest, info)
-        case NodeData.Disjunction(nodes)                              => studyJavaBranch(nodes.map(Some(_)), rest, info)
-        case NodeData.Group(kind, child) if isJavaGroup(kind)         => studyJava(child :: rest, info)
-        case NodeData.Group(GroupKind.Atomic(_), child)               => studyJava(rest, studyJava(List(child), info))
-        case NodeData.Group(_, _)                                     => studyJava(rest, info)
-        case NodeData.Repeat(child, quantifier, _)                    => studyJavaRepeat(child, quantifier, rest, info)
+        case NodeData.Sequence(_)                         => studyJava(node.dataChildren.toList ++ rest, info)
+        case NodeData.Disjunction(_)                      => studyJavaBranch(node.dataChildren.map(Some(_)), rest, info)
+        case NodeData.Group(kind, _) if isJavaGroup(kind) => studyJava(node.child(0) :: rest, info)
+        case NodeData.Group(GroupKind.Atomic(_), _)       => studyJava(rest, studyJava(List(node.child(0)), info))
+        case NodeData.Group(_, _)                         => studyJava(rest, info)
+        case NodeData.Repeat(_, quantifier)               => studyJavaRepeat(node.child(0), quantifier, rest, info)
         case NodeData.Backslash(_: BackslashKind.EscapeBackReference) => studyJava(rest, info.copy(maxValid = false))
         case NodeData.Backslash(BackslashKind.EscapeClass(EscapeClassKind.GeneralNewline)) =>
           studyJava(rest, info.copy(maxLength = info.maxLength + 2))
         case NodeData.Backslash(BackslashKind.EscapeClass(EscapeClassKind.GraphemeCluster)) =>
           studyJava(rest, info.copy(deterministic = false))
-        case _ if isJavaCharProperty(node) => studyJava(rest, info.copy(maxLength = info.maxLength + 1))
-        case _                             => studyJava(rest, info)
+        case _ if isJavaCharProperty(node.data) => studyJava(rest, info.copy(maxLength = info.maxLength + 1))
+        case _                                  => studyJava(rest, info)
 
-  private def studyJavaBranch(nodes: Seq[Option[Node]], rest: List[Node], info: JavaInfo): JavaInfo =
+  private def studyJavaBranch(nodes: Seq[Option[SyntaxNode]], rest: List[SyntaxNode], info: JavaInfo): JavaInfo =
     val alternatives = nodes.map(_.fold(JavaInfo.Initial)(node => studyJava(List(node), JavaInfo.Initial)))
     val maxLength = info.maxLength + alternatives.map(_.maxLength).max
     val maxValid = info.maxValid && alternatives.forall(_.maxValid)
     val after = studyJava(rest, JavaInfo.Initial)
     JavaInfo(after.maxLength + maxLength, after.maxValid && maxValid, deterministic = false)
 
-  private def studyJavaRepeat(child: Node, quantifier: Quantifier, rest: List[Node], info: JavaInfo): JavaInfo =
+  private def studyJavaRepeat(
+      child: SyntaxNode,
+      quantifier: Quantifier,
+      rest: List[SyntaxNode],
+      info: JavaInfo
+  ): JavaInfo =
     val isGroup = child.data match
       case NodeData.Group(kind, _) => isJavaGroup(kind)
       case _                       => false
@@ -444,7 +486,7 @@ private[build] final class LookBehindAnalyzer(
       case Quantifier.Question(_)                           =>
         studyJava(rest, studyJava(List(child), info).copy(deterministic = false))
       case Quantifier.Star(BacktrackStrategy.Greedy) | Quantifier.Plus(BacktrackStrategy.Greedy)
-          if isJavaCharProperty(child) =>
+          if isJavaCharProperty(child.data) =>
         val maxLength = if info.maxValid then info.maxLength + JavaMaxReps else info.maxLength
         studyJava(rest, JavaInfo(maxLength, info.maxValid, deterministic = false))
       case _ =>
@@ -466,10 +508,10 @@ private[build] final class LookBehindAnalyzer(
     case GroupKind.IndexedCapture | GroupKind.NonCapture | _: GroupKind.NamedCapture | _: GroupKind.InlineFlag => true
     case _                                                                                                     => false
 
-  private def isJavaCharProperty(node: Node): Boolean = node.data match
-    case NodeData.Dot | NodeData.Class(_, _) | NodeData.Literal(_) => true
-    case NodeData.Backslash(_: BackslashKind.BackslashValue)       => true
-    case NodeData.Backslash(BackslashKind.EscapeClass(kind))       =>
+  private def isJavaCharProperty(node: NodeData): Boolean = node match
+    case NodeData.Dot() | NodeData.Class(_, _) | NodeData.Literal(_) => true
+    case NodeData.Backslash(_: BackslashKind.BackslashValue)         => true
+    case NodeData.Backslash(BackslashKind.EscapeClass(kind))         =>
       kind != EscapeClassKind.GeneralNewline && kind != EscapeClassKind.GraphemeCluster
     case _ => false
 
@@ -482,7 +524,7 @@ private[build] final class LookBehindAnalyzer(
     case Quantifier.MaxBounded(max, _)   => (0, max)
     case Quantifier.Unbounded(min, _)    => (min, Inf)
 
-  private def fail(message: String, node: Node): Nothing =
+  private def fail(message: String, node: SyntaxNode): Nothing =
     throw new IRBuildingException(message, node.loc)
 
 private[build] object LookBehindAnalyzer:

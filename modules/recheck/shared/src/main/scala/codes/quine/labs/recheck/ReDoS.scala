@@ -23,7 +23,7 @@ import codes.quine.labs.recheck.verification.RuntimeAttackExecutor
 import codes.quine.labs.recheck.verification.RuntimeAttacker
 import codes.quine.labs.resyntax.ast.FlagSet
 import codes.quine.labs.resyntax.ast.FlagSetException
-import codes.quine.labs.resyntax.ast.Node
+import codes.quine.labs.resyntax.ast.SyntaxNode
 import codes.quine.labs.resyntax.charset.UChar
 import codes.quine.labs.resyntax.charset.UnitMode
 import codes.quine.labs.resyntax.dialect.Dialect
@@ -117,13 +117,13 @@ object ReDoS:
     try FlagSet.parse(flags, dialect)
     catch case ex: FlagSetException => throw new InvalidRegExpException(ex.getMessage)
 
-  private def parseSource(source: String, flagSet: FlagSet, dialect: Dialect, mode: UnitMode): Node =
+  private def parseSource(source: String, flagSet: FlagSet, dialect: Dialect, mode: UnitMode): SyntaxNode =
     try Parser.parse(source, flagSet, dialect, mode)
     catch
       case ex: ParsingException      => throw new InvalidRegExpException(ex.getMessage)
       case ex: NestingLimitException => throw new UnsupportedException(ex.getMessage)
 
-  private def buildIR(node: Node, flagSet: FlagSet, dialect: Dialect, mode: UnitMode): IRPattern =
+  private def buildIR(node: SyntaxNode, flagSet: FlagSet, dialect: Dialect, mode: UnitMode): IRPattern =
     try IRBuilder.build(node, flagSet, dialect, mode)
     catch
       case ex: IRBuildingException        => throw new InvalidRegExpException(ex.getMessage)

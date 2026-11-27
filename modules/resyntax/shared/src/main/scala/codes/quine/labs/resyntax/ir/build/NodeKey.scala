@@ -1,13 +1,13 @@
 package codes.quine.labs.resyntax.ir
 package build
 
-import codes.quine.labs.resyntax.ast.CommandKind
-import codes.quine.labs.resyntax.ast.ConditionalTest
-import codes.quine.labs.resyntax.ast.Node
+import codes.quine.labs.resyntax.ast.ClassItemData
 import codes.quine.labs.resyntax.ast.NodeData
+import codes.quine.labs.resyntax.ast.SyntaxNode
 
-/** NodeKey is a map key of an AST node by identity, because equal nodes can appear at different places. */
-private[build] final class NodeKey(val node: Node):
+/** NodeKey is a map key of a node of the syntax tree by identity, because equal nodes can appear at different places.
+  */
+private[build] final class NodeKey(val node: SyntaxNode):
 
   override def equals(that: Any): Boolean = that match
     case that: NodeKey => node eq that.node
@@ -17,26 +17,26 @@ private[build] final class NodeKey(val node: Node):
 
 private[build] object NodeKey:
 
-  /** Returns the child nodes of the node, including the ones in commands. */
-  def children(node: Node): Seq[Node] = node.data match
-    case NodeData.Disjunction(nodes) => nodes
-    case NodeData.Sequence(nodes)    => nodes
-    case NodeData.Repeat(node, _, _) => Seq(node)
-    case NodeData.Group(_, node)     => Seq(node)
-    case NodeData.Command(kind)      =>
-      kind match
-        case CommandKind.BranchReset(nodes)             => nodes
-        case CommandKind.Conditional(test, yes, no)     => testNodes(test) ++ (yes +: no.toSeq)
-        case CommandKind.AbsenceExpression(absent, exp) => Seq(absent, exp)
-        case CommandKind.AbsenceStopper(absent)         => Seq(absent)
-        case CommandKind.Fuzzy(node, _)                 => Seq(node)
-        case _                                          => Seq.empty
-    case _ => Seq.empty
+  /** Returns the child pattern nodes of the node, including the ones in commands, but not the class items. */
+  def children(node: SyntaxNode): Seq[SyntaxNode] = node.green match
+    case _: NodeData.Class => Seq.empty
+    case _                 => node.dataChildren
 
-  def testNodes(test: ConditionalTest): Seq[Node] = test match
-    case ConditionalTest.LookAround(_, node)                                       => Seq(node)
-    case ConditionalTest.CalloutLookAround(_, ConditionalTest.LookAround(_, node)) => Seq(node)
-    case _                                                                         => Seq.empty
-
-  def exists(node: Node)(p: Node => Boolean): Boolean =
+  def exists(node: SyntaxNode)(p: SyntaxNode => Boolean): Boolean =
     p(node) || children(node).exists(exists(_)(p))
+
+extension (node: SyntaxNode)
+
+  /** The pattern node of the node. */
+  private[build] def data: NodeData = node.green match
+    case data: NodeData => data
+    // $COVERAGE-OFF$
+    case green => throw new IllegalArgumentException(s"Not a pattern node: $green")
+    // $COVERAGE-ON$
+
+  /** The class item of the node. */
+  private[build] def item: ClassItemData = node.green match
+    case item: ClassItemData => item
+    // $COVERAGE-OFF$
+    case green => throw new IllegalArgumentException(s"Not a class item: $green")
+    // $COVERAGE-ON$

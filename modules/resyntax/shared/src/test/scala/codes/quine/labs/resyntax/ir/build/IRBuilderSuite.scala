@@ -16,7 +16,6 @@ import codes.quine.labs.resyntax.ast.FlagSet
 import codes.quine.labs.resyntax.ast.FlagSetDiff
 import codes.quine.labs.resyntax.ast.GroupKind
 import codes.quine.labs.resyntax.ast.NameStyle
-import codes.quine.labs.resyntax.ast.Node
 import codes.quine.labs.resyntax.ast.NodeData
 import codes.quine.labs.resyntax.ast.Reference
 import codes.quine.labs.resyntax.charset.CharSet
@@ -495,7 +494,8 @@ class IRBuilderSuite extends munit.FunSuite with IRHelper:
       case data => fail(s"Unexpected: $data")
 
   test("IRBuilder.build: resolves character-level nodes into character sets"):
-    val pattern = IRBuilder.build(Node(NodeData.Literal('a')), FlagSet(), JavaScript, UnitMode.UTF16)
+    val node = Parser.parse("a", FlagSet(), JavaScript, UnitMode.UTF16)
+    val pattern = IRBuilder.build(node, FlagSet(), JavaScript, UnitMode.UTF16)
     assertEquals(pattern.node.data, Chars(CharSet.single('a')))
 
   test("IRBuilder.build: the semantics of the dialect"):
@@ -537,7 +537,7 @@ class IRBuilderSuite extends munit.FunSuite with IRHelper:
     Unsupported(
       NodeData.Group(
         GroupKind.InlineFlag(FlagSetDiff(FlagSet(nonDestructive = true), None)),
-        Node(NodeData.Literal('a'))
+        NodeData.Literal('a')
       )
     )
   )
@@ -556,7 +556,10 @@ class IRBuilderSuite extends munit.FunSuite with IRHelper:
     Sequence(Empty, Unsupported(NodeData.Backslash(BackslashKind.Assert(AssertKind.Boundary(None)))))
   )
   check("(?w:.^$)a", "", PythonRegex())(
-    Sequence(Sequence(Unsupported(NodeData.Dot), Unsupported(NodeData.Caret), Unsupported(NodeData.Dollar)), char('a'))
+    Sequence(
+      Sequence(Unsupported(NodeData.Dot()), Unsupported(NodeData.Caret()), Unsupported(NodeData.Dollar())),
+      char('a')
+    )
   )
 
   // python-regex's `\m` and `\M`.

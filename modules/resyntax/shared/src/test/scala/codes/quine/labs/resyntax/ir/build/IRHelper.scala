@@ -95,8 +95,7 @@ object IRHelper:
         lm == rm && l.equalsWithoutLoc(r)
       case (IRNodeData.Conditional(lc, ly, ln), IRNodeData.Conditional(rc, ry, rn)) =>
         lc.equalsWithoutLoc(rc) && ly.equalsWithoutLoc(ry) && ln.equalsWithoutLoc(rn)
-      case (IRNodeData.Unsupported(l), IRNodeData.Unsupported(r)) => l.equalsWithoutLoc(r)
-      case (l, r)                                                 => l == r
+      case (l, r) => l == r
 
   extension (condition: IRCondition)
     /** Checks whether the conditions are equal except for the locations of their nodes. */
