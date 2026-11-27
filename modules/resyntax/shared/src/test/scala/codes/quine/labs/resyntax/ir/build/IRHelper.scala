@@ -15,8 +15,7 @@ trait IRHelper:
 
   def build(s: String, flags: String, dialect: Dialect): IRPattern =
     val flagSet = FlagSet.parse(flags, dialect)
-    val mode = Parser.determineUnitMode(s, flagSet, dialect)
-    IRBuilder.build(Parser.parse(s, flagSet, dialect, mode), flagSet, dialect, mode)
+    IRBuilder.build(Parser.parse(s, flagSet, dialect), flagSet, dialect)
 
   /** Returns a case-sensitive literal character in the expected IR. */
   def char(c: Char): IRNodeData = IRNodeData.Chars(CharSet.single(c))

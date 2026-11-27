@@ -5,16 +5,16 @@ import codes.quine.labs.resyntax.ast.BackReferenceStyle.*
 import codes.quine.labs.resyntax.ast.BackslashKind.*
 import codes.quine.labs.resyntax.ast.BacktrackStrategy.*
 import codes.quine.labs.resyntax.ast.BoundaryModifier.*
-import codes.quine.labs.resyntax.ast.ClassItemData.*
+import codes.quine.labs.resyntax.ast.ClassItemData
 import codes.quine.labs.resyntax.ast.CommandKind
 import codes.quine.labs.resyntax.ast.EscapeClassKind.*
 import codes.quine.labs.resyntax.ast.EscapeStyle.*
+import codes.quine.labs.resyntax.ast.ExpectedNodes.*
 import codes.quine.labs.resyntax.ast.FlagSet
 import codes.quine.labs.resyntax.ast.FlagSetDiff
 import codes.quine.labs.resyntax.ast.GroupKind.*
 import codes.quine.labs.resyntax.ast.NameStyle.*
 import codes.quine.labs.resyntax.ast.NodeData
-import codes.quine.labs.resyntax.ast.NodeData.*
 import codes.quine.labs.resyntax.ast.Quantifier.*
 import codes.quine.labs.resyntax.ast.Reference.*
 import codes.quine.labs.resyntax.dialect.Dialect.*
@@ -26,25 +26,25 @@ class ParserBackslashSuite extends munit.FunSuite with ParserHelper:
   val escapeB: NodeData = Backslash(Escape(UnicodeBracket, 0x42))
 
   /** Returns the item of an escape of Ruby's `\u{...}` in a class. */
-  def classEscape(value: Int): ClassBackslashValue = ClassBackslashValue(Escape(UnicodeBracket, value))
+  def classEscape(value: Int): ClassItemData.ClassBackslashValue = ClassBackslashValue(Escape(UnicodeBracket, value))
 
   /** Returns the range of the class items. */
-  def classRange(begin: ClassValue, end: ClassValue): ClassRange = ClassRange(begin, end)
+  def classRange(begin: ClassItemData.ClassValue, end: ClassItemData.ClassValue): ClassItemData.ClassRange =
+    ClassRange(begin, end)
 
   // Java skips whitespace and comments in an escape except right after the backslash (checked with Java).
-  // They are kept in the escapes of values, but not in the others.
-  checkPrinted("\\p {L}", "\\p{L}", "x", Java)(Backslash(EscapeClass(UnicodeProperty("L"))))
-  checkPrinted("\\p{ L}", "\\p{L}", "x", Java)(Backslash(EscapeClass(UnicodeProperty("L"))))
-  checkPrinted("\\P #c\nL", "\\PL", "x", Java)(Backslash(EscapeClass(NonUnicodeBareProperty("L"))))
-  checkPrinted("\\b {g}", "\\b{g}", "x", Java)(Backslash(Assert(Boundary(Some(GModifier)))))
-  checkPrinted("\\b{g }", "\\b{g}", "x", Java)(Backslash(Assert(Boundary(Some(GModifier)))))
+  checkSameTree("\\p {L}", "\\p{L}", "x", Java)(Backslash(EscapeClass(UnicodeProperty("L"))))
+  checkSameTree("\\p{ L}", "\\p{L}", "x", Java)(Backslash(EscapeClass(UnicodeProperty("L"))))
+  checkSameTree("\\P #c\nL", "\\PL", "x", Java)(Backslash(EscapeClass(NonUnicodeBareProperty("L"))))
+  checkSameTree("\\b {g}", "\\b{g}", "x", Java)(Backslash(Assert(Boundary(Some(GModifier)))))
+  checkSameTree("\\b{g }", "\\b{g}", "x", Java)(Backslash(Assert(Boundary(Some(GModifier)))))
   error("\\b{ g}", "x", Java)("Incomplete quantifier at 2")
-  checkPrinted("(?<na>x)\\k <n a >", "(?<na>x)\\k<na>", "x", Java):
+  checkSameTree("(?<na>x)\\k <n a >", "(?<na>x)\\k<na>", "x", Java):
     Sequence(
       Group(NamedCapture(Angle, "na"), Literal('x')),
       Backslash(EscapeBackReference(KBackReference(Angle), NamedReference("na")))
     )
-  checkPrinted(s"${"(a)" * 12}\\1 2", s"${"(a)" * 12}\\12", "x", Java):
+  checkSameTree(s"${"(a)" * 12}\\1 2", s"${"(a)" * 12}\\12", "x", Java):
     Sequence(
       Seq.fill(12)(Group(IndexedCapture, Literal('a'))) :+
         Backslash(EscapeBackReference(BareBackReference, IndexedReference(12)))*
@@ -52,18 +52,18 @@ class ParserBackslashSuite extends munit.FunSuite with ParserHelper:
   check("(a)\\1 2", "x", Java):
     val ref = Backslash(EscapeBackReference(BareBackReference, IndexedReference(1)))
     Sequence(Group(IndexedCapture, Literal('a')), ref, Literal('2'))
-  checkPrinted("(a)\\1 *", "(a)\\1*", "x", Java):
+  checkSameTree("(a)\\1 *", "(a)\\1*", "x", Java):
     val ref = Backslash(EscapeBackReference(BareBackReference, IndexedReference(1)))
     Sequence(Group(IndexedCapture, Literal('a')), Repeat(ref, Star(Greedy)))
-  checkPrinted("\\N {LATIN SMALL LETTER A}", "\\N{LATIN SMALL LETTER A}", "x", Java):
+  checkSameTree("\\N {LATIN SMALL LETTER A}", "\\N{LATIN SMALL LETTER A}", "x", Java):
     Backslash(EscapeClass(CharName("LATIN SMALL LETTER A")))
-  checkPrinted("\\c A", "\\cA", "x", Java)(Backslash(Escape(Control('A'), 0x01)))
-  checkPrinted("\\0 1 2", "\\0012", "x", Java)(Backslash(Escape(BareOctal, 0x0a)))
-  checkPrinted("\\x4 1", "\\x41", "x", Java)(Backslash(Escape(Hex2, 0x41)))
-  checkPrinted("\\x {4 1 }", "\\x{41}", "x", Java)(Backslash(Escape(HexBracket, 0x41)))
-  checkPrinted("\\u 00 #c\n41", "\\u0041", "x", Java)(Backslash(Escape(UnicodeHex4, 0x41)))
-  checkPrinted("\\uD83D \\uDE00", "\\uD83D\\uDE00", "x", Java)(Backslash(Escape(UnicodeHex4Pair, 0x1f600)))
-  checkPrinted("\\uD83D \\u0041", "\\uD83D\\u0041", "x", Java):
+  checkSameTree("\\c A", "\\cA", "x", Java)(Backslash(Escape(Control('A'), 0x01)))
+  checkSameTree("\\0 1 2", "\\0012", "x", Java)(Backslash(Escape(BareOctal, 0x0a)))
+  checkSameTree("\\x4 1", "\\x41", "x", Java)(Backslash(Escape(Hex2, 0x41)))
+  checkSameTree("\\x {4 1 }", "\\x{41}", "x", Java)(Backslash(Escape(HexBracket, 0x41)))
+  checkSameTree("\\u 00 #c\n41", "\\u0041", "x", Java)(Backslash(Escape(UnicodeHex4, 0x41)))
+  checkSameTree("\\uD83D \\uDE00", "\\uD83D\\uDE00", "x", Java)(Backslash(Escape(UnicodeHex4Pair, 0x1f600)))
+  checkSameTree("\\uD83D \\u0041", "\\uD83D\\u0041", "x", Java):
     Sequence(Backslash(Escape(UnicodeHex4, 0xd83d)), Backslash(Escape(UnicodeHex4, 0x41)))
   check("\\uD83D\\u{41}", "u", JavaScript):
     Sequence(Backslash(Escape(UnicodeHex4, 0xd83d)), Backslash(Escape(UnicodeBracket, 0x41)))
@@ -99,12 +99,12 @@ class ParserBackslashSuite extends munit.FunSuite with ParserHelper:
   check("\\c{", "", Ruby())(Backslash(Escape(Control('{'), 0x1b)))
   error("\\c{", "", Perl())("Invalid backslash escape at 2")
   error("\\c", "", DotNet, Java, PCRE, Perl(), Ruby())("Invalid backslash escape at 2")
-  checkPrinted("\\c\\\\", "\\c\\x1C", "", Ruby())(Backslash(Escape(Control('\\'), 0x1c)))
-  checkPrinted("\\C-a", "\\C-\\x01", "", Ruby())(Backslash(Escape(ControlDash, 0x01)))
-  checkPrinted("\\C-j\\C-\\x0A", "\\C-\\x0A\\C-\\x0A", "", Ruby()):
+  checkSameTree("\\c\\\\", "\\c\\x1C", "", Ruby())(Backslash(Escape(Control('\\'), 0x1c)))
+  checkSameTree("\\C-a", "\\C-\\x01", "", Ruby())(Backslash(Escape(ControlDash, 0x01)))
+  checkSameTree("\\C-j\\C-\\x0A", "\\C-\\x0A\\C-\\x0A", "", Ruby()):
     Sequence(Backslash(Escape(ControlDash, 0x0a)), Backslash(Escape(ControlDash, 0x0a)))
-  checkPrinted("\\M-a", "\\M-\\x61", "", Ruby())(Backslash(Escape(Meta, 0xe1)))
-  checkPrinted("\\M-\\C-a", "\\M-\\x01", "", Ruby())(Backslash(Escape(Meta, 0x81)))
+  checkSameTree("\\M-a", "\\M-\\x61", "", Ruby())(Backslash(Escape(Meta, 0xe1)))
+  checkSameTree("\\M-\\C-a", "\\M-\\x01", "", Ruby())(Backslash(Escape(Meta, 0x81)))
   error("\\C-", "", Ruby())("Invalid backslash escape at 3")
   check("\\C", "", PCRE)(Backslash(EscapeClass(CodeUnit)))
   error("\\C", "", Perl())("Invalid backslash escape at 1")
@@ -189,7 +189,7 @@ class ParserBackslashSuite extends munit.FunSuite with ParserHelper:
       Backslash(EscapeBackReference(KBackReference(Angle), NamedReference("foo")))
     )
   // The escapes in a group name are not kept.
-  checkPrinted("(?<AB>)\\k<\\u0041\\u{42}>", "(?<AB>)\\k<AB>", "", JavaScript):
+  checkSameTree("(?<AB>)\\k<\\u0041\\u{42}>", "(?<AB>)\\k<AB>", "", JavaScript):
     Sequence(
       Group(NamedCapture(Angle, "AB"), Sequence()),
       Backslash(EscapeBackReference(KBackReference(Angle), NamedReference("AB")))
@@ -204,18 +204,18 @@ class ParserBackslashSuite extends munit.FunSuite with ParserHelper:
   check("\\k'1-1'", "", Ruby()):
     Backslash(EscapeBackReference(KBackReference(Quote), LeveledReference(IndexedReference(1), -1)))
   error("\\k<1>", "", PCRE, Perl())("Invalid identifier at 3")
-  checkPrinted("\\k{ foo }", "\\k{foo}", "", PCRE, Perl()):
+  checkSameTree("\\k{ foo }", "\\k{foo}", "", PCRE, Perl()):
     Backslash(EscapeBackReference(KBackReference(Curly), NamedReference("foo")))
   error("\\k{foo}", "", DotNet, Java)("Invalid backslash escape at 2")
   error("\\k'foo'", "", Java)("Invalid backslash escape at 2")
   check("\\kx", "", Ruby())(Sequence(Backslash(Unknown('k')), Literal('x')))
-  checkPrinted("\\g{ 1 }", "\\g{1}", "", PCRE, Perl()):
+  checkSameTree("\\g{ 1 }", "\\g{1}", "", PCRE, Perl()):
     Backslash(EscapeBackReference(GBackReference(Curly), IndexedReference(1)))
   check("\\g1", "", Ruby())(Sequence(Backslash(Unknown('g')), Literal('1')))
-  checkPrinted("\\la", "a", "", Perl())(Literal('a'))
+  checkSameTree("\\la", "a", "", Perl())(Literal('a'))
   checkPerlString("\\l", "")(Backslash(Unknown('l')))
   check("\\n", "", All*)(Backslash(Escape(Single('n'), 0x0a)))
-  checkPrinted("\\o{010}", "\\o{10}", "", PCRE, Perl())(Backslash(Escape(Octal, 0x08)))
+  checkSameTree("\\o{010}", "\\o{10}", "", PCRE, Perl())(Backslash(Escape(Octal, 0x08)))
   check("\\p{Letter}", "", DotNet, Java, PCRE, Perl(), Ruby())(Backslash(EscapeClass(UnicodeProperty("Letter"))))
   check("\\p{Letter}", "u", JavaScript)(Backslash(EscapeClass(UnicodeProperty("Letter"))))
   check("\\p{_a1}", "u", JavaScript)(Backslash(EscapeClass(UnicodeProperty("_a1"))))
@@ -228,20 +228,20 @@ class ParserBackslashSuite extends munit.FunSuite with ParserHelper:
   check("[\\p]", "", Ruby())(Class(false, ClassBackslashValue(Unknown('p'))))
   error("\\pL", "", DotNet)("Invalid backslash escape at 2")
   // The negation by `^`, the blanks and the separator of a property name are not kept.
-  checkPrinted("\\p{^L}", "\\P{L}", "", PCRE, Perl(), Ruby())(Backslash(EscapeClass(NonUnicodeProperty("L"))))
-  checkPrinted("\\P{^L}", "\\p{L}", "", PCRE, Perl(), Ruby())(Backslash(EscapeClass(UnicodeProperty("L"))))
+  checkSameTree("\\p{^L}", "\\P{L}", "", PCRE, Perl(), Ruby())(Backslash(EscapeClass(NonUnicodeProperty("L"))))
+  checkSameTree("\\P{^L}", "\\p{L}", "", PCRE, Perl(), Ruby())(Backslash(EscapeClass(UnicodeProperty("L"))))
   // .NET reads a property name as it is, and IR rejects an unknown one.
   check("\\p{^L}", "", DotNet)(Backslash(EscapeClass(UnicodeProperty("^L"))))
   // .NET's block names have hyphens (e.g. `IsLatin-1Supplement`).
   check("\\p{IsLatin-1Supplement}", "", DotNet)(Backslash(EscapeClass(UnicodeProperty("IsLatin-1Supplement"))))
   check("\\p{block=Basic Latin}", "", Java)(Backslash(EscapeClass(UnicodePropertyValue("block", "Basic Latin"))))
-  checkPrinted("\\p{ L& }", "\\p{L&}", "", PCRE, Perl())(Backslash(EscapeClass(UnicodeProperty("L&"))))
-  checkPrinted("\\p{Bc:EN}", "\\p{Bc=EN}", "", PCRE, Perl()):
+  checkSameTree("\\p{ L& }", "\\p{L&}", "", PCRE, Perl())(Backslash(EscapeClass(UnicodeProperty("L&"))))
+  checkSameTree("\\p{Bc:EN}", "\\p{Bc=EN}", "", PCRE, Perl()):
     Backslash(EscapeClass(UnicodePropertyValue("Bc", "EN")))
   // Ruby reads a property name as it is, which only `=` separates, and IR rejects an unknown one.
   check("\\p{ L& }", "", Ruby())(Backslash(EscapeClass(UnicodeProperty(" L& "))))
   check("\\p{ ^L}", "", Ruby())(Backslash(EscapeClass(UnicodeProperty(" ^L"))))
-  checkPrinted("\\p{^In CB = Linker}", "\\P{In CB = Linker}", "", Ruby()):
+  checkSameTree("\\p{^In CB = Linker}", "\\P{In CB = Linker}", "", Ruby()):
     Backslash(EscapeClass(NonUnicodePropertyValue("In CB ", " Linker")))
   check("\\p{Bc:EN}", "", Ruby())(Backslash(EscapeClass(UnicodeProperty("Bc:EN"))))
   error("\\p{}", "", PCRE, Perl(), Ruby())("Invalid backslash escape at 3")
@@ -249,7 +249,7 @@ class ParserBackslashSuite extends munit.FunSuite with ParserHelper:
   check("\\r", "", All*)(Backslash(Escape(Single('r'), 0x0d)))
   check("\\s", "", All*)(Backslash(EscapeClass(Space)))
   check("\\t", "", All*)(Backslash(Escape(Single('t'), 0x09)))
-  checkPrinted("\\ua", "A", "", Perl())(Literal('A'))
+  checkSameTree("\\ua", "A", "", Perl())(Literal('A'))
   checkPerlString("\\u", "")(Backslash(Unknown('u')))
   check("\\uABCD", "", DotNet, Java, JavaScript, Python(), Ruby())(Backslash(Escape(UnicodeHex4, 0xabcd)))
   check("\\u{ABCDE}", "u", JavaScript)(Backslash(Escape(UnicodeBracket, 0xabcde)))
@@ -258,7 +258,7 @@ class ParserBackslashSuite extends munit.FunSuite with ParserHelper:
   check("\\u{41}", "", Ruby())(Backslash(Escape(UnicodeBracket, 0x41)))
   // Ruby expands `\u{...}` of several code points into their escapes before reading the pattern.
   check("\\u{41 42}", "", Ruby())(UnicodeList(Seq(escapeA, escapeB)))
-  checkPrinted("\\u{ 41  42 }", "\\u{41 42}", "", Ruby())(UnicodeList(Seq(escapeA, escapeB)))
+  checkSameTree("\\u{ 41  42 }", "\\u{41 42}", "", Ruby())(UnicodeList(Seq(escapeA, escapeB)))
   check("[\\u{41 42}]", "", Ruby())(Class(false, ClassUnicodeList(Seq(classEscape(0x41), classEscape(0x42)))))
   check("(\\u{41 42})", "", Ruby())(Group(IndexedCapture, UnicodeList(Seq(escapeA, escapeB))))
   // Ruby reads `\c`, `\C-` and `\M-` before the expansion, and takes only the escapes of a byte after them.
@@ -270,7 +270,7 @@ class ParserBackslashSuite extends munit.FunSuite with ParserHelper:
   error("\\C-\\u0041", "", Ruby())("Invalid backslash escape at 3")
   error("\\C-\\.", "", Ruby())("Invalid backslash escape at 3")
   error("[\\C-\\b]", "", Ruby())("Invalid backslash escape at 4")
-  checkPrinted("\\C-\\t\\M-\\101", "\\C-\\x09\\M-\\x41", "", Ruby()):
+  checkSameTree("\\C-\\t\\M-\\101", "\\C-\\x09\\M-\\x41", "", Ruby()):
     Sequence(Backslash(Escape(ControlDash, 0x09)), Backslash(Escape(Meta, 0xc1)))
   // A range in a class takes the escape at an end of the list.
   check("[\\u{41 42}-z]", "", Ruby()):
@@ -280,7 +280,7 @@ class ParserBackslashSuite extends munit.FunSuite with ParserHelper:
   check("[0-\\u{41 42}-z]", "", Ruby()):
     val ranges = Seq(classRange(ClassLiteral('0'), classEscape(0x41)), classRange(classEscape(0x42), ClassLiteral('z')))
     Class(false, ClassUnicodeList(ranges))
-  checkPrinted("[\\u{30 31}-\\u{41  42}]", "[\\u{30 31}-\\u{41 42}]", "", Ruby()):
+  checkSameTree("[\\u{30 31}-\\u{41  42}]", "[\\u{30 31}-\\u{41 42}]", "", Ruby()):
     val items = Seq(classEscape(0x30), classRange(classEscape(0x31), classEscape(0x41)), classEscape(0x42))
     Class(false, ClassUnicodeList(items))
   check("[\\u{30 31}-\\u{41 42}-\\u{43 44}]", "", Ruby()):
@@ -297,12 +297,12 @@ class ParserBackslashSuite extends munit.FunSuite with ParserHelper:
   error("[\\w-\\u{41 42}]", "", Ruby())("Invalid class range at 1")
   // So a quantifier after it repeats the last code point, which the IR builder takes.
   check("\\u{41 42}*", "", Ruby())(Repeat(UnicodeList(Seq(escapeA, escapeB)), Star(Greedy)))
-  checkPrinted("\\u{41 42}+ *", "\\u{41 42}+*", "x", Ruby()):
+  checkSameTree("\\u{41 42}+ *", "\\u{41 42}+*", "x", Ruby()):
     Repeat(Repeat(UnicodeList(Seq(escapeA, escapeB)), Plus(Greedy)), Star(Greedy))
   // Ruby separates the code points by ASCII spaces, and reads at most six digits for each.
-  checkPrinted("\\u{\n41\t\r\u000b\f42\n}", "\\u{41 42}", "", Ruby())(UnicodeList(Seq(escapeA, escapeB)))
-  checkPrinted("\\u{41\n42}", "\\u{41 42}", "x", Ruby())(UnicodeList(Seq(escapeA, escapeB)))
-  checkPrinted("\\u{000041}", "\\u{41}", "", Ruby())(Backslash(Escape(UnicodeBracket, 0x41)))
+  checkSameTree("\\u{\n41\t\r\u000b\f42\n}", "\\u{41 42}", "", Ruby())(UnicodeList(Seq(escapeA, escapeB)))
+  checkSameTree("\\u{41\n42}", "\\u{41 42}", "x", Ruby())(UnicodeList(Seq(escapeA, escapeB)))
+  checkSameTree("\\u{000041}", "\\u{41}", "", Ruby())(Backslash(Escape(UnicodeBracket, 0x41)))
   error("\\u{0000041}", "", Ruby())("Invalid backslash escape at 3")
   error("\\u{41\u00a042}", "", Ruby())("Invalid backslash escape at 5")
   error("\\u{41\u001c42}", "", Ruby())("Invalid backslash escape at 5")
@@ -319,28 +319,28 @@ class ParserBackslashSuite extends munit.FunSuite with ParserHelper:
   check("\\v", "", DotNet, JavaScript, Python(), Ruby())(Backslash(Escape(Single('v'), 0x0b)))
   check("\\w", "", All*)(Backslash(EscapeClass(Word)))
   check("\\xAB", "", All*)(Backslash(Escape(Hex2, 0xab)))
-  // An escape without its text is written in the plain digits.
-  checkPrinted("\\x7f", "\\x7F", "", All*)(Backslash(Escape(Hex2, 0x7f)))
-  checkPrinted("\\u000d", "\\u000D", "", DotNet, Java, JavaScript, Python(), Ruby()):
+  // The case of the hex digits is not kept.
+  checkSameTree("\\x7f", "\\x7F", "", All*)(Backslash(Escape(Hex2, 0x7f)))
+  checkSameTree("\\u000d", "\\u000D", "", DotNet, Java, JavaScript, Python(), Ruby()):
     Backslash(Escape(UnicodeHex4, 0x0d))
-  checkPrinted("\\U0001f600", "\\U0001F600", "", Python())(Backslash(Escape(UnicodeHex8, 0x1f600)))
-  checkPrinted("\\uD83D\\ude00", "\\uD83D\\uDE00", "", Java)(Backslash(Escape(UnicodeHex4Pair, 0x1f600)))
-  checkPrinted("\\uD83D\\ude00", "\\uD83D\\uDE00", "u", JavaScript)(Backslash(Escape(UnicodeHex4Pair, 0x1f600)))
-  checkPrinted("\\u{0041}", "\\u{41}", "u", JavaScript)(Backslash(Escape(UnicodeBracket, 0x41)))
-  checkPrinted("\\u{0041}", "\\u{41}", "", Ruby())(Backslash(Escape(UnicodeBracket, 0x41)))
-  checkPrinted("\\x{0041}", "\\x{41}", "", Java, PCRE, Perl())(Backslash(Escape(HexBracket, 0x41)))
-  checkPrinted("\\o{0101}", "\\o{101}", "", PCRE, Perl())(Backslash(Escape(Octal, 0x41)))
-  checkPrinted("\\N{U+0041}", "\\N{U+41}", "", Perl())(Backslash(Escape(NamedHex, 0x41)))
-  checkPrinted("\\01", "\\001", "", PCRE, Python())(Backslash(Escape(BareOctal, 1)))
+  checkSameTree("\\U0001f600", "\\U0001F600", "", Python())(Backslash(Escape(UnicodeHex8, 0x1f600)))
+  checkSameTree("\\uD83D\\ude00", "\\uD83D\\uDE00", "", Java)(Backslash(Escape(UnicodeHex4Pair, 0x1f600)))
+  checkSameTree("\\uD83D\\ude00", "\\uD83D\\uDE00", "u", JavaScript)(Backslash(Escape(UnicodeHex4Pair, 0x1f600)))
+  checkSameTree("\\u{0041}", "\\u{41}", "u", JavaScript)(Backslash(Escape(UnicodeBracket, 0x41)))
+  checkSameTree("\\u{0041}", "\\u{41}", "", Ruby())(Backslash(Escape(UnicodeBracket, 0x41)))
+  checkSameTree("\\x{0041}", "\\x{41}", "", Java, PCRE, Perl())(Backslash(Escape(HexBracket, 0x41)))
+  checkSameTree("\\o{0101}", "\\o{101}", "", PCRE, Perl())(Backslash(Escape(Octal, 0x41)))
+  checkSameTree("\\N{U+0041}", "\\N{U+41}", "", Perl())(Backslash(Escape(NamedHex, 0x41)))
+  checkSameTree("\\01", "\\001", "", PCRE, Python())(Backslash(Escape(BareOctal, 1)))
   check("\\xA", "", PCRE, Perl(), Ruby())(Backslash(Escape(Hex1, 0x0a)))
   check("\\x", "", Perl())(Backslash(Escape(Hex0, 0x00)))
   check("\\xG", "", JavaScript)(Sequence(Backslash(Unknown('x')), Literal('G')))
   error("\\xG", "", DotNet, Java, PCRE, Python(), Ruby())("Invalid backslash escape at 2")
   error("\\xA", "", DotNet, Java, Python())("Invalid backslash escape at 2")
-  checkPrinted("\\x{}", "\\x{0}", "", Perl())(Backslash(Escape(HexBracket, 0x00)))
+  checkSameTree("\\x{}", "\\x{0}", "", Perl())(Backslash(Escape(HexBracket, 0x00)))
   error("\\x{}", "", Java, PCRE)("Invalid backslash escape at 3")
-  checkPrinted("\\x{ 41 }", "\\x{41}", "", PCRE, Perl())(Backslash(Escape(HexBracket, 0x41)))
-  checkPrinted("\\x{4G}", "\\x{4}", "", Perl())(Backslash(Escape(HexBracket, 0x04)))
+  checkSameTree("\\x{ 41 }", "\\x{41}", "", PCRE, Perl())(Backslash(Escape(HexBracket, 0x41)))
+  checkSameTree("\\x{4G}", "\\x{4}", "", Perl())(Backslash(Escape(HexBracket, 0x04)))
   error("\\x{4G}", "", Java, PCRE)("Invalid backslash escape at 4")
   error("\\x{100}", "", PCRE)("Code point too large at 3")
   check("\\x{10FFFF}", "u", PCRE)(Backslash(Escape(HexBracket, 0x10ffff)))
@@ -350,7 +350,7 @@ class ParserBackslashSuite extends munit.FunSuite with ParserHelper:
   error("\\N{U+DFFF}", "u", PCRE)("Invalid Unicode escape at 5")
   error("\\x{110000}", "", Java)("Code point too large at 3")
   check("\\x{110000}", "", Perl())(Backslash(Escape(HexBracket, 0x110000)))
-  checkPrinted("\\o{8}", "\\o{0}", "", Perl())(Backslash(Escape(Octal, 0x00)))
+  checkSameTree("\\o{8}", "\\o{0}", "", Perl())(Backslash(Escape(Octal, 0x00)))
   error("\\o{8}", "", PCRE)("Invalid backslash escape at 3")
   error("\\o{}", "", PCRE, Perl())("Invalid backslash escape at 3")
   check("\\x{ABCD}", "", Java, Perl())(Backslash(Escape(HexBracket, 0xabcd)))
@@ -364,16 +364,16 @@ class ParserBackslashSuite extends munit.FunSuite with ParserHelper:
   check("\\B{sb}", "", Perl())(Backslash(Assert(NonBoundary(Some(SbModifier)))))
   check("\\D", "", All*)(Backslash(EscapeClass(NonDigit)))
   // A quoting or case command is a trivia.
-  checkPrinted("\\E", "", "", PCRE)(Sequence())
-  checkPrinted("a\\E", "a", "", Perl())(Literal('a'))
+  checkSameTree("\\E", "", "", PCRE)(Sequence())
+  checkSameTree("a\\E", "a", "", Perl())(Literal('a'))
   checkPerlString("\\E", "")(Backslash(Unknown('E')))
-  checkPrinted("\\FA", "a", "", Perl())(Literal('a'))
+  checkSameTree("\\FA", "a", "", Perl())(Literal('a'))
   checkPerlString("\\F", "")(Backslash(Unknown('F')))
   check("\\G", "", DotNet, Java, PCRE, Perl(), Ruby())(Backslash(Assert(Sticky)))
   check("\\H", "", Java, PCRE, Perl())(Backslash(EscapeClass(NonHorizontal)))
   check("\\H", "", Ruby())(Backslash(EscapeClass(NonHexDigit)))
   check("\\K", "", PCRE, Perl(), Ruby())(Backslash(Assert(Cut)))
-  checkPrinted("\\LA", "a", "", Perl())(Literal('a'))
+  checkSameTree("\\LA", "a", "", Perl())(Literal('a'))
   checkPerlString("\\L", "")(Backslash(Unknown('L')))
   check("\\P{Letter}", "", DotNet, Java, PCRE, Perl(), Ruby())(Backslash(EscapeClass(NonUnicodeProperty("Letter"))))
   check("\\P{Letter}", "u", JavaScript)(Backslash(EscapeClass(NonUnicodeProperty("Letter"))))
@@ -382,55 +382,55 @@ class ParserBackslashSuite extends munit.FunSuite with ParserHelper:
   check("\\P{Script=Hira}", "u", JavaScript)(Backslash(EscapeClass(NonUnicodePropertyValue("Script", "Hira"))))
   check("\\PL", "", Java, PCRE, Perl(), BoostRegex())(Backslash(EscapeClass(NonUnicodeBareProperty("L"))))
   // `\Q` and `\E` are trivia, and the characters between them are literals.
-  checkPrinted("\\Qab\\E", "ab", "", Java, PCRE)(Sequence(Literal('a'), Literal('b')))
-  checkPrinted("\\Qab", "ab", "", Java, PCRE)(Sequence(Literal('a'), Literal('b')))
-  checkParsed("\\Q\\\\\\E", "", Java, PCRE)(Sequence(Literal('\\'), Literal('\\')))
-  checkPrinted("\\Q\\E", "", "", Java, PCRE)(Sequence())
-  checkParsed("(\\Q)\\E)", "x", Java)(Group(IndexedCapture, Literal(')')))
+  checkSameTree("\\Qab\\E", "ab", "", Java, PCRE)(Sequence(Literal('a'), Literal('b')))
+  checkSameTree("\\Qab", "ab", "", Java, PCRE)(Sequence(Literal('a'), Literal('b')))
+  check("\\Q\\\\\\E", "", Java, PCRE)(Sequence(Literal('\\'), Literal('\\')))
+  checkSameTree("\\Q\\E", "", "", Java, PCRE)(Sequence())
+  check("(\\Q)\\E)", "x", Java)(Group(IndexedCapture, Literal(')')))
   // A quantifier after `\E` repeats the last character, and the one after an empty quote or `\E` out of a quote the
   // node before them.
-  checkPrinted("\\Qab\\E*", "ab*", "", Java, PCRE)(Sequence(Literal('a'), Repeat(Literal('b'), Star(Greedy))))
-  checkPrinted("\\Qab\\E #c\n{2}", "ab{2}", "x", Java):
+  checkSameTree("\\Qab\\E*", "ab*", "", Java, PCRE)(Sequence(Literal('a'), Repeat(Literal('b'), Star(Greedy))))
+  checkSameTree("\\Qab\\E #c\n{2}", "ab{2}", "x", Java):
     Sequence(Literal('a'), Repeat(Literal('b'), Exact(2, Greedy)))
-  checkPrinted("\\Qa\\E*{2}", "a*", "", Java)(Repeat(Literal('a'), Star(Greedy)))
-  checkPrinted("\\Qa\\E* {2}", "a*", "x", Java)(Repeat(Literal('a'), Star(Greedy)))
+  checkSameTree("\\Qa\\E*{2}", "a*", "", Java)(Repeat(Literal('a'), Star(Greedy)))
+  checkSameTree("\\Qa\\E* {2}", "a*", "x", Java)(Repeat(Literal('a'), Star(Greedy)))
   error("\\Qa\\E**", "", Java, PCRE)("Nested quantifier at 6")
-  checkPrinted("a\\Q\\E*", "a*", "", Java, PCRE)(Repeat(Literal('a'), Star(Greedy)))
-  checkPrinted("a\\E+", "a+", "", PCRE)(Repeat(Literal('a'), Plus(Greedy)))
+  checkSameTree("a\\Q\\E*", "a*", "", Java, PCRE)(Repeat(Literal('a'), Star(Greedy)))
+  checkSameTree("a\\E+", "a+", "", PCRE)(Repeat(Literal('a'), Plus(Greedy)))
   error("\\Q\\E*", "", Java, PCRE)("Nothing to repeat at 4")
   // Perl's lexer applies the commands of a regex literal to its text, and the commands are trivia.
-  checkPrinted("\\Qa.\\E", "a\\.", "", Perl())(Sequence(Literal('a'), Backslash(Escape(Single('.'), '.'))))
-  checkPrinted("\\Q\\d\\E", "\\\\d", "", Perl())(Sequence(Backslash(Escape(Single('\\'), '\\')), Literal('d')))
-  checkPrinted("\\Q(\\E", "\\(", "", Perl())(Backslash(Escape(Single('('), '(')))
-  checkPrinted("\\U\\d", "\\D", "", Perl())(Backslash(EscapeClass(NonDigit)))
-  checkPrinted("x\\Uab\\Ey", "xABy", "", Perl())(Sequence(Literal('x'), Literal('A'), Literal('B'), Literal('y')))
-  checkPrinted("\\Ua*\\E", "A*", "", Perl())(Repeat(Literal('A'), Star(Greedy)))
-  checkPrinted("\\Uab\\E*", "AB*", "", Perl())(Sequence(Literal('A'), Repeat(Literal('B'), Star(Greedy))))
-  checkPrinted("\\Ua\\Qb.\\E\\E", "AB\\.", "", Perl()):
+  checkSameTree("\\Qa.\\E", "a\\.", "", Perl())(Sequence(Literal('a'), Backslash(Escape(Single('.'), '.'))))
+  checkSameTree("\\Q\\d\\E", "\\\\d", "", Perl())(Sequence(Backslash(Escape(Single('\\'), '\\')), Literal('d')))
+  checkSameTree("\\Q(\\E", "\\(", "", Perl())(Backslash(Escape(Single('('), '(')))
+  checkSameTree("\\U\\d", "\\D", "", Perl())(Backslash(EscapeClass(NonDigit)))
+  checkSameTree("x\\Uab\\Ey", "xABy", "", Perl())(Sequence(Literal('x'), Literal('A'), Literal('B'), Literal('y')))
+  checkSameTree("\\Ua*\\E", "A*", "", Perl())(Repeat(Literal('A'), Star(Greedy)))
+  checkSameTree("\\Uab\\E*", "AB*", "", Perl())(Sequence(Literal('A'), Repeat(Literal('B'), Star(Greedy))))
+  checkSameTree("\\Ua\\Qb.\\E\\E", "AB\\.", "", Perl()):
     Sequence(Literal('A'), Literal('B'), Backslash(Escape(Single('.'), '.')))
   // `\u` and `\l` change only the next character.
-  checkPrinted("\\u2028", "2028", "", Perl())(Sequence(Literal('2'), Literal('0'), Literal('2'), Literal('8')))
-  checkPrinted("\\uab\\E", "Ab", "", Perl())(Sequence(Literal('A'), Literal('b')))
-  checkPrinted("\\ua*", "A*", "", Perl())(Repeat(Literal('A'), Star(Greedy)))
-  checkPrinted("\\ua\\ub", "AB", "", Perl())(Sequence(Literal('A'), Literal('B')))
-  checkPrinted("\\u\\lab", "Ab", "", Perl())(Sequence(Literal('A'), Literal('b')))
-  checkPrinted("\\U\\uab\\E", "AB", "", Perl())(Sequence(Literal('A'), Literal('B')))
+  checkSameTree("\\u2028", "2028", "", Perl())(Sequence(Literal('2'), Literal('0'), Literal('2'), Literal('8')))
+  checkSameTree("\\uab\\E", "Ab", "", Perl())(Sequence(Literal('A'), Literal('b')))
+  checkSameTree("\\ua*", "A*", "", Perl())(Repeat(Literal('A'), Star(Greedy)))
+  checkSameTree("\\ua\\ub", "AB", "", Perl())(Sequence(Literal('A'), Literal('B')))
+  checkSameTree("\\u\\lab", "Ab", "", Perl())(Sequence(Literal('A'), Literal('b')))
+  checkSameTree("\\U\\uab\\E", "AB", "", Perl())(Sequence(Literal('A'), Literal('B')))
   // The lexer swaps `\L\u` and `\U\l`.
-  checkPrinted("\\L\\uAB\\E", "Ab", "", Perl())(Sequence(Literal('A'), Literal('b')))
-  checkPrinted("\\U\\lab\\E", "aB", "", Perl())(Sequence(Literal('a'), Literal('B')))
+  checkSameTree("\\L\\uAB\\E", "Ab", "", Perl())(Sequence(Literal('A'), Literal('b')))
+  checkSameTree("\\U\\lab\\E", "aB", "", Perl())(Sequence(Literal('a'), Literal('B')))
   // A command can be in a node, and its range can cross the nodes.
-  checkPrinted("\\x\\U4a\\E", "\\x4A", "", Perl())(Backslash(Escape(Hex2, 0x4a)))
-  checkPrinted("x\\Ua|b\\Ey", "xA|By", "", Perl()):
+  checkSameTree("\\x\\U4a\\E", "\\x4A", "", Perl())(Backslash(Escape(Hex2, 0x4a)))
+  checkSameTree("x\\Ua|b\\Ey", "xA|By", "", Perl()):
     Disjunction(Sequence(Literal('x'), Literal('A')), Sequence(Literal('B'), Literal('y')))
-  checkPrinted("(\\Ua)\\E", "(A)", "", Perl())(Group(IndexedCapture, Literal('A')))
-  checkPrinted("a\\Ub{2\\E}", "aB{2}", "", Perl())(Sequence(Literal('a'), Repeat(Literal('B'), Exact(2, Greedy))))
-  checkPrinted("\\Ua\\Lb", "Ab", "", Perl())(Sequence(Literal('A'), Literal('b')))
-  checkPrinted("\\U\\Qab\\E\\E*", "AB*", "", Perl())(Sequence(Literal('A'), Repeat(Literal('B'), Star(Greedy))))
+  checkSameTree("(\\Ua)\\E", "(A)", "", Perl())(Group(IndexedCapture, Literal('A')))
+  checkSameTree("a\\Ub{2\\E}", "aB{2}", "", Perl())(Sequence(Literal('a'), Repeat(Literal('B'), Exact(2, Greedy))))
+  checkSameTree("\\Ua\\Lb", "Ab", "", Perl())(Sequence(Literal('A'), Literal('b')))
+  checkSameTree("\\U\\Qab\\E\\E*", "AB*", "", Perl())(Sequence(Literal('A'), Repeat(Literal('B'), Star(Greedy))))
   // The lexer skips an empty command.
-  checkPrinted("a\\U\\Eb", "ab", "", Perl())(Sequence(Literal('a'), Literal('b')))
+  checkSameTree("a\\U\\Eb", "ab", "", Perl())(Sequence(Literal('a'), Literal('b')))
   // A character that a command makes several of is an expansion, whose last character a quantifier repeats.
-  checkParsed("\\Uß", "", Perl())(Expansion(Seq(Literal('S'), Literal('S'))))
-  checkParsed("a\\Uß*", "", Perl())(
+  check("\\Uß", "", Perl())(Expansion(Seq(Literal('S'), Literal('S'))))
+  check("a\\Uß*", "", Perl())(
     Sequence(Literal('a'), Repeat(Expansion(Seq(Literal('S'), Literal('S'))), Star(Greedy)))
   )
   error("\\c\\Uß", "", Perl())("Unsupported character split across nodes at 4")
@@ -457,24 +457,24 @@ class ParserBackslashSuite extends munit.FunSuite with ParserHelper:
   check("\\X", "", Java, PCRE, Perl(), Ruby())(Backslash(EscapeClass(GraphemeCluster)))
   check("\\Z", "", DotNet, Java, PCRE, Perl(), Python(), Ruby())(Backslash(Assert(UpperEnd)))
   check("\\010", "", DotNet, JavaScript, PCRE, Perl(), Python(), Ruby())(Backslash(Escape(BareOctal, 8)))
-  checkPrinted("\\010", "\\0010", "", Java)(Backslash(Escape(BareOctal, 8)))
-  checkPrinted("\\0", "\\000", "", DotNet, JavaScript, PCRE, Perl(), Python(), Ruby())(Backslash(Escape(BareOctal, 0)))
+  checkSameTree("\\010", "\\0010", "", Java)(Backslash(Escape(BareOctal, 8)))
+  checkSameTree("\\0", "\\000", "", DotNet, JavaScript, PCRE, Perl(), Python(), Ruby())(Backslash(Escape(BareOctal, 0)))
   error("\\0", "", Java)("Invalid octal escape at 2")
   check("\\0", "u", JavaScript)(Backslash(Escape(Single('0'), 0)))
   check("[\\0]", "v", JavaScript)(Class(false, ClassBackslashValue(Escape(Single('0'), 0))))
   error("\\00", "u", JavaScript)("Invalid backslash escape at 1")
-  checkPrinted("\\0477", "\\00477", "", Java)(Sequence(Backslash(Escape(BareOctal, 39)), Literal('7')))
+  checkSameTree("\\0477", "\\00477", "", Java)(Sequence(Backslash(Escape(BareOctal, 39)), Literal('7')))
   check("\\0377", "", Java)(Backslash(Escape(BareOctal, 0xff)))
   check("[\\8]", "", JavaScript, PCRE, Perl(), Ruby())(Class(false, ClassBackslashValue(Unknown('8'))))
   error("[\\8]", "", DotNet, Java, Python())("Invalid backslash escape at 2")
   error("[\\1]", "", Java)("Invalid backslash escape at 2")
-  checkPrinted("[\\1]", "[\\001]", "", DotNet, JavaScript, PCRE, Perl(), Python(), Ruby()):
+  checkSameTree("[\\1]", "[\\001]", "", DotNet, JavaScript, PCRE, Perl(), Python(), Ruby()):
     Class(false, ClassBackslashValue(Escape(BareOctal, 1)))
   check("\\400", "", DotNet, Perl())(Backslash(Escape(BareOctal, 0x100)))
   check("\\400", "u", PCRE)(Backslash(Escape(BareOctal, 0x100)))
   error("\\400", "", PCRE, Python(), Ruby())("Octal escape value too large at 1")
-  checkPrinted("\\10", "\\010", "", DotNet, PCRE, Perl(), Ruby())(Backslash(Escape(BareOctal, 8)))
-  checkPrinted("\\18", "\\0018", "", DotNet, PCRE, Perl(), Ruby()):
+  checkSameTree("\\10", "\\010", "", DotNet, PCRE, Perl(), Ruby())(Backslash(Escape(BareOctal, 8)))
+  checkSameTree("\\18", "\\0018", "", DotNet, PCRE, Perl(), Ruby()):
     Sequence(Backslash(Escape(BareOctal, 1)), Literal('8'))
   check("\\123", "", Python())(Backslash(Escape(BareOctal, 83)))
   check("\\128", "", Python())(
@@ -492,7 +492,7 @@ class ParserBackslashSuite extends munit.FunSuite with ParserHelper:
     val ref1 = Backslash(EscapeBackReference(BareBackReference, IndexedReference(1)))
     val ref10 = Backslash(EscapeBackReference(BareBackReference, IndexedReference(10)))
     val octal10 = Backslash(Escape(BareOctal, 8))
-    checkPrinted("()" * 9 + "\\10()", "()" * 9 + "\\010()", "", PCRE, Perl(), Ruby()):
+    checkSameTree("()" * 9 + "\\10()", "()" * 9 + "\\010()", "", PCRE, Perl(), Ruby()):
       Sequence(Seq.fill(9)(empty) ++ Seq(octal10, empty)*)
     check("()" * 9 + "\\10()", "", Java)(Sequence(Seq.fill(9)(empty) ++ Seq(ref1, Literal('0'), empty)*))
     check("()" * 9 + "\\10()", "", DotNet)(Sequence(Seq.fill(9)(empty) ++ Seq(ref10, empty)*))
@@ -507,7 +507,7 @@ class ParserBackslashSuite extends munit.FunSuite with ParserHelper:
     )
     error("(?<a>)" + "()" * 9 + "\\10", "", Ruby())("Numbered reference with named capture at 25")
     // A branch reset counts its alternative with the most groups, and a plain group does not count with `n`.
-    checkPrinted("(?|()|()())" + "()" * 7 + "\\10", "(?|()|()())" + "()" * 7 + "\\010", "", PCRE)(
+    checkSameTree("(?|()|()())" + "()" * 7 + "\\10", "(?|()|()())" + "()" * 7 + "\\010", "", PCRE)(
       Sequence(Command(CommandKind.BranchReset(empty, Sequence(empty, empty))) +: Seq.fill(7)(empty) :+ octal10*)
     )
     check("(?|()()|())" + "()" * 8 + "\\10", "", PCRE, Perl())(
@@ -515,10 +515,10 @@ class ParserBackslashSuite extends munit.FunSuite with ParserHelper:
     )
     val enable = Command(CommandKind.InlineFlag(FlagSetDiff(FlagSet(explicitCapture = true), None)))
     val disable = Command(CommandKind.InlineFlag(FlagSetDiff(FlagSet(), Some(FlagSet(explicitCapture = true)))))
-    checkPrinted("(?n)" + "()" * 10 + "\\10", "(?n)" + "()" * 10 + "\\010", "", PCRE, Perl()):
+    checkSameTree("(?n)" + "()" * 10 + "\\10", "(?n)" + "()" * 10 + "\\010", "", PCRE, Perl()):
       Sequence((enable +: Seq.fill(10)(empty) :+ octal10)*)
-    checkPrinted("()" * 10 + "\\10", "()" * 10 + "\\010", "n", Perl())(Sequence(Seq.fill(10)(empty) :+ octal10*))
-    checkPrinted("(?n)" + "()" * 9 + "(?-n)()\\10", "(?n)" + "()" * 9 + "(?-n)()\\010", "", PCRE, Perl()):
+    checkSameTree("()" * 10 + "\\10", "()" * 10 + "\\010", "n", Perl())(Sequence(Seq.fill(10)(empty) :+ octal10*))
+    checkSameTree("(?n)" + "()" * 9 + "(?-n)()\\10", "(?n)" + "()" * 9 + "(?-n)()\\010", "", PCRE, Perl()):
       Sequence(((enable +: Seq.fill(9)(empty)) ++ Seq(disable, empty, octal10))*)
   error("()\\2", "u", JavaScript)("Invalid back-reference at 3")
   check("\\2147483648", "", JavaScript):
@@ -536,10 +536,10 @@ class ParserBackslashSuite extends munit.FunSuite with ParserHelper:
     Sequence(Group(IndexedCapture, Sequence()) +: Backslash(Unknown('9')) +: Seq.fill(10)(Literal('9'))*)
   check("()\\89", "", Ruby())(Sequence(Group(IndexedCapture, Sequence()), Backslash(Unknown('8')), Literal('9')))
   check("\\9", "", Ruby())(Backslash(EscapeBackReference(BareBackReference, IndexedReference(9))))
-  checkPrinted("\\412", "\\0412", "", JavaScript)(Sequence(Backslash(Escape(BareOctal, 33)), Literal('2')))
+  checkSameTree("\\412", "\\0412", "", JavaScript)(Sequence(Backslash(Escape(BareOctal, 33)), Literal('2')))
   // .NET's `e` reads a back-reference to no group opened before it as an octal escape, which stops below 0o400, or as
   // the character.
-  checkPrinted("\\1()", "\\001()", "e", DotNet):
+  checkSameTree("\\1()", "\\001()", "e", DotNet):
     Sequence(Backslash(Escape(BareOctal, 1)), Group(IndexedCapture, Sequence()))
   // .NET numbers the named groups after the unnamed ones: `(?<n>a)\2(b)` reads `\2` as `n`, and `(a)(?<n>a)\2(c)` reads
   // it as U+0002 before `(c)`, the second group.
@@ -548,7 +548,7 @@ class ParserBackslashSuite extends munit.FunSuite with ParserHelper:
     val ref1 = Backslash(EscapeBackReference(BareBackReference, IndexedReference(1)))
     val ref2 = Backslash(EscapeBackReference(BareBackReference, IndexedReference(2)))
     check("(?<n>a)\\2(b)", "e", DotNet)(Sequence(n, ref2, Group(IndexedCapture, Literal('b'))))
-    checkPrinted("(a)(?<n>a)\\2(c)", "(a)(?<n>a)\\002(c)", "e", DotNet):
+    checkSameTree("(a)(?<n>a)\\2(c)", "(a)(?<n>a)\\002(c)", "e", DotNet):
       Sequence(
         Group(IndexedCapture, Literal('a')),
         n,
@@ -558,7 +558,7 @@ class ParserBackslashSuite extends munit.FunSuite with ParserHelper:
     check("(?<2>a)\\2", "e", DotNet)(Sequence(Group(NamedCapture(Angle, "2"), Literal('a')), ref2))
     check("(a)" * 12 + "\\13", "e", DotNet):
       Sequence(Seq.fill(12)(Group(IndexedCapture, Literal('a'))) ++ Seq(ref1, Literal('3'))*)
-  checkPrinted("\\412", "\\0412", "e", DotNet)(Sequence(Backslash(Escape(BareOctal, 33)), Literal('2')))
+  checkSameTree("\\412", "\\0412", "e", DotNet)(Sequence(Backslash(Escape(BareOctal, 33)), Literal('2')))
   check("\\8", "e", DotNet)(Backslash(Unknown('8')))
   check("[\\8]", "e", DotNet)(Class(false, ClassBackslashValue(Unknown('8'))))
   check("\\q", "e", DotNet)(Backslash(Unknown('q')))
@@ -592,7 +592,7 @@ class ParserBackslashSuite extends munit.FunSuite with ParserHelper:
   // python-regex's `\g<...>`, `\N{...}` and `\p{...}` are the letters when they are broken.
   check("\\g<1>", "", PythonRegex())(Backslash(EscapeBackReference(GBackReference(Angle), IndexedReference(1))))
   check("\\g<x>", "", PythonRegex())(Backslash(EscapeBackReference(GBackReference(Angle), NamedReference("x"))))
-  checkPrinted("\\g <1 >", "\\g<1>", "x", PythonRegex()):
+  checkSameTree("\\g <1 >", "\\g<1>", "x", PythonRegex()):
     Backslash(EscapeBackReference(GBackReference(Angle), IndexedReference(1)))
   check("\\g<0>", "", PythonRegex())(Sequence(Backslash(Unknown('g')), Literal('<'), Literal('0'), Literal('>')))
   check("\\g<a-b>", "", PythonRegex()):
@@ -607,15 +607,15 @@ class ParserBackslashSuite extends munit.FunSuite with ParserHelper:
   check("\\N{x", "", PythonRegex())(Sequence(Backslash(Unknown('N')), Literal('{'), Literal('x')))
   check("[\\N]", "", PythonRegex())(Class(false, ClassBackslashValue(Unknown('N'))))
   check("\\p{L}", "", PythonRegex())(Backslash(EscapeClass(UnicodeProperty("L"))))
-  checkPrinted("\\p{^L}", "\\P{L}", "", PythonRegex())(Backslash(EscapeClass(NonUnicodeProperty("L"))))
-  checkPrinted("\\P{^L}", "\\p{L}", "", PythonRegex())(Backslash(EscapeClass(UnicodeProperty("L"))))
-  checkPrinted("\\P{sc:Latin}", "\\P{sc=Latin}", "", PythonRegex()):
+  checkSameTree("\\p{^L}", "\\P{L}", "", PythonRegex())(Backslash(EscapeClass(NonUnicodeProperty("L"))))
+  checkSameTree("\\P{^L}", "\\p{L}", "", PythonRegex())(Backslash(EscapeClass(UnicodeProperty("L"))))
+  checkSameTree("\\P{sc:Latin}", "\\P{sc=Latin}", "", PythonRegex()):
     Backslash(EscapeClass(NonUnicodePropertyValue("sc", "Latin")))
   check("\\p{NV=1/2}", "", PythonRegex())(Backslash(EscapeClass(UnicodePropertyValue("NV", "1/2"))))
   check("\\p{Lowercase Letter}", "", PythonRegex())(Backslash(EscapeClass(UnicodeProperty("Lowercase Letter"))))
-  checkPrinted("\\p { L }", "\\p{L}", "x", PythonRegex())(Backslash(EscapeClass(UnicodeProperty("L"))))
+  checkSameTree("\\p { L }", "\\p{L}", "x", PythonRegex())(Backslash(EscapeClass(UnicodeProperty("L"))))
   check("\\pL", "", PythonRegex())(Backslash(EscapeClass(UnicodeBareProperty("L"))))
-  checkPrinted("\\P L", "\\PL", "x", PythonRegex())(Backslash(EscapeClass(NonUnicodeBareProperty("L"))))
+  checkSameTree("\\P L", "\\PL", "x", PythonRegex())(Backslash(EscapeClass(NonUnicodeBareProperty("L"))))
   check("\\pX", "", PythonRegex())(Sequence(Backslash(Unknown('p')), Literal('X')))
   check("\\P", "", PythonRegex())(Backslash(Unknown('P')))
   check("\\p{L", "", PythonRegex())(Sequence(Backslash(Unknown('p')), Literal('{'), Literal('L')))
@@ -623,7 +623,7 @@ class ParserBackslashSuite extends munit.FunSuite with ParserHelper:
   error("\\p{sc=}", "", PythonRegex())("Expected } at 4")
   // python-regex's other escapes.
   check("\\L<x>", "", PythonRegex())(Backslash(EscapeClass(NamedList("x"))))
-  checkPrinted("\\L <1 >", "\\L<1>", "x", PythonRegex())(Backslash(EscapeClass(NamedList("1"))))
+  checkSameTree("\\L <1 >", "\\L<1>", "x", PythonRegex())(Backslash(EscapeClass(NamedList("1"))))
   error("\\L", "", PythonRegex())("Invalid backslash escape at 2")
   error("[\\L]", "", PythonRegex())("Invalid backslash escape at 2")
   check("\\h", "", PythonRegex())(Backslash(EscapeClass(POSIXBlank)))
@@ -645,7 +645,7 @@ class ParserBackslashSuite extends munit.FunSuite with ParserHelper:
   check("\\x4 1", "x", ICU)(Sequence(Backslash(Escape(Hex1, 0x04)), Literal('1')))
   check("\\U0001F600", "", ICU)(Backslash(Escape(UnicodeHex8, 0x1f600)))
   check("\\p{gc=L}", "", ICU)(Backslash(EscapeClass(UnicodeProperty("gc=L"))))
-  checkPrinted("\\P { L }", "\\P{ L }", "x", ICU)(Backslash(EscapeClass(NonUnicodeProperty(" L "))))
+  checkSameTree("\\P { L }", "\\P{ L }", "x", ICU)(Backslash(EscapeClass(NonUnicodeProperty(" L "))))
   error("\\pL", "", ICU)("Invalid backslash escape at 2")
   error("\\p{L", "", ICU)("Invalid backslash escape at 4")
   error("\\0", "", ICU)("Invalid octal escape at 2")
@@ -677,7 +677,7 @@ class ParserBackslashSuite extends munit.FunSuite with ParserHelper:
       Backslash(EscapeClass(NonUpper))
     )
   // The AST does not keep `` \` `` and `\'`, which are `\A` and `\z`.
-  checkPrinted("\\<\\>\\`\\'", "\\<\\>\\A\\z", "", BoostRegex()):
+  checkSameTree("\\<\\>\\`\\'", "\\<\\>\\A\\z", "", BoostRegex()):
     Sequence(
       Backslash(Assert(WordStart)),
       Backslash(Assert(WordEnd)),
@@ -689,7 +689,7 @@ class ParserBackslashSuite extends munit.FunSuite with ParserHelper:
   check("\\x4g", "", BoostRegex())(Sequence(Backslash(Escape(Hex1, 0x04)), Literal('g')))
   error("\\x", "", BoostRegex())("Invalid backslash escape at 2")
   // `char` reads a number as `std::istream` does, and its `\x{...}` is at most `\x{7f}`, since `char` is signed.
-  checkPrinted("\\x{ +41}\\x 41\\x{0x41}\\x{0X41}\\x80", "\\x{41}\\x041\\x{41}\\x{41}\\x80", "", BoostRegex()):
+  checkSameTree("\\x{ +41}\\x 41\\x{0x41}\\x{0X41}\\x80", "\\x{41}\\x041\\x{41}\\x{41}\\x80", "", BoostRegex()):
     Sequence(
       Backslash(Escape(HexBracket, 0x41)),
       Backslash(Escape(Hex2, 0x04)),
@@ -703,7 +703,7 @@ class ParserBackslashSuite extends munit.FunSuite with ParserHelper:
   error("\\x-1", "", BoostRegex())("Invalid backslash escape at 2")
   error("\\x{80}", "", BoostRegex())("Code point too large at 3")
   // `u32regex` reads the digits of Unicode (e.g. the fullwidth `\uff21`), and a code point up to `INT32_MAX`.
-  checkPrinted(
+  checkSameTree(
     "\\x{100}\\x{\uff21\uff22}\\x{\uff41\uff42}\\x{7fffffff}",
     "\\x{100}\\x{AB}\\x{AB}\\x{7FFFFFFF}",
     "",
@@ -719,7 +719,7 @@ class ParserBackslashSuite extends munit.FunSuite with ParserHelper:
   error("\\x{\uff47}", "", U32Regex)("Invalid backslash escape at 3")
   error("\\x{80000000}", "", U32Regex)("Code point too large at 3")
   // `\0` reads at most three octal digits after it, and the others are back-references of one digit.
-  checkPrinted("\\0\\0123\\0128", "\\0000\\0123\\00128", "", BoostRegex()):
+  checkSameTree("\\0\\0123\\0128", "\\0000\\0123\\00128", "", BoostRegex()):
     Sequence(
       Backslash(Escape(BareOctal, 0)),
       Backslash(Escape(BareOctal, 0x53)),
@@ -746,7 +746,7 @@ class ParserBackslashSuite extends munit.FunSuite with ParserHelper:
       Backslash(EscapeBackReference(KBackReference(Curly), NamedReference("")))
     )
   // `\g{-0}` refers to the next group, and `char` reads a number as `std::istream` does.
-  checkPrinted("\\g{-0}\\g 1\\k{+2}\\g- 1", "\\g{-0}\\g1\\k{2}\\g-1", "", BoostRegex()):
+  checkSameTree("\\g{-0}\\g 1\\k{+2}\\g- 1", "\\g{-0}\\g1\\k{2}\\g-1", "", BoostRegex()):
     Sequence(
       Backslash(EscapeBackReference(GBackReference(Curly), RelativeReference(1))),
       Backslash(EscapeBackReference(GBackReference(Bare), IndexedReference(1))),

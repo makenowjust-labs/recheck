@@ -1,14 +1,13 @@
 package codes.quine.labs.resyntax.parser
 import codes.quine.labs.resyntax.ast.AssertKind.*
 import codes.quine.labs.resyntax.ast.BackslashKind.*
-import codes.quine.labs.resyntax.ast.ClassItemData.*
 import codes.quine.labs.resyntax.ast.CommandKind.InlineFlag
 import codes.quine.labs.resyntax.ast.EscapeClassKind.*
 import codes.quine.labs.resyntax.ast.EscapeStyle.*
+import codes.quine.labs.resyntax.ast.ExpectedNodes.*
 import codes.quine.labs.resyntax.ast.FlagSet
 import codes.quine.labs.resyntax.ast.FlagSetDiff
 import codes.quine.labs.resyntax.ast.NodeData
-import codes.quine.labs.resyntax.ast.NodeData.*
 import codes.quine.labs.resyntax.ast.QuoteLiteral.*
 import codes.quine.labs.resyntax.ast.SourceLocation
 import codes.quine.labs.resyntax.dialect.Dialect.*
@@ -72,69 +71,67 @@ class ParserClassSuite extends munit.FunSuite with ParserHelper:
     Class(false, ClassUnion(ClassBackslashValue(Unknown('g')), ClassBackslashValue(Unknown('k'))))
   )
   // Perl's lexer applies the case commands of a regex literal to its text, even inside a class.
-  checkPrinted("[\\Ux\\Ey]", "[Xy]", "", Perl())(Class(false, ClassUnion(ClassLiteral('X'), ClassLiteral('y'))))
-  checkPrinted("[\\Qa-c\\E]", "[a\\-c]", "", Perl()):
+  checkSameTree("[\\Ux\\Ey]", "[Xy]", "", Perl())(Class(false, ClassUnion(ClassLiteral('X'), ClassLiteral('y'))))
+  checkSameTree("[\\Qa-c\\E]", "[a\\-c]", "", Perl()):
     Class(false, ClassUnion(ClassLiteral('a'), ClassBackslashValue(Unknown('-')), ClassLiteral('c')))
-  checkPrinted("[\\Ux\\Q.\\E\\E]", "[X\\.]", "", Perl()):
+  checkSameTree("[\\Ux\\Q.\\E\\E]", "[X\\.]", "", Perl()):
     Class(false, ClassUnion(ClassLiteral('X'), ClassBackslashValue(Escape(Single('.'), '.'))))
   // `\u` and `\l` change only the next character.
-  checkPrinted("[\\uA]", "[A]", "", Perl())(Class(false, ClassLiteral('A')))
-  checkPrinted("[\\lAB]", "[aB]", "", Perl())(Class(false, ClassUnion(ClassLiteral('a'), ClassLiteral('B'))))
-  checkPrinted("[A-\\uz]", "[A-Z]", "", Perl())(Class(false, ClassRange(ClassLiteral('A'), ClassLiteral('Z'))))
-  checkPrinted("[\\u0100-\\uffff]", "[0100-Ffff]", "", Perl()):
+  checkSameTree("[\\uA]", "[A]", "", Perl())(Class(false, ClassLiteral('A')))
+  checkSameTree("[\\lAB]", "[aB]", "", Perl())(Class(false, ClassUnion(ClassLiteral('a'), ClassLiteral('B'))))
+  checkSameTree("[A-\\uz]", "[A-Z]", "", Perl())(Class(false, ClassRange(ClassLiteral('A'), ClassLiteral('Z'))))
+  checkSameTree("[\\u0100-\\uffff]", "[0100-Ffff]", "", Perl()):
     val range = ClassRange(ClassLiteral('0'), ClassLiteral('F'))
     Class(false, ClassUnion(("010".map(ClassLiteral(_)) :+ range) ++ "fff".map(ClassLiteral(_))*))
-  checkPrinted("[A-\\LZ\\E]", "[A-z]", "", Perl())(Class(false, ClassRange(ClassLiteral('A'), ClassLiteral('z'))))
-  checkPrinted("[\\Ua\\E-z]", "[A-z]", "", Perl())(Class(false, ClassRange(ClassLiteral('A'), ClassLiteral('z'))))
-  checkPrinted("[\\Ua-z]", "[A-Z]", "", Perl())(Class(false, ClassRange(ClassLiteral('A'), ClassLiteral('Z'))))
-  checkPrinted("[A-\\Lz]", "[A-z]", "", Perl())(Class(false, ClassRange(ClassLiteral('A'), ClassLiteral('z'))))
-  checkPrinted("[A-\\LZ]", "[A-z]", "", Perl())(Class(false, ClassRange(ClassLiteral('A'), ClassLiteral('z'))))
-  checkPrinted("[A\\L-z]", "[A-z]", "", Perl())(Class(false, ClassRange(ClassLiteral('A'), ClassLiteral('z'))))
-  checkPrinted("[\\Ua\\Lb\\E]", "[Ab]", "", Perl())(Class(false, ClassUnion(ClassLiteral('A'), ClassLiteral('b'))))
-  checkPrinted("[\\Ux\\Q\\Ey\\E]", "[XY]", "", Perl())(Class(false, ClassUnion(ClassLiteral('X'), ClassLiteral('Y'))))
+  checkSameTree("[A-\\LZ\\E]", "[A-z]", "", Perl())(Class(false, ClassRange(ClassLiteral('A'), ClassLiteral('z'))))
+  checkSameTree("[\\Ua\\E-z]", "[A-z]", "", Perl())(Class(false, ClassRange(ClassLiteral('A'), ClassLiteral('z'))))
+  checkSameTree("[\\Ua-z]", "[A-Z]", "", Perl())(Class(false, ClassRange(ClassLiteral('A'), ClassLiteral('Z'))))
+  checkSameTree("[A-\\Lz]", "[A-z]", "", Perl())(Class(false, ClassRange(ClassLiteral('A'), ClassLiteral('z'))))
+  checkSameTree("[A-\\LZ]", "[A-z]", "", Perl())(Class(false, ClassRange(ClassLiteral('A'), ClassLiteral('z'))))
+  checkSameTree("[A\\L-z]", "[A-z]", "", Perl())(Class(false, ClassRange(ClassLiteral('A'), ClassLiteral('z'))))
+  checkSameTree("[\\Ua\\Lb\\E]", "[Ab]", "", Perl())(Class(false, ClassUnion(ClassLiteral('A'), ClassLiteral('b'))))
+  checkSameTree("[\\Ux\\Q\\Ey\\E]", "[XY]", "", Perl())(Class(false, ClassUnion(ClassLiteral('X'), ClassLiteral('Y'))))
   error("[a\\U-z]", "", Perl())("Out of order class range at 1")
   error("[a-\\Uz]", "", Perl())("Out of order class range at 1")
-  checkPrinted("[\\E]a]", "[]a]", "", Perl())(Class(false, ClassUnion(ClassLiteral(']'), ClassLiteral('a'))))
+  checkSameTree("[\\E]a]", "[]a]", "", Perl())(Class(false, ClassUnion(ClassLiteral(']'), ClassLiteral('a'))))
   error("[\\E]", "", Perl())("Unclosed ']' at 4")
   error("[\\Q]", "", Perl())("Unclosed ']' at 4")
   // Java and PCRE read `\Q...\E` as the regex syntax, whose characters are literals.
-  checkParsed("[\\Qa]\\E]", "", Java, PCRE)(Class(false, ClassUnion(ClassLiteral('a'), ClassLiteral(']'))))
-  checkParsed("[\\Q]\\E]", "", Java, PCRE)(Class(false, ClassLiteral(']')))
+  check("[\\Qa]\\E]", "", Java, PCRE)(Class(false, ClassUnion(ClassLiteral('a'), ClassLiteral(']'))))
+  check("[\\Q]\\E]", "", Java, PCRE)(Class(false, ClassLiteral(']')))
   // A character of a quote is an end of a range.
-  checkPrinted("[a-\\Qz\\E]", "[a-z]", "", Java, PCRE, Perl())(
+  checkSameTree("[a-\\Qz\\E]", "[a-z]", "", Java, PCRE, Perl())(
     Class(false, ClassRange(ClassLiteral('a'), ClassLiteral('z')))
   )
-  checkPrinted("[\\Qa\\E-z]", "[a-z]", "", Java, PCRE, Perl())(
+  checkSameTree("[\\Qa\\E-z]", "[a-z]", "", Java, PCRE, Perl())(
     Class(false, ClassRange(ClassLiteral('a'), ClassLiteral('z')))
   )
   test("Parser.parse: a range between quotes is from its begin to its end, and the commands are trivia"):
     for dialect <- Seq(Java, Perl()) do
-      val flagSet = FlagSet.parse("", dialect)
-      val s = "[\\Qa\\E-\\Qz\\E]"
-      val range = Parser.parse(s, flagSet, dialect, Parser.determineUnitMode(s, flagSet, dialect)).child(0)
+      val range = parse("[\\Qa\\E-\\Qz\\E]", "", dialect).root.child(0)
       assertEquals(
         (range.child(0).loc, range.child(1).loc, range.loc),
         (SourceLocation(3, 4), SourceLocation(9, 10), SourceLocation(3, 10))
       )
-  checkPrinted("[\\Qxy\\E-\\Qza\\E]", "[xy-za]", "", Java, PCRE, Perl()):
+  checkSameTree("[\\Qxy\\E-\\Qza\\E]", "[xy-za]", "", Java, PCRE, Perl()):
     Class(false, ClassUnion(ClassLiteral('x'), ClassRange(ClassLiteral('y'), ClassLiteral('z')), ClassLiteral('a')))
   error("[\\Qxz\\E-y]", "", Java, PCRE)("Out of order class range at 4")
   error("[\\Qxz\\E-y]", "", Perl())("Out of order class range at 4")
-  checkPrinted("[a-\\Q\\Ez]", "[a-z]", "", Java, PCRE, Perl()):
+  checkSameTree("[a-\\Q\\Ez]", "[a-z]", "", Java, PCRE, Perl()):
     Class(false, ClassRange(ClassLiteral('a'), ClassLiteral('z')))
-  checkPrinted("[a-\\Q\\E]", "[a-]", "", Java, PCRE)(Class(false, ClassUnion(ClassLiteral('a'), ClassLiteral('-'))))
-  checkPrinted("[\\Q\\E-z]", "[-z]", "", Java, PCRE)(Class(false, ClassUnion(ClassLiteral('-'), ClassLiteral('z'))))
+  checkSameTree("[a-\\Q\\E]", "[a-]", "", Java, PCRE)(Class(false, ClassUnion(ClassLiteral('a'), ClassLiteral('-'))))
+  checkSameTree("[\\Q\\E-z]", "[-z]", "", Java, PCRE)(Class(false, ClassUnion(ClassLiteral('-'), ClassLiteral('z'))))
   // A quote next to a hyphen that makes no range is its characters.
-  checkPrinted("[\\Qab\\E-\\Q\\E]", "[ab-]", "", Java, PCRE):
+  checkSameTree("[\\Qab\\E-\\Q\\E]", "[ab-]", "", Java, PCRE):
     Class(false, ClassUnion(ClassLiteral('a'), ClassLiteral('b'), ClassLiteral('-')))
-  checkPrinted("[\\w-\\Qab\\E]", "[\\w-ab]", "", Java):
+  checkSameTree("[\\w-\\Qab\\E]", "[\\w-ab]", "", Java):
     Class(false, ClassUnion(ClassBackslashClass(Word), ClassLiteral('-'), ClassLiteral('a'), ClassLiteral('b')))
-  checkPrinted("[a\\Q\\E-z]", "[a-z]", "", Java, PCRE, Perl()):
+  checkSameTree("[a\\Q\\E-z]", "[a-z]", "", Java, PCRE, Perl()):
     Class(false, ClassRange(ClassLiteral('a'), ClassLiteral('z')))
-  checkParsed("[\\Q\\E]a]", "", Java, PCRE)(Class(false, ClassUnion(ClassLiteral(']'), ClassLiteral('a'))))
-  checkParsed("[\\Q\\E \\Q\\E]]", "x", Java)(Class(false, ClassLiteral(']')))
-  checkPrinted("[a\\Q\\E -z]", "[a-z]", "x", Java)(Class(false, ClassRange(ClassLiteral('a'), ClassLiteral('z'))))
-  checkPrinted("[a\\Q\\E b]", "[ab]", "x", Java)(Class(false, ClassUnion(ClassLiteral('a'), ClassLiteral('b'))))
+  check("[\\Q\\E]a]", "", Java, PCRE)(Class(false, ClassUnion(ClassLiteral(']'), ClassLiteral('a'))))
+  check("[\\Q\\E \\Q\\E]]", "x", Java)(Class(false, ClassLiteral(']')))
+  checkSameTree("[a\\Q\\E -z]", "[a-z]", "x", Java)(Class(false, ClassRange(ClassLiteral('a'), ClassLiteral('z'))))
+  checkSameTree("[a\\Q\\E b]", "[ab]", "x", Java)(Class(false, ClassUnion(ClassLiteral('a'), ClassLiteral('b'))))
   error("[\\Q\\E]", "", Java, PCRE)("Unclosed ']' at 6")
   // A pattern from a runtime string reads the commands as letters, which the regex engine passes through.
   checkPerlString("[\\Ua-z]", "")(
@@ -257,36 +254,36 @@ class ParserClassSuite extends munit.FunSuite with ParserHelper:
         ClassNest(false, ClassRange(ClassLiteral('a'), ClassLiteral('c')))
       )
     )
-  checkPrinted("[a b]", "[ab]", "x", Java)(Class(false, ClassUnion(ClassLiteral('a'), ClassLiteral('b'))))
+  checkSameTree("[a b]", "[ab]", "x", Java)(Class(false, ClassUnion(ClassLiteral('a'), ClassLiteral('b'))))
   check("[a b]", "x", DotNet, PCRE, Perl(), Python(), Ruby()):
     Class(false, ClassUnion(ClassLiteral('a'), ClassLiteral(' '), ClassLiteral('b')))
   // The blanks in a range and in `&&` are not kept.
-  checkPrinted("[a - z]", "[a-z]", "x", Java)(Class(false, ClassRange(ClassLiteral('a'), ClassLiteral('z'))))
-  checkPrinted("[a#x\nb]", "[ab]", "x", Java)(Class(false, ClassUnion(ClassLiteral('a'), ClassLiteral('b'))))
-  checkParsed("[ ]]", "x", Java)(Class(false, ClassLiteral(']')))
+  checkSameTree("[a - z]", "[a-z]", "x", Java)(Class(false, ClassRange(ClassLiteral('a'), ClassLiteral('z'))))
+  checkSameTree("[a#x\nb]", "[ab]", "x", Java)(Class(false, ClassUnion(ClassLiteral('a'), ClassLiteral('b'))))
+  check("[ ]]", "x", Java)(Class(false, ClassLiteral(']')))
   error("[ ]", "x", Java)("Unclosed ']' at 3")
   error("[a- ]", "x", Java)("Out of order class range at 1")
   // Java reads `^` only right after `[`, and skips whitespace and comments in `&&` (checked with Java).
-  checkParsed("[ ^a]", "x", Java)(Class(false, ClassUnion(ClassLiteral('^'), ClassLiteral('a'))))
-  checkPrinted("[a& #c\n&b]", "[a&&b]", "x", Java):
+  check("[ ^a]", "x", Java)(Class(false, ClassUnion(ClassLiteral('^'), ClassLiteral('a'))))
+  checkSameTree("[a& #c\n&b]", "[a&&b]", "x", Java):
     Class(false, ClassIntersection(ClassLiteral('a'), ClassLiteral('b')))
-  checkPrinted("[a && b]", "[a&&b]", "x", Java)(Class(false, ClassIntersection(ClassLiteral('a'), ClassLiteral('b'))))
+  checkSameTree("[a && b]", "[a&&b]", "x", Java)(Class(false, ClassIntersection(ClassLiteral('a'), ClassLiteral('b'))))
   error("[ && ]", "x", Java)("Invalid class set operation at 1")
   // Java drops the `&` of `[a& b]` and rejects `[a- [b]]`, which recheck does not reproduce.
-  checkPrinted("[a& b]", "[a&b]", "x", Java):
+  checkSameTree("[a& b]", "[a&b]", "x", Java):
     Class(false, ClassUnion(ClassLiteral('a'), ClassLiteral('&'), ClassLiteral('b')))
-  checkPrinted("[a- [b]]", "[a-[b]]", "x", Java):
+  checkSameTree("[a- [b]]", "[a-[b]]", "x", Java):
     Class(false, ClassUnion(ClassLiteral('a'), ClassLiteral('-'), ClassNest(false, ClassLiteral('b'))))
   // PCRE's and Perl's `xx` skip only U+0009 and U+0020 in a class, also before `^`, and a single `x` turns `xx` off
   // (checked with PHP with PCRE2 and Perl).
-  checkPrinted("[a \tb]", "[ab]", "xx", Perl())(Class(false, ClassUnion(ClassLiteral('a'), ClassLiteral('b'))))
+  checkSameTree("[a \tb]", "[ab]", "xx", Perl())(Class(false, ClassUnion(ClassLiteral('a'), ClassLiteral('b'))))
   check("[a\n#b]", "xx", Perl()):
     Class(false, ClassUnion(ClassLiteral('a'), ClassLiteral('\n'), ClassLiteral('#'), ClassLiteral('b')))
-  checkPrinted("[ ^ a - c ]", "[^a-c]", "xx", Perl())(Class(true, ClassRange(ClassLiteral('a'), ClassLiteral('c'))))
-  checkPrinted("[a- ]", "[a-]", "xx", Perl())(Class(false, ClassUnion(ClassLiteral('a'), ClassLiteral('-'))))
-  checkPrinted("[ ]a]", "[]a]", "xx", Perl())(Class(false, ClassUnion(ClassLiteral(']'), ClassLiteral('a'))))
+  checkSameTree("[ ^ a - c ]", "[^a-c]", "xx", Perl())(Class(true, ClassRange(ClassLiteral('a'), ClassLiteral('c'))))
+  checkSameTree("[a- ]", "[a-]", "xx", Perl())(Class(false, ClassUnion(ClassLiteral('a'), ClassLiteral('-'))))
+  checkSameTree("[ ]a]", "[]a]", "xx", Perl())(Class(false, ClassUnion(ClassLiteral(']'), ClassLiteral('a'))))
   error("[ ]", "xx", Perl())("Unclosed ']' at 3")
-  checkPrinted("(?xx)[a b]", "(?xx)[ab]", "", PCRE, Perl()):
+  checkSameTree("(?xx)[a b]", "(?xx)[ab]", "", PCRE, Perl()):
     Sequence(
       Command(InlineFlag(FlagSetDiff(FlagSet(verbose = true, verboseMore = true), None))),
       Class(false, ClassUnion(ClassLiteral('a'), ClassLiteral('b')))
@@ -420,7 +417,7 @@ class ParserClassSuite extends munit.FunSuite with ParserHelper:
   error("[^a\\q{bc}]", "v", JavaScript)("Negated class may contain strings at 0")
   error("[^\\q{bc}--a]", "v", JavaScript)("Negated class may contain strings at 0")
   // PCRE ignores `\E` without `\Q` also in a class.
-  checkPrinted("[a\\Eb]", "[ab]", "", PCRE)(Class(false, ClassUnion(ClassLiteral('a'), ClassLiteral('b'))))
+  checkSameTree("[a\\Eb]", "[ab]", "", PCRE)(Class(false, ClassUnion(ClassLiteral('a'), ClassLiteral('b'))))
 
   // python-regex's classes (`parse_set` of `_regex_core.py`), whose `V1` has the set operators and nested classes.
   check("[a-\\d]", "", PythonRegex()):
@@ -470,7 +467,7 @@ class ParserClassSuite extends munit.FunSuite with ParserHelper:
   )
   check("[a[^b]]", "V1", PythonRegex())(Class(false, ClassUnion(ClassLiteral('a'), ClassNest(true, ClassLiteral('b')))))
   // A nested class of one character is an end of a range, which the AST keeps as the character.
-  checkPrinted("[a-[c]]", "[a-c]", "V1", PythonRegex())(Class(false, ClassRange(ClassLiteral('a'), ClassLiteral('c'))))
+  checkSameTree("[a-[c]]", "[a-c]", "V1", PythonRegex())(Class(false, ClassRange(ClassLiteral('a'), ClassLiteral('c'))))
   check("[a-c--e]", "V1", PythonRegex()):
     Class(false, ClassDiff(ClassRange(ClassLiteral('a'), ClassLiteral('c')), ClassLiteral('e')))
   check("[--a]", "V1", PythonRegex())(Class(false, ClassRange(ClassLiteral('-'), ClassLiteral('a'))))
@@ -493,7 +490,7 @@ class ParserClassSuite extends munit.FunSuite with ParserHelper:
   check("[]a]", "", ICU)(Class(false, ClassUnion(ClassLiteral(']'), ClassLiteral('a'))))
   check("[^]a]", "", ICU)(Class(true, ClassUnion(ClassLiteral(']'), ClassLiteral('a'))))
   // The AST does not keep an empty `\Q\E`, as the blanks before `]` and `^`.
-  checkPrinted("[\\Q\\E]]", "[]]", "", ICU)(Class(false, ClassLiteral(']')))
+  checkSameTree("[\\Q\\E]]", "[]]", "", ICU)(Class(false, ClassLiteral(']')))
   error("[]", "", ICU)("Unclosed ']' at 2")
   check("[a-]", "", ICU)(Class(false, ClassUnion(ClassLiteral('a'), ClassLiteral('-'))))
   check("[-a]", "", ICU)(Class(false, ClassUnion(ClassLiteral('-'), ClassLiteral('a'))))
@@ -555,7 +552,7 @@ class ParserClassSuite extends munit.FunSuite with ParserHelper:
   // ICU's `[:name:]` is a property, also out of a class.
   check("[:Letter:]", "", ICU)(Class(false, ClassPOSIX(false, "Letter")))
   check("[[:^gc=L:]]", "", ICU)(Class(false, ClassNest(false, ClassPOSIX(true, "gc=L"))))
-  checkPrinted("[ :L :]", "[:L:]", "x", ICU)(Class(false, ClassPOSIX(false, "L")))
+  checkSameTree("[ :L :]", "[:L:]", "x", ICU)(Class(false, ClassPOSIX(false, "L")))
   check("[:a]", "", ICU)(Class(false, ClassUnion(ClassLiteral(':'), ClassLiteral('a'))))
   check("[:a:b]", "", ICU):
     Class(false, ClassUnion(ClassLiteral(':'), ClassLiteral('a'), ClassLiteral(':'), ClassLiteral('b')))
@@ -587,10 +584,10 @@ class ParserClassSuite extends munit.FunSuite with ParserHelper:
     )
   check("[\\N{x}-z]", "", ICU):
     Class(false, ClassUnion(ClassBackslashClass(CharName("x")), ClassLiteral('-'), ClassLiteral('z')))
-  checkParsed("[\\Qa-c\\E]", "", ICU)(Class(false, ClassUnion("a-c".map(c => ClassLiteral(c))*)))
-  checkPrinted("[\\Q]\\E]", "[]]", "", ICU)(Class(false, ClassLiteral(']')))
+  check("[\\Qa-c\\E]", "", ICU)(Class(false, ClassUnion("a-c".map(c => ClassLiteral(c))*)))
+  checkSameTree("[\\Q]\\E]", "[]]", "", ICU)(Class(false, ClassLiteral(']')))
   // A quote of more than one character at an end of a range is the characters.
-  checkPrinted("[\\Qab\\E-c]", "[ab-c]", "", ICU):
+  checkSameTree("[\\Qab\\E-c]", "[ab-c]", "", ICU):
     Class(false, ClassUnion(ClassLiteral('a'), ClassRange(ClassLiteral('b'), ClassLiteral('c'))))
   error("[\\Qa", "", ICU)("Unclosed ']' at 4")
   error("[\\", "", ICU)("Invalid backslash escape at 1")
@@ -599,8 +596,8 @@ class ParserClassSuite extends munit.FunSuite with ParserHelper:
   check("[a-\\x{63}]", "", ICU):
     Class(false, ClassRange(ClassLiteral('a'), ClassBackslashValue(Escape(HexBracket, 'c'))))
   check("[a-\\y]", "", ICU)(Class(false, ClassRange(ClassLiteral('a'), ClassBackslashValue(Unknown('y')))))
-  checkPrinted("[a-\\Qc\\E]", "[a-c]", "", ICU)(Class(false, ClassRange(ClassLiteral('a'), ClassLiteral('c'))))
-  checkPrinted("[a-\\N{x}]", "[a\\N{x}]", "", ICU):
+  checkSameTree("[a-\\Qc\\E]", "[a-c]", "", ICU)(Class(false, ClassRange(ClassLiteral('a'), ClassLiteral('c'))))
+  checkSameTree("[a-\\N{x}]", "[a\\N{x}]", "", ICU):
     Class(false, ClassUnion(ClassLiteral('a'), ClassBackslashClass(CharName("x"))))
   check("[a&-c]", "", ICU)(
     Class(false, ClassUnion(ClassLiteral('a'), ClassRange(ClassLiteral('&'), ClassLiteral('c'))))
@@ -610,7 +607,9 @@ class ParserClassSuite extends munit.FunSuite with ParserHelper:
   error("[c-a]", "", ICU)("Out of order class range at 1")
   error("[a-", "", ICU)("Unclosed ']' at 3")
   error("[a", "", ICU)("Unclosed ']' at 2")
-  checkPrinted("[a - c # comment\n]", "[a-c]", "x", ICU)(Class(false, ClassRange(ClassLiteral('a'), ClassLiteral('c'))))
+  checkSameTree("[a - c # comment\n]", "[a-c]", "x", ICU)(
+    Class(false, ClassRange(ClassLiteral('a'), ClassLiteral('c')))
+  )
 
   // Boost.Regex's escape in a class is a class of its letter or a character.
   check("[\\d\\L\\V\\v\\b\\pL\\Q\\E\\R\\k]", "", BoostRegex()):

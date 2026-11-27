@@ -3,11 +3,10 @@ package build
 
 import codes.quine.labs.resyntax.ast.BackslashKind.EscapeClass
 import codes.quine.labs.resyntax.ast.BacktrackStrategy
-import codes.quine.labs.resyntax.ast.ClassItemData
 import codes.quine.labs.resyntax.ast.EscapeClassKind.CharName
 import codes.quine.labs.resyntax.ast.EscapeClassKind.NamedList
+import codes.quine.labs.resyntax.ast.ExpectedNodes
 import codes.quine.labs.resyntax.ast.FlagSet
-import codes.quine.labs.resyntax.ast.NodeData
 import codes.quine.labs.resyntax.charset.CaseMapping
 import codes.quine.labs.resyntax.charset.CharSet
 import codes.quine.labs.resyntax.charset.ClassSet
@@ -33,8 +32,7 @@ class IRCharResolverSuite extends munit.FunSuite:
 
   def build(s: String, flags: String, dialect: Dialect): IRPattern =
     val flagSet = FlagSet.parse(flags, dialect)
-    val mode = Parser.determineUnitMode(s, flagSet, dialect)
-    IRBuilder.build(Parser.parse(s, flagSet, dialect, mode), flagSet, dialect, mode)
+    IRBuilder.build(Parser.parse(s, flagSet, dialect), flagSet, dialect)
 
   def of(s: String): CharSet = CharSet.of(UnitMode.CodePoint.decode(s).iterator.toSeq*)
 
@@ -915,9 +913,9 @@ class IRCharResolverSuite extends munit.FunSuite:
     assertEquals(strip(build("İ", "iV1", PR).node.data), Chars(of("iİ")))
   // python-regex's `\N{...}` and `\L<...>` need the tables that recheck does not have.
   check("\\N{LATIN SMALL LETTER A}", "", PR)(
-    Unsupported(NodeData.Backslash(EscapeClass(CharName("LATIN SMALL LETTER A"))))
+    Unsupported(ExpectedNodes.Backslash(EscapeClass(CharName("LATIN SMALL LETTER A"))))
   )
-  check("\\L<x>", "", PR)(Unsupported(NodeData.Backslash(EscapeClass(NamedList("x")))))
+  check("\\L<x>", "", PR)(Unsupported(ExpectedNodes.Backslash(EscapeClass(NamedList("x")))))
 
   // ICU folds literals and back-references to several characters, but not classes.
   check("ß", "i", ICU)(sharpS)
@@ -984,12 +982,15 @@ class IRCharResolverSuite extends munit.FunSuite:
   chars("\\p{Lt}", "i", BoostU32)(CaseMapping.SimpleFold.preimage(gc("Lt")))
   chars("\\p{Lu}", "i", BoostU32)(CaseMapping.SimpleFold.preimage(gc("L")).intersect(Scalars))
   // Collation is unsupported: the collating elements, the equivalence classes, and the ranges with `c` (`collate`).
-  check("[[.a.]]", "", BoostRegex())(Unsupported(NodeData.Class(false, ClassItemData.ClassCollatingElement("a"))))
-  check("[[=a=]]", "", BoostRegex())(Unsupported(NodeData.Class(false, ClassItemData.ClassEquivalence("a"))))
+  check("[[.a.]]", "", BoostRegex())(Unsupported(ExpectedNodes.Class(false, ExpectedNodes.ClassCollatingElement("a"))))
+  check("[[=a=]]", "", BoostRegex())(Unsupported(ExpectedNodes.Class(false, ExpectedNodes.ClassEquivalence("a"))))
   check("[a-c]", "c", BoostRegex())(
     Unsupported(
-      NodeData.Class(false, ClassItemData.ClassRange(ClassItemData.ClassLiteral('a'), ClassItemData.ClassLiteral('c')))
+      ExpectedNodes.Class(
+        false,
+        ExpectedNodes.ClassRange(ExpectedNodes.ClassLiteral('a'), ExpectedNodes.ClassLiteral('c'))
+      )
     )
   )
   chars("[ac]", "c", BoostRegex())(of("ac"))
-  check("\\N{space}", "", BoostRegex())(Unsupported(NodeData.Backslash(EscapeClass(CharName("space")))))
+  check("\\N{space}", "", BoostRegex())(Unsupported(ExpectedNodes.Backslash(EscapeClass(CharName("space")))))

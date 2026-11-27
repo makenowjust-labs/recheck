@@ -370,7 +370,8 @@ private[vm] class ProgramBuilder(
         buildAlternatives(strings ++ chars)
       case IRNodeData.BackReference(indices, equivalence, folding) =>
         emitRead(ReadKind.Ref(indices, pattern.backReference, equivalence, folding), node.loc.toOption)
-      case IRNodeData.Unsupported(_) => throw new UnsupportedException(node.unsupportedMessage)
+      case IRNodeData.Unsupported(_) | IRNodeData.UnsupportedFlag(_) =>
+        throw new UnsupportedException(node.unsupportedMessage)
 
   /** Returns the read kind of a set of a character node. */
   def readKind(set: CharSet): ReadKind =

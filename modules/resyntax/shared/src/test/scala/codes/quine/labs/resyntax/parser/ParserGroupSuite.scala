@@ -3,12 +3,12 @@ package codes.quine.labs.resyntax.parser
 import codes.quine.labs.resyntax.ast.AssertNameStyle.*
 import codes.quine.labs.resyntax.ast.CommandKind
 import codes.quine.labs.resyntax.ast.CommandKind.*
+import codes.quine.labs.resyntax.ast.ExpectedNodes.*
 import codes.quine.labs.resyntax.ast.FlagSet
 import codes.quine.labs.resyntax.ast.FlagSetDiff
 import codes.quine.labs.resyntax.ast.GroupKind
 import codes.quine.labs.resyntax.ast.GroupKind.*
 import codes.quine.labs.resyntax.ast.NameStyle.*
-import codes.quine.labs.resyntax.ast.NodeData.*
 import codes.quine.labs.resyntax.dialect.Dialect.*
 
 class ParserGroupSuite extends munit.FunSuite with ParserHelper:
@@ -59,8 +59,8 @@ class ParserGroupSuite extends munit.FunSuite with ParserHelper:
   error("(?<\u00e9>a)", "", Perl(utf8 = false))("Invalid identifier at 3")
   check("(?<\ud835\udc65>a)", "", Perl())(Group(NamedCapture(Angle, "\ud835\udc65"), Literal('a')))
   // The escapes in a group name are not kept.
-  checkPrinted("(?<\\u{41}\\u0042>a)", "(?<AB>a)", "", JavaScript)(Group(NamedCapture(Angle, "AB"), Literal('a')))
-  checkPrinted("(?<\\ud835\\udc65>a)", "(?<\ud835\udc65>a)", "", JavaScript):
+  checkSameTree("(?<\\u{41}\\u0042>a)", "(?<AB>a)", "", JavaScript)(Group(NamedCapture(Angle, "AB"), Literal('a')))
+  checkSameTree("(?<\\ud835\\udc65>a)", "(?<\ud835\udc65>a)", "", JavaScript):
     Group(NamedCapture(Angle, "\ud835\udc65"), Literal('a'))
   error("(?<\\u0031>a)", "", JavaScript)("Invalid identifier at 3")
   check("(?<a-b>a)", "", Ruby())(Group(NamedCapture(Angle, "a-b"), Literal('a')))
@@ -108,18 +108,18 @@ class ParserGroupSuite extends munit.FunSuite with ParserHelper:
   check("(a)", "", All*)(Group(IndexedCapture, Literal('a')))
 
   // Java skips whitespace and comments in a group's opening except right after `(?` (checked with Java).
-  checkPrinted("( a)", "(a)", "x", Java)(Group(IndexedCapture, Literal('a')))
-  checkPrinted("( |^)", "(|^)", "x", Java)(Group(IndexedCapture, Disjunction(Sequence(), Caret())))
-  checkPrinted("(#c\n)", "()", "x", Java)(Group(IndexedCapture, Sequence()))
-  checkPrinted("( ?:a)", "(?:a)", "x", Java)(Group(NonCapture, Literal('a')))
+  checkSameTree("( a)", "(a)", "x", Java)(Group(IndexedCapture, Literal('a')))
+  checkSameTree("( |^)", "(|^)", "x", Java)(Group(IndexedCapture, Disjunction(Sequence(), Caret())))
+  checkSameTree("(#c\n)", "()", "x", Java)(Group(IndexedCapture, Sequence()))
+  checkSameTree("( ?:a)", "(?:a)", "x", Java)(Group(NonCapture, Literal('a')))
   check("(? :a)", "x", Java)(Group(GroupKind.InlineFlag(FlagSetDiff(FlagSet(), None)), Literal('a')))
-  checkPrinted("(?#c\n:a)", "(? :a)", "x", Java)(
+  checkSameTree("(?#c\n:a)", "(? :a)", "x", Java)(
     Group(GroupKind.InlineFlag(FlagSetDiff(FlagSet(), None)), Literal('a'))
   )
   error("(? =a)", "x", Java)("Invalid flag at 3")
   error("(?#x)", "", Java)("Invalid flag at 2")
-  checkPrinted("(?< =a)", "(?<=a)", "x", Java)(Group(PositiveLookBehind(Symbolic), Literal('a')))
-  checkPrinted("(?<n #c\na >a)", "(?<na>a)", "x", Java)(Group(NamedCapture(Angle, "na"), Literal('a')))
+  checkSameTree("(?< =a)", "(?<=a)", "x", Java)(Group(PositiveLookBehind(Symbolic), Literal('a')))
+  checkSameTree("(?<n #c\na >a)", "(?<na>a)", "x", Java)(Group(NamedCapture(Angle, "na"), Literal('a')))
   error("(", "", All*)("Unclosed group at 1")
 
   error("(?Px)", "", PCRE, Python())("Invalid group at 3")
@@ -131,7 +131,7 @@ class ParserGroupSuite extends munit.FunSuite with ParserHelper:
   check("(?<x>a)(?<x>b)", "", PythonRegex()):
     Sequence(Group(NamedCapture(Angle, "x"), Literal('a')), Group(NamedCapture(Angle, "x"), Literal('b')))
   check("(?P<x>a)", "", PythonRegex())(Group(PNamedCapture("x"), Literal('a')))
-  checkPrinted("(?P <x>a)", "(?P<x>a)", "x", PythonRegex())(Group(PNamedCapture("x"), Literal('a')))
+  checkSameTree("(?P <x>a)", "(?P<x>a)", "x", PythonRegex())(Group(PNamedCapture("x"), Literal('a')))
   check("(?P=x)", "", PythonRegex())(Command(PBackReference("x")))
   check("(?P=1)", "", PythonRegex())(Command(PBackReference("1")))
   error("(?P=0)", "", PythonRegex())("Invalid identifier at 4")

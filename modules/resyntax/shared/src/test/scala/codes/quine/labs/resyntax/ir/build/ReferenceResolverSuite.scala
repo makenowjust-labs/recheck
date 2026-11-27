@@ -3,8 +3,8 @@ package build
 
 import codes.quine.labs.resyntax.ast.BackslashKind
 import codes.quine.labs.resyntax.ast.CommandKind
+import codes.quine.labs.resyntax.ast.ExpectedNodes
 import codes.quine.labs.resyntax.ast.NameStyle
-import codes.quine.labs.resyntax.ast.NodeData
 import codes.quine.labs.resyntax.ast.Reference
 import codes.quine.labs.resyntax.dialect.Dialect
 import codes.quine.labs.resyntax.dialect.Dialect.*
@@ -126,10 +126,10 @@ class ReferenceResolverSuite extends munit.FunSuite with IRHelper:
   error("(?<x>a)(?<x>b)\\g<x>", "", Ruby())("Call to a name shared by groups at 14")
   checkPattern("(?J)(?<x>a)(?<x>b)(?&x)", "", PCRE)(pattern => assertEquals(pattern.captureCount, 2))
   checkPattern("(?<x>a)(?<x>b)(?&x)", "", Perl())(pattern => assertEquals(pattern.captureCount, 2))
-  check("(?0)", "", PCRE, Perl())(Unsupported(NodeData.Command(CommandKind.IndexedCall(0))))
+  check("(?0)", "", PCRE, Perl())(Unsupported(ExpectedNodes.Command(CommandKind.IndexedCall(0))))
   check("\\g<x>(?<x>a)", "", Ruby())(
     Sequence(
-      Unsupported(NodeData.Backslash(BackslashKind.EscapeCall(NameStyle.Angle, Reference.NamedReference("x")))),
+      Unsupported(ExpectedNodes.Backslash(BackslashKind.EscapeCall(NameStyle.Angle, Reference.NamedReference("x")))),
       Capture(1, Some("x"), IRNode(char('a')))
     )
   )

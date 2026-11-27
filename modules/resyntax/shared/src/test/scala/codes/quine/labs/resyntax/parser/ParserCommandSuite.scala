@@ -3,17 +3,16 @@ import codes.quine.labs.resyntax.ast.AssertNameStyle.*
 import codes.quine.labs.resyntax.ast.BackslashKind
 import codes.quine.labs.resyntax.ast.BacktrackControlKind.*
 import codes.quine.labs.resyntax.ast.BacktrackStrategy.*
-import codes.quine.labs.resyntax.ast.ClassItemData.*
 import codes.quine.labs.resyntax.ast.CommandKind
 import codes.quine.labs.resyntax.ast.CommandKind.*
 import codes.quine.labs.resyntax.ast.ConditionalTest.*
 import codes.quine.labs.resyntax.ast.EscapeStyle
+import codes.quine.labs.resyntax.ast.ExpectedNodes.*
 import codes.quine.labs.resyntax.ast.FlagSet
 import codes.quine.labs.resyntax.ast.FlagSetDiff
 import codes.quine.labs.resyntax.ast.GroupKind
 import codes.quine.labs.resyntax.ast.GroupKind.*
 import codes.quine.labs.resyntax.ast.NameStyle.*
-import codes.quine.labs.resyntax.ast.NodeData.*
 import codes.quine.labs.resyntax.ast.Quantifier.*
 import codes.quine.labs.resyntax.ast.Reference.*
 import codes.quine.labs.resyntax.dialect.Dialect.*
@@ -107,7 +106,7 @@ class ParserCommandSuite extends munit.FunSuite with ParserHelper:
       )
     )
   // The blanks in a condition are not kept.
-  checkPrinted("(?(?C) (?!a)b)", "(?(?C)(?!a)b)", "x", PCRE):
+  checkSameTree("(?(?C) (?!a)b)", "(?(?C)(?!a)b)", "x", PCRE):
     Command(
       Conditional(
         CalloutLookAround(CommandKind.Callout, LookAround(NegativeLookAhead(Symbolic), Literal('a'))),
@@ -118,18 +117,18 @@ class ParserCommandSuite extends munit.FunSuite with ParserHelper:
   error("(?(?C1)(?:a)b)", "", PCRE)("Invalid condition at 8")
   error("(?(?C1)(?=a)b)", "", Perl())("Invalid condition at 3")
   // The group of a .NET look-ahead condition, the zeros of an index and a version's zero minor are not kept.
-  checkPrinted("(?(?:.)b)", "(?(.)b)", "", DotNet)(Command(Conditional(LookAround(Dot()), Literal('b'))))
+  checkSameTree("(?(?:.)b)", "(?(.)b)", "", DotNet)(Command(Conditional(LookAround(Dot()), Literal('b'))))
   error("(?(.)b)", "", PCRE, Perl())("Invalid condition at 3")
   check("(?(0)a)", "", DotNet)(Command(Conditional(Indexed(0), Literal('a'))))
   error("(?(0)a)", "", PCRE, Perl(), Python(), Ruby())("Invalid condition at 3")
-  checkPrinted("(?(01)a)", "(?(1)a)", "", DotNet, PCRE, Python(), Ruby()):
+  checkSameTree("(?(01)a)", "(?(1)a)", "", DotNet, PCRE, Python(), Ruby()):
     Command(Conditional(Indexed(1), Literal('a')))
   error("(?(01)a)", "", Perl())("Invalid condition at 3")
   error("(?(DEFINE)a|b)", "", PCRE, Perl())("Invalid condition at 11")
   check("(?(DEFINEx)a)", "", PCRE)(Command(Conditional(Named(Bare, "DEFINEx"), Literal('a'))))
   check("(?(Rx)a)", "", PCRE)(Command(Conditional(Named(Bare, "Rx"), Literal('a'))))
   error("(?(Rx)a)", "", Perl())("Invalid condition at 3")
-  checkPrinted("(?(VERSION>=10)a)", "(?(VERSION>=10.0)a)", "", PCRE):
+  checkSameTree("(?(VERSION>=10)a)", "(?(VERSION>=10.0)a)", "", PCRE):
     Command(Conditional(Version(lt = true, 10, 0), Literal('a')))
   error("(?(VERSION>=10.)a)", "", PCRE)("Invalid condition at 15")
   check("(?'x'a)", "", DotNet, PCRE, Perl(), Ruby())(Group(NamedCapture(Quote, "x"), Literal('a')))
@@ -154,35 +153,35 @@ class ParserCommandSuite extends munit.FunSuite with ParserHelper:
   check("(?^x)", "", PCRE, Perl())(Command(CommandKind.ResetFlag(FlagSet(verbose = true))))
   check("(?^x:a)", "", PCRE, Perl())(Group(GroupKind.ResetFlag(FlagSet(verbose = true)), Literal('a')))
   check("(?^)", "", PCRE, Perl())(Command(CommandKind.ResetFlag(FlagSet())))
-  checkPrinted("(?^aa)", "(?^a)", "", PCRE)(Command(CommandKind.ResetFlag(FlagSet(ascii = true))))
+  checkSameTree("(?^aa)", "(?^a)", "", PCRE)(Command(CommandKind.ResetFlag(FlagSet(ascii = true))))
   check("(?^aa)", "", Perl())(Command(CommandKind.ResetFlag(FlagSet(ascii = true, asciiRestrict = true))))
   error("(?^d)", "", Perl())("Invalid flag at 3")
   error("(?^-i)", "", PCRE, Perl())("Invalid group at 3")
-  checkPrinted("(?#x)", "", "", DotNet, PCRE, Perl(), Python(), Ruby())(Sequence())
-  checkPrinted("(?#x\\)y)", "", "", Python(), Ruby())(Sequence())
-  checkPrinted("(?#x)(?#y)a", "a", "", DotNet, PCRE, Perl(), Python(), Ruby())(Literal('a'))
-  checkPrinted("a(?#x)|(?#y)", "a|", "", DotNet, PCRE, Perl(), Python(), Ruby()):
+  checkSameTree("(?#x)", "", "", DotNet, PCRE, Perl(), Python(), Ruby())(Sequence())
+  checkSameTree("(?#x\\)y)", "", "", Python(), Ruby())(Sequence())
+  checkSameTree("(?#x)(?#y)a", "a", "", DotNet, PCRE, Perl(), Python(), Ruby())(Literal('a'))
+  checkSameTree("a(?#x)|(?#y)", "a|", "", DotNet, PCRE, Perl(), Python(), Ruby()):
     Disjunction(Literal('a'), Sequence())
-  checkPrinted("((?#x))", "()", "", DotNet, PCRE, Perl(), Python(), Ruby())(Group(IndexedCapture, Sequence()))
+  checkSameTree("((?#x))", "()", "", DotNet, PCRE, Perl(), Python(), Ruby())(Group(IndexedCapture, Sequence()))
   error("(?#x", "", DotNet, PCRE, Perl(), Python(), Ruby())("Invalid group at 4")
   // Ruby removes the comments before parsing, even in flags, quantifiers and names.
-  checkPrinted("(?(?#x)a)", "(?a)", "", Ruby()):
+  checkSameTree("(?(?#x)a)", "(?a)", "", Ruby()):
     Command(CommandKind.InlineFlag(FlagSetDiff(FlagSet(ascii = true), None)))
-  checkPrinted("(?i(?#x)m)a", "(?im)a", "", Ruby()):
+  checkSameTree("(?i(?#x)m)a", "(?im)a", "", Ruby()):
     Sequence(
       Command(CommandKind.InlineFlag(FlagSetDiff(FlagSet(ignoreCase = true, multiline = true), None))),
       Literal('a')
     )
-  checkPrinted("a{1(?#x),2}", "a{1,2}", "", Ruby())(Repeat(Literal('a'), Bounded(1, 2, Greedy)))
-  checkPrinted("(?<a(?#x)b>c)", "(?<ab>c)", "", Ruby())(Group(NamedCapture(Angle, "ab"), Literal('c')))
+  checkSameTree("a{1(?#x),2}", "a{1,2}", "", Ruby())(Repeat(Literal('a'), Bounded(1, 2, Greedy)))
+  checkSameTree("(?<a(?#x)b>c)", "(?<ab>c)", "", Ruby())(Group(NamedCapture(Angle, "ab"), Literal('c')))
   // Ruby reads `\x` and `\u` before removing comments, so a comment in them is an error.
   error("\\x(?#x)41", "", Ruby())("Invalid backslash escape at 1")
   error("\\u{4(?#x)1}", "", Ruby())("Invalid backslash escape at 1")
   error("\\u{(?#x)41}", "", Ruby())("Invalid backslash escape at 1")
   error("\\u{41(?#x)}", "", Ruby())("Invalid backslash escape at 1")
-  checkParsed("\\x4(?#x)1", "", Ruby()):
+  check("\\x4(?#x)1", "", Ruby()):
     Sequence(Backslash(BackslashKind.Escape(EscapeStyle.Hex1, 0x04)), Literal('1'))
-  checkPrinted("\\u0041(?#x)", "\\u0041", "", Ruby()):
+  checkSameTree("\\u0041(?#x)", "\\u0041", "", Ruby()):
     Backslash(BackslashKind.Escape(EscapeStyle.UnicodeHex4, 0x41))
   check("[(?#x)]", "", Ruby()):
     Class(
@@ -203,9 +202,9 @@ class ParserCommandSuite extends munit.FunSuite with ParserHelper:
     )
   error("\\(?#x)", "", Ruby())("Unmatched ')' at 5")
   error("(?x:#(?#\n))", "", Ruby())("Unmatched ')' at 10")
-  checkPrinted("(?x:#\n)(?#y)", "(?x:)", "", Ruby()):
+  checkSameTree("(?x:#\n)(?#y)", "(?x:)", "", Ruby()):
     Group(GroupKind.InlineFlag(FlagSetDiff(FlagSet(verbose = true), None)), Sequence())
-  checkPrinted("a (?#x)b", "ab", "x", Ruby())(Sequence(Literal('a'), Literal('b')))
+  checkSameTree("a (?#x)b", "ab", "x", Ruby())(Sequence(Literal('a'), Literal('b')))
   check("(?{x})", "", Perl())(Command(InlineCode("x")))
   check("(??{x})", "", Perl())(Command(EmbedCode("x")))
   check("(?C)", "", PCRE)(Command(Callout))
@@ -250,7 +249,7 @@ class ParserCommandSuite extends munit.FunSuite with ParserHelper:
   check("(*:x)", "", PCRE, Perl())(Command(BacktrackControl(None, Some("x"))))
   check("(*scan_substring:(1)a)", "", PCRE)(Group(ScanSubstring(Alphabetic, Seq(IndexedReference(1))), Literal('a')))
   // The quotes of a name are not kept.
-  checkPrinted("(*scs:(-1,<x>,'y')a)", "(*scs:(-1,<x>,<y>)a)", "", PCRE):
+  checkSameTree("(*scs:(-1,<x>,'y')a)", "(*scs:(-1,<x>,<y>)a)", "", PCRE):
     Group(
       ScanSubstring(Abbrev, Seq(RelativeReference(-1), NamedReference("x"), NamedReference("y"))),
       Literal('a')
@@ -347,7 +346,7 @@ class ParserCommandSuite extends munit.FunSuite with ParserHelper:
   check("(*F)", "", PythonRegex())(Command(BacktrackControl(Some(F), None)))
   check("(*PRUNE)", "", PythonRegex())(Command(BacktrackControl(Some(Prune), None)))
   check("(*SKIP)", "", PythonRegex())(Command(BacktrackControl(Some(Skip), None)))
-  checkPrinted("(* FAIL )", "(*FAIL)", "x", PythonRegex())(Command(BacktrackControl(Some(Fail), None)))
+  checkSameTree("(* FAIL )", "(*FAIL)", "x", PythonRegex())(Command(BacktrackControl(Some(Fail), None)))
   error("(*COMMIT)", "", PythonRegex())("Unknown verb at 2")
   error("(*)", "", PythonRegex())("Nothing to repeat at 1")
   error("(*1)", "", PythonRegex())("Nothing to repeat at 1")
@@ -357,7 +356,7 @@ class ParserCommandSuite extends munit.FunSuite with ParserHelper:
   check("(?(DEFINE)a|b)", "", PythonRegex())(Command(Conditional(Define, Literal('a'), Literal('b'))))
   check("(?(?=a)a|b)", "", PythonRegex()):
     Command(Conditional(LookAround(PositiveLookAhead(Symbolic), Literal('a')), Literal('a'), Literal('b')))
-  checkPrinted("(?P&n)", "(?P>n)", "", PythonRegex())(Command(PNamedCall("n")))
+  checkSameTree("(?P&n)", "(?P>n)", "", PythonRegex())(Command(PNamedCall("n")))
   error("(?P&n)", "", Python())("Invalid group at 3")
   check("(?R)", "", PythonRegex())(Command(RCall))
   check("(?1)", "", PythonRegex())(Command(IndexedCall(1)))
@@ -371,7 +370,7 @@ class ParserCommandSuite extends munit.FunSuite with ParserHelper:
     )
   error("(*SKIP:x)", "", BoostRegex())("Invalid group at 0")
   error("(*FA)", "", BoostRegex())("Invalid group at 0")
-  checkPrinted("a(?#c", "a", "", BoostRegex())(Literal('a'))
+  checkSameTree("a(?#c", "a", "", BoostRegex())(Literal('a'))
   check("(?(1)a|b)(?(<n>)a)(?(?=a)a)(?(R)a)(?(DEFINE)a)", "", BoostRegex()):
     Sequence(
       Command(Conditional(Indexed(1), Literal('a'), Literal('b'))),

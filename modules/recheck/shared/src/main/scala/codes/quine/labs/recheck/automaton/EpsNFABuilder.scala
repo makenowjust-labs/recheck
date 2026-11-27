@@ -355,8 +355,9 @@ private class EpsNFABuilder(
         // It matches the strings equivalent to what the groups matched, which their bodies need not match.
         if equivalence != IRCaseEquivalence.Identity then isUpperBound = false
         buildBackReference(indices)
-      case IRNodeData.BackReference(_, _, _) => throw new UnsupportedException("back-reference")
-      case IRNodeData.Unsupported(_)         => throw new UnsupportedException(node.unsupportedMessage)
+      case IRNodeData.BackReference(_, _, _)                         => throw new UnsupportedException("back-reference")
+      case IRNodeData.Unsupported(_) | IRNodeData.UnsupportedFlag(_) =>
+        throw new UnsupportedException(node.unsupportedMessage)
 
   /** Returns the choice that a conditional is: the assertion followed by the yes-branch and its negation followed by
     * the no-branch, or the two branches for a conditional on a capture in the simplified ε-NFA.

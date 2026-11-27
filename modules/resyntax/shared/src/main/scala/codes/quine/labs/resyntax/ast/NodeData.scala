@@ -11,10 +11,12 @@ sealed abstract class NodeData extends Green with Product with Serializable:
     case NodeData.Group(_, node)       => Seq(node)
     case NodeData.Command(kind)        => kind.children
     case NodeData.Class(_, item)       => Seq(item)
+    case NodeData.UnicodeList(nodes)   => nodes
+    case NodeData.Expansion(nodes)     => nodes
     case _                             => Seq.empty
 
   /** Returns the node with the text, whose elements refer to the same children. */
-  def withText(text: Option[Text]): NodeData = this match
+  def withText(text: Text): NodeData = this match
     case node: NodeData.Disjunction => node.copy()(text)
     case node: NodeData.Sequence    => node.copy()(text)
     case node: NodeData.Repeat      => node.copy()(text)
@@ -38,13 +40,7 @@ object NodeData:
     * Disjunction ::= Sequence ("|" Sequence)*
     * }}}
     */
-  final case class Disjunction(nodes: Seq[NodeData])(val text: Option[Text]) extends NodeData
-
-  object Disjunction:
-
-    def apply(nodes: Seq[NodeData]): Disjunction = new Disjunction(nodes)(None)
-
-    def apply(nodes: NodeData*)(using DummyImplicit): Disjunction = new Disjunction(nodes)(None)
+  final case class Disjunction(nodes: Seq[NodeData])(val text: Text) extends NodeData
 
   /** Sequence is a sequence pattern node.
     *
@@ -52,13 +48,7 @@ object NodeData:
     * Sequence ::= Repeat*
     * }}}
     */
-  final case class Sequence(nodes: Seq[NodeData])(val text: Option[Text]) extends NodeData
-
-  object Sequence:
-
-    def apply(nodes: Seq[NodeData]): Sequence = new Sequence(nodes)(None)
-
-    def apply(nodes: NodeData*)(using DummyImplicit): Sequence = new Sequence(nodes)(None)
+  final case class Sequence(nodes: Seq[NodeData])(val text: Text) extends NodeData
 
   /** Repeat is a repetition pattern node.
     *
@@ -66,20 +56,12 @@ object NodeData:
     * Repeat ::= Group Quantifier
     * }}}
     */
-  final case class Repeat(node: NodeData, quantifier: Quantifier)(val text: Option[Text]) extends NodeData
-
-  object Repeat:
-
-    def apply(node: NodeData, quantifier: Quantifier): Repeat = new Repeat(node, quantifier)(None)
+  final case class Repeat(node: NodeData, quantifier: Quantifier)(val text: Text) extends NodeData
 
   /** Flagged is python-regex's node and the inline flags after it, which a quantifier after them repeats the node of
     * (e.g. `a(?i)` of `a(?i)*`), and the flags apply after the repeat.
     */
-  final case class Flagged(node: NodeData, flags: Seq[NodeData])(val text: Option[Text]) extends NodeData
-
-  object Flagged:
-
-    def apply(node: NodeData, flags: Seq[NodeData]): Flagged = new Flagged(node, flags)(None)
+  final case class Flagged(node: NodeData, flags: Seq[NodeData])(val text: Text) extends NodeData
 
   /** Group is a group pattern node.
     *
@@ -95,11 +77,7 @@ object NodeData:
     *   Literal
     * }}}
     */
-  final case class Group(kind: GroupKind, node: NodeData)(val text: Option[Text]) extends NodeData
-
-  object Group:
-
-    def apply(kind: GroupKind, node: NodeData): Group = new Group(kind, node)(None)
+  final case class Group(kind: GroupKind, node: NodeData)(val text: Text) extends NodeData
 
   /** Command is a command pattern node.
     *
@@ -109,11 +87,7 @@ object NodeData:
     * Command ::= "(" CommandKind ")"
     * }}}
     */
-  final case class Command(kind: CommandKind)(val text: Option[Text]) extends NodeData
-
-  object Command:
-
-    def apply(kind: CommandKind): Command = new Command(kind)(None)
+  final case class Command(kind: CommandKind)(val text: Text) extends NodeData
 
   /** Caret is a caret pattern node.
     *
@@ -121,11 +95,7 @@ object NodeData:
     * Caret ::= "^"
     * }}}
     */
-  final case class Caret()(val text: Option[Text]) extends NodeData
-
-  object Caret:
-
-    def apply(): Caret = new Caret()(None)
+  final case class Caret()(val text: Text) extends NodeData
 
   /** Dollar is a dollar pattern node.
     *
@@ -133,11 +103,7 @@ object NodeData:
     * Dollar ::= "$"
     * }}}
     */
-  final case class Dollar()(val text: Option[Text]) extends NodeData
-
-  object Dollar:
-
-    def apply(): Dollar = new Dollar()(None)
+  final case class Dollar()(val text: Text) extends NodeData
 
   /** Dot is a dot pattern node.
     *
@@ -145,17 +111,9 @@ object NodeData:
     * Dot ::= "."
     * }}}
     */
-  final case class Dot()(val text: Option[Text]) extends NodeData
+  final case class Dot()(val text: Text) extends NodeData
 
-  object Dot:
-
-    def apply(): Dot = new Dot()(None)
-
-  final case class Backslash(kind: BackslashKind)(val text: Option[Text]) extends NodeData
-
-  object Backslash:
-
-    def apply(kind: BackslashKind): Backslash = new Backslash(kind)(None)
+  final case class Backslash(kind: BackslashKind)(val text: Text) extends NodeData
 
   /** Class is a class pattern node.
     *
@@ -163,37 +121,22 @@ object NodeData:
     * Class = "[" "^"? ClassItem "]"
     * }}}
     */
-  final case class Class(invert: Boolean, item: ClassItemData)(val text: Option[Text]) extends NodeData
-
-  object Class:
-
-    def apply(invert: Boolean, item: ClassItemData): Class = new Class(invert, item)(None)
+  final case class Class(invert: Boolean, item: ClassItemData)(val text: Text) extends NodeData
 
   /** Literal is a character written as itself. */
-  final case class Literal(value: Int)(val text: Option[Text]) extends NodeData
-
-  object Literal:
-
-    def apply(value: Int): Literal = new Literal(value)(None)
+  final case class Literal(value: Int)(val text: Text) extends NodeData
 
   /** UnicodeList is Ruby's `\u{...}` of several code points (e.g. `\u{41 42}`), which Ruby expands into an escape for
     * each before reading the pattern, so a quantifier after it repeats the last one.
     *
-    * The escapes are not children, since they have no text of their own.
+    * The escapes are the children, whose texts are their digits (e.g. `41`).
     */
-  final case class UnicodeList(nodes: Seq[NodeData])(val text: Option[Text]) extends NodeData
-
-  object UnicodeList:
-
-    def apply(nodes: Seq[NodeData]): UnicodeList = new UnicodeList(nodes)(None)
+  final case class UnicodeList(nodes: Seq[NodeData])(val text: Text) extends NodeData
 
   /** Expansion is the characters that Perl's case command makes of one character (e.g. `SS` of `\Uß`), so a quantifier
     * after it repeats the last one.
     *
-    * The literals are not children, since they have no text of their own.
+    * The literals are the children, whose texts are empty since they have no source of their own, and the character is
+    * the text of the expansion.
     */
-  final case class Expansion(nodes: Seq[NodeData])(val text: Option[Text]) extends NodeData
-
-  object Expansion:
-
-    def apply(nodes: Seq[NodeData]): Expansion = new Expansion(nodes)(None)
+  final case class Expansion(nodes: Seq[NodeData])(val text: Text) extends NodeData

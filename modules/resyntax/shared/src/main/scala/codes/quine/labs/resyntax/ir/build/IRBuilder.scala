@@ -25,18 +25,19 @@ import codes.quine.labs.resyntax.charset.FullCaseFolding
 import codes.quine.labs.resyntax.charset.UTF8Encoding
 import codes.quine.labs.resyntax.charset.UnitMode
 import codes.quine.labs.resyntax.dialect.Dialect
+import codes.quine.labs.resyntax.parser.ParseResult
 import codes.quine.labs.resyntax.parser.SourceEncoding
 
 object IRBuilder:
 
-  /** Builds the IR of the pattern of the node with the flags in the dialect.
+  /** Builds the IR of the parsed pattern with the flags in the dialect.
     *
     * It throws [[IRBuildingException]] for an error that needs the whole pattern (e.g. a reference to a non-existent
     * group, or a look-behind that the dialect does not allow).
-    *
-    * The unit mode is the one that `Parser.determineUnitMode` determines for the source of the node.
     */
-  def build(node: SyntaxNode, flagSet: FlagSet, dialect: Dialect, mode: UnitMode): IRPattern =
+  def build(result: ParseResult, flagSet: FlagSet, dialect: Dialect): IRPattern =
+    val node = result.root
+    val mode = result.mode
     val starts = startOptions(node)
     // python-regex's global inline flags (e.g. `(?V1)`) apply to the whole pattern, so they join the flags.
     val globalFlagSet =
@@ -64,7 +65,7 @@ object IRBuilder:
     // Perl decides the widths in a look-behind on compiling the pattern, by whether the pattern itself is UTF-8.
     val perlUTF8Pattern = featureSet.hasNativeString && (featureSet.hasUTF8Source || usesPerlUnicodeSyntax(node) ||
       featureSet.matchesUTF8String && hasNonASCIILiteral(node))
-    val readsSourceBytes = SourceEncoding.from(dialect, mode) == SourceEncoding.UTF8
+    val readsSourceBytes = result.sourceEncoding == SourceEncoding.UTF8
     val chars = new IRCharResolver(featureSet, mode, perlUnicodeRules, readsSourceBytes)
     val lookBehindAnalyzer =
       new LookBehindAnalyzer(
@@ -157,10 +158,11 @@ object IRBuilder:
             .charFlagsOf(atom.node)
             .fold(1): flags =>
               atom.data match
-                case NodeData.Literal(value)                                 => fold(value, flags)
-                case NodeData.Backslash(value: BackslashKind.BackslashValue) => fold(value.value, flags)
-                case NodeData.Class(false, item)                             => classWidth(item, flags)
-                case _                                                       => 1
+                case NodeData.Literal(value)                                 => fold(atom.byte.getOrElse(value), flags)
+                case NodeData.Backslash(value: BackslashKind.BackslashValue) =>
+                  fold(atom.byte.getOrElse(value.value), flags)
+                case NodeData.Class(false, item) => classWidth(item, flags)
+                case _                           => 1
           Width(1, width.toLong)
       case IRLookBehindRule.Ruby =>
         def fold(value: Int): Int = FullCaseFolding(value).length.max(1)
@@ -261,9 +263,7 @@ object IRBuilder:
     Option.when(featureSet.hasGlobalInlineFlag && globalFlagSet.nonDestructive):
       find(node) match
         case Some(flag) => IRNode(IRNodeData.Unsupported(flag.data), flag.loc)
-        case None       =>
-          val flagSet = FlagSet(nonDestructive = true)
-          IRNode(IRNodeData.Unsupported(NodeData.Command(CommandKind.InlineFlag(FlagSetDiff(flagSet, None)))))
+        case None       => IRNode(IRNodeData.UnsupportedFlag("r"))
 
   /** Validates Python's flags with the global inline flags, which `re` validates together. */
   private def validatePythonGlobalFlags(node: SyntaxNode, flagSet: FlagSet): Unit =
@@ -342,8 +342,11 @@ object IRBuilder:
   val PCREVersion: (Int, Int) = (10, 49)
 
   /** Atom is a character of a node (see [[IRCharResolver.atomsOf]]), which has the location and the flags of the node.
+    *
+    * `byte` is the byte of a character written in a source read by its bytes, which the atom is then (e.g. `0xC3` of
+    * `é`).
     */
-  private[build] final case class Atom(data: NodeData, node: SyntaxNode)
+  private[build] final case class Atom(data: NodeData, node: SyntaxNode, byte: Option[Int] = None)
 
   /** Repeated is the repeat of literal characters in a sequence: the last character of a node, and Ruby's escapes of
     * the bytes before it that make a character with it.
@@ -404,7 +407,7 @@ private[build] class IRBuilder(
     val flags = charFlags
     // Java's CANON_EQ matches canonically equivalent sequences, which the checkers do not handle.
     if flags.canonicalEquivalence then IRNodeData.Unsupported(node.data)
-    else if node.data == NodeData.Dot() && isWordFlag then IRNodeData.Unsupported(node.data)
+    else if node.data.isInstanceOf[NodeData.Dot] && isWordFlag then IRNodeData.Unsupported(node.data)
     else chars.resolve(node, flags)
 
   /** Whether python-regex's `w` (WORD) is on, which changes the word boundaries and the line terminators. */

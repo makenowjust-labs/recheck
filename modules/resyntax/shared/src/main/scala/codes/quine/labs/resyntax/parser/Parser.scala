@@ -43,6 +43,7 @@ import codes.quine.labs.resyntax.dialect.Dialect
 import codes.quine.labs.resyntax.dialect.DotNetCharClass
 import codes.quine.labs.resyntax.dialect.LineTerminatorSet
 import codes.quine.labs.resyntax.dialect.PerlSource
+import codes.quine.labs.resyntax.parser.Parser.ClassList
 import codes.quine.labs.resyntax.parser.Parser.ClassPart
 import codes.quine.labs.resyntax.parser.Parser.ICUClassState
 import codes.quine.labs.resyntax.parser.Parser.ICUClassToken
@@ -97,32 +98,30 @@ object Parser:
       explicitCapture = featureSet.group.explicitCapture
     )
 
-  /** Parses the source in the dialect, whose unit mode is `mode` (see [[determineUnitMode]]), and returns the root of
-    * its syntax tree, whose text is the source.
+  /** Parses the source in the dialect, and returns its syntax tree, whose root has the source as its text, with how the
+    * engine reads the input and the source.
     *
     * A Perl regex literal (the default of [[Dialect.Perl.source]]) is rewritten as Perl's lexer does first, and the
     * parser reads the result, whose case and quoting commands are trivia in the tree. A source that the engine reads as
     * bytes (see [[SourceEncoding]]) is read by its characters, whose bytes the IR builder takes.
     */
-  def parse(source: String, flagSet: FlagSet, dialect: Dialect, mode: UnitMode): SyntaxNode =
+  def parse(source: String, flagSet: FlagSet, dialect: Dialect): ParseResult =
+    val mode = determineUnitMode(source, flagSet, dialect)
     val encoding = SourceEncoding.from(dialect, mode)
     validateEncoding(source, encoding)
     val rewritten = dialect match
       case Dialect.Perl(_, PerlSource.Literal) =>
         PerlLiteralRewriter.rewrite(source, flagSet.verbose, bytes = encoding == SourceEncoding.UTF8)
       case _ => None
-    try SyntaxNode.root(parseText(source, rewritten, flagSet, dialect, mode))
+    try ParseResult(SyntaxNode.root(parseText(source, rewritten, flagSet, dialect, mode)), mode, encoding)
     catch
       case ex: ParsingException if rewritten.isDefined =>
         throw new ParsingException(ex.message, ex.pos.map(rewritten.get.sourceStart))
       case ex: NestingLimitException if rewritten.isDefined =>
         throw new NestingLimitException(ex.limit, rewritten.get.sourceStart(ex.pos))
 
-  /** Determines the unit of the input of the pattern, which is `IRPattern.mode` of its IR, without parsing the source.
-    *
-    * It reads only PCRE's start options of the source.
-    */
-  def determineUnitMode(source: String, flagSet: FlagSet, dialect: Dialect): UnitMode =
+  /** Determines the unit of the input of the pattern, which reads only PCRE's start options of the source. */
+  private def determineUnitMode(source: String, flagSet: FlagSet, dialect: Dialect): UnitMode =
     dialect match
       case Dialect.JavaScript =>
         if flagSet.unicode || flagSet.unicodeSets then UnitMode.UTF16CodePoint else UnitMode.UTF16
@@ -201,8 +200,21 @@ object Parser:
   /** Quote is the literals of `\Q...\E` in a class, whose commands are trivia, or nothing for a lone `\E`. */
   private[parser] final case class Quote(literals: Seq[Parsed[ClassItemData]], start: Int, end: Int)
 
+  /** ClassList is the items of several values from one escape or character in a class: Ruby's `\u{...}`, which Ruby
+    * expands before reading the class (e.g. `[\u{41 42}-z]` is `[\x41\x42-z]`), or Perl's character that a case command
+    * expands (e.g. `[\Uß-z]` is `[SS-z]`).
+    *
+    * A range with the value beside it joins it, so the list becomes a node when it is added to a union.
+    */
+  private[parser] final case class ClassList(
+      items: Seq[Parsed[ClassItemData]],
+      isUnicodeList: Boolean,
+      start: Int,
+      end: Int
+  )
+
   /** ClassPart is what the parser reads as an item of a class. */
-  private[parser] type ClassPart = Parsed[ClassItemData] | Quote
+  private[parser] type ClassPart = Parsed[ClassItemData] | Quote | ClassList
 
   /** ICUClassToken is a token of ICU's class as ICU's scanner reads it. */
   private[parser] enum ICUClassToken:
@@ -275,9 +287,10 @@ private[parser] final class Parser(
   /** The offset of the first reference by a group number, which Ruby rejects in a pattern with named captures. */
   private var numberedReferenceOffset: Option[Int] = None
 
-  /** The code points of Ruby's `\u{X Y}` just read, whose first one is read as an escape, until the caller takes them.
+  /** The code points of Ruby's `\u{X Y}` just read with the ranges of their digits, whose first one is read as an
+    * escape, until the caller takes them.
     */
-  private var pendingUnicodeList: Option[Seq[Int]] = None
+  private var pendingUnicodeList: Option[Seq[(Int, Int, Int)]] = None
 
   /** The `(?#...)` ranges that Ruby removes from the source before parsing, as maps from start to end and back. */
   private val removedCommentEnds: Map[Int, Int] =
@@ -339,9 +352,9 @@ private[parser] final class Parser(
     else
       val elements = new mutable.ArrayBuilder.ofRef[TextElement]()(using Parser.TextElementTag)
       addGapElements(elements, 0, from)
-      elements ++= node.green.text.get.elements
+      elements ++= node.green.text.elements
       addGapElements(elements, to, original.length)
-      node.green.withText(Some(Text(ArraySeq.unsafeWrapArray(elements.result()))))
+      node.green.withText(Text(ArraySeq.unsafeWrapArray(elements.result())))
 
   /** Records the text from the position to here as a trivia, unless it is empty. */
   private def addTrivia(start: Int, trivia: String => Trivia): Unit =
@@ -388,7 +401,7 @@ private[parser] final class Parser(
       start: Int,
       end: Int = nodeEnd,
       children: Seq[Parsed[Green]] = Seq.empty
-  )(make: Option[Text] => A): Parsed[A] =
+  )(make: Text => A): Parsed[A] =
     val to = rangeTo(start, end)
     // The children are in the order of the source except in a few nodes.
     val indexed =
@@ -408,7 +421,7 @@ private[parser] final class Parser(
       pos = childTo
     addGapElements(elements, pos, to)
 
-    val green = make(Some(Text(ArraySeq.unsafeWrapArray(elements.result()))))
+    val green = make(Text(ArraySeq.unsafeWrapArray(elements.result())))
     val sameChildren = green.children.corresponds(children)(_ eq _.green)
     // $COVERAGE-OFF$
     if !sameChildren then throw new IllegalStateException(s"The children do not match the node: $green")
@@ -453,13 +466,13 @@ private[parser] final class Parser(
   private def rangeTo(start: Int, end: Int): Int = sourceEnd(if start < end then end else start)
 
   /** Returns a node without children from the position to here. */
-  private def leaf[A <: Green](start: Int)(make: Option[Text] => A): Parsed[A] = node(start)(make)
+  private def leaf[A <: Green](start: Int)(make: Text => A): Parsed[A] = node(start)(make)
 
   /** Returns the node of the nodes in a row from the first to the last, or the node itself for one node.
     *
     * The text around the nodes is in the node around them (e.g. the blanks of `( a b )` in the extended mode).
     */
-  private def row[A <: Green](nodes: Seq[Parsed[A]], start: Int)(make: (Seq[A], Option[Text]) => A): Parsed[A] =
+  private def row[A <: Green](nodes: Seq[Parsed[A]], start: Int)(make: (Seq[A], Text) => A): Parsed[A] =
     nodes match
       case Seq(node) => node
       case Seq()     => node(start, start)(make(Seq.empty, _))
@@ -2049,8 +2062,10 @@ private[parser] final class Parser(
         pendingUnicodeList match
           case Some(values) =>
             pendingUnicodeList = None
-            val escapes = values.map(v => NodeData.Backslash(BackslashKind.Escape(EscapeStyle.UnicodeBracket, v)))
-            stack.push(leaf(start)(NodeData.UnicodeList(escapes)(_)))
+            val escapes = values.map: (value, valueStart, valueEnd) =>
+              val escape = BackslashKind.Escape(EscapeStyle.UnicodeBracket, value)
+              node(valueStart, valueEnd)(NodeData.Backslash(escape)(_))
+            stack.push(node(start, children = escapes)(NodeData.UnicodeList(escapes.map(_.green))(_)))
           case None => stack.push(leaf(start)(NodeData.Backslash(backslash)(_)))
 
   /** Parses the characters after `\Q`, whose backslash is at `start`, up to `\E` or the end, which Java and PCRE read
@@ -2708,20 +2723,20 @@ private[parser] final class Parser(
     def skipSpaces(): Unit = while !isEnd && " \t\n\u000b\f\r".contains(currentChar) do next()
 
     skipSpaces()
-    val values = Seq.newBuilder[Int]
+    val values = Seq.newBuilder[(Int, Int, Int)]
     while !isEnd && isHexDigit do
       val start = offset
       val value = parseHexDigits(6)
       assert(isEnd || !isHexDigit, "Invalid backslash escape", start)
-      values.addOne(validateCodePoint(value, start))
+      values.addOne((validateCodePoint(value, start), start, offset))
       skipSpaces()
     expect('}', "Invalid backslash escape")
     values.result() match
-      case Seq()      => fail("Invalid backslash escape")
-      case Seq(value) => BackslashKind.Escape(EscapeStyle.UnicodeBracket, value)
-      case values     =>
+      case Seq()              => fail("Invalid backslash escape")
+      case Seq((value, _, _)) => BackslashKind.Escape(EscapeStyle.UnicodeBracket, value)
+      case values             =>
         pendingUnicodeList = Some(values)
-        BackslashKind.Escape(EscapeStyle.UnicodeBracket, values.head)
+        BackslashKind.Escape(EscapeStyle.UnicodeBracket, values.head._1)
 
   private def parseBackslashLowerV(): BackslashKind =
     if !(featureSet.escape.hasBackslashVerticalSpace || featureSet.escape.hasBackslashVerticalTab) then
@@ -3355,7 +3370,13 @@ private[parser] final class Parser(
   private def addClassPart(items: mutable.Growable[Parsed[ClassItemData]], part: ClassPart): Unit =
     part match
       case quote: Quote                => items.addAll(quote.literals)
+      case list: ClassList             => items.addOne(classListNode(list))
       case item: Parsed[ClassItemData] => items.addOne(item)
+
+  private def classListNode(list: ClassList): Parsed[ClassItemData] =
+    val items = list.items.map(_.green)
+    node(list.start, list.end, list.items):
+      if list.isUnicodeList then ClassItemData.ClassUnicodeList(items)(_) else ClassItemData.ClassExpansion(items)(_)
 
   /** Tests whether the part is an empty quote or a lone `\E`, which a range skips (e.g. `[a\Q\E-z]` is `[a-z]`). */
   private def isEmptyQuote(part: ClassPart): Boolean =
@@ -3416,12 +3437,12 @@ private[parser] final class Parser(
         (part, endPart) match
           // The last escape of Ruby's `\u{...}` at the end of a range may begin another (e.g. `B-z` of
           // `[0-\u{41 42}-z]`).
-          case (_, ClassList(_)) =>
+          case (_, _: ClassList) =>
             assert(begin.value <= end.value, "Out of order class range", start)
             parseClassRange(seq, unionStart, start, joinClassLists(part, endPart))
-          case (ClassList(_), _) =>
+          case (_: ClassList, _) =>
             assert(begin.value <= end.value, "Out of order class range", start)
-            seq.addOne(joinClassLists(part, endPart))
+            addClassPart(seq, joinClassLists(part, endPart))
           case _ =>
             val (beforeBegin, begin) = classRangeItems(part, last = true)
             val (afterEnd, end) = classRangeItems(endPart, last = false)
@@ -3466,7 +3487,7 @@ private[parser] final class Parser(
     */
   private def classRangeEnd(part: ClassPart, last: Boolean): ClassItemData =
     val items = part match
-      case ClassList(items)            => items
+      case list: ClassList             => list.items.map(_.green)
       case quote: Quote                => quote.literals.map(_.green)
       case item: Parsed[ClassItemData] => Seq(item.green)
     if last then items.last else items.head
@@ -3495,6 +3516,10 @@ private[parser] final class Parser(
       case quote: Quote =>
         if last then (quote.literals.init, quote.literals.last) else (quote.literals.tail, quote.literals.head)
       case item: Parsed[ClassItemData] => (Seq.empty, item)
+      // A list in a range joins the range (see `joinClassLists`).
+      // $COVERAGE-OFF$
+      case list: ClassList => throw new IllegalStateException(s"A list at an end of a range: $list")
+      // $COVERAGE-ON$
     item.green match
       case value: ClassItemData.ClassValue => (others, Parsed(value, item.start, item.end))
       // The end of a range is checked to be a value.
@@ -3502,50 +3527,40 @@ private[parser] final class Parser(
       case _ => throw new IllegalStateException(s"Not a value: $item")
     // $COVERAGE-ON$
 
-  /** ClassList is an item of several values from one escape or character: Ruby's `\u{...}`, which Ruby expands before
-    * reading the class (e.g. `[\u{41 42}-z]` is `[\x41\x42-z]`), or Perl's character that a case command expands (e.g.
-    * `[\Uß-z]` is `[SS-z]`).
-    */
-  private object ClassList:
-
-    def unapply(part: ClassPart): Option[Seq[ClassItemData]] =
-      part match
-        case Parsed(ClassItemData.ClassUnicodeList(items), _, _) => Some(items)
-        case Parsed(ClassItemData.ClassExpansion(items), _, _)   => Some(items)
-        case _                                                   => None
-
   /** Returns the list of a range between `left` and `right`, one of which is a list at least, whose items are the ones
-    * of the lists and the range in the middle of them.
+    * of the lists and the range in the middle of them (e.g. `0-A` of `[0-\u{41 42}]`, whose text is `0-\u{41`).
     */
-  private def joinClassLists(left: ClassPart, right: ClassPart): Parsed[ClassItemData] =
-    def items(part: ClassPart): Seq[ClassItemData] =
+  private def joinClassLists(left: ClassPart, right: ClassPart): ClassList =
+    def items(part: ClassPart): Seq[Parsed[ClassItemData]] =
       part match
-        case ClassList(items)            => items
-        case item: Parsed[ClassItemData] => Seq(item.green)
+        case list: ClassList             => list.items
+        case item: Parsed[ClassItemData] => Seq(item)
         // A quote is not in a range with a list, since Ruby and Perl have no quote in a class.
         // $COVERAGE-OFF$
         case quote: Quote => throw new IllegalStateException(s"A quote in a range with a list: $quote")
       // $COVERAGE-ON$
     def start(part: ClassPart): Int = part match
+      case list: ClassList             => list.start
       case item: Parsed[ClassItemData] => item.start
       case quote: Quote                => quote.start
     def end(part: ClassPart): Int = part match
+      case list: ClassList             => list.end
       case item: Parsed[ClassItemData] => item.end
       case quote: Quote                => quote.end
 
     val (begins, ends) = (items(left), items(right))
-    val range = (begins.last, ends.head) match
-      case (begin: ClassItemData.ClassValue, end: ClassItemData.ClassValue) => ClassItemData.ClassRange(begin, end)
+    val (beginItem, endItem) = (begins.last, ends.head)
+    val range = (beginItem.green, endItem.green) match
+      case (beginValue: ClassItemData.ClassValue, endValue: ClassItemData.ClassValue) =>
+        node(beginItem.start, endItem.end, Seq(beginItem, endItem))(ClassItemData.ClassRange(beginValue, endValue)(_))
       // The ends of a range are checked to be values.
       // $COVERAGE-OFF$
-      case (begin, end) => throw new IllegalStateException(s"Not values: $begin and $end")
+      case (beginValue, endValue) => throw new IllegalStateException(s"Not values: $beginValue and $endValue")
       // $COVERAGE-ON$
-    val joined = begins.init ++ (range +: ends.tail)
     val isUnicodeList = Seq(left, right).exists:
-      case Parsed(_: ClassItemData.ClassUnicodeList, _, _) => true
-      case _                                               => false
-    node(start(left), end(right)):
-      if isUnicodeList then ClassItemData.ClassUnicodeList(joined)(_) else ClassItemData.ClassExpansion(joined)(_)
+      case list: ClassList => list.isUnicodeList
+      case _               => false
+    ClassList(begins.init ++ (range +: ends.tail), isUnicodeList, start(left), end(right))
 
   /** Parses an item of a class but a range, where `rangeEnd` tells whether it is the end of a range. */
   private def parseClassItemNonRange(rangeEnd: Boolean = false): ClassPart =
@@ -3639,7 +3654,7 @@ private[parser] final class Parser(
       val name = sliceSource(nameStart, offset)
       expect(t, "Unclosed ']'")
       expect(']', "Unclosed ']'")
-      val make: Option[Text] => ClassItemData = t match
+      val make: Text => ClassItemData = t match
         case ':' =>
           val invert = name.startsWith("^")
           ClassItemData.ClassPOSIX(invert, if invert then name.drop(1) else name)(_)
@@ -3658,9 +3673,10 @@ private[parser] final class Parser(
     pendingUnicodeList match
       case Some(values) =>
         pendingUnicodeList = None
-        val items = values.map: value =>
-          ClassItemData.ClassBackslashValue(BackslashKind.Escape(EscapeStyle.UnicodeBracket, value))
-        return leaf(start)(ClassItemData.ClassUnicodeList(items)(_))
+        val items = values.map: (value, valueStart, valueEnd) =>
+          val escape = BackslashKind.Escape(EscapeStyle.UnicodeBracket, value)
+          node(valueStart, valueEnd)(ClassItemData.ClassBackslashValue(escape)(_))
+        return ClassList(items, isUnicodeList = true, start, offset)
       case None => ()
     backslash match
       case kind: BackslashKind.BackslashValue => leaf(start)(ClassItemData.ClassBackslashValue(kind)(_))
@@ -3680,6 +3696,7 @@ private[parser] final class Parser(
   private def classItem(part: ClassPart): Parsed[ClassItemData] =
     part match
       case item: Parsed[ClassItemData] => item
+      case list: ClassList             => classListNode(list)
       // $COVERAGE-OFF$
       case quote: Quote => throw new IllegalStateException(s"A quote in a dialect without it: $quote")
     // $COVERAGE-ON$
@@ -3708,7 +3725,7 @@ private[parser] final class Parser(
   private def parsePythonRegexClassOperation(
       operator: String,
       parseOperand: () => Parsed[ClassItemData],
-      build: (ClassItemData, ClassItemData, Option[Text]) => ClassItemData
+      build: (ClassItemData, ClassItemData, Text) => ClassItemData
   ): Parsed[ClassItemData] =
     val start = offset
     var item = parseOperand()
@@ -3785,7 +3802,7 @@ private[parser] final class Parser(
       return node(start, children = Seq(item))(ClassItemData.ClassNest(invert, item.green)(_))
 
     assert(!isEnd, "Unclosed ']'")
-    parseClassItemLiteral()
+    classItem(parseClassItemLiteral())
 
   /** Parses ICU's `\\p{...}` or `\\P{...}`, whose body is a property expression of ICU's `UnicodeSet` (e.g. `gc=L`),
     * which the IR builder resolves.
@@ -3902,7 +3919,7 @@ private[parser] final class Parser(
 
     def addNested(
         nestStart: Int,
-        operation: Option[(ClassItemData, ClassItemData, Option[Text]) => ClassItemData]
+        operation: Option[(ClassItemData, ClassItemData, Text) => ClassItemData]
     ): Unit =
       val (invert, item) = nest(nestStart)(parseICUClassBody())
       val nested = node(nestStart, children = Seq(item))(ClassItemData.ClassNest(invert, item.green)(_))
@@ -3947,7 +3964,7 @@ private[parser] final class Parser(
               operator = Some(s"$c$c")
               continues = false
             case ICUClassState.Set if isNext('[') =>
-              val build: (ClassItemData, ClassItemData, Option[Text]) => ClassItemData =
+              val build: (ClassItemData, ClassItemData, Text) => ClassItemData =
                 if c == '-' then ClassItemData.ClassNestDiff(_, _)(_) else ClassItemData.ClassNestIntersection(_, _)(_)
               addNested(offset - 1, Some(build))
             case ICUClassState.Literal(beginPart) if c == '-' && !isNext('[') && !isNext(']') =>
@@ -4117,7 +4134,7 @@ private[parser] final class Parser(
       return Some(leaf(start)(ClassItemData.ClassPOSIX(invert, name)(_)))
 
     if !featureSet.charClass.classPOSIXNameRule.looksLikeName(name, ClassPOSIXNames) then
-      return Some(parseClassItemLiteral())
+      return Some(classItem(parseClassItemLiteral()))
 
     fail("Unknown POSIX class", start)
 
@@ -4152,12 +4169,12 @@ private[parser] final class Parser(
   private def parseClassQuote(start: Int): Quote =
     addTrivia(start, Trivia.CaseCommand(CaseCommandKind.QuoteCommand, _))
     val literals = Seq.newBuilder[Parsed[ClassItemData]]
-    while !isEnd && !source.startsWith("\\E", offset) do literals.addOne(parseClassItemLiteral())
+    while !isEnd && !source.startsWith("\\E", offset) do literals.addOne(classItem(parseClassItemLiteral()))
     val end = offset
     if startWith("\\E") then addTrivia(end, Trivia.CaseCommand(CaseCommandKind.EndCaseCommand, _))
     Quote(literals.result(), start, offset)
 
-  private def parseClassItemLiteral(): Parsed[ClassItemData] =
+  private def parseClassItemLiteral(): ClassPart =
     if featureSet.charClass.validatesClassSetSyntax then
       assert(!ClassSetSyntaxCharacters.contains(currentChar), "Invalid class set character")
       assert(
@@ -4168,7 +4185,9 @@ private[parser] final class Parser(
     val start = offset
     readLiteral() match
       case Seq(value) => leaf(start)(ClassItemData.ClassLiteral(value)(_))
-      case values     => leaf(start)(ClassItemData.ClassExpansion(values.map(ClassItemData.ClassLiteral(_)))(_))
+      case values     =>
+        val items = values.map(value => node(offset, offset)(ClassItemData.ClassLiteral(value)(_)))
+        ClassList(items, isUnicodeList = false, start, offset)
 
   private def parseCloseCurly(stack: mutable.Stack[Parsed[NodeData]]): Unit =
     assert(featureSet.quantifier.allowsBrokenCloseCurly, "Incomplete quantifier")
@@ -4186,7 +4205,10 @@ private[parser] final class Parser(
     val start = offset
     readLiteral() match
       case Seq(value) => stack.push(leaf(start)(NodeData.Literal(value)(_)))
-      case values     => stack.push(leaf(start)(NodeData.Expansion(values.map(NodeData.Literal(_)))(_)))
+      // The characters have no source of their own, so they are empty after the character that they come from.
+      case values =>
+        val literals = values.map(value => node(offset, offset)(NodeData.Literal(value)(_)))
+        stack.push(node(start, children = literals)(NodeData.Expansion(literals.map(_.green))(_)))
 
   /** Reads a character as a literal, and returns its values, which are the characters that Perl's case command makes of
     * one character (e.g. `SS` of `\Uß`).

@@ -12,11 +12,11 @@ import codes.quine.labs.resyntax.ast.BacktrackStrategy.*
 import codes.quine.labs.resyntax.ast.BoundaryModifier
 import codes.quine.labs.resyntax.ast.CommandKind
 import codes.quine.labs.resyntax.ast.ConditionalTest
+import codes.quine.labs.resyntax.ast.ExpectedNodes
 import codes.quine.labs.resyntax.ast.FlagSet
 import codes.quine.labs.resyntax.ast.FlagSetDiff
 import codes.quine.labs.resyntax.ast.GroupKind
 import codes.quine.labs.resyntax.ast.NameStyle
-import codes.quine.labs.resyntax.ast.NodeData
 import codes.quine.labs.resyntax.ast.Reference
 import codes.quine.labs.resyntax.charset.CharSet
 import codes.quine.labs.resyntax.charset.UnitMode
@@ -119,7 +119,7 @@ class IRBuilderSuite extends munit.FunSuite with IRHelper:
   check("(?<x>)(?<-x>)", "", DotNet)(
     Sequence(
       Capture(1, Some("x"), Empty),
-      Unsupported(NodeData.Group(GroupKind.Balance(NameStyle.Angle, None, "x"), NodeData.Sequence()))
+      Unsupported(ExpectedNodes.Group(GroupKind.Balance(NameStyle.Angle, None, "x"), ExpectedNodes.Sequence()))
     )
   )
   check("(?*a)", "", PCRE)(NonAtomicLookAhead(IRNode(char('a'))))
@@ -129,39 +129,39 @@ class IRBuilderSuite extends munit.FunSuite with IRHelper:
     NonAtomicLookBehind(IRNode(char('a')), Forward(Seq(IRLookBehindStartRange(1, 1))))
   )
   check("(*script_run:)", "", PCRE, Perl())(
-    Unsupported(NodeData.Group(GroupKind.ScriptRun(AssertNameStyle.Alphabetic), NodeData.Sequence()))
+    Unsupported(ExpectedNodes.Group(GroupKind.ScriptRun(AssertNameStyle.Alphabetic), ExpectedNodes.Sequence()))
   )
   check("(*atomic_script_run:)", "", PCRE, Perl())(
-    Unsupported(NodeData.Group(GroupKind.AtomicScriptRun(AssertNameStyle.Alphabetic), NodeData.Sequence()))
+    Unsupported(ExpectedNodes.Group(GroupKind.AtomicScriptRun(AssertNameStyle.Alphabetic), ExpectedNodes.Sequence()))
   )
-  check("(?~)", "", Ruby())(Unsupported(NodeData.Group(GroupKind.Absence, NodeData.Sequence())))
+  check("(?~)", "", Ruby())(Unsupported(ExpectedNodes.Group(GroupKind.Absence, ExpectedNodes.Sequence())))
 
   // Command
-  check("(?R)", "", PCRE, Perl())(Unsupported(NodeData.Command(CommandKind.RCall)))
+  check("(?R)", "", PCRE, Perl())(Unsupported(ExpectedNodes.Command(CommandKind.RCall)))
   check("()(?1)", "", PCRE, Perl())(
-    Sequence(Capture(1, None, Empty), Unsupported(NodeData.Command(CommandKind.IndexedCall(1))))
+    Sequence(Capture(1, None, Empty), Unsupported(ExpectedNodes.Command(CommandKind.IndexedCall(1))))
   )
   check("()(?-1)", "", PCRE, Perl())(
-    Sequence(Capture(1, None, Empty), Unsupported(NodeData.Command(CommandKind.RelativeCall(-1))))
+    Sequence(Capture(1, None, Empty), Unsupported(ExpectedNodes.Command(CommandKind.RelativeCall(-1))))
   )
   check("(?<x>)(?&x)", "", PCRE, Perl())(
-    Sequence(Capture(1, Some("x"), Empty), Unsupported(NodeData.Command(CommandKind.NamedCall("x"))))
+    Sequence(Capture(1, Some("x"), Empty), Unsupported(ExpectedNodes.Command(CommandKind.NamedCall("x"))))
   )
   check("(?P<x>)(?P>x)", "", PCRE, Perl())(
-    Sequence(Capture(1, Some("x"), Empty), Unsupported(NodeData.Command(CommandKind.PNamedCall("x"))))
+    Sequence(Capture(1, Some("x"), Empty), Unsupported(ExpectedNodes.Command(CommandKind.PNamedCall("x"))))
   )
   check("()\\g<1>", "", PCRE, Ruby())(
     Sequence(
       Capture(1, None, Empty),
-      Unsupported(NodeData.Backslash(BackslashKind.EscapeCall(NameStyle.Angle, Reference.IndexedReference(1))))
+      Unsupported(ExpectedNodes.Backslash(BackslashKind.EscapeCall(NameStyle.Angle, Reference.IndexedReference(1))))
     )
   )
   check("(?#)", "", DotNet, PCRE, Perl(), Python(), Ruby())(Empty)
-  check("(?{})", "", Perl())(Unsupported(NodeData.Command(CommandKind.InlineCode(""))))
-  check("(??{})", "", Perl())(Unsupported(NodeData.Command(CommandKind.EmbedCode(""))))
-  check("(?C)", "", PCRE)(Unsupported(NodeData.Command(CommandKind.Callout)))
-  check("(?C{x})", "", PCRE)(Unsupported(NodeData.Command(CommandKind.CalloutString('{', '}', "x"))))
-  check("(?C1)", "", PCRE)(Unsupported(NodeData.Command(CommandKind.CalloutInt(1))))
+  check("(?{})", "", Perl())(Unsupported(ExpectedNodes.Command(CommandKind.InlineCode(""))))
+  check("(??{})", "", Perl())(Unsupported(ExpectedNodes.Command(CommandKind.EmbedCode(""))))
+  check("(?C)", "", PCRE)(Unsupported(ExpectedNodes.Command(CommandKind.Callout)))
+  check("(?C{x})", "", PCRE)(Unsupported(ExpectedNodes.Command(CommandKind.CalloutString('{', '}', "x"))))
+  check("(?C1)", "", PCRE)(Unsupported(ExpectedNodes.Command(CommandKind.CalloutInt(1))))
   check("(?|)", "", PCRE, Perl())(Empty)
   check("(?|(a)|(b)(c))", "", PCRE, Perl())(
     Disjunction(Capture(1, None, char('a')), Sequence(Capture(1, None, char('b')), Capture(2, None, char('c'))))
@@ -263,14 +263,15 @@ class IRBuilderSuite extends munit.FunSuite with IRHelper:
   )
   check("(?(?C1)(?=x)a|b)", "", PCRE)(
     Unsupported(
-      NodeData.Command(
+      ExpectedNodes.Command(
         CommandKind.Conditional(
           ConditionalTest.CalloutLookAround(
             CommandKind.CalloutInt(1),
-            ConditionalTest.LookAround(GroupKind.PositiveLookAhead(AssertNameStyle.Symbolic), NodeData.Literal('x'))
+            ConditionalTest
+              .LookAround(GroupKind.PositiveLookAhead(AssertNameStyle.Symbolic), ExpectedNodes.Literal('x'))
           ),
-          NodeData.Literal('a'),
-          NodeData.Literal('b')
+          ExpectedNodes.Literal('a'),
+          ExpectedNodes.Literal('b')
         )
       )
     )
@@ -293,32 +294,35 @@ class IRBuilderSuite extends munit.FunSuite with IRHelper:
   check("(?(R)a|b)(?R)", "", PCRE)(
     Sequence(
       Unsupported(
-        NodeData.Command(
-          CommandKind.Conditional(ConditionalTest.RRecursion, NodeData.Literal('a'), NodeData.Literal('b'))
+        ExpectedNodes.Command(
+          CommandKind.Conditional(ConditionalTest.RRecursion, ExpectedNodes.Literal('a'), ExpectedNodes.Literal('b'))
         )
       ),
-      Unsupported(NodeData.Command(CommandKind.RCall))
+      Unsupported(ExpectedNodes.Command(CommandKind.RCall))
     )
   )
   check("(?(DEFINE)(a))(?1)", "", PCRE)(
     Sequence(
       Unsupported(
-        NodeData.Command(
+        ExpectedNodes.Command(
           CommandKind
-            .Conditional(ConditionalTest.Define, NodeData.Group(GroupKind.IndexedCapture, NodeData.Literal('a')))
+            .Conditional(
+              ConditionalTest.Define,
+              ExpectedNodes.Group(GroupKind.IndexedCapture, ExpectedNodes.Literal('a'))
+            )
         )
       ),
-      Unsupported(NodeData.Command(CommandKind.IndexedCall(1)))
+      Unsupported(ExpectedNodes.Command(CommandKind.IndexedCall(1)))
     )
   )
   check("(?<x>)(?(<x+0>)a)", "", Ruby())(
     Sequence(
       Capture(1, Some("x"), Empty),
       Unsupported(
-        NodeData.Command(
+        ExpectedNodes.Command(
           CommandKind.Conditional(
             ConditionalTest.Referenced(NameStyle.Angle, Reference.LeveledReference(Reference.NamedReference("x"), 0)),
-            NodeData.Literal('a')
+            ExpectedNodes.Literal('a')
           )
         )
       )
@@ -339,10 +343,14 @@ class IRBuilderSuite extends munit.FunSuite with IRHelper:
   check("(*MARK:x)", "", PCRE, Perl())(BacktrackControl(IRBacktrackControl.Mark("x")))
   check("(*:x)", "", PCRE, Perl())(BacktrackControl(IRBacktrackControl.Mark("x")))
   check("(?~|a|b)", "", Ruby())(
-    Unsupported(NodeData.Command(CommandKind.AbsenceExpression(NodeData.Literal('a'), NodeData.Literal('b'))))
+    Unsupported(
+      ExpectedNodes.Command(CommandKind.AbsenceExpression(ExpectedNodes.Literal('a'), ExpectedNodes.Literal('b')))
+    )
   )
-  check("(?~|a)", "", Ruby())(Unsupported(NodeData.Command(CommandKind.AbsenceStopper(NodeData.Literal('a')))))
-  check("(?~|)", "", Ruby())(Unsupported(NodeData.Command(CommandKind.AbsenceRangeClear)))
+  check("(?~|a)", "", Ruby())(
+    Unsupported(ExpectedNodes.Command(CommandKind.AbsenceStopper(ExpectedNodes.Literal('a'))))
+  )
+  check("(?~|)", "", Ruby())(Unsupported(ExpectedNodes.Command(CommandKind.AbsenceRangeClear)))
   check("(*CRLF)(*UTF)(*LIMIT_MATCH=1)", "", PCRE)(Sequence(Empty, Empty, Empty))
   check("(*NOTEMPTY)", "", PCRE)(Empty)
 
@@ -371,15 +379,15 @@ class IRBuilderSuite extends munit.FunSuite with IRHelper:
   // ECMAScript's WordCharacters with `u` and `i` includes U+017F and U+212A, which fold to `s` and `k`.
   check("\\b", "iu", JavaScript)(Assert(IRAssertKind.WordBoundary(ASCIIWord.union(CharSet.of(0x17f, 0x212a)))))
   check("\\b{wb}", "", Perl())(
-    Unsupported(NodeData.Backslash(BackslashKind.Assert(AssertKind.Boundary(Some(BoundaryModifier.WbModifier)))))
+    Unsupported(ExpectedNodes.Backslash(BackslashKind.Assert(AssertKind.Boundary(Some(BoundaryModifier.WbModifier)))))
   )
   check("\\B{gcb}", "", Perl())(
     Unsupported(
-      NodeData.Backslash(BackslashKind.Assert(AssertKind.NonBoundary(Some(BoundaryModifier.GcbModifier))))
+      ExpectedNodes.Backslash(BackslashKind.Assert(AssertKind.NonBoundary(Some(BoundaryModifier.GcbModifier))))
     )
   )
   check("\\b{g}", "", Java)(
-    Unsupported(NodeData.Backslash(BackslashKind.Assert(AssertKind.Boundary(Some(BoundaryModifier.GModifier)))))
+    Unsupported(ExpectedNodes.Backslash(BackslashKind.Assert(AssertKind.Boundary(Some(BoundaryModifier.GModifier)))))
   )
   // The checkers search once from the start of the input, where `\G` is.
   check("\\G", "", DotNet, Java, PCRE, Perl(), Ruby())(Assert(IRAssertKind.TextBegin))
@@ -391,7 +399,7 @@ class IRBuilderSuite extends munit.FunSuite with IRHelper:
     val charFlags = flagsOf(d, flags)
     val referenceFlags = if d.isPerl && unicode then charFlags.copy(charset = IRCharset.Unicode) else charFlags
     val flagSet = FlagSet.parse(flags, d)
-    val mode = Parser.determineUnitMode("", flagSet, d)
+    val mode = Parser.parse("", flagSet, d).mode
     val featureSet = IRFeatureSet.from(flagSet, d, Seq.empty)
     BackReference(
       Seq(1),
@@ -422,7 +430,7 @@ class IRBuilderSuite extends munit.FunSuite with IRHelper:
     Sequence(
       Capture(1, Some("x"), char('a')),
       Unsupported(
-        NodeData.Backslash(
+        ExpectedNodes.Backslash(
           BackslashKind.EscapeBackReference(
             BackReferenceStyle.KBackReference(NameStyle.Angle),
             Reference.LeveledReference(Reference.NamedReference("x"), 0)
@@ -454,8 +462,8 @@ class IRBuilderSuite extends munit.FunSuite with IRHelper:
   check("[A-\\LC\\E]", "", Perl())(Chars(CharSet.range('A', 'c')))
 
   // Java's CANON_EQ makes a character-level node unsupported.
-  check("a(?c)b", "", Java)(Sequence(char('a'), Empty, Unsupported(NodeData.Literal('b'))))
-  check("a", "c", Java)(Unsupported(NodeData.Literal('a')))
+  check("a(?c)b", "", Java)(Sequence(char('a'), Empty, Unsupported(ExpectedNodes.Literal('b'))))
+  check("a", "c", Java)(Unsupported(ExpectedNodes.Literal('a')))
 
   // Pattern
   checkPattern("(a)", "", All*): pattern =>
@@ -494,8 +502,7 @@ class IRBuilderSuite extends munit.FunSuite with IRHelper:
       case data => fail(s"Unexpected: $data")
 
   test("IRBuilder.build: resolves character-level nodes into character sets"):
-    val node = Parser.parse("a", FlagSet(), JavaScript, UnitMode.UTF16)
-    val pattern = IRBuilder.build(node, FlagSet(), JavaScript, UnitMode.UTF16)
+    val pattern = IRBuilder.build(Parser.parse("a", FlagSet(), JavaScript), FlagSet(), JavaScript)
     assertEquals(pattern.node.data, Chars(CharSet.single('a')))
 
   test("IRBuilder.build: the semantics of the dialect"):
@@ -531,19 +538,17 @@ class IRBuilderSuite extends munit.FunSuite with IRHelper:
 
   // python-regex's `r` (REVERSE) changes the whole matching, and `w` (WORD) the boundaries and lines.
   check("a(?r)", "", PythonRegex())(
-    Unsupported(NodeData.Command(CommandKind.InlineFlag(FlagSetDiff(FlagSet(nonDestructive = true), None))))
+    Unsupported(ExpectedNodes.Command(CommandKind.InlineFlag(FlagSetDiff(FlagSet(nonDestructive = true), None))))
   )
   check("(?r:a)", "", PythonRegex())(
     Unsupported(
-      NodeData.Group(
+      ExpectedNodes.Group(
         GroupKind.InlineFlag(FlagSetDiff(FlagSet(nonDestructive = true), None)),
-        NodeData.Literal('a')
+        ExpectedNodes.Literal('a')
       )
     )
   )
-  check("a", "r", PythonRegex())(
-    Unsupported(NodeData.Command(CommandKind.InlineFlag(FlagSetDiff(FlagSet(nonDestructive = true), None))))
-  )
+  check("a", "r", PythonRegex())(UnsupportedFlag("r"))
   // python-regex's `p` (POSIX) takes the longest match in the whole pattern, even in a group.
   check("(?p:a)", "", PythonRegex())(char('a'))
   checkPattern("a", "p", PythonRegex())(pattern => assertEquals(pattern.longestMatch, true))
@@ -553,11 +558,15 @@ class IRBuilderSuite extends munit.FunSuite with IRHelper:
   checkPattern("a", "p", Perl())(pattern => assertEquals(pattern.longestMatch, false))
   check("(?be)a", "", PythonRegex())(Sequence(Empty, char('a')))
   check("(?w)\\b", "", PythonRegex())(
-    Sequence(Empty, Unsupported(NodeData.Backslash(BackslashKind.Assert(AssertKind.Boundary(None)))))
+    Sequence(Empty, Unsupported(ExpectedNodes.Backslash(BackslashKind.Assert(AssertKind.Boundary(None)))))
   )
   check("(?w:.^$)a", "", PythonRegex())(
     Sequence(
-      Sequence(Unsupported(NodeData.Dot()), Unsupported(NodeData.Caret()), Unsupported(NodeData.Dollar())),
+      Sequence(
+        Unsupported(ExpectedNodes.Dot()),
+        Unsupported(ExpectedNodes.Caret()),
+        Unsupported(ExpectedNodes.Dollar())
+      ),
       char('a')
     )
   )
@@ -575,14 +584,18 @@ class IRBuilderSuite extends munit.FunSuite with IRHelper:
   check("(a)(?(1)b)", "", PythonRegex())(
     Sequence(
       Capture(1, None, char('a')),
-      Unsupported(NodeData.Command(CommandKind.Conditional(ConditionalTest.Indexed(1), NodeData.Literal('b'))))
+      Unsupported(
+        ExpectedNodes.Command(CommandKind.Conditional(ConditionalTest.Indexed(1), ExpectedNodes.Literal('b')))
+      )
     )
   )
   check("(*PRUNE)", "", PythonRegex())(
-    Unsupported(NodeData.Command(CommandKind.BacktrackControl(Some(BacktrackControlKind.Prune), None)))
+    Unsupported(ExpectedNodes.Command(CommandKind.BacktrackControl(Some(BacktrackControlKind.Prune), None)))
   )
   check("(*FAIL)", "", PythonRegex())(Chars(CharSet.empty))
-  check("a{e}", "", PythonRegex())(Unsupported(NodeData.Command(CommandKind.Fuzzy(NodeData.Literal('a'), "e"))))
+  check("a{e}", "", PythonRegex())(
+    Unsupported(ExpectedNodes.Command(CommandKind.Fuzzy(ExpectedNodes.Literal('a'), "e")))
+  )
 
   // ICU's `\b` skips the characters of `Grapheme_Extend` and `Cf`, and `(?w)` makes it UAX #29's.
   locally:
@@ -592,8 +605,8 @@ class IRBuilderSuite extends munit.FunSuite with IRHelper:
     test("IRBuilder.build: ICU's word marks"):
       assert(marks.marks.contains(0x00ad) && marks.marks.contains(0x0301) && marks.marks.contains(0x200d))
       assert(marks.bases.contains('a') && marks.bases.contains('_') && !marks.bases.contains(0x200d))
-  check("\\b", "w", ICU)(Unsupported(NodeData.Backslash(BackslashKind.Assert(AssertKind.Boundary(None)))))
-  check("(?w:\\B)", "", ICU)(Unsupported(NodeData.Backslash(BackslashKind.Assert(AssertKind.NonBoundary(None)))))
+  check("\\b", "w", ICU)(Unsupported(ExpectedNodes.Backslash(BackslashKind.Assert(AssertKind.Boundary(None)))))
+  check("(?w:\\B)", "", ICU)(Unsupported(ExpectedNodes.Backslash(BackslashKind.Assert(AssertKind.NonBoundary(None)))))
   check("^", "w", ICU)(Assert(IRAssertKind.TextBegin))
   // ICU's look-behind tries the starts by the lengths in characters, where a literal under `i` may be its folding.
   check("(?<=ab)", "", ICU)(
@@ -615,7 +628,7 @@ class IRBuilderSuite extends munit.FunSuite with IRHelper:
   // Boost.Regex's verbs but `(*FAIL)` and its conditionals are unsupported.
   check("(*FAIL)(*F)", "", BoostRegex())(Sequence(Chars(CharSet.empty), Chars(CharSet.empty)))
   check("(*ACCEPT)", "", BoostRegex())(
-    Unsupported(NodeData.Command(CommandKind.BacktrackControl(Some(BacktrackControlKind.Accept), None)))
+    Unsupported(ExpectedNodes.Command(CommandKind.BacktrackControl(Some(BacktrackControlKind.Accept), None)))
   )
   // Boost.Regex's `p` (`match_posix`) takes the longest match, and rejects `(*COMMIT)`, `(*PRUNE)`, `(*SKIP)` and
   // `(*THEN)`.
@@ -625,10 +638,10 @@ class IRBuilderSuite extends munit.FunSuite with IRHelper:
   error("(*SKIP)", "p", BoostRegex())("Invalid regex for POSIX-style matching at 0")
   error("(*THEN)", "p", BoostRegex())("Invalid regex for POSIX-style matching at 0")
   check("(*ACCEPT)", "p", BoostRegex())(
-    Unsupported(NodeData.Command(CommandKind.BacktrackControl(Some(BacktrackControlKind.Accept), None)))
+    Unsupported(ExpectedNodes.Command(CommandKind.BacktrackControl(Some(BacktrackControlKind.Accept), None)))
   )
   check("(*PRUNE)", "", BoostRegex())(
-    Unsupported(NodeData.Command(CommandKind.BacktrackControl(Some(BacktrackControlKind.Prune), None)))
+    Unsupported(ExpectedNodes.Command(CommandKind.BacktrackControl(Some(BacktrackControlKind.Prune), None)))
   )
   // `E` (`match_not_null`) rejects an empty match, and `I` (`match_not_initial_null`) one at the start.
   checkPattern("a", "E", BoostRegex())(pattern => assertEquals(pattern.notEmpty, IRNotEmpty.Anywhere))
@@ -638,7 +651,9 @@ class IRBuilderSuite extends munit.FunSuite with IRHelper:
   check("(a)(?(1)b)", "", BoostRegex())(
     Sequence(
       Capture(1, None, char('a')),
-      Unsupported(NodeData.Command(CommandKind.Conditional(ConditionalTest.Indexed(1), NodeData.Literal('b'))))
+      Unsupported(
+        ExpectedNodes.Command(CommandKind.Conditional(ConditionalTest.Indexed(1), ExpectedNodes.Literal('b')))
+      )
     )
   )
   // `\<` and `\>` are the start and the end of a word, `` \` `` and `\'` the begin and the end of the input, and `\C`

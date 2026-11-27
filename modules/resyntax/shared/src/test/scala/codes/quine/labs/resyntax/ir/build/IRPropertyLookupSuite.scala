@@ -3,7 +3,7 @@ package build
 
 import codes.quine.labs.resyntax.ast.BackslashKind.EscapeClass
 import codes.quine.labs.resyntax.ast.EscapeClassKind.UnicodeProperty
-import codes.quine.labs.resyntax.ast.NodeData
+import codes.quine.labs.resyntax.ast.ExpectedNodes
 import codes.quine.labs.resyntax.charset.CharSet
 import codes.quine.labs.resyntax.charset.CompatibilityPropertyTable
 import codes.quine.labs.resyntax.charset.EnumeratedProperty
@@ -448,7 +448,7 @@ class IRPropertyLookupSuite extends munit.FunSuite with IRHelper:
   for name <- Seq("nv=1/2", "Unicode_1_Name=x", "Lowercase_Mapping=a", "javaFoo", "gc≠Foo", "Block") do
     error(s"\\p{$name}", "", ICU)("Unknown Unicode property name at 0")
   for name <- Seq("Name=DIGIT ONE", "lccc=230") do
-    check(s"\\p{$name}", "", ICU)(Unsupported(NodeData.Backslash(EscapeClass(UnicodeProperty(name)))))
+    check(s"\\p{$name}", "", ICU)(Unsupported(ExpectedNodes.Backslash(EscapeClass(UnicodeProperty(name)))))
   test("IRBuilder.build: ICU's java names"):
     val names = Seq(
       "javaDefined" -> icuGC("Cn").complement(CP),

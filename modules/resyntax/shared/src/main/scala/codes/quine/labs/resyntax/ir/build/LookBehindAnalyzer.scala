@@ -109,7 +109,7 @@ private[build] final class LookBehindAnalyzer(
       .atomsOf(node.data)
       .flatMap: atom =>
         chars.sourceBytes(atom) match
-          case Some(bytes) => bytes.map(b => IRBuilder.Atom(NodeData.Literal(b), node))
+          case Some(bytes) => bytes.map(b => IRBuilder.Atom(atom, node, Some(b)))
           case None        => Seq(IRBuilder.Atom(atom, node))
 
   /** Returns the width of the node for PCRE, Perl and Python, or `None` if it is unknown (e.g. a conditional).

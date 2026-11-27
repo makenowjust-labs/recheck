@@ -56,21 +56,23 @@ final case class IRNode(data: IRNodeData, loc: SourceLocation):
     case _                       => true
 
   /** Returns the message on an unsupported node, which names the construct and its location (e.g.
-    * `unsupported syntax (Callout) at 3`).
+    * `unsupported syntax (Callout) at 3`), or the flag (e.g. `unsupported flag (r)`).
     */
-  def unsupportedMessage: String =
-    val Unsupported(syntax) = data: @unchecked
-    val name = syntax match
-      case NodeData.Command(kind)   => kind.productPrefix
-      case NodeData.Group(kind, _)  => kind.productPrefix
-      case NodeData.Backslash(kind) =>
-        kind match
-          case BackslashKind.Assert(k)      => k.productPrefix
-          case BackslashKind.EscapeClass(k) => k.productPrefix
-          case k                            => k.productPrefix
-      case syntax => syntax.productPrefix
-    val at = Option.when(loc.start >= 0)(s" at ${loc.start}").getOrElse("")
-    s"unsupported syntax ($name)$at"
+  def unsupportedMessage: String = data match
+    case UnsupportedFlag(letter) => s"unsupported flag ($letter)"
+    case _                       =>
+      val Unsupported(syntax) = data: @unchecked
+      val name = syntax match
+        case NodeData.Command(kind)   => kind.productPrefix
+        case NodeData.Group(kind, _)  => kind.productPrefix
+        case NodeData.Backslash(kind) =>
+          kind match
+            case BackslashKind.Assert(k)      => k.productPrefix
+            case BackslashKind.EscapeClass(k) => k.productPrefix
+            case k                            => k.productPrefix
+        case syntax => syntax.productPrefix
+      val at = Option.when(loc.start >= 0)(s" at ${loc.start}").getOrElse("")
+      s"unsupported syntax ($name)$at"
 
 object IRNode:
 

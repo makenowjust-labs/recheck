@@ -23,15 +23,14 @@ import codes.quine.labs.recheck.verification.RuntimeAttackExecutor
 import codes.quine.labs.recheck.verification.RuntimeAttacker
 import codes.quine.labs.resyntax.ast.FlagSet
 import codes.quine.labs.resyntax.ast.FlagSetException
-import codes.quine.labs.resyntax.ast.SyntaxNode
 import codes.quine.labs.resyntax.charset.UChar
-import codes.quine.labs.resyntax.charset.UnitMode
 import codes.quine.labs.resyntax.dialect.Dialect
 import codes.quine.labs.resyntax.ir.IRPattern
 import codes.quine.labs.resyntax.ir.build.IRBuilder
 import codes.quine.labs.resyntax.ir.build.IRBuildingException
 import codes.quine.labs.resyntax.ir.build.MultiFoldingLimitException
 import codes.quine.labs.resyntax.parser.NestingLimitException
+import codes.quine.labs.resyntax.parser.ParseResult
 import codes.quine.labs.resyntax.parser.Parser
 import codes.quine.labs.resyntax.parser.ParsingException
 
@@ -107,9 +106,8 @@ object ReDoS:
   private[recheck] def parse(source: String, flags: String, dialect: Dialect)(using ctx: Context): IRPattern =
     ctx.log("parse: start")
     val flagSet = ctx.interrupt(parseFlags(flags, dialect))
-    val mode = ctx.interrupt(Parser.determineUnitMode(source, flagSet, dialect))
-    val node = ctx.interrupt(parseSource(source, flagSet, dialect, mode))
-    val ir = ctx.interrupt(buildIR(node, flagSet, dialect, mode))
+    val result = ctx.interrupt(parseSource(source, flagSet, dialect))
+    val ir = ctx.interrupt(buildIR(result, flagSet, dialect))
     ctx.log(s"parse: finish\n  pattern: /$source/$flags")
     ir
 
@@ -117,14 +115,14 @@ object ReDoS:
     try FlagSet.parse(flags, dialect)
     catch case ex: FlagSetException => throw new InvalidRegExpException(ex.getMessage)
 
-  private def parseSource(source: String, flagSet: FlagSet, dialect: Dialect, mode: UnitMode): SyntaxNode =
-    try Parser.parse(source, flagSet, dialect, mode)
+  private def parseSource(source: String, flagSet: FlagSet, dialect: Dialect): ParseResult =
+    try Parser.parse(source, flagSet, dialect)
     catch
       case ex: ParsingException      => throw new InvalidRegExpException(ex.getMessage)
       case ex: NestingLimitException => throw new UnsupportedException(ex.getMessage)
 
-  private def buildIR(node: SyntaxNode, flagSet: FlagSet, dialect: Dialect, mode: UnitMode): IRPattern =
-    try IRBuilder.build(node, flagSet, dialect, mode)
+  private def buildIR(result: ParseResult, flagSet: FlagSet, dialect: Dialect): IRPattern =
+    try IRBuilder.build(result, flagSet, dialect)
     catch
       case ex: IRBuildingException        => throw new InvalidRegExpException(ex.getMessage)
       case ex: MultiFoldingLimitException => throw new UnsupportedException(ex.getMessage)

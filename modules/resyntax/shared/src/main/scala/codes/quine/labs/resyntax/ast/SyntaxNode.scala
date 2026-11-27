@@ -2,8 +2,8 @@ package codes.quine.labs.resyntax.ast
 
 /** SyntaxNode is a node of the syntax tree at its position in the source, with its parent.
   *
-  * The root is made from a tree that the parser made, and the other nodes are made when they are visited, once for
-  * each, so a node is the same object every time it is visited.
+  * The root is made from a tree of green nodes, and the other nodes are made when they are visited, once for each, so a
+  * node is the same object every time it is visited.
   */
 final class SyntaxNode private (val green: Green, val parent: Option[SyntaxNode], val offset: Int):
 
@@ -14,7 +14,7 @@ final class SyntaxNode private (val green: Green, val parent: Option[SyntaxNode]
   private lazy val indexedChildren: Seq[(SyntaxNode, Int)] =
     var position = offset
     val nodes = Vector.newBuilder[(SyntaxNode, Int)]
-    for element <- green.text.get.elements do
+    for element <- green.text.elements do
       element match
         case TextElement.Piece(text)    => position += text.length
         case TextElement.Trivia(trivia) => position += trivia.text.length
@@ -52,7 +52,5 @@ final class SyntaxNode private (val green: Green, val parent: Option[SyntaxNode]
 
 object SyntaxNode:
 
-  /** Returns the root of the tree, whose nodes have their texts. */
-  def root(green: Green): SyntaxNode =
-    if green.text.isEmpty then throw new IllegalArgumentException(s"a node without a source: $green")
-    new SyntaxNode(green, None, 0)
+  /** Returns the root of the tree. */
+  def root(green: Green): SyntaxNode = new SyntaxNode(green, None, 0)
