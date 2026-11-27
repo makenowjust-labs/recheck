@@ -108,13 +108,14 @@ class ParserGroupSuite extends munit.FunSuite with ParserHelper:
   check("(a)", "", All*)(Group(IndexedCapture, Literal('a')))
 
   // Java skips whitespace and comments in a group's opening except right after `(?` (checked with Java).
-  // They are kept in the flags and in the body of a capture group, but not in the others.
-  check("( a)", "x", Java)(Group(IndexedCapture, Sequence(Blank(" "), Literal('a'))))
-  check("( |^)", "x", Java)(Group(IndexedCapture, Disjunction(Blank(" "), Caret)))
-  check("(#c\n)", "x", Java)(Group(IndexedCapture, Blank("#c\n")))
+  checkPrinted("( a)", "(a)", "x", Java)(Group(IndexedCapture, Literal('a')))
+  checkPrinted("( |^)", "(|^)", "x", Java)(Group(IndexedCapture, Disjunction(Sequence(), Caret())))
+  checkPrinted("(#c\n)", "()", "x", Java)(Group(IndexedCapture, Sequence()))
   checkPrinted("( ?:a)", "(?:a)", "x", Java)(Group(NonCapture, Literal('a')))
   check("(? :a)", "x", Java)(Group(GroupKind.InlineFlag(FlagSetDiff(FlagSet(), None)), Literal('a')))
-  check("(?#c\n:a)", "x", Java)(Group(GroupKind.InlineFlag(FlagSetDiff(FlagSet(), None, Some("#c\n"))), Literal('a')))
+  checkPrinted("(?#c\n:a)", "(? :a)", "x", Java)(
+    Group(GroupKind.InlineFlag(FlagSetDiff(FlagSet(), None)), Literal('a'))
+  )
   error("(? =a)", "x", Java)("Invalid flag at 3")
   error("(?#x)", "", Java)("Invalid flag at 2")
   checkPrinted("(?< =a)", "(?<=a)", "x", Java)(Group(PositiveLookBehind(Symbolic), Literal('a')))

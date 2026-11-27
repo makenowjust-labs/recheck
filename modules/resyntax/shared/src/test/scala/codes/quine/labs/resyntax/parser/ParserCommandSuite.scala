@@ -13,7 +13,6 @@ import codes.quine.labs.resyntax.ast.FlagSetDiff
 import codes.quine.labs.resyntax.ast.GroupKind
 import codes.quine.labs.resyntax.ast.GroupKind.*
 import codes.quine.labs.resyntax.ast.NameStyle.*
-import codes.quine.labs.resyntax.ast.Node
 import codes.quine.labs.resyntax.ast.NodeData.*
 import codes.quine.labs.resyntax.ast.Quantifier.*
 import codes.quine.labs.resyntax.ast.Reference.*
@@ -81,7 +80,7 @@ class ParserCommandSuite extends munit.FunSuite with ParserHelper:
     Command(Conditional(LookAround(NegativeLookBehind(Alphabetic), Literal('a')), Literal('b')))
   check("(?(*nlb:a)b)", "", PCRE, Perl()):
     Command(Conditional(LookAround(NegativeLookBehind(Abbrev), Literal('a')), Literal('b')))
-  check("(?(.)b)", "", DotNet)(Command(Conditional(LookAround(Dot), Literal('b'))))
+  check("(?(.)b)", "", DotNet)(Command(Conditional(LookAround(Dot()), Literal('b'))))
   // .NET 11 accepts inline options in the branches (dotnet/runtime#124699).
   locally:
     val ignoreCase = Command(CommandKind.InlineFlag(FlagSetDiff(FlagSet(ignoreCase = true), None)))
@@ -119,7 +118,7 @@ class ParserCommandSuite extends munit.FunSuite with ParserHelper:
   error("(?(?C1)(?:a)b)", "", PCRE)("Invalid condition at 8")
   error("(?(?C1)(?=a)b)", "", Perl())("Invalid condition at 3")
   // The group of a .NET look-ahead condition, the zeros of an index and a version's zero minor are not kept.
-  checkPrinted("(?(?:.)b)", "(?(.)b)", "", DotNet)(Command(Conditional(LookAround(Dot), Literal('b'))))
+  checkPrinted("(?(?:.)b)", "(?(.)b)", "", DotNet)(Command(Conditional(LookAround(Dot()), Literal('b'))))
   error("(?(.)b)", "", PCRE, Perl())("Invalid condition at 3")
   check("(?(0)a)", "", DotNet)(Command(Conditional(Indexed(0), Literal('a'))))
   error("(?(0)a)", "", PCRE, Perl(), Python(), Ruby())("Invalid condition at 3")
@@ -155,41 +154,36 @@ class ParserCommandSuite extends munit.FunSuite with ParserHelper:
   check("(?^x)", "", PCRE, Perl())(Command(CommandKind.ResetFlag(FlagSet(verbose = true))))
   check("(?^x:a)", "", PCRE, Perl())(Group(GroupKind.ResetFlag(FlagSet(verbose = true)), Literal('a')))
   check("(?^)", "", PCRE, Perl())(Command(CommandKind.ResetFlag(FlagSet())))
-  check("(?^aa)", "", PCRE)(Command(CommandKind.ResetFlag(FlagSet(ascii = true), Some("aa"))))
+  checkPrinted("(?^aa)", "(?^a)", "", PCRE)(Command(CommandKind.ResetFlag(FlagSet(ascii = true))))
   check("(?^aa)", "", Perl())(Command(CommandKind.ResetFlag(FlagSet(ascii = true, asciiRestrict = true))))
   error("(?^d)", "", Perl())("Invalid flag at 3")
   error("(?^-i)", "", PCRE, Perl())("Invalid group at 3")
-  check("(?#x)", "", DotNet, PCRE, Perl(), Python(), Ruby())(Command(Comment("x")))
-  check("(?#x\\)y)", "", Python(), Ruby())(Command(Comment("x\\)y")))
-  check("(?#x)(?#y)a", "", DotNet, PCRE, Perl(), Python(), Ruby()):
-    Sequence(Command(Comment("x")), Command(Comment("y")), Literal('a'))
-  check("a(?#x)|(?#y)", "", DotNet, PCRE, Perl(), Python(), Ruby()):
-    Disjunction(Sequence(Literal('a'), Command(Comment("x"))), Command(Comment("y")))
-  check("((?#x))", "", DotNet, PCRE, Perl(), Python(), Ruby())(Group(IndexedCapture, Command(Comment("x"))))
+  checkPrinted("(?#x)", "", "", DotNet, PCRE, Perl(), Python(), Ruby())(Sequence())
+  checkPrinted("(?#x\\)y)", "", "", Python(), Ruby())(Sequence())
+  checkPrinted("(?#x)(?#y)a", "a", "", DotNet, PCRE, Perl(), Python(), Ruby())(Literal('a'))
+  checkPrinted("a(?#x)|(?#y)", "a|", "", DotNet, PCRE, Perl(), Python(), Ruby()):
+    Disjunction(Literal('a'), Sequence())
+  checkPrinted("((?#x))", "()", "", DotNet, PCRE, Perl(), Python(), Ruby())(Group(IndexedCapture, Sequence()))
   error("(?#x", "", DotNet, PCRE, Perl(), Python(), Ruby())("Invalid group at 4")
-  // The comments that Ruby removes are kept in the flags and quantifiers, but not right after `(?` or in a name.
+  // Ruby removes the comments before parsing, even in flags, quantifiers and names.
   checkPrinted("(?(?#x)a)", "(?a)", "", Ruby()):
     Command(CommandKind.InlineFlag(FlagSetDiff(FlagSet(ascii = true), None)))
-  check("(?i(?#x)m)a", "", Ruby()):
+  checkPrinted("(?i(?#x)m)a", "(?im)a", "", Ruby()):
     Sequence(
-      Command(
-        CommandKind.InlineFlag(FlagSetDiff(FlagSet(ignoreCase = true, multiline = true), None, Some("i(?#x)m")))
-      ),
+      Command(CommandKind.InlineFlag(FlagSetDiff(FlagSet(ignoreCase = true, multiline = true), None))),
       Literal('a')
     )
-  check("a{1(?#x),2}", "", Ruby())(Repeat(Node(Literal('a')), Bounded(1, 2, Greedy), Some("{1(?#x),2}")))
+  checkPrinted("a{1(?#x),2}", "a{1,2}", "", Ruby())(Repeat(Literal('a'), Bounded(1, 2, Greedy)))
   checkPrinted("(?<a(?#x)b>c)", "(?<ab>c)", "", Ruby())(Group(NamedCapture(Angle, "ab"), Literal('c')))
   // Ruby reads `\x` and `\u` before removing comments, so a comment in them is an error.
   error("\\x(?#x)41", "", Ruby())("Invalid backslash escape at 1")
   error("\\u{4(?#x)1}", "", Ruby())("Invalid backslash escape at 1")
   error("\\u{(?#x)41}", "", Ruby())("Invalid backslash escape at 1")
   error("\\u{41(?#x)}", "", Ruby())("Invalid backslash escape at 1")
-  check("\\x4(?#x)1", "", Ruby())(
-    Sequence(Backslash(BackslashKind.Escape(EscapeStyle.Hex1, 0x04)), Command(Comment("x")), Literal('1'))
-  )
-  check("\\u0041(?#x)", "", Ruby())(
-    Sequence(Backslash(BackslashKind.Escape(EscapeStyle.UnicodeHex4, 0x41)), Command(Comment("x")))
-  )
+  checkParsed("\\x4(?#x)1", "", Ruby()):
+    Sequence(Backslash(BackslashKind.Escape(EscapeStyle.Hex1, 0x04)), Literal('1'))
+  checkPrinted("\\u0041(?#x)", "\\u0041", "", Ruby()):
+    Backslash(BackslashKind.Escape(EscapeStyle.UnicodeHex4, 0x41))
   check("[(?#x)]", "", Ruby()):
     Class(
       false,
@@ -209,12 +203,9 @@ class ParserCommandSuite extends munit.FunSuite with ParserHelper:
     )
   error("\\(?#x)", "", Ruby())("Unmatched ')' at 5")
   error("(?x:#(?#\n))", "", Ruby())("Unmatched ')' at 10")
-  check("(?x:#\n)(?#y)", "", Ruby()):
-    Sequence(
-      Group(GroupKind.InlineFlag(FlagSetDiff(FlagSet(verbose = true), None)), Blank("#\n")),
-      Command(Comment("y"))
-    )
-  check("a (?#x)b", "x", Ruby())(Sequence(Literal('a'), Blank(" "), Command(Comment("x")), Literal('b')))
+  checkPrinted("(?x:#\n)(?#y)", "(?x:)", "", Ruby()):
+    Group(GroupKind.InlineFlag(FlagSetDiff(FlagSet(verbose = true), None)), Sequence())
+  checkPrinted("a (?#x)b", "ab", "x", Ruby())(Sequence(Literal('a'), Literal('b')))
   check("(?{x})", "", Perl())(Command(InlineCode("x")))
   check("(??{x})", "", Perl())(Command(EmbedCode("x")))
   check("(?C)", "", PCRE)(Command(Callout))
@@ -305,11 +296,9 @@ class ParserCommandSuite extends munit.FunSuite with ParserHelper:
       Command(CommandKind.InlineFlag(FlagSetDiff(FlagSet(verbose = true), None))),
       Command(Fuzzy(Literal('a'), " e "))
     )
-  checkPrinted("a(?i){e}", "a{e}(?i)", "", PythonRegex()):
-    Sequence(
-      Command(Fuzzy(Literal('a'), "e")),
-      Command(CommandKind.InlineFlag(FlagSetDiff(FlagSet(ignoreCase = true), None)))
-    )
+  check("a(?i){e}", "", PythonRegex()):
+    val flag = Command(CommandKind.InlineFlag(FlagSetDiff(FlagSet(ignoreCase = true), None)))
+    Command(Fuzzy(Flagged(Literal('a'), Seq(flag)), "e"))
   check("a{1<e}", "", PythonRegex()):
     Sequence(Literal('a'), Literal('{'), Literal('1'), Literal('<'), Literal('e'), Literal('}'))
   check("a{1<x<2}", "", PythonRegex()):
@@ -382,8 +371,7 @@ class ParserCommandSuite extends munit.FunSuite with ParserHelper:
     )
   error("(*SKIP:x)", "", BoostRegex())("Invalid group at 0")
   error("(*FA)", "", BoostRegex())("Invalid group at 0")
-  // The AST does not keep whether a comment at the end has its `)`.
-  checkPrinted("a(?#c", "a(?#c)", "", BoostRegex())(Sequence(Literal('a'), Command(Comment("c"))))
+  checkPrinted("a(?#c", "a", "", BoostRegex())(Literal('a'))
   check("(?(1)a|b)(?(<n>)a)(?(?=a)a)(?(R)a)(?(DEFINE)a)", "", BoostRegex()):
     Sequence(
       Command(Conditional(Indexed(1), Literal('a'), Literal('b'))),

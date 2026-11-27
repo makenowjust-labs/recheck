@@ -34,10 +34,10 @@ class ParserInlineFlagSuite extends munit.FunSuite with ParserHelper:
   check("(?aS)", "", PCRE)(Command(CommandKind.InlineFlag(FlagSetDiff(FlagSet(asciiSpace = true), None))))
   check("(?aT)", "", PCRE)(Command(CommandKind.InlineFlag(FlagSetDiff(FlagSet(asciiPOSIXDigit = true), None))))
   check("(?aW)", "", PCRE)(Command(CommandKind.InlineFlag(FlagSetDiff(FlagSet(asciiWord = true), None))))
-  check("(?aDa)", "", PCRE):
-    Command(CommandKind.InlineFlag(FlagSetDiff(FlagSet(ascii = true, asciiDigit = true), None, Some("aDa"))))
-  check("(?aU)", "", PCRE):
-    Command(CommandKind.InlineFlag(FlagSetDiff(FlagSet(ascii = true, ungreedy = true), None, Some("aU"))))
+  checkPrinted("(?aDa)", "(?aaD)", "", PCRE):
+    Command(CommandKind.InlineFlag(FlagSetDiff(FlagSet(ascii = true, asciiDigit = true), None)))
+  checkPrinted("(?aU)", "(?Ua)", "", PCRE):
+    Command(CommandKind.InlineFlag(FlagSetDiff(FlagSet(ascii = true, ungreedy = true), None)))
   check("(?a-aD)", "", PCRE):
     Command(CommandKind.InlineFlag(FlagSetDiff(FlagSet(ascii = true), Some(FlagSet(asciiDigit = true)))))
   check("(?-aW:a)", "", PCRE):
@@ -76,53 +76,45 @@ class ParserInlineFlagSuite extends munit.FunSuite with ParserHelper:
     Command(CommandKind.InlineFlag(FlagSetDiff(FlagSet(unicode = true), None)))
   error("(?u)", "", DotNet, PCRE)("Invalid flag at 2")
   error("(?u)", "", Python(Python.Type.Bytes))("Invalid flag at 2")
-  check("(?i-m+s-x)", "", DotNet):
+  checkPrinted("(?i-m+s-x)", "(?is-mx)", "", DotNet):
     Command(
       CommandKind.InlineFlag(
-        FlagSetDiff(
-          FlagSet(ignoreCase = true, dotAll = true),
-          Some(FlagSet(multiline = true, verbose = true)),
-          Some("i-m+s-x")
-        )
+        FlagSetDiff(FlagSet(ignoreCase = true, dotAll = true), Some(FlagSet(multiline = true, verbose = true)))
       )
     )
   check("(?+)", "", DotNet)(Command(CommandKind.InlineFlag(FlagSetDiff(FlagSet(), None))))
   error("(?i-m-s)", "", Java, PCRE, Perl())("Invalid flag at 5")
   error("(?i-m-s)", "", Ruby())("Invalid flag at 6")
-  check("(?i-m-x)", "", Ruby()):
+  checkPrinted("(?i-m-x)", "(?i-mx)", "", Ruby()):
     Command(
-      CommandKind.InlineFlag(
-        FlagSetDiff(FlagSet(ignoreCase = true), Some(FlagSet(multiline = true, verbose = true)), Some("i-m-x"))
-      )
+      CommandKind.InlineFlag(FlagSetDiff(FlagSet(ignoreCase = true), Some(FlagSet(multiline = true, verbose = true))))
     )
-  check("(?--i:a)", "", Ruby()):
-    Group(GroupKind.InlineFlag(FlagSetDiff(FlagSet(), Some(FlagSet(ignoreCase = true)), Some("--i"))), Literal('a'))
+  checkPrinted("(?--i:a)", "(?-i:a)", "", Ruby()):
+    Group(GroupKind.InlineFlag(FlagSetDiff(FlagSet(), Some(FlagSet(ignoreCase = true)))), Literal('a'))
   error("(?--i)", "", Java, PCRE, Perl())("Invalid group at 3")
   error("(?<\ud835\udc65>a)", "", DotNet)("Invalid identifier at 3")
   check("(?xx)", "", PCRE, Perl()):
     Command(CommandKind.InlineFlag(FlagSetDiff(FlagSet(verbose = true, verboseMore = true), None)))
-  check("(?xx)", "", DotNet, Java, Python(), Ruby()):
-    Command(CommandKind.InlineFlag(FlagSetDiff(FlagSet(verbose = true), None, Some("xx"))))
+  checkPrinted("(?xx)", "(?x)", "", DotNet, Java, Python(), Ruby()):
+    Command(CommandKind.InlineFlag(FlagSetDiff(FlagSet(verbose = true), None)))
 
   // Java skips whitespace and comments around the flags, and reads an `x` at once (checked with Java).
-  check("(?i m)", "x", Java):
-    Command(CommandKind.InlineFlag(FlagSetDiff(FlagSet(ignoreCase = true, multiline = true), None, Some("i m"))))
-  check("(?i - m)", "x", Java):
-    Command(
-      CommandKind.InlineFlag(FlagSetDiff(FlagSet(ignoreCase = true), Some(FlagSet(multiline = true)), Some("i - m")))
-    )
-  check("(?i :a)", "x", Java):
-    Group(GroupKind.InlineFlag(FlagSetDiff(FlagSet(ignoreCase = true), None, Some("i "))), Literal('a'))
-  check("(?- i)", "x", Java):
-    Command(CommandKind.InlineFlag(FlagSetDiff(FlagSet(), Some(FlagSet(ignoreCase = true)), Some("- i"))))
-  check("(?x i)", "", Java):
-    Command(CommandKind.InlineFlag(FlagSetDiff(FlagSet(ignoreCase = true, verbose = true), None, Some("x i"))))
+  checkPrinted("(?i m)", "(?im)", "x", Java):
+    Command(CommandKind.InlineFlag(FlagSetDiff(FlagSet(ignoreCase = true, multiline = true), None)))
+  checkPrinted("(?i - m)", "(?i-m)", "x", Java):
+    Command(CommandKind.InlineFlag(FlagSetDiff(FlagSet(ignoreCase = true), Some(FlagSet(multiline = true)))))
+  checkPrinted("(?i :a)", "(?i:a)", "x", Java):
+    Group(GroupKind.InlineFlag(FlagSetDiff(FlagSet(ignoreCase = true), None)), Literal('a'))
+  checkPrinted("(?- i)", "(?-i)", "x", Java):
+    Command(CommandKind.InlineFlag(FlagSetDiff(FlagSet(), Some(FlagSet(ignoreCase = true)))))
+  checkPrinted("(?x i)", "(?ix)", "", Java):
+    Command(CommandKind.InlineFlag(FlagSetDiff(FlagSet(ignoreCase = true, verbose = true), None)))
   error("(?i x)", "", Java)("Invalid flag at 3")
   error("(?i-x m)", "x", Java)("Invalid flag at 5")
   error("(?-x i)", "x", Java)("Invalid group at 4")
   error("(?i m)", "x", PCRE, Perl(), Python(), Ruby())("Invalid flag at 3")
-  check("(?I)", "", DotNet):
-    Command(CommandKind.InlineFlag(FlagSetDiff(FlagSet(ignoreCase = true), None, Some("I"))))
+  checkPrinted("(?I)", "(?i)", "", DotNet):
+    Command(CommandKind.InlineFlag(FlagSetDiff(FlagSet(ignoreCase = true), None)))
   error("(?I)", "", Java, PCRE, Perl(), Python(), Ruby())("Invalid flag at 2")
   check("(?)", "", Java, PCRE, Perl())(Command(CommandKind.InlineFlag(FlagSetDiff(FlagSet(), None))))
   error("(?)", "", DotNet, Python(), Ruby())("Invalid flag at 2")
@@ -132,34 +124,30 @@ class ParserInlineFlagSuite extends munit.FunSuite with ParserHelper:
   check("(?i-:a)", "", DotNet, Java, JavaScript, PCRE, Perl(), Ruby()):
     Group(GroupKind.InlineFlag(FlagSetDiff(FlagSet(ignoreCase = true), Some(FlagSet()))), Literal('a'))
   error("(?i-:a)", "", Python())("Invalid flag at 4")
-  // The flags keep their order as written.
-  check("(?mi)", "", DotNet, Java, PCRE, Perl(), Python()):
-    Command(CommandKind.InlineFlag(FlagSetDiff(FlagSet(ignoreCase = true, multiline = true), None, Some("mi"))))
-  check("(?-xi:a)", "", DotNet, Java, PCRE, Perl(), Python(), Ruby()):
-    Group(
-      GroupKind.InlineFlag(FlagSetDiff(FlagSet(), Some(FlagSet(ignoreCase = true, verbose = true)), Some("-xi"))),
-      Literal('a')
-    )
-  check("(?ii)", "", DotNet, Java, PCRE, Perl(), Python(), Ruby()):
-    Command(CommandKind.InlineFlag(FlagSetDiff(FlagSet(ignoreCase = true), None, Some("ii"))))
+  // The flags are printed in a fixed order.
+  checkPrinted("(?mi)", "(?im)", "", DotNet, Java, PCRE, Perl(), Python()):
+    Command(CommandKind.InlineFlag(FlagSetDiff(FlagSet(ignoreCase = true, multiline = true), None)))
+  checkPrinted("(?-xi:a)", "(?-ix:a)", "", DotNet, Java, PCRE, Perl(), Python(), Ruby()):
+    Group(GroupKind.InlineFlag(FlagSetDiff(FlagSet(), Some(FlagSet(ignoreCase = true, verbose = true)))), Literal('a'))
+  checkPrinted("(?ii)", "(?i)", "", DotNet, Java, PCRE, Perl(), Python(), Ruby()):
+    Command(CommandKind.InlineFlag(FlagSetDiff(FlagSet(ignoreCase = true), None)))
   error("(?ii:a)", "", JavaScript)("Duplicated flag at 3")
   check("(?i-i)", "", DotNet, Java, PCRE, Perl(), Ruby()):
     Command(CommandKind.InlineFlag(FlagSetDiff(FlagSet(ignoreCase = true), Some(FlagSet(ignoreCase = true)))))
   error("(?i-i:a)", "", JavaScript, Python())("Invalid flag at 4")
-  check("(?aa)", "", PCRE, Python(), Ruby()):
-    Command(CommandKind.InlineFlag(FlagSetDiff(FlagSet(ascii = true), None, Some("aa"))))
+  checkPrinted("(?aa)", "(?a)", "", PCRE, Python(), Ruby()):
+    Command(CommandKind.InlineFlag(FlagSetDiff(FlagSet(ascii = true), None)))
   check("(?aa)", "", Perl()):
     Command(CommandKind.InlineFlag(FlagSetDiff(FlagSet(ascii = true, asciiRestrict = true), None)))
   error("(?aaa)", "", Perl())("Duplicated flag at 4")
   error("(?uu)", "", Perl())("Duplicated flag at 3")
   // Onigmo's last character set flag wins: `/(?au)\w/` matches `é`, but `/(?ua)\w/` does not.
-  check("(?au)", "", Ruby()):
-    Command(CommandKind.InlineFlag(FlagSetDiff(FlagSet(unicode = true), None, Some("au"))))
-  check("(?ua)", "", Ruby())(Command(CommandKind.InlineFlag(FlagSetDiff(FlagSet(ascii = true), None, Some("ua")))))
-  check("(?ad)", "", Ruby()):
-    Command(CommandKind.InlineFlag(FlagSetDiff(FlagSet(hasIndices = true), None, Some("ad"))))
-  check("(?ia)", "", Ruby()):
-    Command(CommandKind.InlineFlag(FlagSetDiff(FlagSet(ignoreCase = true, ascii = true), None, Some("ia"))))
+  checkPrinted("(?au)", "(?u)", "", Ruby())(Command(CommandKind.InlineFlag(FlagSetDiff(FlagSet(unicode = true), None))))
+  checkPrinted("(?ua)", "(?a)", "", Ruby())(Command(CommandKind.InlineFlag(FlagSetDiff(FlagSet(ascii = true), None))))
+  checkPrinted("(?ad)", "(?d)", "", Ruby()):
+    Command(CommandKind.InlineFlag(FlagSetDiff(FlagSet(hasIndices = true), None)))
+  checkPrinted("(?ia)", "(?ai)", "", Ruby()):
+    Command(CommandKind.InlineFlag(FlagSetDiff(FlagSet(ignoreCase = true, ascii = true), None)))
   error("(?au)", "", Perl(), Python())("Invalid flag at 3")
   check("(?-a:a)", "", PCRE):
     Group(GroupKind.InlineFlag(FlagSetDiff(FlagSet(), Some(FlagSet(ascii = true)))), Literal('a'))
@@ -171,17 +159,15 @@ class ParserInlineFlagSuite extends munit.FunSuite with ParserHelper:
     )
   error("(?x:a)", "", JavaScript)("Invalid flag at 2")
   error("(?i)", "", JavaScript)("Invalid group at 0")
-  check("(?i)(?#x)(?m)a", "", Python()):
+  checkPrinted("(?i)(?#x)(?m)a", "(?i)(?m)a", "", Python()):
     Sequence(
       Command(CommandKind.InlineFlag(FlagSetDiff(FlagSet(ignoreCase = true), None))),
-      Command(Comment("x")),
       Command(CommandKind.InlineFlag(FlagSetDiff(FlagSet(multiline = true), None))),
       Literal('a')
     )
-  check("(?x) (?i)a", "", Python()):
+  checkPrinted("(?x) (?i)a", "(?x)(?i)a", "", Python()):
     Sequence(
       Command(CommandKind.InlineFlag(FlagSetDiff(FlagSet(verbose = true), None))),
-      Blank(" "),
       Command(CommandKind.InlineFlag(FlagSetDiff(FlagSet(ignoreCase = true), None))),
       Literal('a')
     )
@@ -201,13 +187,10 @@ class ParserInlineFlagSuite extends munit.FunSuite with ParserHelper:
     )
   check("(?x:a)", "", DotNet, Java, PCRE, Perl(), Python(), Ruby()):
     Group(GroupKind.InlineFlag(FlagSetDiff(FlagSet(verbose = true), None)), Literal('a'))
-  check(" (?x: a ) ", "", DotNet, Java, PCRE, Perl(), Python(), Ruby()):
+  checkPrinted(" (?x: a ) ", " (?x:a) ", "", DotNet, Java, PCRE, Perl(), Python(), Ruby()):
     Sequence(
       Literal(' '),
-      Group(
-        GroupKind.InlineFlag(FlagSetDiff(FlagSet(verbose = true), None)),
-        Sequence(Blank(" "), Literal('a'), Blank(" "))
-      ),
+      Group(GroupKind.InlineFlag(FlagSetDiff(FlagSet(verbose = true), None)), Literal('a')),
       Literal(' ')
     )
   check("(?x-i)", "", DotNet, Java, PCRE, Perl(), Ruby()):
@@ -240,8 +223,8 @@ class ParserInlineFlagSuite extends munit.FunSuite with ParserHelper:
     Sequence(Command(CommandKind.InlineFlag(FlagSetDiff(FlagSet(), None))), Literal('a'))
   check("a(?i)b", "", PythonRegex()):
     Sequence(Literal('a'), Command(CommandKind.InlineFlag(FlagSetDiff(FlagSet(ignoreCase = true), None))), Literal('b'))
-  check("(?V 1)", "x", PythonRegex()):
-    Command(CommandKind.InlineFlag(FlagSetDiff(FlagSet(version1 = true), None, Some("V 1"))))
+  checkPrinted("(?V 1)", "(?V1)", "x", PythonRegex()):
+    Command(CommandKind.InlineFlag(FlagSetDiff(FlagSet(version1 = true), None)))
   check("(?r:a)", "", PythonRegex()):
     Group(GroupKind.InlineFlag(FlagSetDiff(FlagSet(nonDestructive = true), None)), Literal('a'))
   error("(?V2)", "", PythonRegex())("Invalid flag at 2")
@@ -254,30 +237,25 @@ class ParserInlineFlagSuite extends munit.FunSuite with ParserHelper:
   error("(?i-:a)", "", PythonRegex())("Invalid flag at 4")
 
   // ICU's inline flags are `dimswx` and `u`, which skip whitespace only when `x` is on before them.
-  check("(?dimswux)", "", ICU):
-    Command(
-      InlineFlag(
-        FlagSetDiff(
-          FlagSet(
-            hasIndices = true,
-            ignoreCase = true,
-            multiline = true,
-            dotAll = true,
-            word = true,
-            unicode = true,
-            verbose = true
-          ),
-          None,
-          Some("dimswux")
-        )
-      )
+  checkPrinted("(?dimswux)", "(?dimsuwx)", "", ICU):
+    val flagSet = FlagSet(
+      hasIndices = true,
+      ignoreCase = true,
+      multiline = true,
+      dotAll = true,
+      word = true,
+      unicode = true,
+      verbose = true
     )
-  check("(?i x)", "x", ICU):
-    Command(InlineFlag(FlagSetDiff(FlagSet(ignoreCase = true, verbose = true), None, Some("i x"))))
+    Command(InlineFlag(FlagSetDiff(flagSet, None)))
+  checkPrinted("(?i x)", "(?ix)", "x", ICU)(
+    Command(InlineFlag(FlagSetDiff(FlagSet(ignoreCase = true, verbose = true), None)))
+  )
   error("(?x i)", "", ICU)("Invalid flag at 3")
   error("(?)", "", ICU)("Invalid flag at 2")
-  check("(?-i-i)", "", ICU):
-    Command(InlineFlag(FlagSetDiff(FlagSet(), Some(FlagSet(ignoreCase = true)), Some("-i-i"))))
+  checkPrinted("(?-i-i)", "(?-i)", "", ICU)(
+    Command(InlineFlag(FlagSetDiff(FlagSet(), Some(FlagSet(ignoreCase = true)))))
+  )
 
   // Boost.Regex's inline flags are `imsx`.
   check("(?imsx-imsx)", "", BoostRegex()):

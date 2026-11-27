@@ -2,27 +2,25 @@ package codes.quine.labs.resyntax.parser
 
 import codes.quine.labs.resyntax.ast.BackslashKind.*
 import codes.quine.labs.resyntax.ast.BacktrackStrategy.*
-import codes.quine.labs.resyntax.ast.CaseCommandKind
-import codes.quine.labs.resyntax.ast.CaseRegionEnd
-import codes.quine.labs.resyntax.ast.ClassItem
 import codes.quine.labs.resyntax.ast.ClassItemData.*
 import codes.quine.labs.resyntax.ast.CommandKind
-import codes.quine.labs.resyntax.ast.ConditionalTest
 import codes.quine.labs.resyntax.ast.EscapeClassKind
 import codes.quine.labs.resyntax.ast.EscapeStyle
 import codes.quine.labs.resyntax.ast.FlagSet
-import codes.quine.labs.resyntax.ast.Node
 import codes.quine.labs.resyntax.ast.NodeData.*
 import codes.quine.labs.resyntax.ast.Quantifier.*
 import codes.quine.labs.resyntax.ast.SourceLocation
+import codes.quine.labs.resyntax.ast.SyntaxNode
 import codes.quine.labs.resyntax.dialect.Dialect
 import codes.quine.labs.resyntax.dialect.Dialect.*
 
 class ParserEncodingSuite extends munit.FunSuite with ParserHelper:
 
-  def parse(s: String, flags: String, dialect: Dialect): Node =
+  def parse(s: String, flags: String, dialect: Dialect): SyntaxNode =
     val flagSet = FlagSet.parse(flags, dialect)
     Parser.parse(s, flagSet, dialect, Parser.determineUnitMode(s, flagSet, dialect))
+
+  def childLocs(node: SyntaxNode): Seq[SourceLocation] = node.children.map(_.loc)
 
   // Python's bytes pattern has no Unicode escape, and its characters are bytes of Latin-1.
   val PythonBytes: Dialect = Python(Python.Type.Bytes)
@@ -37,41 +35,20 @@ class ParserEncodingSuite extends munit.FunSuite with ParserHelper:
   check("\u0101", "", Python())(Literal(0x101))
 
   // PCRE reads UTF-8 by `u` or `(*UTF)`, and bytes otherwise.
-  check("\u00e9+", "", PCRE)(Sequence(Literal(0xc3), Repeat(Literal(0xa9), Plus(Greedy))))
-  check("\u00e9+", "u", PCRE)(Repeat(Literal(0xe9), Plus(Greedy)))
-  check("\\Q\u00e9\\E*", "", PCRE):
-    CaseRegion(
-      CaseCommandKind.QuoteCommand,
-      Seq(part(Literal(0xc3), "\u00c3"), part(Repeat(Literal(0xa9), Star(Greedy)), "\u00a9")),
-      CaseRegionEnd.ClosedBeforeQuantifier
-    )
-  check("[\\Q\u00e9\\E]", "", PCRE):
-    val parts = Seq(classPart(ClassLiteral(0xc3), "\u00c3"), classPart(ClassLiteral(0xa9), "\u00a9"))
-    Class(false, ClassCaseRegion(CaseCommandKind.QuoteCommand, parts, CaseRegionEnd.Closed))
-  check("[\uD834\uDF06-\uD834\uDF08a-z]", "", PCRE)(
-    Class(
-      false,
-      ClassUnion(
-        ClassLiteral(0xf0),
-        ClassLiteral(0x9d),
-        ClassLiteral(0x8c),
-        ClassRange(ClassLiteral(0x86), ClassLiteral(0xf0)),
-        ClassLiteral(0x9d),
-        ClassLiteral(0x8c),
-        ClassLiteral(0x88),
-        ClassRange(ClassLiteral('a'), ClassLiteral('z'))
+  // The AST of a source read by its bytes has its characters, whose bytes the IR builder takes.
+  for flags <- Seq("", "u") do
+    check("\u00e9+", flags, PCRE)(Repeat(Literal(0xe9), Plus(Greedy)))
+    // A range between bytes is between the bytes next to its hyphen (e.g. `86-F0`).
+    check("[\uD834\uDF06-\uD834\uDF08a-z]", flags, PCRE):
+      Class(
+        false,
+        ClassUnion(
+          ClassRange(ClassLiteral(0x1d306), ClassLiteral(0x1d308)),
+          ClassRange(ClassLiteral('a'), ClassLiteral('z'))
+        )
       )
-    )
-  )
-  check("[\uD834\uDF06-\uD834\uDF08a-z]", "u", PCRE)(
-    Class(
-      false,
-      ClassUnion(
-        ClassRange(ClassLiteral(0x1d306), ClassLiteral(0x1d308)),
-        ClassRange(ClassLiteral('a'), ClassLiteral('z'))
-      )
-    )
-  )
+  checkPrinted("\\Q\u00e9\\E*", "\u00e9*", "", PCRE)(Repeat(Literal(0xe9), Star(Greedy)))
+  checkPrinted("[\\Q\u00e9\\E]", "[\u00e9]", "", PCRE)(Class(false, ClassLiteral(0xe9)))
   check("(*UTF)\u00e9", "", PCRE)(Sequence(Command(CommandKind.StartOption("UTF", None)), Literal(0xe9)))
   check("(*CRLF)(*UTF8)\u00e9", "", PCRE)(
     Sequence(
@@ -91,85 +68,45 @@ class ParserEncodingSuite extends munit.FunSuite with ParserHelper:
   // `(*UTF)` is an option only at the start.
   error("a(*UTF)\\x{100}", "", PCRE)("Invalid group at 3")
 
-  test("Parser.parse: the locations of bytes point to their characters"):
-    val node = parse("a\u00e9+", "", PCRE)
-    val Sequence(Seq(a, c3, repeat)) = node.data: @unchecked
-    assertEquals(a.loc, SourceLocation(0, 1))
-    assertEquals(c3.loc, SourceLocation(1, 2))
-    assertEquals(repeat.loc, SourceLocation(1, 3))
-    interceptMessage[ParsingException]("Code point too large at 5")(parse("\u00e9\u00e9\\x{100}", "", PCRE))
+  error("\u00e9\u00e9\\x{100}", "", PCRE)("Code point too large at 5")
 
   // Perl's byte strings are UTF-8 bytes.
   val PerlBytes: Dialect = Perl(utf8 = false)
-  check("\u00e9+", "", PerlBytes)(Sequence(Literal(0xc3), Repeat(Literal(0xa9), Plus(Greedy))))
-  check("\u00e9+", "", Perl())(Repeat(Literal(0xe9), Plus(Greedy)))
-  check("[\u00e9-\u00e0]", "", PerlBytes)(
-    Class(false, ClassUnion(ClassLiteral(0xc3), ClassRange(ClassLiteral(0xa9), ClassLiteral(0xc3)), ClassLiteral(0xa0)))
-  )
+  check("\u00e9+", "", PerlBytes, Perl())(Repeat(Literal(0xe9), Plus(Greedy)))
+  check("[\u00e9-\u00e0]", "", PerlBytes)(Class(false, ClassRange(ClassLiteral(0xe9), ClassLiteral(0xe0))))
   error("[\u00e9-\u00e0]", "", Perl())("Out of order class range at 1")
   // The case commands do not change non-ASCII bytes.
-  check("\\U\u00e9a", "", PerlBytes):
-    CaseRegion(
-      CaseCommandKind.UpperCommand,
-      Seq(part(Literal(0xc3), "\u00c3"), part(Literal(0xa9), "\u00a9"), part(Literal('A'), "a")),
-      CaseRegionEnd.Unclosed
-    )
+  checkPrinted("\\U\u00e9a", "\u00e9A", "", PerlBytes)(Sequence(Literal(0xe9), Literal('A')))
 
   // Ruby's ASCII-8BIT regexp reads the UTF-8 bytes of the source (as `Regexp.new(source.b, Regexp::NOENCODING)`).
   val RubyBytes: Dialect = Ruby(Ruby.Encoding.ASCII8Bit)
   for (flags, dialect) <- Seq(("n", Ruby()), ("", RubyBytes)) do
-    check("\u00e9+", flags, dialect)(Sequence(Literal(0xc3), Repeat(Literal(0xa9), Plus(Greedy))))
-    check("[\u00e9-\u00e0]", flags, dialect)(
-      Class(
-        false,
-        ClassUnion(ClassLiteral(0xc3), ClassRange(ClassLiteral(0xa9), ClassLiteral(0xc3)), ClassLiteral(0xa0))
-      )
-    )
+    check("\u00e9+", flags, dialect)(Repeat(Literal(0xe9), Plus(Greedy)))
+    check("[\u00e9-\u00e0]", flags, dialect)(Class(false, ClassRange(ClassLiteral(0xe9), ClassLiteral(0xe0))))
     error("\\u00e9", flags, dialect)("Incompatible character encoding at 1")
     error("\\u{41 e9}", flags, dialect)("Incompatible character encoding at 6")
     check("\\u0041", flags, dialect)(Backslash(Escape(EscapeStyle.UnicodeHex4, 0x41)))
-    check("\\xff", flags, dialect)(Backslash(Escape(EscapeStyle.Hex2, 0xff, Some("ff"))))
+    checkPrinted("\\xff", "\\xFF", flags, dialect)(Backslash(Escape(EscapeStyle.Hex2, 0xff)))
     check("é\\u{41 42}[\\u{41 42}-z]", flags, dialect):
       val escapes = Seq(0x41, 0x42).map(value => Escape(EscapeStyle.UnicodeBracket, value))
-      val list = UnicodeList(escapes.map(escape => Node(Backslash(escape))))
-      val Seq(a, b) = escapes.map(escape => ClassItem.Value(ClassBackslashValue(escape)))
-      val range = ClassItem(ClassRange(b, ClassItem.Value(ClassLiteral('z'))))
-      Sequence(Literal(0xc3), Literal(0xa9), list, Class(false, ClassUnicodeList(Seq(a, range))))
+      val list = UnicodeList(escapes.map(Backslash(_)))
+      val Seq(a, b) = escapes.map(ClassBackslashValue(_))
+      Sequence(Literal(0xe9), list, Class(false, ClassUnicodeList(Seq(a, ClassRange(b, ClassLiteral('z'))))))
   check("a\u00e9", "", Ruby())(Sequence(Literal('a'), Literal(0xe9)))
-  check("\\u00e9", "", Ruby())(Backslash(Escape(EscapeStyle.UnicodeHex4, 0xe9, Some("00e9"))))
+  checkPrinted("\\u00e9", "\\u00E9", "", Ruby())(Backslash(Escape(EscapeStyle.UnicodeHex4, 0xe9)))
 
-  test("Parser.parse: the locations of bytes in conditionals and branch resets point to their characters"):
-    val Command(CommandKind.Conditional(ConditionalTest.LookAround(_, look), yes, Some(no))) =
-      parse("(?(?=\u00e9)\u00e9|a)", "", PCRE).data: @unchecked
-    assertEquals(look.loc, SourceLocation(5, 6))
-    assertEquals(yes.loc, SourceLocation(7, 8))
-    assertEquals(no.loc, SourceLocation(9, 10))
-    val Command(CommandKind.Conditional(ConditionalTest.CalloutLookAround(_, callout), _, None)) =
-      parse("(?(?C1)(?=\u00e9)a)", "", PCRE).data: @unchecked
-    assertEquals(callout.node.loc, SourceLocation(10, 11))
-    val Sequence(Seq(_, Node(Command(CommandKind.Conditional(_, indexed, None)), _))) =
-      parse("()(?(1)\u00e9)", "", PCRE).data: @unchecked
-    assertEquals(indexed.loc, SourceLocation(7, 8))
-    val Command(CommandKind.BranchReset(Seq(first, second))) = parse("(?|\u00e9|a)", "", PCRE).data: @unchecked
-    assertEquals(first.loc, SourceLocation(3, 4))
-    assertEquals(second.loc, SourceLocation(5, 6))
-    val Sequence(Seq(_, _, comment)) = parse("\u00e9(?#a)", "", PCRE).data: @unchecked
-    assertEquals(comment, Node(Command(CommandKind.Comment("a")), SourceLocation(1, 6)))
-
-  test("Parser.parse: the locations of bytes in absence operators and class operations point to their characters"):
-    val Command(CommandKind.AbsenceExpression(absent, exp)) = parse("(?~|\u00e9|a)", "", RubyBytes).data: @unchecked
-    assertEquals(absent.loc, SourceLocation(4, 5))
-    assertEquals(exp.loc, SourceLocation(6, 7))
-    val Command(CommandKind.AbsenceStopper(stopper)) = parse("(?~|\u00e9)", "", RubyBytes).data: @unchecked
-    assertEquals(stopper.loc, SourceLocation(4, 5))
-    val Class(false, ClassItem.NonValue(ClassIntersection(left, right), loc)) =
-      parse("[\u00e9&&[\\d]]", "", RubyBytes).data: @unchecked
-    assertEquals(loc, SourceLocation(1, 8))
-    assertEquals(left.loc, SourceLocation(1, 2))
-    val ClassItem.NonValue(ClassNest(false, digit), nest) = right: @unchecked
-    assertEquals(nest, SourceLocation(4, 8))
-    assertEquals(digit.loc, SourceLocation(5, 7))
-    val Sequence(Seq(_, _, Node(Class(false, ClassItem.NonValue(ClassUnicodeList(Seq(_, range), _), list)), _))) =
-      parse("é[\\u{41 42}-z]", "", RubyBytes).data: @unchecked
-    assertEquals(list, SourceLocation(2, 13))
-    assertEquals(range.loc, SourceLocation(2, 13))
+  test("Parser.parse: the nodes of a source read by its bytes are at their characters"):
+    assertEquals(
+      childLocs(parse("(?(?=\u00e9)\u00e9|a)", "", PCRE)),
+      Seq(SourceLocation(5, 6), SourceLocation(7, 8), SourceLocation(9, 10))
+    )
+    assertEquals(childLocs(parse("(?(?C1)(?=\u00e9)a)", "", PCRE)), Seq(SourceLocation(10, 11), SourceLocation(12, 13)))
+    assertEquals(childLocs(parse("()(?(1)\u00e9)", "", PCRE).child(1)), Seq(SourceLocation(7, 8)))
+    assertEquals(childLocs(parse("(?|\u00e9|a)", "", PCRE)), Seq(SourceLocation(3, 4), SourceLocation(5, 6)))
+    assertEquals(childLocs(parse("(?~|\u00e9|a)", "", RubyBytes)), Seq(SourceLocation(4, 5), SourceLocation(6, 7)))
+    assertEquals(childLocs(parse("(?~|\u00e9)", "", RubyBytes)), Seq(SourceLocation(4, 5)))
+    val intersection = parse("[\u00e9&&[\\d]]", "", RubyBytes).child(0)
+    assertEquals(intersection.loc, SourceLocation(1, 8))
+    assertEquals(childLocs(intersection), Seq(SourceLocation(1, 2), SourceLocation(4, 8)))
+    assertEquals(childLocs(intersection.child(1)), Seq(SourceLocation(5, 7)))
+    assertEquals(parse("é[\\u{41 42}-z]", "", RubyBytes).child(1).child(0).loc, SourceLocation(2, 13))
