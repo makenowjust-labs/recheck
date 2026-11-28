@@ -258,7 +258,7 @@ object IRBuilder:
       case NodeData.Command(CommandKind.InlineFlag(diff)) if diff.added.nonDestructive => Some(node)
       case NodeData.Group(GroupKind.InlineFlag(diff), _) if diff.added.nonDestructive  => Some(node)
       case _                                                                           =>
-        NodeKey.children(node).iterator.flatMap(find).nextOption()
+        node.patternChildren.iterator.flatMap(find).nextOption()
 
     Option.when(featureSet.hasGlobalInlineFlag && globalFlagSet.nonDestructive):
       find(node) match
@@ -328,7 +328,7 @@ object IRBuilder:
       .toSeq
 
   private def hasCall(node: SyntaxNode): Boolean =
-    NodeKey.exists(node):
+    node.existsPattern:
       _.data match
         case NodeData.Command(
               CommandKind.RCall | _: CommandKind.IndexedCall | _: CommandKind.RelativeCall | _: CommandKind.NamedCall |
@@ -360,7 +360,7 @@ object IRBuilder:
 private[build] class IRBuilder(
     initial: BuildingContext,
     table: CaptureTable,
-    backReferences: Map[NodeKey, Seq[Int]],
+    backReferences: Map[SyntaxNode, Seq[Int]],
     chars: IRCharResolver,
     lookBehindAnalyzer: LookBehindAnalyzer,
     hasCall: Boolean
@@ -598,7 +598,7 @@ private[build] class IRBuilder(
       else if featureSet.testsFirstGroupOfName then Right(IRCondition.Captured(set.take(1)))
       else Right(IRCondition.Captured(set))
 
-    def resolved: Seq[Int] = backReferences(NodeKey(node))
+    def resolved: Seq[Int] = backReferences(node)
 
     // A recursion test is false out of a recursion, so it is constant without calls.
     // PCRE reads `(R)` and `(R1)` as capture tests when a group has the name.
@@ -712,7 +712,7 @@ private[build] class IRBuilder(
     case BackslashKind.Assert(kind)                                          => buildAssert(node, kind)
 
   def buildBackReference(node: SyntaxNode): IRNodeData =
-    chars.backReference(backReferences(NodeKey(node)), charFlags)
+    chars.backReference(backReferences(node), charFlags)
 
   def buildAssert(node: SyntaxNode, kind: AssertKind): IRNodeData = kind match
     case AssertKind.Boundary(_) | AssertKind.NonBoundary(_) | AssertKind.WordStart | AssertKind.WordEnd

@@ -328,7 +328,7 @@ private[build] final class LookBehindAnalyzer(
     case NodeData.Repeat(child, quantifier)                       =>
       val (min, max) = bounds(quantifier)
       min != max || !isBoostRegexCharacter(child)
-    case _ => NodeKey.children(node).exists(isBoostRegexForbidden)
+    case _ => node.patternChildren.exists(isBoostRegexForbidden)
 
   /** Checks whether the node matches one character, which Boost.Regex's look-behind can repeat. */
   private def isBoostRegexCharacter(node: NodeData): Boolean = node match
@@ -340,7 +340,7 @@ private[build] final class LookBehindAnalyzer(
 
   /** Checks Onigmo's restriction: each top-level alternative has a fixed length, and some nodes are forbidden. */
   private def isValidRubyLookBehind(body: SyntaxNode, negative: Boolean): Boolean =
-    if NodeKey.exists(body)(rubyForbidden(_, negative)) then return false
+    if body.existsPattern(rubyForbidden(_, negative)) then return false
     val node = rubyUnwrap(body)
     node.data match
       case NodeData.Disjunction(_) => node.dataChildren.forall(rubyWidth(_) != RubyWidth.Variable)

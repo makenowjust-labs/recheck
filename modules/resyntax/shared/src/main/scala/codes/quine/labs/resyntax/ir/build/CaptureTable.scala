@@ -26,8 +26,8 @@ private[build] final case class ReferenceSite(
 
 /** CaptureTable is the capture numbering of a pattern. */
 private[build] final class CaptureTable(
-    indices: Map[NodeKey, Int],
-    sites: Map[NodeKey, ReferenceSite],
+    indices: Map[SyntaxNode, Int],
+    sites: Map[SyntaxNode, ReferenceSite],
     /** The largest index. */
     val count: Int,
     /** The defined indices, which can be sparse in .NET. */
@@ -38,15 +38,15 @@ private[build] final class CaptureTable(
     /** The indices of the groups in a branch reset. */
     val inBranchReset: Set[Int],
     /** The flags at each character-level node of a Perl or Ruby pattern, whose look-behind width depends on them. */
-    charFlags: Map[NodeKey, IRCharFlagSet]
+    charFlags: Map[SyntaxNode, IRCharFlagSet]
 ):
 
-  def indexOf(node: SyntaxNode): Option[Int] = indices.get(NodeKey(node))
+  def indexOf(node: SyntaxNode): Option[Int] = indices.get(node)
 
-  def charFlagsOf(node: SyntaxNode): Option[IRCharFlagSet] = charFlags.get(NodeKey(node))
+  def charFlagsOf(node: SyntaxNode): Option[IRCharFlagSet] = charFlags.get(node)
 
   def siteOf(node: SyntaxNode): ReferenceSite =
-    sites.getOrElse(NodeKey(node), throw new IllegalArgumentException(s"No reference site: $node"))
+    sites.getOrElse(node, throw new IllegalArgumentException(s"No reference site: $node"))
 
 /** CaptureAnalyzer numbers the capture groups of a whole pattern, including the groups in unsupported nodes. */
 private[build] final class CaptureAnalyzer(root: SyntaxNode, initial: BuildingContext):
@@ -65,9 +65,9 @@ private[build] final class CaptureAnalyzer(root: SyntaxNode, initial: BuildingCo
 
   private var openedInOrder: Vector[Int] = Vector.empty
 
-  private val indices = mutable.Map.empty[NodeKey, Int]
+  private val indices = mutable.Map.empty[SyntaxNode, Int]
 
-  private val sites = mutable.Map.empty[NodeKey, ReferenceSite]
+  private val sites = mutable.Map.empty[SyntaxNode, ReferenceSite]
 
   private val nameIndices = mutable.LinkedHashMap.empty[String, Vector[Int]]
 
@@ -87,7 +87,7 @@ private[build] final class CaptureAnalyzer(root: SyntaxNode, initial: BuildingCo
   /** The number of .NET's ignored unnamed groups, which still take the indices before the named groups. */
   private var ignoredGroups: Int = 0
 
-  private val charFlags = mutable.Map.empty[NodeKey, IRCharFlagSet]
+  private val charFlags = mutable.Map.empty[SyntaxNode, IRCharFlagSet]
 
   private val recordsCharFlags = featureSet.lookBehindRule match
     case IRLookBehindRule.Perl | IRLookBehindRule.Ruby | IRLookBehindRule.ICU => true
@@ -96,7 +96,7 @@ private[build] final class CaptureAnalyzer(root: SyntaxNode, initial: BuildingCo
   private var branchResetDepth: Int = 0
 
   private val capturesUnnamed: Boolean =
-    !(featureSet.ignoresUnnamedCaptureWithNamedCapture && NodeKey.exists(root)(_.green match
+    !(featureSet.ignoresUnnamedCaptureWithNamedCapture && root.existsPattern(_.green match
       case NodeData.Group(_: GroupKind.NamedCapture | _: GroupKind.PNamedCapture, _) => true
       case _                                                                         => false))
 
@@ -108,7 +108,7 @@ private[build] final class CaptureAnalyzer(root: SyntaxNode, initial: BuildingCo
     val ignored = (next until next + ignoredGroups).toSet
     val count = (allIndices ++ ignored).maxOption.getOrElse(0)
     val defined = if featureSet.numbersNamedCaptureLast then allIndices ++ ignored else (1 to count).toSet
-    val groups = indices.toSeq.groupMap(_._2)(_._1.node)
+    val groups = indices.toSeq.groupMap(_._2)(_._1)
     new CaptureTable(
       indices.toMap,
       sites.toMap,
@@ -129,7 +129,7 @@ private[build] final class CaptureAnalyzer(root: SyntaxNode, initial: BuildingCo
       markSite(node)
     case NodeData.Literal(_) | NodeData.Class(_, _) | NodeData.Dot() | NodeData.UnicodeList(_) | NodeData.Expansion(_) |
         NodeData.Backslash(_: BackslashKind.BackslashValue | _: BackslashKind.EscapeClass) if recordsCharFlags =>
-      charFlags(NodeKey(node)) = context.charFlags
+      charFlags(node) = context.charFlags
     case _ => ()
 
   private def walkGroup(node: SyntaxNode, kind: GroupKind, child: SyntaxNode): Unit = kind match
@@ -227,7 +227,7 @@ private[build] final class CaptureAnalyzer(root: SyntaxNode, initial: BuildingCo
       capture(node, index, child)
 
   private def capture(node: SyntaxNode, index: Int, child: SyntaxNode): Unit =
-    indices(NodeKey(node)) = index
+    indices(node) = index
     openedInOrder :+= index
     if branchResetDepth > 0 then inBranchReset.add(index)
     scoped:
@@ -254,10 +254,10 @@ private[build] final class CaptureAnalyzer(root: SyntaxNode, initial: BuildingCo
       assigned(name) = index
       nameIndices(name) = Vector(index)
       index += 1
-    for (node, name) <- pendingNames do indices(NodeKey(node)) = assigned(name)
+    for (node, name) <- pendingNames do indices(node) = assigned(name)
 
   private def markSite(node: SyntaxNode): Unit =
-    sites(NodeKey(node)) = ReferenceSite(next - 1, open, namesBefore, lookBehindFrom, openedInOrder)
+    sites(node) = ReferenceSite(next - 1, open, namesBefore, lookBehindFrom, openedInOrder)
 
   private def lookBehind(body: => Unit): Unit =
     val saved = lookBehindFrom
