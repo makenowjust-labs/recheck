@@ -20,6 +20,10 @@ New Features:
 - [#2024](https://github.com/makenowjust-labs/recheck/pull/2024) Support the POSIX leftmost-longest match of python-regex and Boost.Regex ([@makenowjust](https://github.com/makenowjust))
 - [#2026](https://github.com/makenowjust-labs/recheck/pull/2026) Add the match flags match_not_null, match_not_initial_null, match_not_dot_null and match_single_line of Boost.Regex ([@makenowjust](https://github.com/makenowjust))
 
+Changes:
+
+- [#2040](https://github.com/makenowjust-labs/recheck/pull/2040) Merge the Scala modules into resyntax and recheck ([@makenowjust](https://github.com/makenowjust))
+
 Fixes:
 
 - [#1948](https://github.com/makenowjust-labs/recheck/pull/1948) Give the #1865 fuzz test a long attack timeout ([@makenowjust](https://github.com/makenowjust))
