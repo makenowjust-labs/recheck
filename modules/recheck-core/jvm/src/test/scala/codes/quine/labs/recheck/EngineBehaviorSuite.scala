@@ -53,7 +53,7 @@ class EngineBehaviorSuite extends munit.FunSuite with RuntimeHelper:
 
   val surrogateInputs: Seq[UString] = Seq(UString(0xd800, 0xdc00), UString(0xd800), UString(0xdc00, 0xd800))
 
-  // Checked with Node 26.13.1.
+  // Checked with Node 26.14.0.
   runtimeTest("JavaScript: surrogates", "node"):
     val style = AttackPatternStyle.JavaScript(unicode = false)
     for flags <- Seq("", "u") do
@@ -424,7 +424,7 @@ class EngineBehaviorSuite extends munit.FunSuite with RuntimeHelper:
       result.captures.fold("none"): captures =>
         captures.grouped(2).map(c => if c(0) < 0 || c(1) < 0 then "-" else s"${c(0)}-${c(1)}").mkString(" ")
 
-  // Checked with Node 26.13.1.
+  // Checked with Node 26.14.0.
   runtimeTest("JavaScript: back-references in an open capture", "node"):
     val style = AttackPatternStyle.JavaScript(unicode = false)
     val all = openCaptureCases ++ openCaptureBacktrackCases ++ openCaptureLookBehindCases
@@ -831,6 +831,8 @@ class EngineBehaviorSuite extends munit.FunSuite with RuntimeHelper:
     ("\\ a", "x", " a"),
     ("[a b]", "x", " "),
     ("a\u2028\u3000b", "x", "ab"),
+    ("a\u2028\u3000b", "xV1", "ab"),
+    ("a\u2028\u3000b(?V1)", "x", "ab"),
     ("a#x\rb", "x", "ab"),
     ("\\x 41", "x", "A"),
     ("(?<n a>x)", "x", "x"),
@@ -903,7 +905,9 @@ class EngineBehaviorSuite extends munit.FunSuite with RuntimeHelper:
     ("\\u00e9", "", "\u00e9"),
     ("\\R", "", "\u0085"),
     ("\\X", "", "\r\n"),
-    ("(?u)", "", "")
+    ("(?u)", "", ""),
+    ("a b", "x", "ab"),
+    ("a b", "xV1", "ab")
   )
 
   /** Returns recheck's results of python-regex's cases: the spans of the groups of the first match, `none` or `error`.
@@ -938,7 +942,7 @@ class EngineBehaviorSuite extends munit.FunSuite with RuntimeHelper:
         |${runs.mkString("\n")}
         |""".stripMargin
 
-  // Checked with regex 2026.11.19 on Python 3.15.2.
+  // Checked with regex 2026.12.2 on Python 3.15.2.
   runtimeTest("python-regex: the syntax and the matching", "python3"):
     val script = pythonRegexScript(pythonRegexCases, UnitMode.CodePoint)
     assertEquals(
@@ -951,7 +955,7 @@ class EngineBehaviorSuite extends munit.FunSuite with RuntimeHelper:
       pythonRegexModel(pythonRegexBytesCases, Dialect.PythonRegex(Dialect.Python.Type.Bytes))
     )
 
-  // Checked with regex 2026.11.19 on Python 3.15.2.
+  // Checked with regex 2026.12.2 on Python 3.15.2.
   runtimeTest("python-regex: back-references in an open capture", "python3"):
     // python-regex refers to an open capture only in V1, and matches a look-behind backward.
     val all = openCaptureCases ++ openCaptureBacktrackCases ++ openCaptureLookBehindCases

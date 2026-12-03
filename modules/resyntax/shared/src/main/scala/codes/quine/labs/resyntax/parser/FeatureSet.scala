@@ -963,7 +963,7 @@ object FeatureSet:
       skipsVerticalTab: Boolean,
       // ICU, PCRE, Perl
       skipsPatternWhiteSpace: Boolean,
-      // Boost.Regex (`u32regex`), python-regex
+      // Boost.Regex (`u32regex`), python-regex (`V1`)
       skipsPythonSpace: Boolean,
       // Java
       endsCommentAtNUL: Boolean,
@@ -998,7 +998,7 @@ object FeatureSet:
         skipsSpaceInQuantifier = isBoostRegex,
         skipsVerticalTab = isBoostRegex || isDotNet || isICU || isJava || isPCRE || isPerl || isPython || isPythonRegex,
         skipsPatternWhiteSpace = isICU || isPCRE || isPerl,
-        skipsPythonSpace = (isBoostRegex && !isByte) || isPythonRegex,
+        skipsPythonSpace = (isBoostRegex && !isByte) || (isPythonRegex && flagSet.version1),
         endsCommentAtNUL = isJava,
         keepsCommentEnd = isJava,
         commentTerminators =
