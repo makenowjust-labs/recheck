@@ -130,7 +130,7 @@ object IRClassLookup:
 
     def space(flags: IRCharFlagSet): CharSet = ASCIISpace
 
-    // .NET's `RegexCharClass.ECMAWordClass` and `IsECMAWordChar` have U+0130 (.NET 11.0.0).
+    // .NET's `RegexCharClass.ECMAWordClass` and `IsECMAWordChar` have U+0130.
     def word(flags: IRCharFlagSet): CharSet = ASCIIWord.union(CharSet.single(0x130))
 
   /** PCRE is the table of PCRE, whose classes are of Unicode in UCP mode, except the ones that `a` restricts. */

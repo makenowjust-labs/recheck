@@ -276,7 +276,7 @@ class IRBuilderSuite extends munit.FunSuite with IRHelper:
       )
     )
   )
-  // A constant condition leaves the chosen branch: PCRE2 10.49 is the version.
+  // A constant condition leaves the chosen branch, by the version of `IRBuilder.PCREVersion`.
   check("(?(VERSION>=10.49)a|b)", "", PCRE)(char('a'))
   check("(?(VERSION>=10.5)a|b)", "", PCRE)(char('a'))
   check("(?(VERSION>=10.50)a|b)", "", PCRE)(char('b'))
@@ -581,7 +581,7 @@ class IRBuilderSuite extends munit.FunSuite with IRHelper:
   check("(*FAIL)", "", PythonRegex())(Chars(CharSet.empty))
   check("a{e}", "", PythonRegex())(Unsupported(NodeData.Command(CommandKind.Fuzzy(NodeData.Literal('a'), "e"))))
 
-  // ICU's `\b` skips the characters of `Grapheme_Extend` and `Cf`, and `(?w)` makes it UAX #29's (ICU 79.1).
+  // ICU's `\b` skips the characters of `Grapheme_Extend` and `Cf`, and `(?w)` makes it UAX #29's.
   locally:
     val marks = IRClassLookup.icuWordMarks
     check("\\b", "", ICU)(Assert(IRAssertKind.MarkWordBoundary(marks.bases, marks)))
@@ -609,7 +609,7 @@ class IRBuilderSuite extends munit.FunSuite with IRHelper:
       IREmptyIterationSemantics(IREmptyIteration.ExitFromMin, IREmptyIteration.Ignore, false)
     )
 
-  // Boost.Regex's verbs but `(*FAIL)` and its conditionals are unsupported (Boost.Regex 1.92.0).
+  // Boost.Regex's verbs but `(*FAIL)` and its conditionals are unsupported.
   check("(*FAIL)(*F)", "", BoostRegex())(Sequence(Chars(CharSet.empty), Chars(CharSet.empty)))
   check("(*ACCEPT)", "", BoostRegex())(
     Unsupported(NodeData.Command(CommandKind.BacktrackControl(Some(BacktrackControlKind.Accept), None)))

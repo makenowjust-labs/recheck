@@ -335,7 +335,7 @@ class IRPropertyLookupSuite extends munit.FunSuite with IRHelper:
     )
   do chars(s"\\p{$name}", "", Ruby())(expected.diff(UTF16Encoding.Surrogates))
 
-  // python-regex's properties by `lookup_property` of regex 2026.12.2.
+  // python-regex's properties by `lookup_property` of regex.
   val PR: Dialect = PythonRegex()
   val Latin1: CharSet = CharSet.range(0, 0xff)
   val NonASCII: CharSet = CharSet.range(0x80, 0x10ffff)
@@ -407,7 +407,7 @@ class IRPropertyLookupSuite extends munit.FunSuite with IRHelper:
       )
     do interceptMessage[IRBuildingException]("Unknown Unicode property name at 0")(build(s, "", PR))
 
-  // ICU's properties are the ones of `UnicodeSet` with ICU's loose names, and the names of `java.util.regex` (ICU 79.1).
+  // ICU's properties are the ones of `UnicodeSet` with ICU's loose names, and the names of `java.util.regex`.
   def icuGC(names: String*): CharSet = IRPropertyLookup.gc(names*)
 
   def icuBinary(name: String): CharSet = PropertyTable.binary(name).get.set
@@ -475,7 +475,7 @@ class IRPropertyLookupSuite extends munit.FunSuite with IRHelper:
       val Chars(set) = build(s"\\p{$name}", "", ICU).node.data: @unchecked
       assert(set.contains('_') == (name != "javaWhitespace"), name)
 
-  // Boost.Regex's names are its class names, and in `u32regex` the general categories of ICU (Boost.Regex 1.92.0).
+  // Boost.Regex's names are its class names, and in `u32regex` the general categories of ICU.
   val BoostChar: Dialect = BoostRegex()
   val BoostU32: Dialect = BoostRegex(BoostRegex.Type.U32Regex)
   val SV: UnitMode = UnitMode.ScalarValue

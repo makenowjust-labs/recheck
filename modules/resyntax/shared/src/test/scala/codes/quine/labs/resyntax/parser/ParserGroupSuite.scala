@@ -46,7 +46,7 @@ class ParserGroupSuite extends munit.FunSuite with ParserHelper:
   check("(?<a\u0903\u200d>a)", "", Perl())(Group(NamedCapture(Angle, "a\u0903\u200d"), Literal('a')))
   error("(?<a\u0903>a)", "", DotNet)("Invalid identifier at 4")
   error("(?<a\u00b7>a)", "", DotNet, Perl())("Invalid identifier at 4")
-  // The non-ASCII names are checked with .NET 11.0.0 and Perl 5.44.0.
+  // The non-ASCII names are checked with .NET and Perl.
   check("(?<a\u200d>a)", "", DotNet)(Group(NamedCapture(Angle, "a\u200d"), Literal('a')))
   // U+A7CE is a letter of Unicode 17.
   check("(?<\ua7ce>a)", "", Perl())(Group(NamedCapture(Angle, "\ua7ce"), Literal('a')))
@@ -107,7 +107,7 @@ class ParserGroupSuite extends munit.FunSuite with ParserHelper:
 
   check("(a)", "", All*)(Group(IndexedCapture, Literal('a')))
 
-  // Java skips whitespace and comments in a group's opening except right after `(?` (checked with Java 27.0.1).
+  // Java skips whitespace and comments in a group's opening except right after `(?` (checked with Java).
   // They are kept in the flags and in the body of a capture group, but not in the others.
   check("( a)", "x", Java)(Group(IndexedCapture, Sequence(Blank(" "), Literal('a'))))
   check("( |^)", "x", Java)(Group(IndexedCapture, Disjunction(Blank(" "), Caret)))
@@ -140,7 +140,7 @@ class ParserGroupSuite extends munit.FunSuite with ParserHelper:
   check("(?|(a)|(b))", "", PythonRegex()):
     Command(BranchReset(Group(IndexedCapture, Literal('a')), Group(IndexedCapture, Literal('b'))))
 
-  // Boost.Regex's group name is any characters before its end, even none (Boost.Regex 1.92.0).
+  // Boost.Regex's group name is any characters before its end, even none.
   check("(?<1-a>x)(?'b c'y)(?<>z)", "", BoostRegex()):
     Sequence(
       Group(NamedCapture(Angle, "1-a"), Literal('x')),

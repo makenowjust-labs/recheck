@@ -35,7 +35,7 @@ class ParserBackslashSuite extends munit.FunSuite with ParserHelper:
   /** Returns the range of the class items. */
   def classRange(begin: ClassItem.Value, end: ClassItem.Value): ClassItem = ClassItem(ClassRange(begin, end))
 
-  // Java skips whitespace and comments in an escape except right after the backslash (checked with Java 27.0.1).
+  // Java skips whitespace and comments in an escape except right after the backslash (checked with Java).
   // They are kept in the escapes of values, but not in the others.
   checkPrinted("\\p {L}", "\\p{L}", "x", Java)(Backslash(EscapeClass(UnicodeProperty("L"))))
   checkPrinted("\\p{ L}", "\\p{L}", "x", Java)(Backslash(EscapeClass(UnicodeProperty("L"))))
@@ -75,7 +75,7 @@ class ParserBackslashSuite extends munit.FunSuite with ParserHelper:
   // Java reads `\uD83D\ uDE00` as a surrogate pair, which recheck does not reproduce.
   check("\\uD83D\\ uDE00", "x", Java):
     Sequence((Seq(Backslash(Escape(UnicodeHex4, 0xd83d)), Backslash(Unknown(' '))) ++ "uDE00".map(c => Literal(c)))*)
-  // .NET rejects an unknown escape of a character of `RegexCharClass.IsBoundaryWordChar` (checked with .NET 11.0.0).
+  // .NET rejects an unknown escape of a character of `RegexCharClass.IsBoundaryWordChar` (checked with .NET).
   error("\\\u0301", "", DotNet)("Invalid backslash escape at 1")
   check("\\\u2160", "", DotNet)(Backslash(Unknown(0x2160)))
   // It reads a UTF-16 unit, so a supplementary letter is not one.
@@ -353,7 +353,7 @@ class ParserBackslashSuite extends munit.FunSuite with ParserHelper:
   error("\\x{4G}", "", Java, PCRE)("Invalid backslash escape at 4")
   error("\\x{100}", "", PCRE)("Code point too large at 3")
   check("\\x{10FFFF}", "u", PCRE)(Backslash(Escape(HexBracket, 0x10ffff)))
-  // PCRE2 10.49 disallows a surrogate in UTF mode.
+  // PCRE2 disallows a surrogate in UTF mode.
   error("\\x{D800}", "u", PCRE)("Invalid Unicode escape at 3")
   error("\\o{154000}", "u", PCRE)("Invalid Unicode escape at 3")
   error("\\N{U+DFFF}", "u", PCRE)("Invalid Unicode escape at 5")
@@ -593,7 +593,7 @@ class ParserBackslashSuite extends munit.FunSuite with ParserHelper:
   check("\\9", "", Ruby())(Backslash(EscapeBackReference(BareBackReference, IndexedReference(9))))
   check("\\412", "", JavaScript)(Sequence(Backslash(Escape(BareOctal, 33, Some("41"))), Literal('2')))
   // .NET's `e` reads a back-reference to no group opened before it as an octal escape, which stops below 0o400, or as
-  // the character (.NET 11.0.0).
+  // the character.
   check("\\1()", "e", DotNet):
     Sequence(Backslash(Escape(BareOctal, 1, Some("1"))), Group(IndexedCapture, Sequence()))
   // .NET numbers the named groups after the unnamed ones: `(?<n>a)\2(b)` reads `\2` as `n`, and `(a)(?<n>a)\2(c)` reads
@@ -644,7 +644,7 @@ class ParserBackslashSuite extends munit.FunSuite with ParserHelper:
   // JavaScript without `u` reads `\x` without two hexadecimal digits as `x` (Annex B).
   check("\\x1", "", JavaScript)(Sequence(Backslash(Unknown('x')), Literal('1')))
 
-  // python-regex's `\g<...>`, `\N{...}` and `\p{...}` are the letters when they are broken (regex 2026.12.2).
+  // python-regex's `\g<...>`, `\N{...}` and `\p{...}` are the letters when they are broken.
   check("\\g<1>", "", PythonRegex())(Backslash(EscapeBackReference(GBackReference(Angle), IndexedReference(1))))
   check("\\g<x>", "", PythonRegex())(Backslash(EscapeBackReference(GBackReference(Angle), NamedReference("x"))))
   checkPrinted("\\g <1 >", "\\g<1>", "x", PythonRegex()):
@@ -692,7 +692,7 @@ class ParserBackslashSuite extends munit.FunSuite with ParserHelper:
   error("\\e", "", PythonRegex())("Invalid backslash escape at 1")
   check("\\_", "", PythonRegex())(Backslash(Unknown('_')))
 
-  // ICU's escapes (ICU 79.1): an unknown letter is the letter, and `\cX` is the low five bits of `X`.
+  // ICU's escapes: an unknown letter is the letter, and `\cX` is the low five bits of `X`.
   check("\\y\\K\\g\\E", "", ICU)(Sequence("yKgE".map(c => Backslash(Unknown(c)))*))
   check("\\ca\\c?", "", ICU)(Sequence(Backslash(Escape(Control('a'), 0x01)), Backslash(Escape(Control('?'), 0x1f))))
   check("a\\c", "", ICU)(Sequence(Literal('a'), Backslash(Unknown('c'))))
@@ -717,7 +717,7 @@ class ParserBackslashSuite extends munit.FunSuite with ParserHelper:
         Backslash(EscapeBackReference(BareBackReference, IndexedReference(11))))*
     )
 
-  // Boost.Regex's escapes (Boost.Regex 1.92.0): an unknown letter is the letter, and `\cX` is `X` modulo 32.
+  // Boost.Regex's escapes: an unknown letter is the letter, and `\cX` is `X` modulo 32.
   val U32Regex: BoostRegex = BoostRegex(BoostRegex.Type.U32Regex)
   check("\\y\\j\\o\\E", "", BoostRegex())(Sequence("yjoE".map(c => Backslash(Unknown(c)))*))
   check("\\c1\\c?", "", BoostRegex())(

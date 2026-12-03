@@ -4098,7 +4098,7 @@ private[parser] final class Parser(
     value
 
   private def applyFlagSetDiff(diff: FlagSetDiff): Unit =
-    // A single `x` turns `xx` off, and `-x` turns both off (Perl 5.44.0, PCRE2 10.49).
+    // A single `x` turns `xx` off, and `-x` turns both off (Perl and PCRE2).
     if diff.added.verbose then context = context.copy(skipsComment = true, verboseMore = diff.added.verboseMore)
     if diff.removed.exists(_.verbose) then context = context.copy(skipsComment = false, verboseMore = false)
     if featureSet.inlineFlag.hasUnixLinesFlag && diff.added.hasIndices then context = context.copy(unixLines = true)

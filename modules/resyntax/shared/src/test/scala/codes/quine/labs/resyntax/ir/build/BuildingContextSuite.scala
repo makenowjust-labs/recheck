@@ -49,7 +49,7 @@ class BuildingContextSuite extends munit.FunSuite with IRHelper:
   check("$\\Z", "d", ICU)(Sequence(Assert(ChompTextEnd(LT.LF)), Assert(ChompTextEnd(LT.ICU))))
 
   // .NET's `l` (AnyNewLine) has the line terminators of ICU: `(?m)^` matches after the last one, and not between `\r`
-  // and `\n` (.NET 11.0.0).
+  // and `\n`.
   check("^", "lm", DotNet)(Assert(LineBegin(LT.DotNetAnyNewLine, AfterTerminator)))
   check("$", "lm", DotNet)(Assert(LineEnd(LT.DotNetAnyNewLine)))
   check("$\\Z", "l", DotNet):
@@ -60,7 +60,7 @@ class BuildingContextSuite extends munit.FunSuite with IRHelper:
 
   // Boost.Regex's `^` and `$` are multi-line, and its `.` matches line terminators, unless `M` (`no_mod_m`) and `S`
   // (`no_mod_s`) turn them off; the line terminators are `\n`, `\f` and `\r`, and U+0085, U+2028 and U+2029 in
-  // `u32regex`, where `\r\n` is atomic (Boost.Regex 1.92.0).
+  // `u32regex`, where `\r\n` is atomic.
   val U32Regex: BoostRegex = BoostRegex(BoostRegex.Type.U32Regex)
   check("^$", "", BoostRegex()):
     Sequence(Assert(LineBegin(LT.BoostRegexChar, AfterTerminator)), Assert(LineEnd(LT.BoostRegexChar)))

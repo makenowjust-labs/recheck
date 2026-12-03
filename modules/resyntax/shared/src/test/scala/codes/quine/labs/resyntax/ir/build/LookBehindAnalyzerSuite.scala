@@ -58,7 +58,7 @@ class LookBehindAnalyzerSuite extends munit.FunSuite with IRHelper:
   error("(?<=a{300}|b)", "", Perl())("Look-behind longer than 255 at 0")
   error("(?<=(a)\\1)", "", Perl())("Look-behind longer than 255 at 0")
   error("(a)(?<=\\1)", "", Perl())("Look-behind longer than 255 at 3")
-  // Perl counts the folding on compiling the pattern, by whether the pattern itself is UTF-8 (checked against Perl 5.44).
+  // Perl counts the folding on compiling the pattern, by whether the pattern itself is UTF-8 (checked against Perl).
   valid("(?i)(?<=(?:\\xDF){255})", Perl(), Perl(utf8 = false))
   error("(?i)(?<=(?:\\xDF){128})", "", Perl(source = PerlSource.String))("Look-behind longer than 255 at 4")
   error("(?i)(?<=(?:\\xDF){128})é", "", Perl())("Look-behind longer than 255 at 4")
@@ -73,7 +73,7 @@ class LookBehindAnalyzerSuite extends munit.FunSuite with IRHelper:
   error("(?<=(?R))", "", Perl())("Look-behind longer than 255 at 0")
   error("(?<x>(?<=(?1)))", "", Perl())("Look-behind longer than 255 at 5")
   error("(?<=(?(1)a{300}))(a)", "", Perl())("Look-behind longer than 255 at 0")
-  // Perl takes `(?{...})` as empty and the pattern of `(??{...})` as unbounded (checked against Perl 5.44).
+  // Perl takes `(?{...})` as empty and the pattern of `(??{...})` as unbounded (checked against Perl).
   valid("(?<=a(?{1}))b", Perl())
   error("(?<=a(??{\"x\"}))b", "", Perl())("Look-behind longer than 255 at 0")
 
@@ -312,7 +312,7 @@ class LookBehindAnalyzerSuite extends munit.FunSuite with IRHelper:
   matching("(?<=\\x41)", Java)(IRLookBehindStartRange(1, 1))
   error("(a)(?<=\\1{2})", "", Java)("Look-behind group does not have an obvious maximum length at 3")
 
-  // ICU requires the maximum length in UTF-16 units to be below 2^24 (ICU 79.1).
+  // ICU requires the maximum length in UTF-16 units to be below 2^24.
   valid("(?<=[a-z]{0,8388607})", ICU)
   error("(?<=[a-z]{0,8388608})", "", ICU)("Look-behind does not have a bounded maximum length at 0")
   valid("(?<=a{0,16777215})", ICU)
@@ -334,7 +334,7 @@ class LookBehindAnalyzerSuite extends munit.FunSuite with IRHelper:
   valid("(?<=(?i:ß){0,8388607})", ICU)
   error("(?<=(?i:ﬃ){0,5592406})", "", ICU)("Look-behind does not have a bounded maximum length at 0")
 
-  // Boost.Regex requires a fixed length, where only a character repeats an exact number of times (Boost.Regex 1.92.0).
+  // Boost.Regex requires a fixed length, where only a character repeats an exact number of times.
   valid("(?<=ab|cd)", BoostRegex())
   valid("(?<=(?:ab|cd)e)", BoostRegex())
   valid("(?<=a{2}\\d{2}[ab]{0}.{2}+)", BoostRegex())

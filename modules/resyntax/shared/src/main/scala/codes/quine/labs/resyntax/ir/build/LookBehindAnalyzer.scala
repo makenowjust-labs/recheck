@@ -137,7 +137,7 @@ private[build] final class LookBehindAnalyzer(
             _: CommandKind.StartOption | CommandKind.Callout | _: CommandKind.CalloutInt |
             _: CommandKind.CalloutString | _: CommandKind.BacktrackControl | _: CommandKind.InlineCode =>
           Some(Width(0, 0))
-        // Perl takes the pattern of `(??{...})` as unbounded (e.g. `(?<=(??{"a"}))` is too long in Perl 5.44).
+        // Perl takes the pattern of `(??{...})` as unbounded (e.g. `(?<=(??{"a"}))` is too long in Perl).
         case _: CommandKind.EmbedCode         => Some(Width(0, Inf))
         case CommandKind.BranchReset(nodes)   => widthOfAlternatives(nodes, visiting, conditionals)
         case CommandKind.PBackReference(name) =>

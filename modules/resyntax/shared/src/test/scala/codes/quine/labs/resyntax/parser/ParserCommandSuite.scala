@@ -289,7 +289,7 @@ class ParserCommandSuite extends munit.FunSuite with ParserHelper:
   error("(*UCP)(*TURKISH_CASING)", "", PCRE)("Invalid group at 8")
   error("(*COMMITx)", "", PCRE)("Invalid group at 8")
 
-  // python-regex's fuzzy constraints, and the literal `{` otherwise (regex 2026.12.2).
+  // python-regex's fuzzy constraints, and the literal `{` otherwise.
   check("a{e<=1}", "", PythonRegex())(Command(Fuzzy(Literal('a'), "e<=1")))
   check("a{e}", "", PythonRegex())(Command(Fuzzy(Literal('a'), "e")))
   check("a{1<=e<2}", "", PythonRegex())(Command(Fuzzy(Literal('a'), "1<=e<2")))
@@ -375,7 +375,7 @@ class ParserCommandSuite extends munit.FunSuite with ParserHelper:
   check("(?-1)", "", PythonRegex())(Command(RelativeCall(-1)))
   check("(?&n)", "", PythonRegex())(Command(NamedCall("n")))
 
-  // Boost.Regex's verbs have no names, and its `(?#` without `)` is a comment to the end (Boost.Regex 1.92.0).
+  // Boost.Regex's verbs have no names, and its `(?#` without `)` is a comment to the end.
   check("(*FAIL)(*F)(*ACCEPT)(*COMMIT)(*PRUNE)(*SKIP)(*THEN)", "", BoostRegex()):
     Sequence(
       Seq(Fail, F, Accept, Commit, Prune, Skip, Then).map(kind => Command(BacktrackControl(Some(kind), None)))*

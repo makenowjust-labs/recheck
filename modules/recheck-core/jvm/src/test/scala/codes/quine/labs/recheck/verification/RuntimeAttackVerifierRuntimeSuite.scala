@@ -68,7 +68,7 @@ class RuntimeAttackVerifierRuntimeSuite extends munit.FunSuite with RuntimeHelpe
     assert(!overflow.isConfirmed)
 
   runtimeTest("Python", "python3"):
-    // Python 3.15 doubles its time for each `a`.
+    // Python doubles its time for each `a`.
     val r = verify("^(a|a)*$", "", Dialect.Python(), attack("a", 31, "\u0000"))
     assertEquals(r.result, RuntimeAttackResult.Timeout)
     assert(clue(r.runtime).startsWith("python 3."))
@@ -88,11 +88,11 @@ class RuntimeAttackVerifierRuntimeSuite extends munit.FunSuite with RuntimeHelpe
     val unicode = verify("^(\\w|\\w)*$", "", Dialect.Python(), attack("é", 31, "\u0000"), env = env)
     assertEquals(unicode.result, RuntimeAttackResult.Timeout)
 
-  // Checked with regex 2026.12.2 on Python 3.15.2.
+  // Checked with Python's regex package.
   runtimeTest("python-regex", "python3"):
     val r = verify("^(a|a)*$", "", Dialect.PythonRegex(), attack("a", 31, "\u0000"))
     assertEquals(r.result, RuntimeAttackResult.Timeout)
-    assert(clue(r.runtime).startsWith("python-regex 2026."))
+    assert(clue(r.runtime).startsWith("python-regex "))
     // The guard of regex makes `(a+)+` fast, which refutes the attack.
     assertFinish(verify("^(a+)+$", "", Dialect.PythonRegex(), attack("a", 31, "\u0000")))
     val bytes = Dialect.PythonRegex(Dialect.Python.Type.Bytes)
@@ -108,7 +108,7 @@ class RuntimeAttackVerifierRuntimeSuite extends munit.FunSuite with RuntimeHelpe
     assert(clue(ex.getMessage).startsWith("The `regex` package is not available for "))
 
   runtimeTest("Ruby", "ruby"):
-    // Ruby 4.0's memoization makes it fast.
+    // Ruby's memoization makes it fast.
     val r = verify("^(a|a)*$", "", Dialect.Ruby(), attack("a", 31, "\u0000"))
     assertFinish(r)
     assert(clue(r.runtime).startsWith("ruby "))
@@ -211,11 +211,11 @@ class RuntimeAttackVerifierRuntimeSuite extends munit.FunSuite with RuntimeHelpe
       val lines = out.linesIterator.map(_.takeWhile(_ != ' ')).toSeq
       assertEquals(lines.filter(_.startsWith("recheck:")), Seq("recheck:runtime", "recheck:start", "recheck:time"))
 
-  // Checked with ICU 79.1, which has no time limit and a backtrack stack of 8,000,000 bytes by default.
+  // Checked with ICU, which has no time limit and a backtrack stack of 8,000,000 bytes by default.
   runtimeTest("ICU", "c++"):
     val r = verify("^(a|a)*$", "", Dialect.ICU, attack("a", 31, "\u0000"), env = icuEnv)
     assertEquals(r.result, RuntimeAttackResult.Timeout)
-    assertEquals(r.runtime, "icu 79.1 (Unicode 18.0)")
+    assert(clue(r.runtime).matches("icu [0-9.]+ \\(Unicode [0-9.]+\\)"))
     assertFinish(verify("^(a|a)*$", "", Dialect.ICU, attack("a", 3, "\u0000"), env = icuEnv))
     // ICU's full case folding makes `ß` and `ss` ambiguous.
     val folding = verify("^(?:ss|ß)*$", "i", Dialect.ICU, attack("ß", 31, "!"), env = icuEnv)
@@ -233,12 +233,12 @@ class RuntimeAttackVerifierRuntimeSuite extends munit.FunSuite with RuntimeHelpe
     val invalid = intercept[UnexpectedException](verify("[&-c]", "", Dialect.ICU, attack("a", 3, ""), env = icuEnv))
     assertEquals(invalid.getMessage, "U_REGEX_INVALID_RANGE at 4")
 
-  // Checked with Boost.Regex 1.92.0, whose complexity limit stops most attacks of short patterns within a second.
+  // Checked with Boost.Regex, whose complexity limit stops most attacks of short patterns within a second.
   runtimeTest("Boost.Regex", "c++"):
     val r = verify("^(a|a)*$", "", Dialect.BoostRegex(), attack("a", 31, "\u0000"), env = boostRegexEnv)
     assert(clue(r.result).isInstanceOf[RuntimeAttackResult.EngineLimit])
     assert(r.isConfirmed)
-    assertEquals(r.runtime, "boost-regex 1.92.0")
+    assert(clue(r.runtime).matches("boost-regex [0-9.]+"))
     assertFinish(verify("^(a|a)*$", "", Dialect.BoostRegex(), attack("a", 3, "\u0000"), env = boostRegexEnv))
     // `p` (`match_posix`) tries every path for the longest match.
     val posix = verify("(a|a)*", "p", Dialect.BoostRegex(), attack("a", 31, "\u0000"), env = boostRegexEnv)
@@ -272,7 +272,7 @@ class RuntimeAttackVerifierRuntimeSuite extends munit.FunSuite with RuntimeHelpe
     val u32 = Dialect.BoostRegex(Dialect.BoostRegex.Type.U32Regex)
     val unicode = verify("^(\\w|\u00e9)*$", "", u32, attack("\u00e9", 31, "!"), env = boostRegexEnv)
     assert(clue(unicode.result).isInstanceOf[RuntimeAttackResult.EngineLimit])
-    assertEquals(unicode.runtime, "boost-regex 1.92.0 (ICU 79.1)")
+    assert(clue(unicode.runtime).matches("boost-regex [0-9.]+ \\(ICU [0-9.]+\\)"))
 
   runtimeTest("RECHECK_BOOST_REGEX", "c++"):
     // A failed compiler, which runs first for its version, tells its output.

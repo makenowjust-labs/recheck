@@ -12,7 +12,7 @@ class PerlLiteralRewriterSuite extends munit.FunSuite:
     test(s"PerlLiteralRewriter.rewrite: /$s/ with error \"$message\""):
       interceptMessage[ParsingException](message)(PerlLiteralRewriter.rewrite(s, extended = false, bytes = false))
 
-  // The expected texts are what perl 5.44 shows for `qr/.../` written in the source.
+  // The expected texts are what perl shows for `qr/.../` written in the source.
 
   test("PerlLiteralRewriter.rewrite: no command"):
     assertEquals(PerlLiteralRewriter.rewrite("a\\d[\\\\U]", extended = false, bytes = false), None)
