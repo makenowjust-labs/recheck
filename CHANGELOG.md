@@ -70,6 +70,7 @@ Misc:
 - [#2037](https://github.com/makenowjust-labs/recheck/pull/2037) Update Ruby to 4.0.10 and regex to 2026.11.18 ([@makenowjust](https://github.com/makenowjust))
 - [#2039](https://github.com/makenowjust-labs/recheck/pull/2039) Update regex to 2026.11.19 ([@makenowjust](https://github.com/makenowjust))
 - [#2071](https://github.com/makenowjust-labs/recheck/pull/2071) Update Node to 26.14.0 and regex to 2026.12.2 ([@makenowjust](https://github.com/makenowjust))
+- [#2072](https://github.com/makenowjust-labs/recheck/pull/2072) Write the runtime versions only where they matter ([@makenowjust](https://github.com/makenowjust))
 
 # 4.6.2 (2026-10-26)
 
