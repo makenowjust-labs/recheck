@@ -279,20 +279,32 @@ class ParserSuite extends munit.FunSuite with ParserHelper:
     val node = Parser.parse("\uD800a", FlagSet.parse("u", JavaScript), JavaScript, UnitMode.UTF16CodePoint)
     assert(node.equalsWithoutLoc(Node(Sequence(Literal(0xd800), Literal('a')))), node)
 
-  // python-regex reads `{,}` as `*`, and repeats the node before inline flags and comments (regex 2026.11.19).
+  // python-regex reads `{,}` as `*`, and repeats the node before inline flags and comments (regex 2026.12.2).
   check("a{,}", "", PythonRegex())(Repeat(Node(Literal('a')), Unbounded(0, Greedy), Some("{,}")))
   // The AST keeps the inline flags after the repeat.
   checkPrinted("a(?i)*", "a*(?i)", "", PythonRegex()):
     Sequence(Repeat(Literal('a'), Star(Greedy)), Command(InlineFlag(FlagSetDiff(FlagSet(ignoreCase = true), None))))
   error("(?i)*", "", PythonRegex())("Nothing to repeat at 4")
   error("a*(?#x)?", "", PythonRegex())("Nested quantifier at 7")
-  // python-regex skips the whitespace of `str.isspace` and the comments in the extended mode also in a construct.
+  // python-regex skips the whitespace of `str.isspace` in `V1`, the ASCII one in `V0`, and the comments in the extended
+  // mode also in a construct (regex 2026.12.2).
   check("a{ 1, 2 }", "x", PythonRegex())(Repeat(Node(Literal('a')), Bounded(1, 2, Greedy), Some("{ 1, 2 }")))
   check("a* ?", "x", PythonRegex())(Repeat(Node(Literal('a')), Star(Lazy), Some("* ?")))
-  check("a\u3000\u001cb", "x", PythonRegex())(Sequence(Literal('a'), Blank("\u3000\u001c"), Literal('b')))
-  check("a\u00a0b", "x", PythonRegex(Python.Type.Bytes))(Sequence(Literal('a'), Blank("\u00a0"), Literal('b')))
+  check("a\u3000\u001cb", "xV1", PythonRegex())(Sequence(Literal('a'), Blank("\u3000\u001c"), Literal('b')))
+  check("a\u3000\u001cb", "x", PythonRegex()):
+    Sequence(Literal('a'), Literal(0x3000), Literal(0x1c), Literal('b'))
+  check("a\u00a0b", "xV1", PythonRegex(Python.Type.Bytes))(Sequence(Literal('a'), Blank("\u00a0"), Literal('b')))
+  check("a\u00a0b", "x", PythonRegex(Python.Type.Bytes))(Sequence(Literal('a'), Literal(0xa0), Literal('b')))
   check("a#\u0085b", "x", PythonRegex())(Sequence(Literal('a'), Blank("#\u0085b")))
-  check("a\u2005b", "x", PythonRegex())(Sequence(Literal('a'), Blank("\u2005"), Literal('b')))
+  check("a\u2005b", "xV1", PythonRegex())(Sequence(Literal('a'), Blank("\u2005"), Literal('b')))
+  check("a\u2005b(?V1)", "x", PythonRegex()):
+    Sequence(
+      Literal('a'),
+      Blank("\u2005"),
+      Literal('b'),
+      Command(InlineFlag(FlagSetDiff(FlagSet(version1 = true), None)))
+    )
+  check("a\u2005b", "x", PythonRegex())(Sequence(Literal('a'), Literal(0x2005), Literal('b')))
   error("( ?:a)", "x", PythonRegex())("Nothing to repeat at 2")
   check("\\1 23", "x", PythonRegex())(Backslash(Escape(BareOctal, 0x53, Some("1 23"))))
   checkPrinted("\\1 2", "\\12", "x", PythonRegex()):

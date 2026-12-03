@@ -4517,7 +4517,8 @@ private[parser] final class Parser(
   /** Tests whether the current character is whitespace of the extended mode (`x`).
     *
     * PCRE and Perl skip Pattern_White_Space, whose U+0085 is also a byte of their byte modes. python-regex skips the
-    * characters of Python's `str.isspace`, which a `bytes` pattern reads as Latin-1.
+    * ASCII whitespace in `V0`, and the characters of Python's `str.isspace` in `V1`, which a `bytes` pattern reads as
+    * Latin-1.
     */
   private def isSpace: Boolean =
     !isEnd && ((currentChar: @switch) match
