@@ -145,7 +145,7 @@ class IRCharResolverSuite extends munit.FunSuite:
     // Its non-ASCII literals are bytes, which do not make the pattern use Unicode rules.
     val Sequence(nodes) = build("é\\w", "", Perl(utf8 = false)).node.data: @unchecked
     assertEquals(nodes.last.data, Chars(IRClassLookup.ASCII_POSIX("word")))
-  // Perl reads the bytes of a byte string as Latin-1 characters, so a pattern switching `/d` to Unicode rules (e.g. by `\x{100}`) has the rules of `0x80..0xFF` of the text strings (checked against Perl 5.44).
+  // Perl reads the bytes of a byte string as Latin-1 characters, so a pattern switching `/d` to Unicode rules (e.g. by `\x{100}`) has the rules of `0x80..0xFF` of the text strings (checked against Perl).
   for
     body <- Seq(
       "\\w",
@@ -201,13 +201,13 @@ class IRCharResolverSuite extends munit.FunSuite:
   chars("\\xC3\\xA9", "", Ruby())(of("é"))
   chars("[\\xC3\\xA9]", "", Ruby())(of("é"))
   error("\\xC3", "", Ruby())("Invalid multibyte escape at 0")
-  // Ruby 4.0 rejects the UTF-8 bytes of a surrogate.
+  // Ruby rejects the UTF-8 bytes of a surrogate.
   error("\\xED\\xA0\\x80", "", Ruby())("Invalid multibyte escape at 0")
   error("[\\xED\\xA0\\x80]", "", Ruby())("Invalid multibyte escape at 1")
   error("[\\xFF]", "", Ruby())("Invalid multibyte escape at 1")
   error("[\\x00-\\xFF]", "", Ruby())("Invalid multibyte escape at 1")
   error("[a\\xA1-\\uFFFF]", "", Ruby())("Invalid multibyte escape at 2")
-  // Onigmo reads the bytes of a character as one also at a range endpoint (checked against Ruby 4.0).
+  // Onigmo reads the bytes of a character as one also at a range endpoint (checked against Ruby).
   chars("[\\xC3\\xA0-\\xC3\\xA9]", "", Ruby())(CharSet.range(0xe0, 0xe9))
   chars("[a-\\xC3\\xA9]", "", Ruby())(CharSet.range('a', 0xe9))
   chars("[\\xC3\\xA0-\\u00E9]", "", Ruby())(CharSet.range(0xe0, 0xe9))
@@ -459,7 +459,7 @@ class IRCharResolverSuite extends munit.FunSuite:
   chars("\\V", "", PCRE)(IRClassLookup.Vertical.complement(UnitMode.Byte))
   chars("\\H", "", Ruby())(of("0123456789abcdefABCDEF").complement(Scalars))
   chars("\\s", "", DotNet)(gc("Zs").union(gc("Zl")).union(gc("Zp")).union(of("\t\n\u000b\f\r\u0085")))
-  // .NET's `e` has classes of ASCII, where `\w` has `İ` too, and a class closes them under `i` (.NET 11.0.0).
+  // .NET's `e` has classes of ASCII, where `\w` has `İ` too, and a class closes them under `i`.
   chars("\\s", "e", DotNet)(of("\t\n\u000b\f\r "))
   chars("\\d", "e", DotNet)(of("0123456789"))
   chars("\\w", "ei", DotNet)(IRClassLookup.ASCIIWord.union(CharSet.single(0x130)))
@@ -525,7 +525,7 @@ class IRCharResolverSuite extends munit.FunSuite:
       LookBehind(false, Chars(IRClassLookup.ASCIIWord))
     )
   )
-  // PCRE's POSIX classes in UCP mode (PHP 8.5.12 with PCRE2 10.49 agrees on U+00A2, U+061C, U+180E, U+200B and U+2066).
+  // PCRE's POSIX classes in UCP mode (PHP with PCRE2 agrees on U+00A2, U+061C, U+180E, U+200B and U+2066).
   val PCREGraph: CharSet =
     CharSet.union(Seq("L", "M", "N", "P", "S", "Cf").map(gc)).diff(of("\u061c\u180e\u2066\u2067\u2068\u2069"))
   for (name, expected) <- Seq(
@@ -699,7 +699,7 @@ class IRCharResolverSuite extends munit.FunSuite:
 
   def cp(s: String): Seq[Int] = UnitMode.CodePoint.decode(s).iterator.toSeq
 
-  // The first cluster's length in the engines (Java 27, PCRE2 10.49, Perl 5.44, Ruby 4.0), where they agree except PCRE2 on the conjuncts (see `PCREProbes`).
+  // The first cluster's length in the engines (Java, PCRE2, Perl, Ruby), where they agree except PCRE2 on the conjuncts (see `PCREProbes`).
   val Probes: Seq[(String, String, Int)] = Seq(
     ("CRLF", "\r\n\u0301", 2),
     ("LF and a mark", "\n\u0301", 1),
@@ -749,7 +749,7 @@ class IRCharResolverSuite extends munit.FunSuite:
     ("ZWJ alone", "\u200D\u200Dx", 2)
   )
 
-  // Unicode 18's GB9c joins a linker and a consonant without a consonant before the linker, as ICU 79.1 and `regex` 2026.12.2 do.
+  // Unicode 18's GB9c joins a linker and a consonant without a consonant before the linker, as ICU and `regex` do.
   // The engines above split them.
   val Unicode18Probes: Seq[(String, Seq[Int], Int)] = Seq(
     ("a virama and a consonant", Seq(0x094d, 0x0915, 0x0078), 2),
@@ -774,7 +774,7 @@ class IRCharResolverSuite extends munit.FunSuite:
       assert(node.data.isInstanceOf[IRNodeData.Atomic], node)
     assertEquals(build("\\X", "", Java).node, build("\\X", "", Perl()).node)
 
-  // PCRE2 10.49 has its own rules (`pcre2_extuni.c`), checked with PHP 8.5.
+  // PCRE2 has its own rules (`pcre2_extuni.c`), checked with PHP.
   val PCREProbes: Seq[(String, String, Int, Int)] = Seq(
     ("a conjunct", "क\u094Dषx", 0, 2),
     ("a conjunct with ZWJ", "क\u094D\u200Dषx", 0, 3),
@@ -837,7 +837,7 @@ class IRCharResolverSuite extends munit.FunSuite:
     assertEquals(IRCharResolver.prune(IRNode(Repeat(never, IRQuantifier.Exact(0)))), Some(IRNode(Empty)))
     assertEquals(IRCharResolver.prune(IRNode(Repeat(never, IRQuantifier.Exact(2)))), None)
 
-  // python-regex's simple case folding, where `I`, `i`, `İ` and `ı` match without transitivity (regex 2026.12.2).
+  // python-regex's simple case folding, where `I`, `i`, `İ` and `ı` match without transitivity.
   val PR: Dialect = PythonRegex()
   val PRBytes: Dialect = PythonRegex(Python.Type.Bytes)
   chars("I", "i", PR)(of("Iiı"))
@@ -919,7 +919,7 @@ class IRCharResolverSuite extends munit.FunSuite:
   )
   check("\\L<x>", "", PR)(Unsupported(NodeData.Backslash(EscapeClass(NamedList("x")))))
 
-  // ICU folds literals and back-references to several characters, but not classes (ICU 79.1).
+  // ICU folds literals and back-references to several characters, but not classes.
   check("ß", "i", ICU)(sharpS)
   check("\\x73s", "i", ICU)(sharpS)
   check("s\\Qs\\E", "i", ICU)(sharpS)
@@ -954,7 +954,7 @@ class IRCharResolverSuite extends munit.FunSuite:
   chars("\\s", "", ICU)(PropertyTable.binary("White_Space").get.set)
   chars("\\h", "", ICU)(gc("Zs").union(of("\t")))
 
-  // Boost.Regex's classes are of the C locale over `char`, and of ICU in `u32regex` (Boost.Regex 1.92.0).
+  // Boost.Regex's classes are of the C locale over `char`, and of ICU in `u32regex`.
   val BoostU32: Dialect = BoostRegex(BoostRegex.Type.U32Regex)
   val Bytes: CharSet = UnitMode.Byte.universe
   chars("\\w", "", BoostRegex())(IRClassLookup.ASCIIWord)

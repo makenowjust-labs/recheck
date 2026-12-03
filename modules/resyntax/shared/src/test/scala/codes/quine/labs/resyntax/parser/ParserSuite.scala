@@ -30,10 +30,9 @@ class ParserSuite extends munit.FunSuite with ParserHelper:
   check(" ", "x", DotNet, Java, PCRE, Perl(), Python(), Ruby())(Blank(" "))
   check("# foo", "x", DotNet, Java, PCRE, Perl(), Python(), Ruby())(Blank("# foo"))
   check("# \\\nfoo", "x", Python())(Blank("# \\\nfoo"))
-  // Checked with Python 3.15.2.
+  // Checked with Python.
   error("#\\", "x", Python())("Invalid backslash escape at 1")
-  // The whitespace and the comment ends are checked with .NET 11.0.0, Java 27.0.1, PHP 8.5.12 with PCRE2 10.49,
-  // Perl 5.44.0, Python 3.15.2 and Ruby 4.0.10.
+  // The whitespace and the comment ends are checked with .NET, Java, PHP with PCRE2, Perl, Python and Ruby.
   check("a\t\n\f\r b", "x", DotNet, Java, PCRE, Perl(), Python(), Ruby()):
     Sequence(Literal('a'), Blank("\t\n\f\r "), Literal('b'))
   check("a\u000bb", "x", DotNet, Java, PCRE, Perl(), Python())(Sequence(Literal('a'), Blank("\u000b"), Literal('b')))
@@ -237,7 +236,7 @@ class ParserSuite extends munit.FunSuite with ParserHelper:
   check("a{1,2} ?", "x", DotNet, Java, PCRE, Perl())(Repeat(Node(Literal('a')), Bounded(1, 2, Lazy), Some("{1,2} ?")))
   check("a+ ?", "x", Ruby())(Repeat(Node(Repeat(Literal('a'), Plus(Greedy))), Question(Greedy), Some(" ?")))
   error("a+ ?", "x", Python())("Nested quantifier at 3")
-  // Java skips whitespace and comments in `{n,m}` except before the first digit (checked with Java 27.0.1).
+  // Java skips whitespace and comments in `{n,m}` except before the first digit (checked with Java).
   check("a{1 0}", "x", Java)(Repeat(Node(Literal('a')), Exact(10, Greedy), Some("{1 0}")))
   check("a{1 ,2 }", "x", Java)(Repeat(Node(Literal('a')), Bounded(1, 2, Greedy), Some("{1 ,2 }")))
   check("a{1,#c\n}", "x", Java)(Repeat(Node(Literal('a')), Unbounded(1, Greedy), Some("{1,#c\n}")))
@@ -279,7 +278,7 @@ class ParserSuite extends munit.FunSuite with ParserHelper:
     val node = Parser.parse("\uD800a", FlagSet.parse("u", JavaScript), JavaScript, UnitMode.UTF16CodePoint)
     assert(node.equalsWithoutLoc(Node(Sequence(Literal(0xd800), Literal('a')))), node)
 
-  // python-regex reads `{,}` as `*`, and repeats the node before inline flags and comments (regex 2026.12.2).
+  // python-regex reads `{,}` as `*`, and repeats the node before inline flags and comments.
   check("a{,}", "", PythonRegex())(Repeat(Node(Literal('a')), Unbounded(0, Greedy), Some("{,}")))
   // The AST keeps the inline flags after the repeat.
   checkPrinted("a(?i)*", "a*(?i)", "", PythonRegex()):
@@ -287,7 +286,7 @@ class ParserSuite extends munit.FunSuite with ParserHelper:
   error("(?i)*", "", PythonRegex())("Nothing to repeat at 4")
   error("a*(?#x)?", "", PythonRegex())("Nested quantifier at 7")
   // python-regex skips the whitespace of `str.isspace` in `V1`, the ASCII one in `V0`, and the comments in the extended
-  // mode also in a construct (regex 2026.12.2).
+  // mode also in a construct.
   check("a{ 1, 2 }", "x", PythonRegex())(Repeat(Node(Literal('a')), Bounded(1, 2, Greedy), Some("{ 1, 2 }")))
   check("a* ?", "x", PythonRegex())(Repeat(Node(Literal('a')), Star(Lazy), Some("* ?")))
   check("a\u3000\u001cb", "xV1", PythonRegex())(Sequence(Literal('a'), Blank("\u3000\u001c"), Literal('b')))

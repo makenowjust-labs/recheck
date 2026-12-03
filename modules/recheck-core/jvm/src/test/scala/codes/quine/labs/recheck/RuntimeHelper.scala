@@ -57,11 +57,11 @@ trait RuntimeHelper:
     run(executor, input, env).linesIterator.collect { case s"case:$line" => line }.toSeq
 
   /** The environment variable of ICU's compiler (`RECHECK_ICU`), which mise sets to the command line with the paths of
-    * the ICU 79.1 that it installs.
+    * the ICU that it installs.
     */
   def icuEnv: Map[String, String] = sys.env.filter((key, _) => key == "RECHECK_ICU")
 
   /** The environment variable of Boost.Regex's compiler (`RECHECK_BOOST_REGEX`), which mise sets to the command line
-    * with the paths of the Boost.Regex 1.92.0 and the ICU 79.1 that it installs.
+    * with the paths of the Boost.Regex and the ICU that it installs.
     */
   def boostRegexEnv: Map[String, String] = sys.env.filter((key, _) => key == "RECHECK_BOOST_REGEX")

@@ -104,7 +104,7 @@ class ParserInlineFlagSuite extends munit.FunSuite with ParserHelper:
   check("(?xx)", "", DotNet, Java, Python(), Ruby()):
     Command(CommandKind.InlineFlag(FlagSetDiff(FlagSet(verbose = true), None, Some("xx"))))
 
-  // Java skips whitespace and comments around the flags, and reads an `x` at once (checked with Java 27.0.1).
+  // Java skips whitespace and comments around the flags, and reads an `x` at once (checked with Java).
   check("(?i m)", "x", Java):
     Command(CommandKind.InlineFlag(FlagSetDiff(FlagSet(ignoreCase = true, multiline = true), None, Some("i m"))))
   check("(?i - m)", "x", Java):
@@ -253,7 +253,7 @@ class ParserInlineFlagSuite extends munit.FunSuite with ParserHelper:
   error("(?-)", "", PythonRegex())("Invalid flag at 3")
   error("(?i-:a)", "", PythonRegex())("Invalid flag at 4")
 
-  // ICU's inline flags are `dimswx` and `u`, which skip whitespace only when `x` is on before them (ICU 79.1).
+  // ICU's inline flags are `dimswx` and `u`, which skip whitespace only when `x` is on before them.
   check("(?dimswux)", "", ICU):
     Command(
       InlineFlag(
@@ -279,7 +279,7 @@ class ParserInlineFlagSuite extends munit.FunSuite with ParserHelper:
   check("(?-i-i)", "", ICU):
     Command(InlineFlag(FlagSetDiff(FlagSet(), Some(FlagSet(ignoreCase = true)), Some("-i-i"))))
 
-  // Boost.Regex's inline flags are `imsx` (Boost.Regex 1.92.0).
+  // Boost.Regex's inline flags are `imsx`.
   check("(?imsx-imsx)", "", BoostRegex()):
     val flagSet = FlagSet(ignoreCase = true, multiline = true, dotAll = true, verbose = true)
     Command(InlineFlag(FlagSetDiff(flagSet, Some(flagSet))))

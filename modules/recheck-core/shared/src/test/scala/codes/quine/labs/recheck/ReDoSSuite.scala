@@ -176,9 +176,9 @@ class ReDoSSuite extends munit.FunSuite:
   // memoization).
 
   test("ReDoS.check: exponential patterns"):
-    // Python 3.15 doubles its time for each `a` of `'a'.repeat(N) + '!'` (0.36 s at N = 22).
+    // Python doubles its time for each `a` of `'a'.repeat(N) + '!'`.
     assertVulnerable(check("^(a|a)*$", Python()), AttackComplexity.Exponential(false), Checker.Automaton)
-    // Java 27 and Ruby 4.0 (memoization) are fast on these patterns.
+    // Java and Ruby (memoization) are fast on these patterns.
     assertVulnerable(check("^(?:a|a)*$", Java), AttackComplexity.Exponential(false), Checker.Automaton)
     assertVulnerable(check("\\A(?:a|a)*\\z", Ruby()), AttackComplexity.Exponential(false), Checker.Automaton)
     // Ruby's `^` and `$` are line assertions, which the automaton handles with text assertions together.
@@ -191,15 +191,15 @@ class ReDoSSuite extends munit.FunSuite:
     // Java's `\B` holds between `a` and a non-spacing mark, which is a word character after a letter.
     assertVulnerable(check("^a(?:\u0301|\\B\u0301)*$", Java), AttackComplexity.Exponential(false), Checker.Automaton)
     assertEquals(check("^a(?:\u0301|\\b\u0301)*$", Java).getClass, classOf[Diagnostics.Safe])
-    // PCRE without `u` reads bytes; PCRE2 10.49 without JIT doubles its time for each `é`.
+    // PCRE without `u` reads bytes; PCRE2 without JIT doubles its time for each `é`.
     assertVulnerable(check("^(?:é|é)*$", PCRE), AttackComplexity.Exponential(false), Checker.Automaton)
     assertVulnerable(check("^(?:é|é)*$", PCRE, "u"), AttackComplexity.Exponential(false), Checker.Automaton)
-    // PCRE2's `.` with `(*CRLF)` fails only at `\r` before `\n` (0.38 s at n = 22 on `'a'.repeat(n) + '\r\nx'`).
+    // PCRE2's `.` with `(*CRLF)` fails only at `\r` before `\n`, as on `'a'.repeat(n) + '\r\nx'`.
     assertVulnerable(check("(*CRLF)^(?:a|.)*$", PCRE), AttackComplexity.Exponential(false), Checker.Automaton)
 
   test("ReDoS.check: surrogates"):
-    // Node 26 and Java 27 read a high surrogate followed by a low surrogate as one character, so the alternatives do not
-    // overlap, unlike Python 3.15 and Node without `u`, which double their time for each pair.
+    // Node and Java read a high surrogate followed by a low surrogate as one character, so the alternatives do not
+    // overlap, unlike Python and Node without `u`, which double their time for each pair.
     val pairs = "^(?:[\\uD800-\\uDBFF][\\uDC00-\\uDFFF]|[\\uD800-\\uDBFF]|[\\uDC00-\\uDFFF])*$"
     // The fuzz checker finds the attack on overlapping alternatives right after seeding, so two iterations suffice.
     // The default ten iterations ran into the timeout under coverage instrumentation.
@@ -234,42 +234,42 @@ class ReDoSSuite extends munit.FunSuite:
     assertSafe(check("^(?:\\p{Cs}|\\p{Cs})*$", PCRE, "u"), Checker.Automaton)
 
   test("ReDoS.check: classes folded to several characters"):
-    // Ruby 4.0 (with a back-reference stopping the memoization) is exponential on `'ß'.repeat(n) + '!'` against
-    // `\A()[ßx]*\1\z` (3.6 s at n = 16), where `[ßx]` matches `ß` as the class and as the foldings of `ß` and `ẞ`.
+    // Ruby (with a back-reference stopping the memoization) is exponential on `'ß'.repeat(n) + '!'` against
+    // `\A()[ßx]*\1\z`, where `[ßx]` matches `ß` as the class and as the foldings of `ß` and `ẞ`.
     assertVulnerable(check("\\A[ßx]*\\z", Ruby(), "i"), AttackComplexity.Exponential(false), Checker.Automaton)
-    // Perl 5.44 matches `[ßx]` as `ss|[x]`, which is unambiguous, and `[ßẞ]` as `ss|ss` (0.17 s at n = 20).
+    // Perl matches `[ßx]` as `ss|[x]`, which is unambiguous, and `[ßẞ]` as `ss|ss`.
     assertSafe(check("\\A[ßx]*\\z", Perl(), "i"), Checker.Automaton)
     assertVulnerable(check("\\A[ßẞ]*\\z", Perl(), "i"), AttackComplexity.Exponential(false), Checker.Automaton)
     for dialect <- Seq(Ruby(), Perl()) do
       assertVulnerable(check("\\A(?:[ß]|ss)*\\z", dialect, "i"), AttackComplexity.Exponential(false), Checker.Automaton)
 
   test("ReDoS.check: atomic groups"):
-    // Java 27 is linear on the first two (and Python 3.15 and PCRE2 10.49 on the second).
+    // Java is linear on the first two (and Python and PCRE2 on the second).
     // Python and PCRE2 (without JIT) are exponential on the third, and Java is fast on it.
     assertSafe(check("^(?>a|a)*$", Java), Checker.Automaton)
     assertSafe(check("^(?:a++)+$", Java), Checker.Automaton)
     assertVulnerable(check("^(?:(?>a|a)|a)*$", Java), AttackComplexity.Exponential(false), Checker.Automaton)
 
-  // The following PCRE times are of PHP 8.5 (PCRE2 10.49) without JIT, with a large `pcre.backtrack_limit`, and with
+  // The following PCRE behaviors are of PHP (PCRE2) without JIT, with a large `pcre.backtrack_limit`, and with
   // `(*NO_START_OPT)` where the start optimizations skip the attempts, on `'a'.repeat(n) + '!'`.
 
   test("ReDoS.check: \\G and \\K"):
-    // PCRE2 doubles its time for each `a` on these (0.37 s and 0.18 s at n = 22).
+    // PCRE2 doubles its time for each `a` on these.
     assertVulnerable(check("\\G(?:a|a)*$", PCRE), AttackComplexity.Exponential(false), Checker.Automaton)
     assertVulnerable(check("^a\\K(?:a|a)*$", PCRE), AttackComplexity.Exponential(false), Checker.Automaton)
 
   test("ReDoS.check: conditionals"):
-    // PCRE2 doubles its time for each `a` (0.37 s at n = 22).
+    // PCRE2 doubles its time for each `a`.
     assertVulnerable(check("^(?(?=a)(?:a|a)*$|b)", PCRE), AttackComplexity.Exponential(false), Checker.Automaton)
     assertSafe(check("^(?(?=a)a+|b+)$", PCRE), Checker.Automaton)
     // The upper bound, a choice of the branches, is linear.
     assertBounded(check("^(a)?(?(1)b+|c)$", Python()))
 
   test("ReDoS.check: backtracking control verbs"):
-    // `(*FAIL)` is the empty set, which makes the match fail after the repetition (0.35 s at n = 22).
+    // `(*FAIL)` is the empty set, which makes the match fail after the repetition.
     assertVulnerable(check("^(?:a|a)*(*F)", PCRE), AttackComplexity.Exponential(false), Checker.Automaton)
     assertSafe(check("^(?:a|a)*", PCRE), Checker.Automaton)
-    // The verbs cut the backtracking of an exponential pattern (0.36 s at n = 22 without them, and 0.01 ms with them).
+    // The verbs cut the backtracking of an exponential pattern.
     assertVulnerable(check("^(?:a|a)*$", PCRE), AttackComplexity.Exponential(false), Checker.Automaton)
     assertSafe(check("^(?:a|a)*(*COMMIT)$", PCRE), Checker.Fuzz)
     assertSafe(check("^(?:(?:a|a)(*PRUNE))*$", PCRE), Checker.Fuzz)
@@ -278,7 +278,7 @@ class ReDoSSuite extends munit.FunSuite:
     assertVulnerable(check("(?:a|a)*b", Perl()), AttackComplexity.Exponential(false), Checker.Automaton)
 
   test("ReDoS.check: non-atomic look-arounds"):
-    // Backtracking enters the look-ahead again (0.45 s at n = 22), which an atomic one does not (0.004 ms).
+    // Backtracking enters the look-ahead again, which an atomic one does not.
     assertVulnerable(check("^(?*(?:a|a)*)c", PCRE), AttackComplexity.Exponential(true), Checker.Fuzz)
     assertSafe(check("^(?=(?:a|a)*)c", PCRE), Checker.Automaton)
     // The simplified automata of a non-atomic look-around bound nothing, though their cost is linear here.
@@ -365,7 +365,7 @@ class ReDoSSuite extends munit.FunSuite:
     assertSafe(check("^(?:(?<=a)b|a)*$", PCRE), Checker.Automaton)
 
   test("ReDoS.check: (*NOTEMPTY)"):
-    // An empty match is rejected, so the engine backtracks into the other alternative (0.71 s at n = 22).
+    // An empty match is rejected, so the engine backtracks into the other alternative.
     assertVulnerable(
       check("(*NOTEMPTY)(?:|(?:a|a)*c)", PCRE),
       AttackComplexity.Exponential(false),

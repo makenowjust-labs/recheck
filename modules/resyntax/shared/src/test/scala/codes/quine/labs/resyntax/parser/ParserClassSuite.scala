@@ -314,7 +314,7 @@ class ParserClassSuite extends munit.FunSuite with ParserHelper:
   check("[ ]]", "x", Java)(Class(false, ClassUnion(ClassBlank(" "), ClassLiteral(']'))))
   error("[ ]", "x", Java)("Unclosed ']' at 3")
   error("[a- ]", "x", Java)("Out of order class range at 1")
-  // Java reads `^` only right after `[`, and skips whitespace and comments in `&&` (checked with Java 27.0.1).
+  // Java reads `^` only right after `[`, and skips whitespace and comments in `&&` (checked with Java).
   check("[ ^a]", "x", Java)(Class(false, ClassUnion(ClassBlank(" "), ClassLiteral('^'), ClassLiteral('a'))))
   checkPrinted("[a& #c\n&b]", "[a&&b]", "x", Java):
     Class(false, ClassIntersection(ClassLiteral('a'), ClassLiteral('b')))
@@ -333,7 +333,7 @@ class ParserClassSuite extends munit.FunSuite with ParserHelper:
       ClassUnion(ClassLiteral('a'), ClassLiteral('-'), ClassBlank(" "), ClassNest(false, ClassLiteral('b')))
     )
   // PCRE's and Perl's `xx` skip only U+0009 and U+0020 in a class, also before `^`, and a single `x` turns `xx` off
-  // (checked with PHP 8.5.12 with PCRE2 10.49 and Perl 5.44.0).
+  // (checked with PHP with PCRE2 and Perl).
   check("[a \tb]", "xx", Perl())(Class(false, ClassUnion(ClassLiteral('a'), ClassBlank(" \t"), ClassLiteral('b'))))
   check("[a\n#b]", "xx", Perl()):
     Class(false, ClassUnion(ClassLiteral('a'), ClassLiteral('\n'), ClassLiteral('#'), ClassLiteral('b')))
@@ -387,7 +387,7 @@ class ParserClassSuite extends munit.FunSuite with ParserHelper:
       )
     )
   check("[a-[^b]]", "", DotNet)(Class(false, ClassDiff(ClassLiteral('a'), ClassNest(true, ClassLiteral('b')))))
-  // .NET's `e` reads `[^]` as an empty negated class, but `[]` is still not empty (.NET 11.0.0).
+  // .NET's `e` reads `[^]` as an empty negated class, but `[]` is still not empty.
   check("[^]a]", "", DotNet)(Class(true, ClassUnion(ClassLiteral(']'), ClassLiteral('a'))))
   check("[^]a]", "e", DotNet)(Sequence(Class(true, ClassUnion()), Literal('a'), Literal(']')))
   check("[]a]", "e", DotNet)(Class(false, ClassUnion(ClassLiteral(']'), ClassLiteral('a'))))
@@ -546,7 +546,7 @@ class ParserClassSuite extends munit.FunSuite with ParserHelper:
     )
   error("[z-a](?V1)", "", PythonRegex())("Out of order class range at 1")
 
-  // ICU's classes, whose operators `--` and `&&` bind looser than a union and a `-` or `&` between classes (ICU 79.1).
+  // ICU's classes, whose operators `--` and `&&` bind looser than a union and a `-` or `&` between classes.
   check("[a-c]", "", ICU)(Class(false, ClassRange(ClassLiteral('a'), ClassLiteral('c'))))
   check("[^a]", "", ICU)(Class(true, ClassLiteral('a')))
   check("[]a]", "", ICU)(Class(false, ClassUnion(ClassLiteral(']'), ClassLiteral('a'))))
@@ -682,7 +682,7 @@ class ParserClassSuite extends munit.FunSuite with ParserHelper:
   checkPrinted("[a - c # comment\n]", "[a-c # comment\n]", "x", ICU):
     Class(false, ClassUnion(ClassRange(ClassLiteral('a'), ClassLiteral('c')), ClassBlank(" # comment\n")))
 
-  // Boost.Regex's escape in a class is a class of its letter or a character (Boost.Regex 1.92.0).
+  // Boost.Regex's escape in a class is a class of its letter or a character.
   check("[\\d\\L\\V\\v\\b\\pL\\Q\\E\\R\\k]", "", BoostRegex()):
     Class(
       false,

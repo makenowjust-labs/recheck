@@ -53,7 +53,7 @@ class EngineBehaviorSuite extends munit.FunSuite with RuntimeHelper:
 
   val surrogateInputs: Seq[UString] = Seq(UString(0xd800, 0xdc00), UString(0xd800), UString(0xdc00, 0xd800))
 
-  // Checked with Node 26.14.0.
+  // Checked with Node.
   runtimeTest("JavaScript: surrogates", "node"):
     val style = AttackPatternStyle.JavaScript(unicode = false)
     for flags <- Seq("", "u") do
@@ -64,7 +64,7 @@ class EngineBehaviorSuite extends munit.FunSuite with RuntimeHelper:
         matches(surrogates, flags, Dialect.JavaScript, mode.decode(UnitMode.UTF16.encode(s))).toString
       assertEquals(cases(NodeExecutor, script), model, flags)
 
-  // Checked with Python 3.15.2.
+  // Checked with Python.
   runtimeTest("Python: surrogates", "python3"):
     val style = AttackPatternStyle.Python(bytes = false)
     val script =
@@ -76,7 +76,7 @@ class EngineBehaviorSuite extends munit.FunSuite with RuntimeHelper:
     val model = surrogateInputs.map(s => matches(surrogates, "", Dialect.Python(), s).toString)
     assertEquals(cases(PythonExecutor, script), model)
 
-  // Checked with Ruby 4.0.10.
+  // Checked with Ruby.
   runtimeTest("Ruby: the character set options", "ruby"):
     // The options `a`, `d` and `u` are the inline options, the last of which wins.
     val options = Seq("" -> "", "a" -> "(?a)", "d" -> "(?d)", "u" -> "(?u)", "ua" -> "(?u)(?a)", "au" -> "(?a)(?u)")
@@ -92,7 +92,7 @@ class EngineBehaviorSuite extends munit.FunSuite with RuntimeHelper:
     val model = options.map((flags, _) => marks(candidates, chars("\\w", flags, Dialect.Ruby())))
     assertEquals(cases(RubyExecutor, script), model)
 
-  // Checked with .NET 11.0.0.
+  // Checked with .NET.
   runtimeTest(".NET: the named blocks", "dotnet"):
     val names =
       """|AlphabeticPresentationForms Arabic ArabicExtended-A ArabicExtended-B ArabicPresentationForms-A
@@ -151,7 +151,7 @@ class EngineBehaviorSuite extends munit.FunSuite with RuntimeHelper:
       s"$name ${ranges.mkString(",")}"
     assertEquals(cases(DotNetExecutor(SourceFile("Main.cs", program))), model)
 
-  // Checked with Perl 5.44.0.
+  // Checked with Perl.
   runtimeTest("Perl: the character set rules of utf8", "perl"):
     // The program matches `0x80..0xFF` as recheck's character sets have them.
     def check(source: String, dialect: Dialect.Perl): Unit =
@@ -186,7 +186,7 @@ class EngineBehaviorSuite extends munit.FunSuite with RuntimeHelper:
         |}
         |""".stripMargin
 
-  // Checked with PHP 8.5.12 and PCRE2 10.49.
+  // Checked with PHP and PCRE2.
   runtimeTest("PCRE: the r modifier", "php"):
     // `r` (PCRE2_EXTRA_CASELESS_RESTRICT) keeps an ASCII letter from matching a non-ASCII one.
     val patterns = for source <- Seq("k", "s"); flags <- Seq("iu", "iur") yield (source, flags)
@@ -195,7 +195,7 @@ class EngineBehaviorSuite extends munit.FunSuite with RuntimeHelper:
     val regexes = patterns.map((source, flags) => s"/\\A$source\\z/$flags")
     assertEquals(cases(PHPExecutor, php(regexes, subjects)), model)
 
-  // Checked with PHP 8.5.12 and PCRE2 10.49.
+  // Checked with PHP and PCRE2.
   runtimeTest("PCRE: surrogates", "php"):
     // A subject with a surrogate is invalid UTF-8, which `preg_match` rejects.
     val source = "[^\\x00-\\x{D7FF}]"
@@ -266,7 +266,7 @@ class EngineBehaviorSuite extends munit.FunSuite with RuntimeHelper:
   def literals(style: AttackPatternStyle, mode: UnitMode, strings: Seq[String]): String =
     strings.map(s => style.literal(mode.decode(s))).mkString(", ")
 
-  // Checked with Python 3.15.2.
+  // Checked with Python.
   runtimeTest("Python: the extended mode", "python3"):
     val style = AttackPatternStyle.Python(bytes = false)
     val runs = extendedCases.map: (source, subjects) =>
@@ -285,7 +285,7 @@ class EngineBehaviorSuite extends munit.FunSuite with RuntimeHelper:
           |""".stripMargin
     assertEquals(cases(PythonExecutor, script), extendedModel(extendedCases, "x", Dialect.Python(), "\\Z"))
 
-  // Checked with Ruby 4.0.10.
+  // Checked with Ruby.
   runtimeTest("Ruby: the extended mode", "ruby"):
     val style = AttackPatternStyle.Ruby(bytes = false)
     val runs = extendedCases.map: (source, subjects) =>
@@ -302,7 +302,7 @@ class EngineBehaviorSuite extends munit.FunSuite with RuntimeHelper:
           |""".stripMargin
     assertEquals(cases(RubyExecutor, script), extendedModel(extendedCases, "x", Dialect.Ruby()))
 
-  // Checked with .NET 11.0.0.
+  // Checked with .NET.
   runtimeTest(".NET: the extended mode", "dotnet"):
     val style = AttackPatternStyle.CSharp
     val runs = extendedCases.map: (source, subjects) =>
@@ -332,7 +332,7 @@ class EngineBehaviorSuite extends munit.FunSuite with RuntimeHelper:
       extendedModel(extendedCases, "x", Dialect.DotNet)
     )
 
-  // Checked with Java 27.0.1.
+  // Checked with Java.
   runtimeTest("Java: the extended mode", "java"):
     val style = AttackPatternStyle.Java
     val all = extendedCases ++ javaExtendedCases
@@ -363,7 +363,7 @@ class EngineBehaviorSuite extends munit.FunSuite with RuntimeHelper:
           |""".stripMargin
     assertEquals(cases(JavaExecutor(SourceFile("Main.java", program))), extendedModel(all, "x", Dialect.Java))
 
-  // Checked with Perl 5.44.0.
+  // Checked with Perl.
   runtimeTest("Perl: the extended mode", "perl"):
     val style = AttackPatternStyle.Perl
     val all = extendedCases ++ verboseMoreCases
@@ -383,7 +383,7 @@ class EngineBehaviorSuite extends munit.FunSuite with RuntimeHelper:
     val dialect = Dialect.Perl(utf8 = true, PerlSource.String)
     assertEquals(cases(PerlExecutor, script), extendedModel(all, "x", dialect))
 
-  // Checked with PHP 8.5.12 and PCRE2 10.49.
+  // Checked with PHP and PCRE2.
   runtimeTest("PCRE: the extended mode", "php"):
     val style = AttackPatternStyle.PHP(bytes = false)
     val all = extendedCases ++ verboseMoreCases
@@ -424,7 +424,7 @@ class EngineBehaviorSuite extends munit.FunSuite with RuntimeHelper:
       result.captures.fold("none"): captures =>
         captures.grouped(2).map(c => if c(0) < 0 || c(1) < 0 then "-" else s"${c(0)}-${c(1)}").mkString(" ")
 
-  // Checked with Node 26.14.0.
+  // Checked with Node.
   runtimeTest("JavaScript: back-references in an open capture", "node"):
     val style = AttackPatternStyle.JavaScript(unicode = false)
     val all = openCaptureCases ++ openCaptureBacktrackCases ++ openCaptureLookBehindCases
@@ -441,7 +441,7 @@ class EngineBehaviorSuite extends munit.FunSuite with RuntimeHelper:
           |""".stripMargin
     assertEquals(cases(NodeExecutor, script), openCaptureModel(all, Dialect.JavaScript))
 
-  // Checked with PHP 8.5.12 and PCRE2 10.49.
+  // Checked with PHP and PCRE2.
   runtimeTest("PCRE: back-references in an open capture", "php"):
     val style = AttackPatternStyle.PHP(bytes = false)
     val all = openCaptureCases ++ openCaptureBacktrackCases ++ openCaptureTestCases
@@ -460,7 +460,7 @@ class EngineBehaviorSuite extends munit.FunSuite with RuntimeHelper:
           |""".stripMargin
     assertEquals(cases(PHPExecutor, script), openCaptureModel(all, Dialect.PCRE))
 
-  // Checked with Perl 5.44.0.
+  // Checked with Perl.
   runtimeTest("Perl: back-references in an open capture", "perl"):
     val style = AttackPatternStyle.Perl
     val all = openCaptureCases ++ openCaptureBacktrackCases ++ openCaptureTestCases
@@ -478,7 +478,7 @@ class EngineBehaviorSuite extends munit.FunSuite with RuntimeHelper:
           |""".stripMargin
     assertEquals(cases(PerlExecutor, script), openCaptureModel(all, Dialect.Perl()))
 
-  // Checked with Java 27.0.1.
+  // Checked with Java.
   runtimeTest("Java: back-references in an open capture", "java"):
     val style = AttackPatternStyle.Java
     val all = openCaptureCases ++ openCaptureBacktrackCases
@@ -510,7 +510,7 @@ class EngineBehaviorSuite extends munit.FunSuite with RuntimeHelper:
           |""".stripMargin
     assertEquals(cases(JavaExecutor(SourceFile("Main.java", program))), openCaptureModel(all, Dialect.Java))
 
-  // Checked with .NET 11.0.0.
+  // Checked with .NET.
   runtimeTest(".NET: back-references in an open capture", "dotnet"):
     val style = AttackPatternStyle.CSharp
     val all = openCaptureCases ++ openCaptureBacktrackCases ++ openCaptureTestCases ++ openCaptureLookBehindCases
@@ -637,7 +637,7 @@ class EngineBehaviorSuite extends munit.FunSuite with RuntimeHelper:
           case None           => "none"
       catch case _: InvalidRegExpException => "error"
 
-  // Checked with .NET 11.0.0.
+  // Checked with .NET.
   runtimeTest(".NET: the syntax and the matching", "dotnet"):
     val program =
       """|using System;
@@ -695,7 +695,7 @@ class EngineBehaviorSuite extends munit.FunSuite with RuntimeHelper:
       dotNetCases.map((source, flags, subject) => s"$flags\n${utf16Hex(source)}\n${utf16Hex(subject)}\n").mkString
     assertEquals(cases(DotNetExecutor(SourceFile("Cases.cs", program)), input), dotNetModel(dotNetCases))
 
-  // Checked with Ruby 4.0.10.
+  // Checked with Ruby.
   runtimeTest("Ruby: back-references in an open capture", "ruby"):
     val style = AttackPatternStyle.Ruby(bytes = false)
     val all = openCaptureCases ++ openCaptureTestCases
@@ -713,7 +713,7 @@ class EngineBehaviorSuite extends munit.FunSuite with RuntimeHelper:
           |""".stripMargin
     assertEquals(cases(RubyExecutor, script), openCaptureModel(all, Dialect.Ruby()))
 
-  // Checked with Python 3.15.2.
+  // Checked with Python.
   runtimeTest("Python: capture tests in an open capture", "python3"):
     val style = AttackPatternStyle.Python(bytes = false)
     val runs = openCaptureTestCases.map: (source, subjects) =>
@@ -942,7 +942,7 @@ class EngineBehaviorSuite extends munit.FunSuite with RuntimeHelper:
         |${runs.mkString("\n")}
         |""".stripMargin
 
-  // Checked with regex 2026.12.2 on Python 3.15.2.
+  // Checked with Python's regex package.
   runtimeTest("python-regex: the syntax and the matching", "python3"):
     val script = pythonRegexScript(pythonRegexCases, UnitMode.CodePoint)
     assertEquals(
@@ -955,7 +955,7 @@ class EngineBehaviorSuite extends munit.FunSuite with RuntimeHelper:
       pythonRegexModel(pythonRegexBytesCases, Dialect.PythonRegex(Dialect.Python.Type.Bytes))
     )
 
-  // Checked with regex 2026.12.2 on Python 3.15.2.
+  // Checked with Python's regex package.
   runtimeTest("python-regex: back-references in an open capture", "python3"):
     // python-regex refers to an open capture only in V1, and matches a look-behind backward.
     val all = openCaptureCases ++ openCaptureBacktrackCases ++ openCaptureLookBehindCases
@@ -963,7 +963,7 @@ class EngineBehaviorSuite extends munit.FunSuite with RuntimeHelper:
     val script = pythonRegexScript(patterns, UnitMode.CodePoint)
     assertEquals(cases(PythonRegexExecutor, script), pythonRegexModel(patterns, Dialect.PythonRegex()))
 
-  /** The cases of ICU, which recheck models as ICU 79.1 matches them. */
+  /** The cases of ICU, which recheck models as ICU matches them. */
   val icuCases: Seq[(String, String, String)] = Seq(
     ("\uFB00i", "i", "\uFB03"),
     ("ffi", "i", "\uFB03"),
@@ -1389,7 +1389,7 @@ class EngineBehaviorSuite extends munit.FunSuite with RuntimeHelper:
     ("(?x)a#\u2029b", "", "ab")
   )
 
-  /** The patterns of ICU whose characters recheck has as ICU 79.1 does. */
+  /** The patterns of ICU whose characters recheck has as ICU does. */
   val icuSets: Seq[(String, String)] = Seq(
     ("", "\\p{L}"),
     ("", "\\p{Greek}"),
@@ -1537,18 +1537,18 @@ class EngineBehaviorSuite extends munit.FunSuite with RuntimeHelper:
       patterns.map((source, flags, subject) => s"$flags\n${utf16Hex(source)}\n${utf16Hex(subject)}\n").mkString
     cases(ICUExecutor(SourceFile("Cases.cpp", program)), input, icuEnv)
 
-  // Checked with ICU 79.1.
+  // Checked with ICU.
   runtimeTest("ICU: the syntax and the matching", "c++"):
     assertEquals(icuResults(icuCases), icuModel(icuCases))
 
-  // Checked with ICU 79.1.
+  // Checked with ICU.
   runtimeTest("ICU: back-references in an open capture", "c++"):
     val patterns =
       for (source, subjects) <- openCaptureCases ++ openCaptureBacktrackCases; subject <- subjects
       yield (source, "", subject)
     assertEquals(icuResults(patterns), icuModel(patterns))
 
-  // Checked with ICU 79.1.
+  // Checked with ICU.
   runtimeTest("ICU: the characters of the classes and the properties", "c++"):
     val program =
       icuPrelude +
@@ -1588,8 +1588,7 @@ class EngineBehaviorSuite extends munit.FunSuite with RuntimeHelper:
       chars(source, flags, Dialect.ICU).intervals.map((s, e) => f"$s%x-${e - 1}%x,").mkString
     assertEquals(cases(ICUExecutor(SourceFile("Sets.cpp", program)), input, icuEnv), model)
 
-  /** The cases of Boost.Regex, `(type, flags, pattern, subject)`, which recheck models as Boost.Regex 1.92.0 matches
-    * them.
+  /** The cases of Boost.Regex, `(type, flags, pattern, subject)`, which recheck models as Boost.Regex matches them.
     */
   val boostRegexCases: Seq[(String, String, String, String)] = Seq(
     ("char", "", "^b", "a\nb"),
@@ -1830,7 +1829,7 @@ class EngineBehaviorSuite extends munit.FunSuite with RuntimeHelper:
     ("char", "", "(?!)a|(?=|)b", "b")
   )
 
-  /** The patterns of Boost.Regex, `(type, flags, pattern)`, whose characters recheck has as Boost.Regex 1.92.0 does.
+  /** The patterns of Boost.Regex, `(type, flags, pattern)`, whose characters recheck has as Boost.Regex does.
     *
     * In `u32regex`, `\v` and `.` without `s` are left out, since Boost.Regex takes U+12028 and the other characters
     * sharing the low 16 bits of a line terminator as one too, which recheck does not reproduce.
@@ -1945,7 +1944,7 @@ class EngineBehaviorSuite extends munit.FunSuite with RuntimeHelper:
           case None           => "none"
       catch case _: InvalidRegExpException => "error"
 
-  // Checked with Boost.Regex 1.92.0 and ICU 79.1.
+  // Checked with Boost.Regex and ICU.
   runtimeTest("Boost.Regex: the syntax and the matching", "c++"):
     val program =
       boostRegexPrelude +
@@ -1998,7 +1997,7 @@ class EngineBehaviorSuite extends munit.FunSuite with RuntimeHelper:
     val executor = BoostRegexExecutor(SourceFile("Cases.cpp", program), hasICU = true)
     assertEquals(cases(executor, input, boostRegexEnv), boostRegexModel(boostRegexCases))
 
-  // Checked with Boost.Regex 1.92.0 and ICU 79.1.
+  // Checked with Boost.Regex and ICU.
   runtimeTest("Boost.Regex: the characters of the classes and the properties", "c++"):
     val program =
       boostRegexPrelude +

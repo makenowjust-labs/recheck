@@ -71,7 +71,7 @@ The matching unit is `utf16`, or `utf16-code-point` with the `u` or `v` flag (se
 ### Optimizations
 
 `recheck` does not implement the following optimizations specific to V8, so an attack that `recheck` reports may not work on V8, and the runtime-attack verification checks whether it does.
-They are the ones of V8 14.6 (Node.js 26) that we know to make an attack of `recheck` fast, and such an attack still works on a JavaScript engine without them (e.g. QuickJS).
+They are the ones of V8 that we know to make an attack of `recheck` fast, and such an attack still works on a JavaScript engine without them (e.g. QuickJS).
 
 - When the input has only Latin-1 characters (U+0000 to U+00FF), V8 drops the parts of the pattern that need another character.
   For example, `/«[^∆]*∆\w+»/` fails at once on `'«'.repeat(n)`, while it takes quadratic time on `'«'.repeat(n) + '∆'`.

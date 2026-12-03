@@ -416,8 +416,7 @@ class InterpreterSuite extends munit.FunSuite:
     assertEquals(Interpreter.Status.Limit.toString, "limit")
     assertEquals(Interpreter.Status.Timeout.toString, "timeout")
 
-  // The expected results are checked on Node 26, Python 3.15, Ruby 4.0, Java 27, .NET 11, Perl 5.44 and PHP 8.5 with
-  // PCRE2.
+  // The expected results are checked on Node, Python, Ruby, Java, .NET, Perl and PHP with PCRE2.
 
   test("Interpreter.run: atomic groups and possessive repeats"):
     for dialect <- Seq(Java, Python(), PCRE) do
@@ -500,13 +499,13 @@ class InterpreterSuite extends munit.FunSuite:
     check("^(a(?(1)b|c))+$", "acab", Ruby())(NoMatch)
     check("^(a(?(1)b|c))+$", "acac", Ruby())(Seq(g(0, 4), g(2, 4)))
     // Onigmo does not restore the end of an open capture on backtracking in it, and a reference sees the end of a
-    // failed attempt (e.g. this matches `"aba"` in Ruby 4.0.10), which is not reproduced.
+    // failed attempt (e.g. this matches `"aba"` in Ruby), which is not reproduced.
     check("^(a|ab\\1)*$", "aba", Ruby())(NoMatch)
     // Python's `re` sees an open capture as unset when its old end is before its new start (e.g. this matches
-    // `"acxacx"` in Python 3.15.2), which is not reproduced.
+    // `"acxacx"` in Python), which is not reproduced.
     check("^(?:(a(?(1)b|c))x)+$", "acxabx", PCRE, Perl(), Python(), DotNet)(Seq(g(0, 6), g(3, 5)))
     // Boost.Regex sets only the start of a capture on entering it, so a reference in it matches the empty string (e.g.
-    // this matches `"abab"` in Boost.Regex 1.92.0), which is not reproduced.
+    // this matches `"abab"` in Boost.Regex), which is not reproduced.
     check("^(a|b\\1)+$", "aba", BoostRegex())(Seq(g(0, 3), g(1, 3)))
     check("^(a|b\\1)+$", "abab", BoostRegex())(NoMatch)
 
@@ -703,7 +702,7 @@ class InterpreterSuite extends munit.FunSuite:
     val ir = ReDoS.parse("a(?R)?", "", PCRE)
     interceptMessage[UnsupportedException]("unsupported syntax (RCall) at 1")(ProgramBuilder.build(ir, false))
 
-  // The expected spans are checked on Ruby 4.0, Java 27, .NET 11, Perl 5.44 and PHP 8.5 with PCRE2 10.49 without JIT.
+  // The expected spans are checked on Ruby, Java, .NET, Perl and PHP with PCRE2 without JIT.
 
   test("Interpreter.run: \\K"):
     check("a\\Kb", "ab", PCRE, Perl(), Ruby())(Seq(g(1, 2)))
@@ -766,7 +765,7 @@ class InterpreterSuite extends munit.FunSuite:
     check("(?<R1>a)?(?(R1)b|c)", "ab", PCRE)(Seq(g(0, 2), g(0, 1)))
     check("^(?:(?(+1)b|a)(x))+$", "axbx", PCRE)(Seq(g(0, 4), g(3, 4)))
     check("^(?:(?(+1)b|a)(x))+$", "axax", PCRE)(NoMatch)
-    // PCRE2 10.49 compares the minor version as a number.
+    // PCRE2 compares the minor version as a number.
     check("(?(VERSION>=10.0)yes|no)", "yesno", PCRE)(Seq(g(0, 3)))
     check("(?(VERSION>=99)yes|no)", "yesno", PCRE)(Seq(g(3, 5)))
     check("(?(VERSION=10.49)yes|no)", "yesno", PCRE)(Seq(g(0, 3)))
@@ -877,7 +876,7 @@ class InterpreterSuite extends munit.FunSuite:
     check("(?=(?>a(*ACCEPT)b))a", "ac", PCRE, Perl())(Seq(g(0, 1)))
     check("(?=(?>a(*ACCEPT)b)c)", "ax", PCRE)(Seq(g(0, 0)))
     check("(?=(?>a(*ACCEPT)b)c)", "ax", Perl())(NoMatch)
-    // The PCRE2 documentation says that Perl matches this with its optimizations, but Perl 5.44 does not.
+    // The PCRE2 documentation says that Perl matches this with its optimizations, but Perl does not.
     check("(a(*COMMIT)b)+ac", "abac", PCRE, Perl())(NoMatch)
     check("(?>a(*COMMIT)b|a)c", "ac", PCRE, Perl())(NoMatch)
     check("(?>a(*COMMIT))b|ac", "ac", PCRE, Perl())(Seq(g(0, 2)))
@@ -988,7 +987,7 @@ class InterpreterSuite extends munit.FunSuite:
     check("^(?:b?(?:|(a))|b?)+", "aaca", JavaScript)(Seq(g(0, 2), g(1, 2)))
 
   test("Interpreter.run: python-regex's empty iterations"):
-    // python-regex's iteration that changes a capture that a back-reference refers to is not empty (regex 2026.12.2).
+    // python-regex's iteration that changes a capture that a back-reference refers to is not empty.
     val pr = PythonRegex()
     check("^(?:()|a){2}\\1$", "a", pr)(Seq(g(0, 1), g(0, 0)))
     check("^(?:()|a){0,2}\\1$", "a", pr)(Seq(g(0, 1), g(0, 0)))
@@ -1006,7 +1005,7 @@ class InterpreterSuite extends munit.FunSuite:
 
   test("Interpreter.run: python-regex's longest match"):
     // python-regex's `p` takes the longest match at a start position, and the first of the longest ones; a look-ahead
-    // and an atomic group still take their first match (regex 2026.12.2).
+    // and an atomic group still take their first match.
     val pr = PythonRegex()
     check("(?p)a|ab|abc", "xabcd", pr)(Seq(g(1, 4)))
     check("a|ab|abc", "xabcd", pr)(Seq(g(1, 2)))

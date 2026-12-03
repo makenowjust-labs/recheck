@@ -125,19 +125,19 @@ The following are not supported in any dialect.
 `recheck` models the matching of a naive backtracking engine.
 Most engines have optimizations that make some vulnerable patterns fast, and `recheck` does not implement them (see "Optimizations" of each dialect's page).
 
-The following is what we measured with `^(a|a)*$` against `'a'.repeat(n) + '!'`.
+For example, the engines match `^(a|a)*$` against `'a'.repeat(n) + '!'` as follows.
 
-- V8 (Node.js 26), Python 3.15 and ICU 79.1 take exponential time: about 1 to 2 seconds for `n = 24`.
-- Ruby 4.0, Java 27, .NET 11 and Perl 5.44 finish in less than 1 ms even for `n = 28`.
-- PHP 8.5 (PCRE2 10.49 with the default `pcre.backtrack_limit`) gives up with the backtrack limit error for `n = 20`.
-- Boost.Regex 1.92.0 gives up with its complexity limit (`error_complexity`) for `n = 15`.
+- V8, Python and ICU take exponential time.
+- Ruby, Java, .NET and Perl finish fast even for a large `n`.
+- PHP (PCRE2 with the default `pcre.backtrack_limit`) gives up with the backtrack limit error.
+- Boost.Regex gives up with its complexity limit (`error_complexity`).
 
 So `recheck` reports `^(a|a)*$` as vulnerable in every dialect, but the attack is not effective on some engines.
 [Runtime-Attack Verification](runtime-attack-verification.mdx) runs the attack string on the real engine, and it tells whether the attack works there.
 
 The following approximations are common to the dialects.
 
-- The Unicode data (properties, case mappings) is of Unicode 18.0, while the engines other than ICU 79.1 and the `regex` package of Python use Unicode 16 or 17.
+- The Unicode data (properties, case mappings) is of Unicode 18.0, while an engine may use another version of Unicode.
 - The automaton checker handles look-aheads, look-behinds, atomic groups, possessive quantifiers and conditionals on look-arounds.
   It handles back-references too, when the groups they refer to match at most `maxBackReferenceStrings` strings together, the pattern has no look-behind, and no look-around, atomic group or conditional has the groups (not in Perl; in Ruby, neither a reference to a name shared by groups nor a case-insensitive one; and in python-regex, no repetition that may match the empty string has the groups).
   The following are handled by the fuzz checker, which may show that the pattern is safe by an upper bound of its matching time without fuzzing:

@@ -12,7 +12,7 @@ Describes the runtime-attack verification, which checks an attack string that `r
 
 An attack string that `recheck` reports may not work on the engine that actually runs the pattern.
 `recheck` models a naive backtracking engine, but most engines have optimizations that make some vulnerable patterns fast (see [Approximations](dialects.mdx#approximations)).
-For example, `recheck` reports `^(a|a)*$` as exponential in every dialect, while Ruby 4.0 matches its attack string in less than 1 ms by its memoization.
+For example, `recheck` reports `^(a|a)*$` as exponential in every dialect, while Ruby matches its attack string in less than 1 ms by its memoization.
 
 To avoid such a wrong report, `recheck` can run each attack string on the real engine of the dialect before reporting it, which is called the runtime attack.
 When the matching does not finish within the timeout, the runtime attack confirms the attack, and `recheck` reports it.
@@ -60,7 +60,7 @@ The runtime-attack verification is off by default, so enable it explicitly as ab
 
 :::
 
-On Ruby 4.0, the runtime attack refutes the attack of `^(a|a)*$`, so the result is `safe`, and the CLI shows the refuted attack after the result.
+On Ruby, the runtime attack refutes the attack of `^(a|a)*$`, so the result is `safe`, and the CLI shows the refuted attack after the result.
 
 ```console
 $ recheck --dialect=ruby --runtime-attack-timeout=1s '/^(a|a)*$/'
@@ -101,37 +101,37 @@ The CLI's `calibrate-runtime-attack` subcommand measures the runtime of the dial
 ```console
 $ recheck calibrate-runtime-attack
 Dialect: javascript
-Runtime: node v26.11.1
+Runtime: node v26.14.0
 References:
 - Pattern: /^a*a*!\?/
   String : 'a'.repeat(10000) + '!!?'
-  Time   : 185 ms (the median of 16 runs)
+  Time   : 144 ms (the median of 20 runs)
 - Pattern: /^[ab]*[ac]*!\?/
   String : 'a'.repeat(10000) + '!!?'
-  Time   : 205 ms (the median of 16 runs)
+  Time   : 159 ms (the median of 20 runs)
 - Pattern: /^(?:a|b)*a(?:a|b)*!\?/
   String : 'a'.repeat(10000) + '!!?'
-  Time   : 246 ms (the median of 16 runs)
+  Time   : 191 ms (the median of 20 runs)
 - Pattern: /^([^!]*),([^!]*)!\?/
   String : ','.repeat(10000) + '!!?'
-  Time   : 185 ms (the median of 16 runs)
+  Time   : 143 ms (the median of 20 runs)
 - Pattern: /[ab]+!\?/
   String : 'a'.repeat(10000) + '!!?'
-  Time   : 185 ms (the median of 16 runs)
+  Time   : 143 ms (the median of 20 runs)
 - Pattern: /^(a?)[ab]*[ac]*\1!\?/
   String : 'a'.repeat(10000) + '!!?'
-  Time   : 592 ms (the median of 15 runs)
-Attack time           : 5550 ms (estimated for 54773 repeats from the median of the references, 185 ms)
-Runtime attack timeout: 111 ms (0.02 of the attack time)
+  Time   : 459 ms (the median of 19 runs)
+Attack time           : 4320 ms (estimated for 54773 repeats from the median of the references, 144 ms)
+Runtime attack timeout: 100 ms (the least timeout, as 0.02 of the attack time is 86 ms)
 
 Run the check with these options to enable the runtime-attack verification:
 
-  recheck --runtime-attack-timeout=111ms <pattern>
+  recheck --runtime-attack-timeout=100ms <pattern>
 ```
 
 It runs the matchings of the references, which take quadratic time on a backtracking engine, on the runtime in turn for 30 seconds.
 From the median of their times, it estimates the time of the matching of a string sized by `runtimeAttackLimit`, and recommends 0.02 of this time, or 100 ms if it is shorter.
-A reference that the engine optimizes or stops is left out, as Ruby 4.0 matches most of them in 1 ms by its memoization.
+A reference that the engine optimizes or stops is left out, as Ruby matches most of them in 1 ms by its memoization.
 The subcommand fails when no reference is left.
 
 The subcommand takes the options of the checking (e.g. `--dialect` and `--runtime-attack-limit`) and the following ones.
@@ -142,7 +142,7 @@ The subcommand takes the options of the checking (e.g. `--dialect` and `--runtim
 | `--ratio` | The ratio of the recommended timeout to the estimated time of an attack. | `0.02`  |
 
 The last line of the output is the command line of the checking with the recommended timeout.
-With the JavaScript library or the Scala library, give the timeout as `runtimeAttackTimeout` (e.g. `runtimeAttackTimeout: 111` in JavaScript).
+With the JavaScript library or the Scala library, give the timeout as `runtimeAttackTimeout` (e.g. `runtimeAttackTimeout: 100` in JavaScript).
 Run the subcommand again when the runtime, the machine or `runtimeAttackLimit` changes.
 
 ## Refuted Attacks
@@ -177,10 +177,10 @@ Each dialect's page (see [Dialects](dialects.mdx#supported-dialects)) lists its 
 `recheck` adds the dialect's arguments after the command line (e.g. `--disable-gems -` for `ruby`), as it does to the default command.
 The command runs in a directory of `recheck`, not in the current directory, so a path in the command line needs to be absolute.
 
-For example, the following uses Ruby installed in `/opt/ruby-4.0` with `--yjit`.
+For example, the following uses Ruby installed in `/opt/ruby` with `--yjit`.
 
 ```console
-$ RECHECK_RUBY='/opt/ruby-4.0/bin/ruby --yjit' recheck --dialect=ruby --runtime-attack-timeout=1s '/^(a|a)*$/'
+$ RECHECK_RUBY='/opt/ruby/bin/ruby --yjit' recheck --dialect=ruby --runtime-attack-timeout=1s '/^(a|a)*$/'
 ```
 
 The environment variables work with the JavaScript library and the ESLint plugin too, since they pass their environment to `recheck`.
