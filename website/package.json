@@ -35,7 +35,7 @@
   "devDependencies": {
     "@playwright/test": "1.65.2",
     "@types/jest": "30.0.0",
-    "@types/node": "26.6.11",
+    "@types/node": "26.6.12",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
     "jest": "30.5.2",
