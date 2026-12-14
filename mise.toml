@@ -6,7 +6,7 @@ pnpm = "12.29.0"
 python = "3.15.2"
 ruby = "4.0.10"
 dotnet = "11.0.100"
-perl = "5.44.0.0"
+perl = "5.44.0.1"
 
 # The tests of icu compile programs with ICU 79.1: the prebuilt binaries on Linux (x64 only), and static libraries built
 # from the sources on macOS, whose shared libraries built here do not load without `DYLD_LIBRARY_PATH`.
