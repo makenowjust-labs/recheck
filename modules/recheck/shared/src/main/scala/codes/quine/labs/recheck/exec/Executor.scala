@@ -42,12 +42,12 @@ sealed abstract class Executor:
     */
   def exec(
       input: String,
+      marker: String,
       timeout: Option[FiniteDuration],
       @unused compileTimeout: Duration,
-      marker: String,
       replacement: Option[String]
   )(using Context): ExecResult =
-    Platform.run(command, args, replacement, variables, input, timeout, marker)
+    Platform.run(command, args, replacement, variables, input, marker, timeout)
 
 object Executor:
 
@@ -109,9 +109,9 @@ object Executor:
 
     override def exec(
         input: String,
+        marker: String,
         timeout: Option[FiniteDuration],
         compileTimeout: Duration,
-        marker: String,
         replacement: Option[String]
     )(using ctx: Context): ExecResult =
       val output = ctx.pauseTimeout:
@@ -126,8 +126,8 @@ object Executor:
           compileTimeout
         )
       runArgs(output) match
-        case Some(args) => Platform.run(command, args, replacement, variables, input, timeout, marker)
-        case None       => Platform.run(output, Seq.empty, None, variables, input, timeout, marker)
+        case Some(args) => Platform.run(command, args, replacement, variables, input, marker, timeout)
+        case None       => Platform.run(output, Seq.empty, None, variables, input, marker, timeout)
 
     private def compileRunCommandLine(runtime: String, name: String): String =
       val output = outputName(name)

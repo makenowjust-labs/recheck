@@ -49,11 +49,11 @@ private[exec] object Platform:
       replacement: Option[String],
       env: Map[String, String],
       input: String,
-      timeout: Option[FiniteDuration],
-      marker: String
+      marker: String,
+      timeout: Option[FiniteDuration]
   )(using Context): ExecResult =
     val argv = commandArgs(command, args, replacement)
-    exec(argv, argv.mkString(" "), env, input, timeout, marker, None)
+    exec(argv, argv.mkString(" "), env, input, marker, timeout, None)
 
   /** Compiles the program with the command, or the replacement command line of the shell, and returns the path of the
     * output.
@@ -99,7 +99,7 @@ private[exec] object Platform:
             val source = Files.writeString(dir.resolve(program.name), program.content)
             val output = dir.resolve(path.getFileName)
             val argv = commandArgs(command, compileArgs(source.toString, output.toString), replacement)
-            exec(argv, shown, env, "", None, "", deadline) match
+            exec(argv, shown, env, "", "", None, deadline) match
               case ExecResult.Exit(0, _, _)     => ()
               case ExecResult.Exit(_, out, err) =>
                 throw new UnexpectedException(s"cannot compile `$shown`:\n${(out + err).trim}")
@@ -138,7 +138,7 @@ private[exec] object Platform:
       versions.get(line) match
         case Some(output) => output
         case None         =>
-          val output = exec(commandArgs(command, args, replacement), shown, env, "", None, "", deadline) match
+          val output = exec(commandArgs(command, args, replacement), shown, env, "", "", None, deadline) match
             case ExecResult.Exit(0, out, err) if (out + err).trim.nonEmpty => out + err
             case ExecResult.Exit(0, _, _)     => throw new UnexpectedException(s"cannot run `$shown`: no output")
             case ExecResult.Exit(_, out, err) =>
@@ -165,8 +165,8 @@ private[exec] object Platform:
       shown: String,
       env: Map[String, String],
       input: String,
-      timeout: Option[FiniteDuration],
       marker: String,
+      timeout: Option[FiniteDuration],
       limit: Option[Deadline]
   )(using ctx: Context): ExecResult =
     val builder = new ProcessBuilder(argv.asJava)

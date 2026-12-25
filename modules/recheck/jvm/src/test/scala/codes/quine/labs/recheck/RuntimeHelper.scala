@@ -50,7 +50,7 @@ trait RuntimeHelper:
     */
   def run(executor: Executor, input: String = "", command: Option[String] = None)(using munit.Location): String =
     given Context = Context()
-    executor.exec(input, None, Duration.Inf, "", command) match
+    executor.exec(input, "", None, Duration.Inf, command) match
       case ExecResult.Exit(0, out, _) => out
       case result                     => fail(s"`${executor.commandLine(command)}` failed: $result\n$input")
 

@@ -13,10 +13,10 @@ object RubyExecutor extends Executor.Stdin("ruby", Seq("--disable-gems")):
 
   override def exec(
       input: String,
+      marker: String,
       timeout: Option[FiniteDuration],
       compileTimeout: Duration,
-      marker: String,
       replacement: Option[String]
   )(using Context): ExecResult =
     // `ruby -` reads the program in the encoding of the locale by default.
-    super.exec("# encoding: UTF-8\n" + input, timeout, compileTimeout, marker, replacement)
+    super.exec("# encoding: UTF-8\n" + input, marker, timeout, compileTimeout, replacement)
