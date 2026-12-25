@@ -26,6 +26,7 @@ Changes:
 - [#2040](https://github.com/makenowjust-labs/recheck/pull/2040) Merge the Scala modules into resyntax and recheck ([@makenowjust](https://github.com/makenowjust))
 - [#2041](https://github.com/makenowjust-labs/recheck/pull/2041) Split the checker of the diagnostics from the one of the parameters ([@makenowjust](https://github.com/makenowjust))
 - [#2042](https://github.com/makenowjust-labs/recheck/pull/2042) Split the common package by role ([@makenowjust](https://github.com/makenowjust))
+- [#2111](https://github.com/makenowjust-labs/recheck/pull/2111) Make the AST a red-green tree that keeps the source ([@makenowjust](https://github.com/makenowjust))
 
 Fixes:
 
