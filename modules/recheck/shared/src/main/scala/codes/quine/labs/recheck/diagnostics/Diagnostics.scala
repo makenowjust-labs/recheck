@@ -126,15 +126,7 @@ object Diagnostics:
       val hotspot = Option.when(b.hotspot.spots.nonEmpty)(s"\n  Hotspot   : /${b.hotspot.highlight(source)}/$flags")
       s"\n\nUpper bound:\n- Complexity: ${b.complexity}${hotspot.getOrElse("")}"
 
-  /** Returns the section listing the refuted attacks after a blank line, or an empty string if there is none.
-    *
-    * {{{
-    * Refuted attacks:
-    * - Complexity    : exponential
-    *   Attack string : 'a'.repeat(31) + '\x00'
-    *   Runtime attack: refuted (finished in 3 ms on node v26.14.0, timeout: 1000 ms)
-    * }}}
-    */
+  /** Returns the section listing the refuted attacks after a blank line, or an empty string if there is none. */
   private def showRefutedAttacks(dialect: Dialect, unitMode: UnitMode, refutedAttacks: Seq[RefutedAttack]): String =
     if refutedAttacks.isEmpty then ""
     else
