@@ -20,14 +20,14 @@ class PlatformSuite extends munit.FunSuite:
   given ctx: Context = Context()
 
   def sh(script: String, timeout: Option[FiniteDuration])(using Context): ExecResult =
-    Platform.run("sh", Seq.empty, None, Map.empty, script, timeout, "start")
+    Platform.run("sh", Seq.empty, None, Map.empty, script, "start", timeout)
 
   test("Platform.run"):
     assertEquals(sh("echo foo", None), ExecResult.Exit(0, "foo\n", ""))
     assertEquals(sh("echo bar >&2; exit 1", None), ExecResult.Exit(1, "", "bar\n"))
     assertEquals(sh("echo é", None), ExecResult.Exit(0, "é\n", ""))
     assertEquals(
-      Platform.run("sh", Seq("-c", "echo $FOO"), None, Map("FOO" -> "foo"), "", None, "start"),
+      Platform.run("sh", Seq("-c", "echo $FOO"), None, Map("FOO" -> "foo"), "", "start", None),
       ExecResult.Exit(0, "foo\n", "")
     )
 
@@ -55,12 +55,12 @@ class PlatformSuite extends munit.FunSuite:
 
   test("Platform.run: missing command"):
     intercept[UnexpectedException]:
-      Platform.run("recheck-missing-command", Seq.empty, None, Map.empty, "", None, "start")
+      Platform.run("recheck-missing-command", Seq.empty, None, Map.empty, "", "start", None)
 
   test("Platform.run: a process exiting before reading the input"):
     val input = "a" * 1000000
     assertEquals(
-      Platform.run("sh", Seq("-c", "exit 0"), None, Map.empty, input, None, "start"),
+      Platform.run("sh", Seq("-c", "exit 0"), None, Map.empty, input, "start", None),
       ExecResult.Exit(0, "", "")
     )
 
@@ -72,7 +72,7 @@ class PlatformSuite extends munit.FunSuite:
       runtime.toFile.setExecutable(true)
       val replacement = Some(s"'$runtime' --flag")
       assertEquals(
-        Platform.run("runtime", Seq("-", "a b"), replacement, Map.empty, "", None, "start"),
+        Platform.run("runtime", Seq("-", "a b"), replacement, Map.empty, "", "start", None),
         ExecResult.Exit(0, "3 --flag - a b\n", "")
       )
     finally
@@ -113,7 +113,7 @@ class PlatformSuite extends munit.FunSuite:
         SourceDirectory.outputPath(program, Seq(line, "recheck-test.sh", "-o", "recheck-test", "-lfoo"), "fake 1.0\n")
       )
       assertEquals(
-        Platform.run(binary, Seq.empty, None, Map.empty, "input", None, "start"),
+        Platform.run(binary, Seq.empty, None, Map.empty, "input", "start", None),
         ExecResult.Exit(0, "input\n", "")
       )
       // The output of the same source and command line is compiled once, and the version is printed once.

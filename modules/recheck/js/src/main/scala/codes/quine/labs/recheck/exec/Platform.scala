@@ -17,8 +17,8 @@ private[exec] object Platform:
       replacement: Option[String],
       env: Map[String, String],
       input: String,
-      timeout: Option[FiniteDuration],
-      marker: String
+      marker: String,
+      timeout: Option[FiniteDuration]
   )(using Context): ExecResult =
     // $COVERAGE-OFF$
     throw new UnexpectedException("Running a command is not supported on Scala.js.")

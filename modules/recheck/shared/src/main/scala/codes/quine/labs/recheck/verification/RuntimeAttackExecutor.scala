@@ -50,7 +50,7 @@ object RuntimeAttackExecutor:
           ctx.log(s"runtime attack: command: $commandLine\n${program.script}")
           val timeout = boundTimeout(runtimeAttackTimeout)
           val start = RuntimeAttackProgram.StartLine
-          val output = executor.exec(program.script, timeout, runtimeAttackCompileTimeout, start, command)
+          val output = executor.exec(program.script, start, timeout, runtimeAttackCompileTimeout, command)
           Some(parseOutput(executor.runtime(command), commandLine, output, runtimeAttackTimeout))
 
   /** Returns the time limit of a matching for the timeout, which is bounded by the deadline of the context. */

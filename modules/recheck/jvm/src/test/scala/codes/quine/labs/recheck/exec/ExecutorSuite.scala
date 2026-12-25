@@ -106,7 +106,7 @@ class ExecutorSuite extends munit.FunSuite:
     // The command runs from `PATH` without the replacement.
     object ShellExecutor extends Executor.Stdin("sh", stdin = Seq.empty)
     assertEquals(
-      ShellExecutor.exec("echo foo", None, Duration.Inf, "start", None),
+      ShellExecutor.exec("echo foo", "start", None, Duration.Inf, None),
       ExecResult.Exit(0, "foo\n", "")
     )
 
@@ -130,7 +130,7 @@ class ExecutorSuite extends munit.FunSuite:
     val content = "#!/bin/sh\nfor a in \"$@\"; do echo \"$a\"; done\ncat\n"
     withScript("my runtime", content): runtime =>
       def exec(executor: Executor): ExecResult =
-        executor.exec("input", None, Duration.Inf, "start", Some(s"'$runtime'"))
+        executor.exec("input", "start", None, Duration.Inf, Some(s"'$runtime'"))
 
       assertEquals(exec(NodeExecutor), ExecResult.Exit(0, "-\ninput\n", ""))
       assertEquals(exec(PythonExecutor), ExecResult.Exit(0, "-I\n-\ninput\n", ""))
@@ -157,7 +157,7 @@ class ExecutorSuite extends munit.FunSuite:
     val compiledDotNet = DotNetExecutor(SourceFile("RecheckTest.cs", nonce))
     withScript("my runtime", content): runtime =>
       def exec(executor: Executor): Seq[String] =
-        executor.exec("input", None, Duration.Inf, "start", Some(s"'$runtime'")) match
+        executor.exec("input", "start", None, Duration.Inf, Some(s"'$runtime'")) match
           case ExecResult.Exit(0, out, "") => out.linesIterator.toSeq
           case result                      => fail(s"unexpected: $result")
 
@@ -181,7 +181,7 @@ class ExecutorSuite extends munit.FunSuite:
       val line = s"'$compiler'"
       try
         assertEquals(
-          ICUExecutor(program).exec("input", None, Duration.Inf, "start", Some(line)),
+          ICUExecutor(program).exec("input", "start", None, Duration.Inf, Some(line)),
           ExecResult.Exit(0, "input\n", "")
         )
       finally
@@ -197,7 +197,7 @@ class ExecutorSuite extends munit.FunSuite:
       val line = s"'$compiler'"
       try
         val result =
-          ICUExecutor(program).exec("input", None, Duration.Inf, "start", Some(line))(using
+          ICUExecutor(program).exec("input", "start", None, Duration.Inf, Some(line))(using
             Context(timeout = 500.millis)
           )
         assertEquals(result, ExecResult.Exit(0, "input\n", ""))
