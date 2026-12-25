@@ -171,7 +171,7 @@ lazy val recheck = crossProject(JVMPlatform, JSPlatform)
     // Dependencies:
     libraryDependencies += "io.circe" %% "circe-core" % "0.14.17",
     // Settings for test:
-    libraryDependencies += "org.scalameta" %% "munit" % "1.3.6" % Test,
+    libraryDependencies += "org.scalameta" %% "munit" % "1.3.7" % Test,
     testFrameworks += new TestFramework("munit.Framework")
   )
   .jsSettings(
@@ -206,7 +206,7 @@ lazy val resyntax = crossProject(JVMPlatform, JSPlatform)
       UnicodeDataGen.generate((ThisBuild / baseDirectory).value / "project", (Compile / sourceManaged).value)
     ),
     // Settings for test:
-    libraryDependencies += "org.scalameta" %% "munit" % "1.3.6" % Test,
+    libraryDependencies += "org.scalameta" %% "munit" % "1.3.7" % Test,
     testFrameworks += new TestFramework("munit.Framework")
   )
   .jsSettings(
@@ -230,7 +230,7 @@ lazy val js = project
     // Dependencies:
     libraryDependencies += "io.circe" %% "circe-scalajs" % "0.14.17",
     // Settings for test:
-    libraryDependencies += "org.scalameta" %% "munit" % "1.3.6" % Test,
+    libraryDependencies += "org.scalameta" %% "munit" % "1.3.7" % Test,
     libraryDependencies += ("org.scala-js" %% "scalajs-java-securerandom" % "1.0.0" % Test)
       .cross(CrossVersion.for3Use2_13),
     testFrameworks += new TestFramework("munit.Framework"),
@@ -281,7 +281,7 @@ lazy val cli = project
     libraryDependencies += "io.circe" %% "circe-generic" % "0.14.17",
     libraryDependencies += "io.circe" %% "circe-parser" % "0.14.17",
     // Settings for test:
-    libraryDependencies += "org.scalameta" %% "munit" % "1.3.6" % Test,
+    libraryDependencies += "org.scalameta" %% "munit" % "1.3.7" % Test,
     testFrameworks += new TestFramework("munit.Framework")
   )
   .dependsOn(recheckJVM)
