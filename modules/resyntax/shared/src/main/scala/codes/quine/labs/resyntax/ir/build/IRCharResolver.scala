@@ -1,18 +1,19 @@
 package codes.quine.labs.resyntax.ir
 package build
 
+import scala.annotation.tailrec
 import scala.collection.mutable
 
 import codes.quine.labs.resyntax.ast.BackslashKind
 import codes.quine.labs.resyntax.ast.BacktrackStrategy
-import codes.quine.labs.resyntax.ast.ClassItem
 import codes.quine.labs.resyntax.ast.ClassItemData
 import codes.quine.labs.resyntax.ast.EscapeClassKind
 import codes.quine.labs.resyntax.ast.EscapeStyle
-import codes.quine.labs.resyntax.ast.Node
 import codes.quine.labs.resyntax.ast.NodeData
+import codes.quine.labs.resyntax.ast.Quantifier
 import codes.quine.labs.resyntax.ast.QuoteLiteral
 import codes.quine.labs.resyntax.ast.SourceLocation
+import codes.quine.labs.resyntax.ast.SyntaxNode
 import codes.quine.labs.resyntax.charset.CaseMapping
 import codes.quine.labs.resyntax.charset.CharSet
 import codes.quine.labs.resyntax.charset.ClassSet
@@ -30,12 +31,14 @@ import codes.quine.labs.resyntax.ir.build.IRCharResolver.*
   * universe of the mode, which has the characters of the input.
   *
   * With `perlUnicodeRules`, a Perl pattern uses Unicode rules even under `/d` (a UTF-8 pattern, or one with a code
-  * point above `U+00FF`, `\p{...}`, `\N{...}` or `\b{...}`).
+  * point above `U+00FF`, `\p{...}`, `\N{...}` or `\b{...}`). With `readsSourceBytes`, the engine reads the source by
+  * its UTF-8 bytes, so a non-ASCII character written in the source is its bytes.
   */
 private[build] final class IRCharResolver(
     featureSet: IRFeatureSet,
     mode: UnitMode,
-    perlUnicodeRules: Boolean
+    perlUnicodeRules: Boolean,
+    readsSourceBytes: Boolean
 ):
 
   private val universe = mode.universe
@@ -43,7 +46,7 @@ private[build] final class IRCharResolver(
   private val classes = IRClassLookup.from(featureSet.classLookupKind, mode, perlUnicodeRules)
 
   /** Whether Ruby's byte escapes (e.g. `\xC3\xA9`) are the bytes of a UTF-8 character. */
-  private val readsByteEscapesAsUTF8 = featureSet.readsByteEscapesAsUTF8 && mode.isCodePoint
+  val readsByteEscapesAsUTF8: Boolean = featureSet.readsByteEscapesAsUTF8 && mode.isCodePoint
 
   private def perlNative(flags: IRCharFlagSet): Boolean =
     featureSet.hasNativeString &&
@@ -82,48 +85,59 @@ private[build] final class IRCharResolver(
           marks.bases.intersect(universe)
         )
 
-  /** Checks whether the node is a literal character, which [[literals]] resolves with the others of its part. */
-  def isLiteral(node: Node): Boolean = node.data match
-    case NodeData.Literal(_)                                 => true
-    case NodeData.Backslash(_: BackslashKind.BackslashValue) => true
-    case _                                                   => false
+  /** Checks whether the node is literal characters, which [[literals]] resolves with the others of its part. */
+  def isLiteral(node: NodeData): Boolean = node match
+    case NodeData.Literal(_) | NodeData.ByteLiteral(_) | NodeData.UnicodeList(_) | NodeData.Expansion(_) => true
+    case NodeData.Backslash(_: BackslashKind.BackslashValue)                                             => true
+    case _                                                                                               => false
 
-  /** Moves Ruby's byte escapes before a repeated byte escape into the repeat (e.g. `\xC3\xA9+` repeats `é`). */
-  def joinRubyByteRepeats(children: Seq[Node]): Seq[Node] =
-    // The parser puts a quantifier on the last escape, but Onigmo reads the bytes of a character as one.
-    if !readsByteEscapesAsUTF8 then return children
-    def byteOf(node: Node): Option[Int] = node.data match
-      case NodeData.Backslash(BackslashKind.Escape(style, value, _)) if isRubyByte(style, value) => Some(value)
-      case _                                                                                     => None
+  /** Returns the literal characters of a node that [[isLiteral]] accepts: the escapes of Ruby's `\u{...}`, the literals
+    * of Perl's expansion of a character, or the node itself.
+    */
+  def atomsOf(node: NodeData): Seq[NodeData] = node match
+    case NodeData.UnicodeList(nodes) => nodes
+    case NodeData.Expansion(nodes)   => nodes
+    case _                           => Seq(node)
 
-    val out = mutable.ArrayBuffer.empty[Node]
-    for child <- children do
-      child.data match
-        case NodeData.Repeat(inner, quantifier, _) if byteOf(inner).exists(UTF8Encoding.isContinuation) =>
-          var k = out.length
-          while k > 0 && byteOf(out(k - 1)).exists(UTF8Encoding.isContinuation) do k -= 1
-          val lead = if k > 0 then byteOf(out(k - 1)) else None
-          if lead.exists(b => UTF8Encoding.sequenceLength(b) == out.length - k + 2) then
-            val bytes = out.slice(k - 1, out.length).toSeq :+ inner
-            out.remove(k - 1, bytes.length - 1)
-            val loc = SourceLocation(bytes.head.loc.start, inner.loc.end)
-            out += Node(
-              NodeData.Repeat(Node(NodeData.Sequence(bytes), loc), quantifier),
-              SourceLocation(loc.start, child.loc.end)
-            )
-          else out += child
-        case _ => out += child
-    out.toSeq
+  /** Returns the literal node under the repeats of the node, which repeat its last character (e.g. `\xA9` of `é{2}*` in
+    * a source read by its bytes), and the repeats from the inner one, if the node is them.
+    */
+  def literalRepeat(node: SyntaxNode): Option[(SyntaxNode, List[(SyntaxNode, Quantifier)])] =
+    @tailrec def loop(
+        current: SyntaxNode,
+        repeats: List[(SyntaxNode, Quantifier)]
+    ): Option[(SyntaxNode, List[(SyntaxNode, Quantifier)])] =
+      current.data match
+        case NodeData.Repeat(_, quantifier) => loop(current.child(0), (current, quantifier) :: repeats)
+        case data                           => Option.when(repeats.nonEmpty && isLiteral(data))((current, repeats))
 
-  def resolve(node: Node, flags: IRCharFlagSet): IRNodeData =
+    loop(node, Nil)
+
+  /** Returns the bytes of a character written in a source read by its bytes, if the node is one above ASCII (e.g. the
+    * two bytes of `é`).
+    */
+  def sourceBytes(node: NodeData): Option[Seq[Int]] = node match
+    case NodeData.Literal(value) if readsSourceBytes && value >= 0x80 => Some(UTF8Encoding.encode(value))
+    case NodeData.Backslash(BackslashKind.Unknown(value)) if readsSourceBytes && value >= 0x80 =>
+      Some(UTF8Encoding.encode(value))
+    case NodeData.ByteLiteral(bytes)                              => Some(bytes)
+    case NodeData.Backslash(BackslashKind.ControlBytes(_, bytes)) => Some(bytes)
+    case _                                                        => None
+
+  /** Returns the byte of Ruby's byte escape (e.g. `0xA9` of `\xA9`), if the node is one. */
+  def rubyByteOf(node: NodeData): Option[Int] = node match
+    case NodeData.Backslash(BackslashKind.Escape(style, value)) if isRubyByte(style, value) => Some(value)
+    case _                                                                                  => None
+
+  def resolve(node: SyntaxNode, flags: IRCharFlagSet): IRNodeData =
     try
       node.data match
-        case NodeData.Dot                                        => dot(flags)
-        case NodeData.Class(invert, item)                        => klass(invert, item, flags, node.loc)
+        case NodeData.Dot()                                      => dot(flags)
+        case NodeData.Class(invert, _)                           => klass(invert, node.child(0), flags, node.loc)
         case NodeData.Backslash(BackslashKind.EscapeClass(kind)) =>
           val data = escapeClass(kind, flags, node.loc)
           if isProperty(kind) then withRubyFoldings(data, flags, node.loc) else data
-        case _ => sequenceOf(literals(Seq((node, flags))))
+        case data => sequenceOf(literals(atomsOf(data).map((_, node.loc, flags))))
     catch case _: NotModeledException => IRNodeData.Unsupported(node.data)
 
   // ---------------------------------------------------------------------------------------------------------------
@@ -135,17 +149,21 @@ private[build] final class IRCharResolver(
     * one-to-one case equivalence, and Ruby's and Perl's simple multi-character folding of literals (e.g. `ß` and `ss`,
     * see [[foldPart]]).
     */
-  def literals(part: Seq[(Node, IRCharFlagSet)]): Seq[IRNode] =
+  def literals(part: Seq[(NodeData, SourceLocation, IRCharFlagSet)]): Seq[IRNode] =
     val lits = mutable.ArrayBuffer.empty[Lit]
-    for (node, flags) <- part do
-      node.data match
+    for (node, loc, flags) <- part do
+      node match
         case NodeData.Literal(value) =>
-          lits += Lit(value, None, flags, node.loc)
+          lits += sourceLit(value, flags, loc)
+        case NodeData.ByteLiteral(bytes) =>
+          lits ++= bytes.map(Lit(_, None, flags, loc))
+        case NodeData.Backslash(BackslashKind.ControlBytes(_, bytes)) =>
+          lits ++= bytes.map(Lit(_, None, flags, loc))
         case NodeData.Backslash(BackslashKind.Unknown(value)) =>
-          lits += Lit(value, None, flags, node.loc)
-        case NodeData.Backslash(BackslashKind.Escape(style, value, _)) =>
-          lits += Lit(escapeValue(style, value, flags), Some(style), flags, node.loc)
-        // A part has only the nodes that `isLiteral` accepts.
+          lits += sourceLit(value, flags, loc)
+        case NodeData.Backslash(BackslashKind.Escape(style, value)) =>
+          lits += Lit(escapeValue(style, value, flags), Some(style), flags, loc)
+        // A part has only the atoms of the nodes that `isLiteral` accepts.
         // $COVERAGE-OFF$
         case data => throw new IllegalArgumentException(s"Not a literal: $data")
       // $COVERAGE-ON$
@@ -176,16 +194,21 @@ private[build] final class IRCharResolver(
     *
     * Onigmo reads a class of one character as a literal (e.g. `[ß]` is as wide as `ss`).
     */
-  def rubyClassWidths(node: Node, flags: IRCharFlagSet): Option[Seq[Int]] =
+  def rubyClassWidths(node: SyntaxNode, flags: IRCharFlagSet): Option[Seq[Int]] =
     if !rubyFolds(flags) then return None
     val set = node.data match
-      case NodeData.Class(false, item)
-          if classItem(item, flags.copy(ignoreCase = false)).chars.intersect(universe).size != 1 =>
-        Some(classItem(item, flags).chars)
+      case NodeData.Class(false, item) =>
+        given ClassLocations = ClassLocations(node.child(0), node.loc)
+        Option.when(classItem(item, flags.copy(ignoreCase = false)).chars.intersect(universe).size != 1):
+          classItem(item, flags).chars
       case NodeData.Backslash(BackslashKind.EscapeClass(kind)) if isProperty(kind) =>
         Some(escapeClassSet(kind, flags, node.loc, inClass = false).chars)
       case _ => None
     set.map(s => rubyFoldings(s.intersect(universe))).filter(_.nonEmpty).map(keys => 1 +: keys.map(_.length))
+
+  /** Returns the literal of a character written in the source, which is its bytes for a source read by its bytes. */
+  private def sourceLit(value: Int, flags: IRCharFlagSet, loc: SourceLocation): Lit =
+    Lit(value, None, flags, loc, bytes = readsSourceBytes)
 
   private def closed(u: Lit): IRNode =
     if u.value == NoUnit then IRNode(IRNodeData.Chars(CharSet.empty), u.loc)
@@ -327,8 +350,9 @@ private[build] final class IRCharResolver(
     case UnitMode.UTF16CodePoint | UnitMode.CodePoint | UnitMode.ScalarValue => Seq(lit.value)
     case UnitMode.UTF16                                                      => UTF16Encoding.encode(lit.value)
     case UnitMode.Byte                                                       =>
-      // The parser reads a byte source by bytes, so only an escape can be above `0xFF`.
-      if lit.value <= 0xff then Seq(lit.value)
+      if lit.bytes && lit.value >= 0x80 then UTF8Encoding.encode(lit.value)
+      // A character of the source is a byte or its bytes, so only an escape can be above `0xFF`.
+      else if lit.value <= 0xff then Seq(lit.value)
       // Perl makes the pattern UTF-8 for it, and python-regex reads the escape (e.g. `\u0100`), and it never matches.
       else if featureSet.hasNativeString || featureSet.allowsWideEscapeInByteMode then Seq.empty
       // The parsers of the other dialects reject a code point above `0xFF` in byte mode.
@@ -581,8 +605,10 @@ private[build] final class IRCharResolver(
   // ---------------------------------------------------------------------------------------------------------------
   // Classes
 
-  private def klass(invert: Boolean, item: ClassItem, flags: IRCharFlagSet, loc: SourceLocation): IRNodeData =
-    item.data match
+  private def klass(invert: Boolean, node: SyntaxNode, flags: IRCharFlagSet, loc: SourceLocation): IRNodeData =
+    given ClassLocations = ClassLocations(node, loc)
+    val item = node.item
+    item match
       // PCRE's `[[:<:]]` and `[[:>:]]` are the start and the end of a word (`\b(?=\w)` and `\b(?<=\w)`).
       // Boost.Regex ignores their negations (e.g. `[^[:<:]]` and `[[:^<:]]` are `[[:<:]]`).
       case ClassItemData.ClassPOSIX(negated, name @ ("<" | ">"))
@@ -663,28 +689,56 @@ private[build] final class IRCharResolver(
     * Perl takes a character, an escape or a range of one character, but not a range, a POSIX class or a property, and
     * tries the foldings first, the longest first and the latest first among the same length.
     */
-  private def perlClass(item: ClassItem, flags: IRCharFlagSet, loc: SourceLocation): IRNodeData =
-    val items = item.data match
-      case ClassItemData.ClassUnion(items) => items
-      case _                               => Seq(item)
-    val keys = items.map: item =>
-      val value = item.data match
-        case value: ClassItemData.ClassValue                                => Some(value.value)
-        case ClassItemData.ClassRange(b, e) if b.data.value == e.data.value => Some(b.data.value)
-        case _                                                              => None
-      value.flatMap(perlMultiFolding(_, flags))
+  private def perlClass(item: ClassItemData, flags: IRCharFlagSet, loc: SourceLocation)(using
+      ClassLocations
+  ): IRNodeData =
+    val parts = perlClassParts(item)
+    val keys = parts.map:
+      case (first: Int, last: Int) if first == last => perlMultiFolding(first, flags)
+      case _                                        => None
     if keys.forall(_.isEmpty) then output(classItem(item, flags), flags)
     else
       val strings = keys.zipWithIndex
         .collect { case (Some(key), i) => (key, i) }
         .sortBy((key, i) => (-key.length, -i))
         .map((key, _) => IRNode(foldString(key, flags, loc), loc))
-      val rest = items.zip(keys).collect { case (item, None) => item }
-      val others = Option.when(rest.nonEmpty):
-        IRNode(output(classItem(ClassItem(ClassItemData.ClassUnion(rest), item.loc), flags), flags), loc)
+      val rest = parts
+        .zip(keys)
+        .collect:
+          case ((first: Int, last: Int), None) =>
+            ClassSet(equivalence(flags).closeRange(CharSet.range(first, last).intersect(universe)))
+          case (item: ClassItemData, None) => classItem(item, flags)
+      val others = Option.when(rest.nonEmpty)(IRNode(output(rest.reduce(_.union(_)), flags), loc))
       strings ++ others match
         case Seq(node) => node.data
         case nodes     => IRNodeData.Disjunction(nodes)
+
+  /** Returns the parts of an item of Perl's class, which are the first and last values of a range or of a character by
+    * itself, or another item, where a character of a source read by its bytes is its bytes (e.g. `[ß]` is
+    * `[\xC3\x9F]`).
+    */
+  private def perlClassParts(item: ClassItemData): Seq[(Int, Int) | ClassItemData] = item match
+    case ClassItemData.ClassUnion(items)       => items.flatMap(perlClassParts)
+    case ClassItemData.ClassExpansion(items)   => items.flatMap(perlClassParts)
+    case value: ClassItemData.ClassValue       => writtenUnits(value).map(u => (u, u))
+    case ClassItemData.ClassRange(begin, end)  => perlRangeParts(begin, end)
+    case ClassItemData.ClassRangeChain(values) => values.zip(values.tail).flatMap(perlRangeParts(_, _))
+    case _                                     => Seq(item)
+
+  private def perlRangeParts(begin: ClassItemData.ClassValue, end: ClassItemData.ClassValue): Seq[(Int, Int)] =
+    val (b, e) = (writtenUnits(begin), writtenUnits(end))
+    (b.init ++ e.tail).map(u => (u, u)) :+ (b.last, e.head)
+
+  /** Returns the values of a value in a class, which are the bytes of a character of a source read by its bytes. */
+  private def writtenUnits(value: ClassItemData.ClassValue): Seq[Int] = value match
+    case ClassItemData.ClassLiteral(v) if readsSourceBytes && v >= 0x80 => UTF8Encoding.encode(v)
+    case ClassItemData.ClassBackslashValue(BackslashKind.Unknown(v)) if readsSourceBytes && v >= 0x80 =>
+      UTF8Encoding.encode(v)
+    case _ => Seq(value.value)
+
+  /** Returns the values that an item of Perl's class has by themselves, which Perl folds to several characters. */
+  def perlClassValues(item: ClassItemData): Seq[Int] =
+    perlClassParts(item).collect { case (first: Int, last: Int) if first == last => first }
 
   /** Returns the folding of a character that Perl matches in a class under the flags (e.g. `ss` of `ß`).
     *
@@ -704,7 +758,7 @@ private[build] final class IRCharResolver(
   private def foldString(key: UString, flags: IRCharFlagSet, loc: SourceLocation): IRNodeData =
     sequenceOf(foldPart(key.iterator.map(c => Lit(c, None, flags, loc)).toIndexedSeq))
 
-  private def negate(item: ClassItem, flags: IRCharFlagSet): ClassSet = item.data match
+  private def negate(item: ClassItemData, flags: IRCharFlagSet)(using ClassLocations): ClassSet = item match
     // .NET's `[^a-z-[aeiou]]` negates the base before the subtraction.
     case ClassItemData.ClassDiff(left, right) if featureSet.negatesClassBeforeSubtraction =>
       ClassSet(classItem(left, flags).chars.complement(universe)).diff(classItem(right, flags))
@@ -724,66 +778,66 @@ private[build] final class IRCharResolver(
           IRNode(sequenceOf(s.iterator.map(c => IRNode(IRNodeData.Chars(eq.closure(CharSet.single(c))))).toSeq))
       IRNodeData.Disjunction(if chars.isEmpty then alternatives else alternatives :+ IRNode(IRNodeData.Chars(chars)))
 
-  private def classItem(item: ClassItem, flags: IRCharFlagSet): ClassSet =
-    item.data match
+  private def classItem(item: ClassItemData, flags: IRCharFlagSet)(using locs: ClassLocations): ClassSet =
+    item match
       case ClassItemData.ClassUnion(items)               => classUnion(items, flags)
+      case ClassItemData.ClassExplicitUnion(left, right) => classUnion(Seq(left, right), flags)
+      case ClassItemData.ClassUnicodeList(items)         => classUnion(items, flags)
+      case ClassItemData.ClassExpansion(items)           => classUnion(items, flags)
       case ClassItemData.ClassIntersection(left, right)  => classItem(left, flags).intersect(classItem(right, flags))
-      case ClassItemData.ClassDiff(left, right)          => classItem(left, flags).diff(classItem(right, flags))
-      case ClassItemData.ClassSymmetricDiff(left, right) =>
+      // ICU's `&` and `-` before a nested class are an intersection and a difference.
+      case ClassItemData.ClassNestIntersection(left, right) => classItem(left, flags).intersect(classItem(right, flags))
+      case ClassItemData.ClassDiff(left, right)             => classItem(left, flags).diff(classItem(right, flags))
+      case ClassItemData.ClassNestDiff(left, right)         => classItem(left, flags).diff(classItem(right, flags))
+      case ClassItemData.ClassSymmetricDiff(left, right)    =>
         val l = classItem(left, flags)
         val r = classItem(right, flags)
         l.diff(r).union(r.diff(l))
       case ClassItemData.ClassNest(invert, inner) =>
         if invert && flags.unicodeSets && mayContainStrings(inner) then
-          throw new IRBuildingException("Negated character class may contain strings", item.loc)
+          throw new IRBuildingException("Negated character class may contain strings", locs(item))
         if invert then negate(inner, flags) else classItem(inner, flags)
       // ICU's and Boost.Regex's `[:name:]` is a property, the same as `\p{name}`.
       case ClassItemData.ClassPOSIX(invert, name) if featureSet.hasPropertyClassPOSIX =>
-        foldInput(property(name, None, invert, flags, item.loc, inClass = true), flags)
+        foldInput(property(name, None, invert, flags, locs(item), inClass = true), flags)
       case ClassItemData.ClassPOSIX(invert, name) =>
-        val set = posix(name, flags, item.loc)
+        val set = posix(name, flags, locs(item))
         if invert then ClassSet(set.complement(universe)) else ClassSet(set)
-      case ClassItemData.ClassRange(begin, end) => range(begin.data, end.data, flags, item.loc)
-      case ClassItemData.ClassCaseCommand(_)    => ClassSet.empty
+      case ClassItemData.ClassRange(begin, end)  => range(begin, end, flags, locs(item))
+      case ClassItemData.ClassRangeChain(values) =>
+        values.zip(values.tail).map(range(_, _, flags, locs(item))).reduce(_.union(_))
       // .NET's `e` adds `\d`, `\s` and `\w` to a class as ranges, which `i` closes as the other ranges (e.g. `[\W]`
       // matches `k` for U+212A).
       case ClassItemData.ClassBackslashClass(
             kind @ (EscapeClassKind.Digit | EscapeClassKind.NonDigit | EscapeClassKind.Space |
             EscapeClassKind.NonSpace | EscapeClassKind.Word | EscapeClassKind.NonWord)
           ) if flags.ignoreCase && featureSet.closesCaselessClassEscape =>
-        ClassSet(equivalence(flags).closure(escapeClassSet(kind, flags, item.loc, inClass = true).chars))
+        ClassSet(equivalence(flags).closure(escapeClassSet(kind, flags, locs(item), inClass = true).chars))
       case ClassItemData.ClassBackslashClass(kind) =>
-        foldInput(escapeClassSet(kind, flags, item.loc, inClass = true), flags)
+        foldInput(escapeClassSet(kind, flags, locs(item), inClass = true), flags)
       // POSIX's collating elements and equivalence classes depend on the locale's collation.
       case ClassItemData.ClassCollatingElement(_) | ClassItemData.ClassEquivalence(_) => throw new NotModeledException
       case value: ClassItemData.ClassValue if readsByteEscapesAsUTF8 && isRubyByteValue(value) =>
-        throw new IRBuildingException("Invalid multibyte escape", item.loc)
-      case value: ClassItemData.ClassValue => ClassSet(closeChars(valueUnits(value, flags, item.loc), flags))
-      // `IRBuilder.build` removes the blanks, expands Ruby's `\u{...}` and the case regions, makes `||` a union, and
-      // makes ICU's `&` and `-` before a nested class an intersection and a difference.
-      // $COVERAGE-OFF$
-      case ClassItemData.ClassBlank(_) | ClassItemData.ClassUnicodeList(_, _) | ClassItemData.ClassCaseRegion(_, _, _) |
-          ClassItemData.ClassExplicitUnion(_, _) | ClassItemData.ClassNestIntersection(_, _) |
-          ClassItemData.ClassNestDiff(_, _) =>
-        throw new IllegalStateException(s"Unexpected source item: $item")
-      // $COVERAGE-ON$
+        throw new IRBuildingException("Invalid multibyte escape", locs(item))
+      case value: ClassItemData.ClassValue => ClassSet(closeChars(valueUnits(value, flags, locs(item)), flags))
 
   /** Evaluates a union, where Ruby's byte escapes make characters (e.g. `[\xC3\xA9]` is `[é]`). */
-  private def classUnion(items: Seq[ClassItem], flags: IRCharFlagSet): ClassSet =
+  private def classUnion(items0: Seq[ClassItemData], flags: IRCharFlagSet)(using locs: ClassLocations): ClassSet =
+    val items = flattenItems(items0)
     if !readsByteEscapesAsUTF8 then
       return items.foldLeft(ClassSet.empty)((set, item) => set.union(classItem(item, flags)))
     // Onigmo reads the bytes of a character as one also at a range endpoint (e.g. `[\xC3\xA0-\xC3\xA9]` is `[à-é]`).
     // The parser reads a range between bytes there (`\xA0-\xC3`), so the range is split at its hyphen and made again.
     val tokens = items.flatMap: item =>
-      item.data match
-        case ClassItemData.ClassRange(begin, end) if isRubyByteValue(begin.data) || isRubyByteValue(end.data) =>
+      item match
+        case ClassItemData.ClassRange(begin, end) if isRubyByteValue(begin) || isRubyByteValue(end) =>
           Seq(
-            RubyClassToken.Value(classLit(begin.data, flags, begin.loc)),
+            RubyClassToken.Value(classLit(begin, flags, locs(begin))),
             RubyClassToken.Hyphen,
-            RubyClassToken.Value(classLit(end.data, flags, end.loc))
+            RubyClassToken.Value(classLit(end, flags, locs(end)))
           )
         case value: ClassItemData.ClassValue if isRubyByteValue(value) =>
-          Seq(RubyClassToken.Value(classLit(value, flags, item.loc)))
+          Seq(RubyClassToken.Value(classLit(value, flags, locs(item))))
         case _ => Seq(RubyClassToken.Other(item))
     val decoded = decodeRubyClassBytes(tokens)
     var result = ClassSet.empty
@@ -829,13 +883,20 @@ private[build] final class IRCharResolver(
     out.toIndexedSeq
 
   private def classLit(value: ClassItemData.ClassValue, flags: IRCharFlagSet, loc: SourceLocation): Lit = value match
-    case ClassItemData.ClassLiteral(v)                                        => Lit(v, None, flags, loc)
-    case ClassItemData.ClassBackslashValue(BackslashKind.Unknown(v))          => Lit(v, None, flags, loc)
-    case ClassItemData.ClassBackslashValue(BackslashKind.Escape(style, v, _)) =>
+    case ClassItemData.ClassLiteral(v)                                     => sourceLit(v, flags, loc)
+    case ClassItemData.ClassBackslashValue(BackslashKind.Unknown(v))       => sourceLit(v, flags, loc)
+    case ClassItemData.ClassBackslashValue(BackslashKind.Escape(style, v)) =>
       Lit(escapeValue(style, v, flags), Some(style), flags, loc)
+    // Only Boost.Regex has it, whose values are read by `valueUnits`.
+    // $COVERAGE-OFF$
+    case ClassItemData.ClassBackslashValue(kind: BackslashKind.ControlBytes) =>
+      throw new IllegalArgumentException(s"Not a character: $kind")
+    // $COVERAGE-ON$
 
   private def valueUnits(value: ClassItemData.ClassValue, flags: IRCharFlagSet, loc: SourceLocation): Seq[UChar] =
-    val units = unitsOf(classLit(value, flags, loc))
+    val units = value match
+      case ClassItemData.ClassBackslashValue(BackslashKind.ControlBytes(_, bytes)) => bytes
+      case _ => unitsOf(classLit(value, flags, loc))
     // A class item is one unit in UTF-16 mode, so a code point beyond it cannot be a class member.
     if mode == UnitMode.UTF16 && units.length != 1 then throw new NotModeledException
     units
@@ -855,14 +916,19 @@ private[build] final class IRCharResolver(
     val e = valueUnits(end, flags, loc)
     // Perl's range with an endpoint above `0xFF` is between code points, and a byte string has only its bytes.
     if b.isEmpty || e.isEmpty then
-      if begin.value > end.value then throw new IRBuildingException("Range out of order in character class", loc)
-      return ClassSet(equivalence(flags).closeRange(CharSet.range(begin.value, end.value).intersect(universe)))
+      val (first, last) = (b.lastOption.getOrElse(begin.value), e.headOption.getOrElse(end.value))
+      if first > last then throw new IRBuildingException("Range out of order in character class", loc)
+      val eq = equivalence(flags)
+      return ClassSet(
+        eq.closure(CharSet.of((b.dropRight(1) ++ e.drop(1))*))
+          .union(eq.closeRange(CharSet.range(first, last).intersect(universe)))
+      )
     // Boost.Regex's range under `i` is between the case foldings of its ends (e.g. `(?i)[@-Z]` is `(?i)[@-z]`).
     if featureSet.matchesClassByFoldedInput && flags.ignoreCase then
       val folding = boostRegexFolding(mode)
-      val (first, last) = (folding(b.head), folding(e.head))
+      val (first, last) = (folding(b.last), folding(e.head))
       if first > last then throw new IRBuildingException("Range out of order in character class", loc)
-      return foldInput(ClassSet(CharSet.range(first, last)), flags)
+      return foldInput(ClassSet(CharSet.range(first, last).union(CharSet.of((b.init ++ e.tail)*))), flags)
     // A range alone in a class has no neighbors to make a multibyte character with its byte escape.
     if readsByteEscapesAsUTF8 && Seq(begin, end).exists(isRubyByteValue) then
       throw new IRBuildingException("Invalid multibyte escape", loc)
@@ -871,8 +937,8 @@ private[build] final class IRCharResolver(
     ClassSet(eq.closure(CharSet.of((b.init ++ e.tail)*)).union(eq.closeRange(CharSet.range(b.last, e.head))))
 
   private def isRubyByteValue(value: ClassItemData.ClassValue): Boolean = value match
-    case ClassItemData.ClassBackslashValue(BackslashKind.Escape(style, v, _)) => isRubyByte(style, v)
-    case _                                                                    => false
+    case ClassItemData.ClassBackslashValue(BackslashKind.Escape(style, v)) => isRubyByte(style, v)
+    case _                                                                 => false
 
   /** Returns the characters that Boost.Regex's class item of the set matches under the flags, which tests the case
     * folding of the input against it (e.g. `(?i)\p{Lt}` matches nothing, since an `Lt` character folds to an `Ll` one).
@@ -913,14 +979,56 @@ private[build] object IRCharResolver:
 
     case Value(lit: Lit)
     case Hyphen
-    case Other(item: ClassItem)
+    case Other(item: ClassItemData)
 
-  /** Lit is a literal character before being resolved. */
+  /** ClassLocations is the locations of the items of a class from its nodes, where the items of Ruby's `\u{...}` and of
+    * Perl's expansion of a character have the location of the list, and an item made by the resolver has the location
+    * of the class.
+    */
+  private[build] final class ClassLocations(root: SyntaxNode, default: SourceLocation):
+
+    private val locs = new java.util.IdentityHashMap[ClassItemData, SourceLocation]
+
+    private def add(node: SyntaxNode): Unit =
+      def addItems(item: ClassItemData): Unit =
+        locs.put(item, node.loc)
+        item match
+          case ClassItemData.ClassRange(begin, end) =>
+            locs.put(begin, node.loc)
+            locs.put(end, node.loc)
+          case _ => ()
+      node.item match
+        case item @ (ClassItemData.ClassUnicodeList(_) | ClassItemData.ClassExpansion(_)) =>
+          ClassList.items(item).foreach(addItems)
+        case _ => ()
+      locs.put(node.item, node.loc)
+      node.children.foreach(add)
+
+    add(root)
+
+    def apply(item: ClassItemData): SourceLocation = Option(locs.get(item)).getOrElse(default)
+
+  /** ClassList takes the items of Ruby's `\u{...}` and of Perl's expansion of a character. */
+  private object ClassList:
+
+    def items(item: ClassItemData): Seq[ClassItemData] = item match
+      case ClassItemData.ClassUnicodeList(items) => items
+      case ClassItemData.ClassExpansion(items)   => items
+      case item                                  => Seq(item)
+
+  /** Returns the items of a union, where the items of Ruby's `\u{...}` and of Perl's expansion of a character are among
+    * the items beside them, with which Ruby's escapes of bytes make a character (e.g. `\xC3\xA9` of
+    * `[\xC3\xA9-\u{E9 EA}]`).
+    */
+  private def flattenItems(items: Seq[ClassItemData]): Seq[ClassItemData] = items.flatMap(ClassList.items)
+
+  /** Lit is a literal character before being resolved, which is its UTF-8 bytes in byte mode if `bytes` is true. */
   final case class Lit(
       value: Int,
       escape: Option[EscapeStyle],
       flags: IRCharFlagSet,
-      loc: SourceLocation
+      loc: SourceLocation,
+      bytes: Boolean = false
   )
 
   /** Checks whether the escape style gives a raw byte in Ruby (e.g. `\xFF`, `\377` and `\C-\M-a`). */
@@ -993,8 +1101,8 @@ private[build] object IRCharResolver:
       name.forall(c => c < 0x80 && (c.isLetterOrDigit || c == ' ' || c == '-'))
 
   /** Checks whether a class item may contain strings, as ECMAScript's `MayContainStrings`. */
-  def mayContainStrings(item: ClassItem): Boolean =
-    item.data match
+  def mayContainStrings(item: ClassItemData): Boolean =
+    item match
       case ClassItemData.ClassUnion(items)              => items.exists(mayContainStrings)
       case ClassItemData.ClassIntersection(left, right) => mayContainStrings(left) && mayContainStrings(right)
       case ClassItemData.ClassDiff(left, _)             => mayContainStrings(left)

@@ -1,6 +1,5 @@
 package codes.quine.labs.resyntax.parser
 
-import codes.quine.labs.resyntax.ast.FlagSet
 import codes.quine.labs.resyntax.dialect.Dialect
 import codes.quine.labs.resyntax.dialect.Dialect.*
 
@@ -8,20 +7,14 @@ class ParserNestingSuite extends munit.FunSuite with ParserHelper:
 
   val Max: Int = Parser.MaxNestingDepth
 
-  def parse(s: String, flags: String, dialect: Dialect): Unit =
-    val flagSet = FlagSet.parse(flags, dialect)
-    Parser.parse(s, flagSet, dialect, Parser.determineUnitMode(s, flagSet, dialect))
-
-  /** Checks that a pattern of the depth `Max` is parsed and printed, and that of `Max + 1` fails at the position. */
+  /** Checks that a pattern of the depth `Max` is parsed as its source, and that of `Max + 1` fails at the position. */
   def nesting(name: String, flags: String, dialects: Dialect*)(pattern: Int => String, pos: Int)(using
       loc: munit.Location
   ): Unit =
     for dialect <- dialects do
       test(s"Parser.parse: $name nested at the limit in $dialect"):
         val s = pattern(Max)
-        val flagSet = FlagSet.parse(flags, dialect)
-        val mode = Parser.determineUnitMode(s, flagSet, dialect)
-        assertPrinted(Parser.parse(s, flagSet, dialect, mode), s, flagSet, dialect, mode)
+        assertSyntaxTree(parse(s, flags, dialect).root, s)
       test(s"Parser.parse: $name nested beyond the limit in $dialect"):
         interceptMessage[NestingLimitException](s"Too deeply nested (limit $Max) at $pos"):
           parse(pattern(Max + 1), flags, dialect)
@@ -32,6 +25,8 @@ class ParserNestingSuite extends munit.FunSuite with ParserHelper:
   nesting("capture groups", "", All*)(groups("("), Max)
   // The position in a source read by its UTF-8 bytes is the one in the source.
   nesting("capture groups after a non-ASCII character", "", PCRE)(groups("(", "\u00e9"), 1 + Max)
+  // The position in a source that Perl's lexer rewrites is also the one in the source.
+  nesting("capture groups after a case command", "", Perl())(groups("(", "\\Ua\\E"), 5 + Max)
   nesting("non-capture groups", "", All*)(groups("(?:"), Max * 3)
   nesting("look-ahead groups", "", All*)(groups("(?="), Max * 3)
   nesting("look-behind groups", "", All*)(groups("(?<!"), Max * 4)

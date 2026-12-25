@@ -2,7 +2,9 @@ package codes.quine.labs.resyntax.parser
 
 import scala.annotation.switch
 import scala.annotation.tailrec
+import scala.collection.immutable.ArraySeq
 import scala.collection.mutable
+import scala.reflect.ClassTag
 import scala.util.boundary
 
 import codes.quine.labs.resyntax.ast.AssertKind
@@ -13,10 +15,6 @@ import codes.quine.labs.resyntax.ast.BacktrackControlKind
 import codes.quine.labs.resyntax.ast.BacktrackStrategy
 import codes.quine.labs.resyntax.ast.BoundaryModifier
 import codes.quine.labs.resyntax.ast.CaseCommandKind
-import codes.quine.labs.resyntax.ast.CaseForm
-import codes.quine.labs.resyntax.ast.CasePart
-import codes.quine.labs.resyntax.ast.CaseRegionEnd
-import codes.quine.labs.resyntax.ast.ClassItem
 import codes.quine.labs.resyntax.ast.ClassItemData
 import codes.quine.labs.resyntax.ast.CommandKind
 import codes.quine.labs.resyntax.ast.ConditionalTest
@@ -24,26 +22,35 @@ import codes.quine.labs.resyntax.ast.EscapeClassKind
 import codes.quine.labs.resyntax.ast.EscapeStyle
 import codes.quine.labs.resyntax.ast.FlagSet
 import codes.quine.labs.resyntax.ast.FlagSetDiff
+import codes.quine.labs.resyntax.ast.Green
 import codes.quine.labs.resyntax.ast.GroupKind
 import codes.quine.labs.resyntax.ast.NameStyle
-import codes.quine.labs.resyntax.ast.Node
 import codes.quine.labs.resyntax.ast.NodeData
 import codes.quine.labs.resyntax.ast.Quantifier
 import codes.quine.labs.resyntax.ast.QuoteLiteral
 import codes.quine.labs.resyntax.ast.Reference
-import codes.quine.labs.resyntax.ast.SourceLocation
+import codes.quine.labs.resyntax.ast.SyntaxNode
+import codes.quine.labs.resyntax.ast.Text
+import codes.quine.labs.resyntax.ast.TextElement
+import codes.quine.labs.resyntax.ast.Trivia
 import codes.quine.labs.resyntax.charset.CharSet
 import codes.quine.labs.resyntax.charset.CompatibilityPropertyTable
 import codes.quine.labs.resyntax.charset.PropertyTable
 import codes.quine.labs.resyntax.charset.UTF16Encoding
+import codes.quine.labs.resyntax.charset.UTF8Encoding
 import codes.quine.labs.resyntax.charset.UnitMode
 import codes.quine.labs.resyntax.dialect.Dialect
 import codes.quine.labs.resyntax.dialect.DotNetCharClass
 import codes.quine.labs.resyntax.dialect.LineTerminatorSet
 import codes.quine.labs.resyntax.dialect.PerlSource
+import codes.quine.labs.resyntax.parser.Parser.ClassList
+import codes.quine.labs.resyntax.parser.Parser.ClassPart
 import codes.quine.labs.resyntax.parser.Parser.ICUClassState
 import codes.quine.labs.resyntax.parser.Parser.ICUClassToken
+import codes.quine.labs.resyntax.parser.Parser.Parsed
 import codes.quine.labs.resyntax.parser.Parser.ParsingContext
+import codes.quine.labs.resyntax.parser.Parser.Quote
+import codes.quine.labs.resyntax.parser.Parser.RangeChain
 
 object Parser:
 
@@ -54,6 +61,8 @@ object Parser:
     * not overflow the stack.
     */
   val MaxNestingDepth: Int = 150
+
+  private val TextElementTag: ClassTag[TextElement] = ClassTag(classOf[TextElement])
 
   /** DecimalDigits is the decimal digits of Unicode (`Nd`), whose runs of ten start at zero. */
   private lazy val DecimalDigits: CharSet = PropertyTable.GeneralCategory.value("Nd").get.set
@@ -90,34 +99,54 @@ object Parser:
       explicitCapture = featureSet.group.explicitCapture
     )
 
-  /** Parses the source in the dialect, whose unit mode is `mode` (see [[determineUnitMode]]).
+  /** Parses the source in the dialect, and returns its syntax tree, whose root has the source as its text, with how the
+    * engine reads the input and the source.
     *
     * A Perl regex literal (the default of [[Dialect.Perl.source]]) is rewritten as Perl's lexer does first, and the
-    * locations of the result point into the given source. A source that the engine reads as bytes (see
-    * [[SourceEncoding]]) is read by its bytes, and the locations of a byte point to its character.
+    * parser reads the result, whose case and quoting commands are trivia in the tree. A source that the engine reads as
+    * bytes (see [[SourceEncoding]]) is read by its characters, whose bytes the IR builder takes.
     */
-  def parse(source: String, flagSet: FlagSet, dialect: Dialect, mode: UnitMode): Node =
-    val encoding = FeatureSet.from(SourcePrescan.from(source), dialect, flagSet, mode).sourceEncoding
+  def parse(source: String, flagSet: FlagSet, dialect: Dialect): ParseResult =
+    val mode = determineUnitMode(source, flagSet, dialect)
+    val encoding = SourceEncoding.from(dialect, mode)
     validateEncoding(source, encoding)
-    val bytes = if encoding == SourceEncoding.UTF8 then Rewritten.utf8(source) else None
-    val text = bytes.fold(source)(_.text)
     val rewritten = dialect match
       case Dialect.Perl(_, PerlSource.Literal) =>
-        PerlLiteralRewriter.rewrite(text, flagSet.verbose, bytes = encoding == SourceEncoding.UTF8)
+        PerlLiteralRewriter.rewrite(source, flagSet.verbose, bytes = encoding == SourceEncoding.UTF8)
       case _ => None
-    val rewrites = rewritten.toSeq ++ bytes.toSeq
-    try rewrites.foldLeft(parseText(rewritten.fold(text)(_.text), flagSet, dialect, mode))((n, r) => r.relocate(n))
+    try ParseResult(SyntaxNode.root(parseText(source, rewritten, flagSet, dialect, mode)), mode, encoding)
     catch
-      case ex: ParsingException if rewrites.nonEmpty =>
-        throw new ParsingException(ex.message, ex.pos.map(pos => rewrites.foldLeft(pos)((p, r) => r.position(p))))
-      case ex: NestingLimitException if rewrites.nonEmpty =>
-        throw new NestingLimitException(ex.limit, rewrites.foldLeft(ex.pos)((p, r) => r.position(p)))
+      case ex: ParsingException if rewritten.isDefined =>
+        throw new ParsingException(ex.message, ex.pos.map(rewritten.get.sourceStart))
+      case ex: NestingLimitException if rewritten.isDefined =>
+        throw new NestingLimitException(ex.limit, rewritten.get.sourceStart(ex.pos))
+      case ex: SplitCharacterException if rewritten.isDefined =>
+        throw new SplitCharacterException(rewritten.get.sourceStart(ex.pos))
 
-  /** Determines the unit of the input of the pattern, which is `IRPattern.mode` of its IR, without parsing the source.
-    *
-    * It reads only PCRE's start options of the source.
+  /** Checks whether the `{` at the position starts a curly quantifier, as `regcurly` of Perl and `read_repeat_counts`
+    * of PCRE2 do.
     */
-  def determineUnitMode(source: String, flagSet: FlagSet, dialect: Dialect): UnitMode =
+  private[parser] def isCurlyQuantifier(source: String, open: Int): Boolean =
+    var i = open + 1
+    var digits = false
+    def skipBlank(): Unit = while i < source.length && (source(i) == ' ' || source(i) == '\t') do i += 1
+
+    def skipDigits(): Unit = while i < source.length && '0' <= source(i) && source(i) <= '9' do
+      digits = true
+      i += 1
+
+    skipBlank()
+    skipDigits()
+    skipBlank()
+    if i < source.length && source(i) == ',' then
+      i += 1
+      skipBlank()
+      skipDigits()
+      skipBlank()
+    digits && i < source.length && source(i) == '}'
+
+  /** Determines the unit of the input of the pattern, which reads only PCRE's start options of the source. */
+  private def determineUnitMode(source: String, flagSet: FlagSet, dialect: Dialect): UnitMode =
     dialect match
       case Dialect.JavaScript =>
         if flagSet.unicode || flagSet.unicodeSets then UnitMode.UTF16CodePoint else UnitMode.UTF16
@@ -143,18 +172,25 @@ object Parser:
       val pos = source.indexWhere(_ > 0xff)
       if pos >= 0 then throw new ParsingException("Non-Latin-1 character in bytes pattern", Some(pos))
 
-  private def parseText(source: String, flagSet: FlagSet, dialect: Dialect, mode: UnitMode): Node =
-    val prescan = SourcePrescan.from(source)
-    val featureSet = FeatureSet.from(prescan, dialect, flagSet, mode)
-    val parser = new Parser(source, prescan, featureSet, Map.empty)
+  private def parseText(
+      source: String,
+      rewritten: Option[Rewritten],
+      flagSet: FlagSet,
+      dialect: Dialect,
+      mode: UnitMode
+  ): NodeData =
+    val text = rewritten.fold(source)(_.text)
+    val prescan = SourcePrescan.from(text)
+    val featureSet = FeatureSet.from(dialect, flagSet, mode)
+    val parser = new Parser(text, rewritten, prescan, featureSet, Map.empty)
     // python-regex parses the pattern again in `V1` from the start, when it meets a `V1` inline flag.
     try
       val node = parser.parse()
       // .NET's `e` reads `\N` by the numbers of the groups opened before it, which depend on the groups after it.
       if featureSet.reference.readsBackReferenceDigitsByOpenedGroupNumbers then
-        new Parser(source, prescan, featureSet, numberDotNetCaptures(parser.captureOpenings.toSeq)).parse()
+        new Parser(text, rewritten, prescan, featureSet, numberDotNetCaptures(parser.captureOpenings.toSeq)).parse()
       else node
-    catch case _: Version1Restart => parseText(source, flagSet.copy(version1 = true), dialect, mode)
+    catch case _: Version1Restart => parseText(source, rewritten, flagSet.copy(version1 = true), dialect, mode)
 
   /** Returns the offsets where the capture groups of .NET's numbers open first, from the offsets and the names of the
     * groups in their order.
@@ -183,14 +219,43 @@ object Parser:
   /** Version1Restart is thrown at a `V1` inline flag of a python-regex pattern parsed in `V0`. */
   private[parser] final class Version1Restart extends Exception("V1 inline flag")
 
+  /** Parsed is a node that the parser made, and its range in the text that the parser reads. */
+  private[parser] final case class Parsed[+A <: Green](green: A, start: Int, end: Int)
+
+  /** Quote is the literals of `\Q...\E` in a class, whose commands are trivia, or nothing for a lone `\E`. */
+  private[parser] final case class Quote(literals: Seq[Parsed[ClassItemData]], start: Int, end: Int)
+
+  /** ClassList is the items of several values from one escape or character in a class: Ruby's `\u{...}`, which Ruby
+    * expands before reading the class (e.g. `[\u{41 42}-z]` is `[\x41\x42-z]`), or Perl's character that a case command
+    * expands (e.g. `[\Uß-z]` is `[SS-z]`).
+    *
+    * A range with the value beside it joins it, so the list becomes a node when it is added to a union.
+    */
+  private[parser] final case class ClassList(
+      items: Vector[Parsed[ClassItemData] | RangeChain],
+      isUnicodeList: Boolean,
+      start: Int,
+      end: Int
+  )
+
+  /** RangeChain is the ends of a range, or of ranges in a row (see [[ClassItemData.ClassRangeChain]]). */
+  private[parser] final case class RangeChain(values: Vector[Parsed[ClassItemData.ClassValue]]):
+
+    def start: Int = values.head.start
+
+    def end: Int = values.last.end
+
+  /** ClassPart is what the parser reads as an item of a class. */
+  private[parser] type ClassPart = Parsed[ClassItemData] | Quote | ClassList | RangeChain
+
   /** ICUClassToken is a token of ICU's class as ICU's scanner reads it. */
   private[parser] enum ICUClassToken:
 
     /** Character is a character, which is `quoted` if an escape makes it a literal for sure (e.g. `\x41`). */
-    case Character(item: ClassItem.Value, quoted: Boolean)
+    case Character(item: Parsed[ClassItemData.ClassValue], quoted: Boolean)
 
-    /** Quote is `\Q...\E` of characters, whose region has the literals for sure. */
-    case Quote(item: ClassItem)
+    /** Quote is `\Q...\E` of characters, which are literals for sure. */
+    case Quote(quote: Parser.Quote)
 
     /** Escape is a backslash and a character that the set states read (e.g. `w` of `\w`), which is not consumed yet. */
     case Escape(letter: Char)
@@ -204,7 +269,7 @@ object Parser:
     case Start
 
     /** Literal is a character or a quote, whose last character can begin a range. */
-    case Literal(item: ClassItem)
+    case Literal(part: ClassPart)
 
     /** Set is a nested class or a property, which a `-` or `&` and another nested class follow as an operator. */
     case Set
@@ -215,8 +280,10 @@ object Parser:
     /** Operator is right after `--` or `&&`, where a `-` or `&` is a character. */
     case Operator
 
+/** Parser reads `source`, which is the source of the pattern or the text that `rewritten` rewrote from it. */
 private[parser] final class Parser(
     private val source: String,
+    private val rewritten: Option[Rewritten],
     private val prescan: SourcePrescan,
     private val featureSet: FeatureSet,
     /** The offsets where the capture groups of the numbers open first, which .NET's `e` reads `\N` by. */
@@ -252,11 +319,10 @@ private[parser] final class Parser(
   /** The offset of the first reference by a group number, which Ruby rejects in a pattern with named captures. */
   private var numberedReferenceOffset: Option[Int] = None
 
-  /** Ruby's `\u{X Y}` just read, whose first code point is read as an escape, until the caller takes it. */
-  private var pendingUnicodeList: Option[PendingUnicodeList] = None
-
-  /** PendingUnicodeList is the code points of Ruby's `\u{X Y}`, and the text after `\u` unless it is the plain text. */
-  private final case class PendingUnicodeList(values: Seq[Int], written: Option[String])
+  /** The code points of Ruby's `\u{X Y}` just read with the ranges of their digits, whose first one is read as an
+    * escape, until the caller takes them.
+    */
+  private var pendingUnicodeList: Option[Seq[(Int, Int, Int)]] = None
 
   /** The `(?#...)` ranges that Ruby removes from the source before parsing, as maps from start to end and back. */
   private val removedCommentEnds: Map[Int, Int] =
@@ -264,29 +330,180 @@ private[parser] final class Parser(
 
   private val removedCommentStarts: Map[Int, Int] = removedCommentEnds.map(_.swap)
 
-  /** The end of the last removed comment that is already in the result. */
-  private var removedCommentEmittedEnd: Int = 0
-
   /** The nesting depth limited by [[Parser.MaxNestingDepth]]. */
   private var depth: Int = 0
 
-  /** The inline flags between a repeated node and its quantifier, which python-regex keeps after the repeat. */
-  private var skippedInlineFlags: List[Node] = Nil
+  /** The inline flags between a repeated node and its quantifier, which python-regex applies after the node. */
+  private var skippedInlineFlags: List[Parsed[NodeData]] = Nil
+
+  /** The offset of the character whose bytes have the end of the last comment, and the number of its bytes up to it. */
+  private var commentEnd: Option[(Int, Int)] = None
+
+  /** The source of the pattern, which `source` is unless Perl's lexer rewrote it. */
+  private val original: String = rewritten.fold(source)(_.source)
+
+  /** Whether the engine reads the source by its bytes, whose non-ASCII characters are no syntax. */
+  private val readsBytes: Boolean = featureSet.sourceEncoding == SourceEncoding.UTF8
+
+  /** Whether `\k` is a back-reference, which it is in JavaScript only with a named capture in the pattern. */
+  private val hasBackslashKBackReference: Boolean =
+    featureSet.reference.hasBackslashKBackReference ||
+      featureSet.reference.hasBackslashKBackReferenceWithNamedCapture && prescan.containsNamedCapture
+
+  /** The line terminators that end a `#` comment, which PCRE's newline start option at the start changes. */
+  private val commentTerminators: LineTerminatorSet =
+    if featureSet.comment.endsCommentByNewlineStartOption then
+      LineTerminatorSet.fromPCREStartOptions(prescan.startOptions).getOrElse(featureSet.comment.commentTerminators)
+    else featureSet.comment.commentTerminators
+
+  /** The trivia read so far, by their starts in the original source, with their ends.
+    *
+    * The ones that the parser reads are split at the ones removed before parsing (e.g. the blanks around Perl's `\E` in
+    * `a \E b` of the extended mode).
+    */
+  private val trivia: mutable.TreeMap[Int, (Int, Trivia)] = mutable.TreeMap.empty
+
+  /** The trivia that the parser read, as their ends in `source` and their starts in the original source, in the order
+    * of reading, which reading back drops.
+    */
+  private val readTrivia: mutable.ArrayBuffer[(Int, Int)] = mutable.ArrayBuffer.empty
+
+  locally:
+    for (start, end, t) <- rewritten.fold(Seq.empty)(_.commands) do trivia(start) = (end, t)
+    for (start, end) <- removedCommentEnds do trivia(start) = (end, Trivia.Comment(original.substring(start, end)))
 
   reset(0)
 
-  def parse(): Node =
+  def parse(): NodeData =
     val node = parseDisjunction()
     if !isEnd then
       assert(currentChar == ')', "Unexpected")
       fail("Unmatched ')'")
     if featureSet.reference.rejectsNumberedReferenceWithNamedCapture && groupNames.nonEmpty then
       for pos <- numberedReferenceOffset do fail("Numbered reference with named capture", pos)
-    node
+    // The node of the whole pattern has the text around it (e.g. the blanks of ` a ` in the extended mode).
+    val (from, to) = (rangeFrom(node.start, node.end), rangeTo(node.start, node.end))
+    if from == 0 && to == original.length then node.green
+    else
+      val elements = new mutable.ArrayBuilder.ofRef[TextElement]()(using Parser.TextElementTag)
+      addGapElements(elements, 0, from)
+      elements ++= node.green.text.elements
+      addGapElements(elements, to, original.length)
+      node.green.withText(Text(ArraySeq.unsafeWrapArray(elements.result())))
 
-  private def parseDisjunction(isBranchReset: Boolean = false): Node =
+  /** Records the text from the position to here as a trivia, unless it is empty. */
+  private def addTrivia(start: Int, trivia: String => Trivia): Unit =
+    if offset <= start then return
+    val (from, to) = (sourceStart(start), sourceEnd(offset))
+    var pos = from
+    def add(end: Int): Unit =
+      if end > pos then
+        this.trivia(pos) = (end, trivia(original.substring(pos, end)))
+        readTrivia.addOne((offset, pos))
+    for (removedStart, (removedEnd, _)) <- this.trivia.range(from, to).toSeq do
+      add(removedStart)
+      pos = removedEnd
+    add(to)
+
+  /** Drops the trivia read after the position, where the parser reads back to. */
+  private def dropTrivia(pos: Int): Unit =
+    while readTrivia.nonEmpty && readTrivia.last._1 > pos do
+      trivia.remove(readTrivia.last._2)
+      readTrivia.dropRightInPlace(1)
+
+  /** Returns the position in the original source of the code unit at the position. */
+  private def sourceStart(pos: Int): Int = rewritten match
+    case Some(rewritten) => rewritten.sourceStart(pos)
+    case None            => pos
+
+  /** Returns the position in the original source after the code unit before the position. */
+  private def sourceEnd(pos: Int): Int = rewritten match
+    case Some(rewritten) => rewritten.sourceEnd(pos)
+    case None            => pos
+
+  /** Returns the end of a node that ends here, which is before the comments that Ruby removes here. */
+  private def nodeEnd: Int =
+    var end = offset
+    while removedCommentStarts.contains(end) do end = removedCommentStarts(end)
+    end
+
+  /** Returns a node made by `make` with its text, whose range is from `start` to `end`, and whose children are
+    * `children`, which are in the order of the source and of the data.
+    *
+    * The text has the children, the trivia in the range out of the children, and the pieces of the source between them.
+    */
+  private def node[A <: Green](
+      start: Int,
+      end: Int = nodeEnd,
+      children: Seq[Parsed[Green]] = Seq.empty
+  )(make: Text => A): Parsed[A] =
+    val to = rangeTo(start, end)
+    val elements = new mutable.ArrayBuilder.ofRef[TextElement]()(using Parser.TextElementTag)
+    var pos = rangeFrom(start, end)
+    for (child, index) <- children.iterator.zipWithIndex do
+      val childFrom =
+        if child.start < child.end then rangeFrom(child.start, child.end) else sourceEnd(child.start).max(pos).min(to)
+      val childTo = if child.start < child.end then rangeTo(child.start, child.end) else childFrom
+      // A character that Perl's lexer makes several of may be split across nodes (e.g. `\p\Uß`).
+      if childFrom < pos || childTo > to then throw new SplitCharacterException(child.start)
+      addGapElements(elements, pos, childFrom)
+      elements += TextElement.Child(index)
+      pos = childTo
+    addGapElements(elements, pos, to)
+
+    val green = make(Text(ArraySeq.unsafeWrapArray(elements.result())))
+    val sameChildren = green.children.corresponds(children)(_ eq _.green)
+    // $COVERAGE-OFF$
+    if !sameChildren then throw new IllegalStateException(s"The children do not match the node: $green")
+    // $COVERAGE-ON$
+    Parsed(green, start, end)
+
+  /** Adds the elements of the text of the original source from `from` to `to`: the trivia there, and the pieces of the
+    * source between them.
+    */
+  private def addGapElements(elements: mutable.Growable[TextElement], from: Int, to: Int): Unit =
+    var pos = from
+    if trivia.nonEmpty then
+      val iterator = trivia.iteratorFrom(from)
+      var done = false
+      while !done && iterator.hasNext do
+        val (triviaStart, (triviaEnd, t)) = iterator.next()
+        if triviaStart >= to then done = true
+        else
+          // A trivia is read between nodes.
+          // $COVERAGE-OFF$
+          if triviaEnd > to then throw new IllegalStateException(s"A trivia across a node: $t")
+          // $COVERAGE-ON$
+          if triviaStart > pos then elements += TextElement.Piece(original.substring(pos, triviaStart))
+          elements += TextElement.Trivia(t)
+          pos = triviaEnd
+    if to > pos then elements += TextElement.Piece(original.substring(pos, to))
+
+  /** Returns the start in the original source of a range of `source`. */
+  private def rangeFrom(start: Int, end: Int): Int = if start < end then sourceStart(start) else sourceEnd(start)
+
+  /** Returns the end in the original source of a range of `source`. */
+  private def rangeTo(start: Int, end: Int): Int = sourceEnd(if start < end then end else start)
+
+  /** Returns a node without children from the position to here. */
+  private def leaf[A <: Green](start: Int)(make: Text => A): Parsed[A] = node(start)(make)
+
+  /** Returns the node of the nodes in a row from the first to the last, or the node itself for one node.
+    *
+    * The text around the nodes is in the node around them (e.g. the blanks of `( a b )` in the extended mode).
+    */
+  private def row[A <: Green](nodes: IndexedSeq[Parsed[A]], start: Int)(make: (IndexedSeq[A], Text) => A): Parsed[A] =
+    nodes match
+      case IndexedSeq(node) => node
+      case IndexedSeq()     => node(start, start)(make(IndexedSeq.empty, _))
+      case nodes            => node(nodes.head.start, nodes.last.end, nodes)(make(nodes.map(_.green), _))
+
+  private def parseDisjunction(): Parsed[NodeData] =
     val start = offset
-    val builder = Seq.newBuilder[Node]
+    row(parseAlternatives(isBranchReset = false), start)(NodeData.Disjunction(_)(_))
+
+  private def parseAlternatives(isBranchReset: Boolean): IndexedSeq[Parsed[NodeData]] =
+    val builder = IndexedSeq.newBuilder[Parsed[NodeData]]
     val id = disjunctionCount
     disjunctionCount += 1
     val savedAlternativePath = alternativePath
@@ -306,33 +523,36 @@ private[parser] final class Parser(
       builder.addOne(parseSequence())
     alternativePath = savedAlternativePath
     if isBranchReset then previousCaptureCount = maxCaptureCount.max(previousCaptureCount)
+    builder.result()
 
-    val nodes = builder.result()
-    if nodes.size == 1 then return nodes.head
-
-    val end = offset
-    Node(NodeData.Disjunction(nodes), SourceLocation(start, end))
-
-  private def parseSequence(): Node =
+  private def parseSequence(): Parsed[NodeData] =
     val start = offset
-    val stack = mutable.Stack.empty[Node]
+    val stack = mutable.Stack.empty[Parsed[NodeData]]
 
     val savedSequenceStart = sequenceStart
     sequenceStart = start
     while !isSequenceStop do parseSequenceItem(stack)
-    pushRemovedComments(stack)
     sequenceStart = savedSequenceStart
 
-    val nodes = stack.toSeq
-    if nodes.size == 1 then return nodes.head
+    row(stack.reverseIterator.toIndexedSeq, start)(NodeData.Sequence(_)(_))
 
-    val end = offset
-    Node(NodeData.Sequence(nodes.reverse), SourceLocation(start, end))
+  private def parseSequenceItem(stack: mutable.Stack[Parsed[NodeData]]): Unit =
+    if context.skipsComment && parseBlank() then return
 
-  private def parseSequenceItem(stack: mutable.Stack[Node]): Unit =
-    pushRemovedComments(stack)
-    if context.skipsComment && parseBlank(stack) then return
+    val size = stack.size
+    parseSequenceNode(stack)
+    // A delimiter and a quantifier do not join the escape before them (e.g. `|` of `\c\Q|`, which is `\c\|`).
+    def isJoined: Boolean = isSplitCharacter && !isSequenceStop && (currentChar match
+      case '*' | '+' | '?' => false
+      case '{'             => !Parser.isCurlyQuantifier(source, offset)
+      case _               => true)
 
+    val pos = offset
+    val parsedSize = stack.size
+    while isJoined && !(context.skipsComment && parseBlank()) do parseSequenceNode(stack)
+    if stack.size > parsedSize then joinSplitCharacter(stack, size, pos)
+
+  private def parseSequenceNode(stack: mutable.Stack[Parsed[NodeData]]): Unit =
     (currentChar: @switch) match
       case '*' =>
         parseSimpleRepeat(stack, Quantifier.Star(_))
@@ -361,22 +581,40 @@ private[parser] final class Parser(
       case _ =>
         parseLiteral(stack)
 
-  private def parseSimpleRepeat(stack: mutable.Stack[Node], buildQuantifier: BacktrackStrategy => Quantifier): Unit =
-    val textStart = quantifierTextStart(stack)
+  /** Tests whether the character here comes from the same character of the source as the one before it. */
+  private def isSplitCharacter: Boolean = rewritten.exists(_.continues(offset))
+
+  /** Joins the nodes after the first `size` ones, which a character that Perl's lexer makes several of is in, into an
+    * expansion, where `pos` is the position at which the character is first split.
+    */
+  private def joinSplitCharacter(stack: mutable.Stack[Parsed[NodeData]], size: Int, pos: Int): Unit =
+    val parts = IndexedSeq.fill(stack.size - size)(stack.pop()).reverse
+    val nodes = parts.flatMap: part =>
+      part.green match
+        case NodeData.Expansion(nodes)                                                   => nodes
+        case NodeData.Literal(value) if !isByteCharacter(value)                          => Seq(part.green)
+        case NodeData.Backslash(BackslashKind.Unknown(value)) if !isByteCharacter(value) => Seq(part.green)
+        case NodeData.Backslash(_: BackslashKind.Escape)                                 => Seq(part.green)
+        case _ => throw new SplitCharacterException(pos)
+    val children = nodes.map(data => node(offset, offset)(data.withText(_)))
+    stack.push(node(parts.head.start, children = children)(NodeData.Expansion(children.map(_.green))(_)))
+
+  /** Tests whether the character is several bytes of the source, each of which Perl's `\Q` quotes. */
+  private def isByteCharacter(value: Int): Boolean = readsBytes && value >= 0x80
+
+  private def parseSimpleRepeat(
+      stack: mutable.Stack[Parsed[NodeData]],
+      buildQuantifier: BacktrackStrategy => Quantifier
+  ): Unit =
     val node = popRepeatable(stack)
     next()
     val strategy = parseBacktrackStrategy(exact = false)
     val quantifier = buildQuantifier(strategy)
-    pushRepeat(stack, node, quantifier, textStart)
+    pushRepeat(stack, node, quantifier)
 
-  /** Returns the start of the text of a quantifier here, which has the blanks and comments before it. */
-  private def quantifierTextStart(stack: mutable.Stack[Node]): Int =
-    stack.takeWhile(isComment).lastOption.fold(offset)(_.loc.start)
-
-  private def parseCurlyQuantifier(stack: mutable.Stack[Node]): Unit =
+  private def parseCurlyQuantifier(stack: mutable.Stack[Parsed[NodeData]]): Unit =
     val save = offset
-    val textStart = quantifierTextStart(stack)
-    if stack.forall(isComment) && featureSet.quantifier.readsLeadingCurlyAsLiteral then
+    if stack.isEmpty && featureSet.quantifier.readsLeadingCurlyAsLiteral then
       resetBracket(stack, save)
       return
 
@@ -390,7 +628,7 @@ private[parser] final class Parser(
     if minOption.isDefined && currentChar == '}' then
       next()
       val strategy = parseBacktrackStrategy(exact = true)
-      pushCurlyRepeat(stack, Quantifier.Exact(minOption.get, strategy), textStart)
+      pushCurlyRepeat(stack, Quantifier.Exact(minOption.get, strategy), save)
       return
 
     if isEnd || currentChar != ',' || minOption.isEmpty && !featureSet.quantifier.hasMaxBounded then
@@ -419,38 +657,16 @@ private[parser] final class Parser(
       case (Some(min), None) => Quantifier.Unbounded(min, strategy)
       case (None, Some(max)) => Quantifier.MaxBounded(max, strategy)
       case (None, None)      => Quantifier.Unbounded(0, strategy)
-    pushCurlyRepeat(stack, quantifier, textStart)
+    pushCurlyRepeat(stack, quantifier, save)
 
-  private def pushCurlyRepeat(stack: mutable.Stack[Node], quantifier: Quantifier, textStart: Int): Unit =
-    stack.find(!isComment(_)) match
-      // Java ignores a curly quantifier following another quantifier or nothing: `a{2}{3}` matches `aa`.
-      case Some(node @ Node(repeat: NodeData.Repeat, _)) if featureSet.quantifier.ignoresCurlyAfterRepeat =>
-        while stack.headOption.exists(isComment) do stack.pop()
-        stack.pop()
-        stack.push(Node(withIgnoredCurly(node, repeat), node.loc.copy(end = offset)))
-      case Some(
-            node @ Node(
-              region @ NodeData.CaseRegion(_, init :+ CasePart(last @ Node(repeat: NodeData.Repeat, _), text), _),
-              _
-            )
-          ) if featureSet.quantifier.ignoresCurlyAfterRepeat =>
-        while stack.headOption.exists(isComment) do stack.pop()
-        stack.pop()
-        val part = CasePart(Node(withIgnoredCurly(last, repeat), last.loc.copy(end = offset)), text)
-        stack.push(Node(region.copy(parts = init :+ part), node.loc.copy(end = offset)))
-      // The blank before an ignored curly quantifier keeps its text (e.g. ` {2}` of the extended mode).
-      case None if featureSet.quantifier.ignoresCurlyAfterRepeat =>
-        stack.headOption match
-          case Some(Node(NodeData.Blank(text), loc)) =>
-            stack.pop()
-            stack.push(Node(NodeData.Blank(text + writtenText(loc.end)), loc.copy(end = offset)))
-          case _ => ()
-      case _ =>
-        pushRepeat(stack, popRepeatable(stack), quantifier, textStart)
-
-  /** Returns the repeat with the text up to here, where Java ignores a curly quantifier. */
-  private def withIgnoredCurly(node: Node, repeat: NodeData.Repeat): NodeData.Repeat =
-    repeat.copy(written = Some(repeat.written.getOrElse(repeat.quantifier.plainText) + writtenText(node.loc.end)))
+  /** Pushes the repeat of the curly quantifier from `start` to here. */
+  private def pushCurlyRepeat(stack: mutable.Stack[Parsed[NodeData]], quantifier: Quantifier, start: Int): Unit =
+    // Java ignores a curly quantifier following another quantifier or nothing: `a{2}{3}` matches `aa`.
+    val ignored = featureSet.quantifier.ignoresCurlyAfterRepeat && stack.headOption.forall(_.green match
+      case _: NodeData.Repeat => true
+      case _                  => false)
+    if ignored then addTrivia(start, Trivia.IgnoredQuantifier(_))
+    else pushRepeat(stack, popRepeatable(stack), quantifier)
 
   private def parseRepeatCountOption(): Option[Int] =
     // Boost.Regex reads a negative or invalid number as none, which makes `a{1,-1}` `a{1,}`.
@@ -464,8 +680,13 @@ private[parser] final class Parser(
 
   /** Skips the blanks in a quantifier, where Boost.Regex skips any whitespace (e.g. `a{ 1 ,\n2 }`). */
   private def skipQuantifierBlank(): Unit =
-    if featureSet.comment.skipsSpaceInQuantifier then while isQuantifierSpace do next()
+    if featureSet.comment.skipsSpaceInQuantifier then skipQuantifierSpace()
     else skipBraceBlank()
+
+  private def skipQuantifierSpace(): Unit =
+    val start = offset
+    while isQuantifierSpace do next()
+    addTrivia(start, Trivia.Blank(_))
 
   /** Tests whether the current character is whitespace that Boost.Regex skips in a quantifier, which is also `\\n` with
     * `N`.
@@ -478,40 +699,40 @@ private[parser] final class Parser(
     if featureSet.comment.skipsCommentInQuantifier then skipConstructComment()
 
   private def skipBlank(): Unit =
+    val start = offset
     while !isEnd && (currentChar == ' ' || currentChar == '\t') do next()
+    addTrivia(start, Trivia.Blank(_))
 
-  private def popRepeatable(stack: mutable.Stack[Node]): Node =
-    while stack.headOption.exists(n => isComment(n) || featureSet.quantifier.repeatsAcrossInlineFlag && isInlineFlag(n))
-    do
-      val node = stack.pop()
-      if isInlineFlag(node) then skippedInlineFlags ::= node
+  private def popRepeatable(stack: mutable.Stack[Parsed[NodeData]]): Parsed[NodeData] =
+    while featureSet.quantifier.repeatsAcrossInlineFlag && stack.headOption.exists(isInlineFlag) do
+      skippedInlineFlags ::= stack.pop()
     assert(stack.nonEmpty, "Nothing to repeat")
     val node = stack.pop()
-    validateRepeatable(repeatTarget(node))
+    validateRepeatable(repeatTarget(node.green))
     node
 
   /** Returns the node that a quantifier after the node repeats, which is the last code point of Ruby's `\u{...}` (e.g.
-    * `\u{42}` of `\u{41 42}*`) or the last character of a quote (e.g. `b` of `\Qab\E*`).
+    * `\u{42}` of `\u{41 42}*`) or of Perl's expansion of a character.
     */
-  private def repeatTarget(node: Node): Node = node.data match
-    case NodeData.UnicodeList(nodes, _)   => nodes.last
-    case NodeData.CaseRegion(_, parts, _) => parts.last.value
-    case _                                => node
+  private def repeatTarget(node: NodeData): NodeData = node match
+    case NodeData.UnicodeList(nodes) => nodes.last
+    case NodeData.Expansion(nodes)   => nodes.last
+    case _                           => node
 
-  private def validateRepeatable(node: Node): Unit =
-    node.data match
+  private def validateRepeatable(node: NodeData): Unit =
+    node match
       case NodeData.Group(_: GroupKind.PositiveLookAhead | _: GroupKind.NegativeLookAhead, _) =>
         assert(featureSet.quantifier.allowsLookAheadRepeat, "Nothing to repeat")
       case NodeData.Group(_: GroupKind.PositiveLookBehind | _: GroupKind.NegativeLookBehind, _) =>
         assert(featureSet.quantifier.allowsLookBehindRepeat, "Nothing to repeat")
-      case NodeData.Caret | NodeData.Dollar =>
+      case NodeData.Caret() | NodeData.Dollar() =>
         assert(
           featureSet.quantifier.allowsZeroWidthAssertRepeat || featureSet.quantifier.allowsCaretDollarRepeat,
           "Nothing to repeat"
         )
       case NodeData.Backslash(_: BackslashKind.Assert) =>
         assert(featureSet.quantifier.allowsZeroWidthAssertRepeat, "Nothing to repeat")
-      case NodeData.Repeat(_, _, _) =>
+      case NodeData.Repeat(_, _) =>
         assert(featureSet.quantifier.allowsNestedRepeat, "Nested quantifier")
       // Boost.Regex's `(?i)` is an empty group, which a quantifier repeats (e.g. `a(?i)+` matches `a`).
       case NodeData.Command(_: CommandKind.InlineFlag) =>
@@ -531,26 +752,19 @@ private[parser] final class Parser(
       case _ =>
         ()
 
-  private def pushRepeat(stack: mutable.Stack[Node], node: Node, quantifier: Quantifier, textStart: Int): Unit =
-    val written = writtenUnlessPlain(textStart, quantifier.plainText)
-    node.data match
-      case list @ NodeData.UnicodeList(nodes, _) =>
-        val data = list.copy(nodes = nodes.init :+ repeat(nodes.last, quantifier, written))
-        stack.push(Node(data, node.loc.copy(end = offset)))
-      case region @ NodeData.CaseRegion(_, parts, _) =>
-        val part = parts.last.copy(value = repeat(parts.last.value, quantifier, written))
-        val data = region.copy(parts = parts.init :+ part, end = CaseRegionEnd.ClosedBeforeQuantifier)
-        stack.push(Node(data, node.loc.copy(end = offset)))
-      case _ => stack.push(repeat(node, quantifier, written))
-    pushSkippedInlineFlags(stack)
-
-  private def repeat(node: Node, quantifier: Quantifier, written: Option[String]): Node =
+  private def pushRepeat(stack: mutable.Stack[Parsed[NodeData]], node: Parsed[NodeData], quantifier: Quantifier): Unit =
     validateRepeatNesting(node)
-    Node(NodeData.Repeat(node, quantifier, written), node.loc.copy(end = offset))
+    val target = withSkippedInlineFlags(node)
+    stack.push(this.node(target.start, children = Seq(target))(NodeData.Repeat(target.green, quantifier)(_)))
 
-  private def pushSkippedInlineFlags(stack: mutable.Stack[Node]): Unit =
-    skippedInlineFlags.foreach(stack.push)
+  /** Returns the node with the inline flags skipped after it, which python-regex applies after the node. */
+  private def withSkippedInlineFlags(node: Parsed[NodeData]): Parsed[NodeData] =
+    val flags = skippedInlineFlags
     skippedInlineFlags = Nil
+    if flags.isEmpty then node
+    else
+      val greens = flags.map(_.green).toIndexedSeq
+      this.node(node.start, flags.last.end, node +: flags)(NodeData.Flagged(node.green, greens)(_))
 
   private def parseBacktrackStrategy(exact: Boolean, curly: Boolean = false): BacktrackStrategy =
     if isEnd || exact && !featureSet.quantifier.allowsMeaninglessBacktrackStrategy then return BacktrackStrategy.Greedy
@@ -558,8 +772,7 @@ private[parser] final class Parser(
     val save = offset
     if featureSet.comment.skipsCommentBeforeBacktrackStrategy then skipCommentBeforeBacktrackStrategy()
     // Boost.Regex skips only the whitespace of `x` there, so `a* #c\n?` repeats a repeat.
-    if featureSet.comment.skipsSpaceBeforeBacktrackStrategy && context.skipsComment then
-      while isQuantifierSpace do next()
+    if featureSet.comment.skipsSpaceBeforeBacktrackStrategy && context.skipsComment then skipQuantifierSpace()
 
     if !isEnd && currentChar == '?' then
       next()
@@ -584,40 +797,25 @@ private[parser] final class Parser(
       if featureSet.comment.skipsInlineCommentBeforeBacktrackStrategy && source.startsWith("(?#", offset) then
         val start = offset
         reset(offset + 2)
-        parseCommentGroup(mutable.Stack.empty, start)
+        parseCommentGroup(start)
         continue = true
 
-  /** Parses the whitespace and comments of the extended mode as a blank node, and returns whether it found any. */
-  private def parseBlank(stack: mutable.Stack[Node]): Boolean =
-    val start = offset
-    val skipped = skipComment()
-    if skipped then stack.push(Node(NodeData.Blank(sliceSource(start, offset)), SourceLocation(start, offset)))
-    skipped
+  /** Parses the whitespace and comments of the extended mode as a trivia, and returns whether it found any. */
+  private def parseBlank(): Boolean = skipComment()
 
-  /** Tests whether a quantifier after the node repeats the node before it, as after a comment (e.g. `a(?#c)*`).
-    *
-    * PCRE ignores an empty quote and `\E` out of a quote, and so does Java an empty quote (e.g. `a\Q\E*` is `a*`).
-    */
-  private def isComment(node: Node): Boolean =
-    node.data match
-      case NodeData.Command(_: CommandKind.Comment) | NodeData.Blank(_)                  => true
-      case NodeData.CaseRegion(_, parts, _)                                              => parts.isEmpty
-      case NodeData.Backslash(BackslashKind.CaseCommand(CaseCommandKind.EndCaseCommand)) => true
-      case _                                                                             => false
-
-  private def isInlineFlag(node: Node): Boolean =
-    node.data match
+  private def isInlineFlag(node: Parsed[NodeData]): Boolean =
+    node.green match
       case NodeData.Command(_: CommandKind.InlineFlag) => true
       case _                                           => false
 
-  private def resetBracket(stack: mutable.Stack[Node], save: Int): Unit =
+  private def resetBracket(stack: mutable.Stack[Parsed[NodeData]], save: Int): Unit =
     if featureSet.group.hasFuzzyConstraint && parseFuzzyConstraint(stack, save) then return
     if !featureSet.quantifier.allowsBrokenCurly then fail("Incomplete quantifier", save)
     if !featureSet.quantifier.allowsBrokenCurlyAfterAlphabeticBackslash && isAfterAlphabeticBackslash(stack, save) then
       fail("Unescaped left brace", save)
     reset(save)
-    stack.push(Node(NodeData.Literal('{'), SourceLocation(save, save + 1)))
     next()
+    stack.push(leaf(save)(NodeData.Literal('{')(_)))
 
   /** Parses python-regex's fuzzy constraint on the node before the `{` at `start` (e.g. `a{e<=1}`), and returns whether
     * there is one.
@@ -625,7 +823,7 @@ private[parser] final class Parser(
     * It follows `parse_fuzzy` of `_regex_core.py`: the constraint is items separated by `,`, and an optional `:` and a
     * test character class, and anything else after `{` is a literal `{`.
     */
-  private def parseFuzzyConstraint(stack: mutable.Stack[Node], start: Int): Boolean =
+  private def parseFuzzyConstraint(stack: mutable.Stack[Parsed[NodeData]], start: Int): Boolean =
     reset(start + 1)
     val constraints = mutable.Set.empty[Char]
     var hasCostEquation = false
@@ -729,9 +927,10 @@ private[parser] final class Parser(
     val constraint = sliceSource(itemsStart, offset)
     expect('}', "Expected }")
     val node = popRepeatable(stack)
-    validateRepeatable(node)
-    stack.push(Node(NodeData.Command(CommandKind.Fuzzy(node, constraint)), node.loc.copy(end = offset)))
-    pushSkippedInlineFlags(stack)
+    validateRepeatable(node.green)
+    val target = withSkippedInlineFlags(node)
+    val fuzzy = CommandKind.Fuzzy(target.green, constraint)
+    stack.push(this.node(target.start, children = Seq(target))(NodeData.Command(fuzzy)(_)))
     true
 
   /** Parses the test of python-regex's fuzzy constraint after `:`, which is a character, an escape, `.` or a class. */
@@ -743,15 +942,15 @@ private[parser] final class Parser(
       case '['  => parseClass(mutable.Stack.empty)
       case _    => nextCodePoint(currentCodePoint)
 
-  private def isAfterAlphabeticBackslash(stack: mutable.Stack[Node], pos: Int): Boolean =
+  private def isAfterAlphabeticBackslash(stack: mutable.Stack[Parsed[NodeData]], pos: Int): Boolean =
     stack.headOption.exists: node =>
-      node.loc.end == pos && isAlphabetic(source.charAt(pos - 1)) && (node.data match
-        case _: NodeData.Backslash => node.loc.start + 2 == pos
+      node.end == pos && isAlphabetic(source.charAt(pos - 1)) && (node.green match
+        case _: NodeData.Backslash => node.start + 2 == pos
         // Only a literal is another node ending with a letter.
         // Perl looks only at the source text, so it also rejects a letter after an escaped backslash (e.g. `\\p{`).
-        case _ => node.loc.start + 1 == pos && pos >= 2 && source.charAt(pos - 2) == '\\')
+        case _ => node.start + 1 == pos && pos >= 2 && source.charAt(pos - 2) == '\\')
 
-  private def parseGroup(stack: mutable.Stack[Node]): Unit =
+  private def parseGroup(stack: mutable.Stack[Parsed[NodeData]]): Unit =
     val start = offset
     next()
     val bodyStart = offset
@@ -768,7 +967,7 @@ private[parser] final class Parser(
         reset(bodyStart)
         parseGroupBody(stack, GroupKind.IndexedCapture, start)
 
-  private def parseExtendedGroup(stack: mutable.Stack[Node], start: Int): Unit =
+  private def parseExtendedGroup(stack: mutable.Stack[Parsed[NodeData]], start: Int): Unit =
     next()
     (currentChar: @switch) match
       case ':' =>
@@ -807,7 +1006,7 @@ private[parser] final class Parser(
         parseResetFlagGroup(stack, start)
       // Java has no `(?#...)`, and reads flags after `(?` and a comment in the extended mode (e.g. `(?#c\n:a)`).
       case '#' =>
-        if featureSet.comment.hasInlineComment then parseCommentGroup(stack, start)
+        if featureSet.comment.hasInlineComment then parseCommentGroup(start)
         else parseInlineFlagGroup(stack, start)
       case '{' =>
         parseInlineCodeGroup(stack, start)
@@ -819,30 +1018,26 @@ private[parser] final class Parser(
         if featureSet.inlineFlag.allowsInlineFlagSign then parseSignedInlineFlagGroup(stack, start)
         else parseInlineFlagGroup(stack, start)
 
-  private def parseNonCaptureGroup(stack: mutable.Stack[Node], start: Int): Unit =
+  private def parseNonCaptureGroup(stack: mutable.Stack[Parsed[NodeData]], start: Int): Unit =
     next()
     parseGroupBody(stack, GroupKind.NonCapture, start)
 
-  private def parseBranchResetGroup(stack: mutable.Stack[Node], start: Int): Unit =
+  private def parseBranchResetGroup(stack: mutable.Stack[Parsed[NodeData]], start: Int): Unit =
     assert(featureSet.group.hasBranchReset, "Invalid group")
     next()
     protectContext:
-      val node = nest(start)(parseDisjunction(isBranchReset = true))
-      closeGroup()
-      val nodes = node.data match
-        case NodeData.Disjunction(nodes) => nodes
-        case _                           => Seq(node)
-      stack.push(Node(NodeData.Command(CommandKind.BranchReset(nodes)), SourceLocation(start, offset)))
+      val nodes = nest(start)(parseAlternatives(isBranchReset = true))
+      pushCommand(stack, CommandKind.BranchReset(nodes.map(_.green)), start, nodes)
 
-  private def parsePositiveLookAheadGroup(stack: mutable.Stack[Node], start: Int): Unit =
+  private def parsePositiveLookAheadGroup(stack: mutable.Stack[Parsed[NodeData]], start: Int): Unit =
     next()
     parseGroupBody(stack, GroupKind.PositiveLookAhead(AssertNameStyle.Symbolic), start)
 
-  private def parseNegativeLookAheadGroup(stack: mutable.Stack[Node], start: Int): Unit =
+  private def parseNegativeLookAheadGroup(stack: mutable.Stack[Parsed[NodeData]], start: Int): Unit =
     next()
     parseGroupBody(stack, GroupKind.NegativeLookAhead(AssertNameStyle.Symbolic), start)
 
-  private def parseAngleGroup(stack: mutable.Stack[Node], start: Int): Unit =
+  private def parseAngleGroup(stack: mutable.Stack[Parsed[NodeData]], start: Int): Unit =
     next()
     skipConstructComment()
     (currentChar: @switch) match
@@ -855,30 +1050,30 @@ private[parser] final class Parser(
       case _ =>
         parseAngleNamedCaptureGroup(stack, start)
 
-  private def parsePositiveLookBehindGroup(stack: mutable.Stack[Node], start: Int): Unit =
+  private def parsePositiveLookBehindGroup(stack: mutable.Stack[Parsed[NodeData]], start: Int): Unit =
     next()
     parseGroupBody(stack, GroupKind.PositiveLookBehind(AssertNameStyle.Symbolic), start)
 
-  private def parseNegativeLookBehindGroup(stack: mutable.Stack[Node], start: Int): Unit =
+  private def parseNegativeLookBehindGroup(stack: mutable.Stack[Parsed[NodeData]], start: Int): Unit =
     next()
     parseGroupBody(stack, GroupKind.NegativeLookBehind(AssertNameStyle.Symbolic), start)
 
-  private def parseNonAtomicPositiveLookBehindGroup(stack: mutable.Stack[Node], start: Int): Unit =
+  private def parseNonAtomicPositiveLookBehindGroup(stack: mutable.Stack[Parsed[NodeData]], start: Int): Unit =
     assert(featureSet.group.hasNonAtomicLookAround, "Invalid group")
     next()
     parseGroupBody(stack, GroupKind.NonAtomicPositiveLookBehind(AssertNameStyle.Symbolic), start)
 
-  private def parseAtomicGroup(stack: mutable.Stack[Node], start: Int): Unit =
+  private def parseAtomicGroup(stack: mutable.Stack[Parsed[NodeData]], start: Int): Unit =
     assert(featureSet.group.hasAtomicGroup, "Invalid group")
     next()
     parseGroupBody(stack, GroupKind.Atomic(AssertNameStyle.Symbolic), start)
 
-  private def parseNonAtomicPositiveLookAheadGroup(stack: mutable.Stack[Node], start: Int): Unit =
+  private def parseNonAtomicPositiveLookAheadGroup(stack: mutable.Stack[Parsed[NodeData]], start: Int): Unit =
     assert(featureSet.group.hasNonAtomicLookAround, "Invalid group")
     next()
     parseGroupBody(stack, GroupKind.NonAtomicPositiveLookAhead(AssertNameStyle.Symbolic), start)
 
-  private def parseAbsenceGroup(stack: mutable.Stack[Node], start: Int): Unit =
+  private def parseAbsenceGroup(stack: mutable.Stack[Parsed[NodeData]], start: Int): Unit =
     assert(featureSet.group.hasAbsenceOperator, "Invalid group")
     next()
     if isEnd || currentChar != '|' then
@@ -895,8 +1090,8 @@ private[parser] final class Parser(
       if !isEnd && currentChar == '|' then
         next()
         val exp = nest(start)(protectContext(parseDisjunction()))
-        pushCommand(stack, CommandKind.AbsenceExpression(absent, exp), start)
-      else pushCommand(stack, CommandKind.AbsenceStopper(absent), start)
+        pushCommand(stack, CommandKind.AbsenceExpression(absent.green, exp.green), start, Seq(absent, exp))
+      else pushCommand(stack, CommandKind.AbsenceStopper(absent.green), start, Seq(absent))
 
   private val LookAroundTests: Seq[(String, String, String, AssertNameStyle => GroupKind.LookAround)] = Seq(
     ("?=", "*positive_lookahead:", "*pla:", GroupKind.PositiveLookAhead(_)),
@@ -905,12 +1100,12 @@ private[parser] final class Parser(
     ("?<!", "*negative_lookbehind:", "*nlb:", GroupKind.NegativeLookBehind(_))
   )
 
-  private def parseConditionalGroup(stack: mutable.Stack[Node], start: Int): Unit =
+  private def parseConditionalGroup(stack: mutable.Stack[Parsed[NodeData]], start: Int): Unit =
     assert(featureSet.group.hasConditional, "Invalid group")
     next()
     nest(start)(parseConditionalGroupTest(stack, start))
 
-  private def parseConditionalGroupTest(stack: mutable.Stack[Node], start: Int): Unit =
+  private def parseConditionalGroupTest(stack: mutable.Stack[Parsed[NodeData]], start: Int): Unit =
     boundary:
       val indexStart = offset
       for n <- parseIntOption() do
@@ -1035,7 +1230,13 @@ private[parser] final class Parser(
   private def closeCondition(): Unit =
     expect(')', "Invalid condition")
 
-  private def parseConditionalGroupBody(stack: mutable.Stack[Node], test: ConditionalTest, start: Int): Unit =
+  /** Parses the body of a conditional group, whose test has the nodes in `testNodes`. */
+  private def parseConditionalGroupBody(
+      stack: mutable.Stack[Parsed[NodeData]],
+      test: ConditionalTest,
+      start: Int,
+      testNodes: Seq[Parsed[NodeData]] = Seq.empty
+  ): Unit =
     protectContext:
       val yes = protectContext(parseSequence())
       if test == ConditionalTest.Define && !featureSet.group.allowsDefineAlternative then
@@ -1043,12 +1244,11 @@ private[parser] final class Parser(
       val no = Option.when(!isEnd && currentChar == '|'):
         next()
         protectContext(parseSequence())
-      closeGroup()
-      val end = offset
-      stack.push(Node(NodeData.Command(CommandKind.Conditional(test, yes, no)), SourceLocation(start, end)))
+      val conditional = CommandKind.Conditional(test, yes.green, no.map(_.green))
+      pushCommand(stack, conditional, start, testNodes ++ (yes +: no.toSeq))
 
   private def parseLookAroundTest(
-      stack: mutable.Stack[Node],
+      stack: mutable.Stack[Parsed[NodeData]],
       start: Int,
       symbolic: String,
       alphabetic: String,
@@ -1072,7 +1272,7 @@ private[parser] final class Parser(
     false
 
   private def parseLookAroundConditional(
-      stack: mutable.Stack[Node],
+      stack: mutable.Stack[Parsed[NodeData]],
       kind: Option[GroupKind.LookAround],
       start: Int,
       testStart: Int,
@@ -1080,19 +1280,24 @@ private[parser] final class Parser(
   ): Unit =
     val node = nest(testStart)(protectContext(parseDisjunction()))
     closeCondition()
-    val test = ConditionalTest.LookAround(kind, node)
-    parseConditionalGroupBody(stack, callout.fold(test)(ConditionalTest.CalloutLookAround(_, test)), start)
+    val test = ConditionalTest.LookAround(kind, node.green)
+    parseConditionalGroupBody(stack, callout.fold(test)(ConditionalTest.CalloutLookAround(_, test)), start, Seq(node))
 
-  private def parseAngleNamedCaptureGroup(stack: mutable.Stack[Node], start: Int): Unit =
+  private def parseAngleNamedCaptureGroup(stack: mutable.Stack[Parsed[NodeData]], start: Int): Unit =
     assert(featureSet.group.hasAngleNamedCapture, "Invalid group")
     parseNamedCaptureGroup(stack, '>', NameStyle.Angle, start)
 
-  private def parseQuoteNamedCaptureGroup(stack: mutable.Stack[Node], start: Int): Unit =
+  private def parseQuoteNamedCaptureGroup(stack: mutable.Stack[Parsed[NodeData]], start: Int): Unit =
     assert(featureSet.group.hasQuoteNamedCapture, "Invalid group")
     next()
     parseNamedCaptureGroup(stack, '\'', NameStyle.Quote, start)
 
-  private def parseNamedCaptureGroup(stack: mutable.Stack[Node], end: Char, style: NameStyle, start: Int): Unit =
+  private def parseNamedCaptureGroup(
+      stack: mutable.Stack[Parsed[NodeData]],
+      end: Char,
+      style: NameStyle,
+      start: Int
+  ): Unit =
     if featureSet.group.hasBalanceGroup then
       parseBalanceGroup(stack, end, style, start)
       return
@@ -1101,7 +1306,7 @@ private[parser] final class Parser(
     addGroupName(name, start)
     parseGroupBody(stack, GroupKind.NamedCapture(style, name), start)
 
-  private def parseBalanceGroup(stack: mutable.Stack[Node], end: Char, style: NameStyle, start: Int): Unit =
+  private def parseBalanceGroup(stack: mutable.Stack[Parsed[NodeData]], end: Char, style: NameStyle, start: Int): Unit =
     if currentChar == '-' then
       next()
       val test = parseGroupName(end = end)
@@ -1122,7 +1327,7 @@ private[parser] final class Parser(
 
     fail("Invalid identifier")
 
-  private def parsePGroup(stack: mutable.Stack[Node], start: Int): Unit =
+  private def parsePGroup(stack: mutable.Stack[Parsed[NodeData]], start: Int): Unit =
     assert(featureSet.group.hasPGroup || featureSet.reference.hasPCall, "Invalid group")
     next()
     skipConstructComment()
@@ -1161,30 +1366,29 @@ private[parser] final class Parser(
         assert(exclusive, "Duplicated group name", start)
     groupNames(name) = paths :+ alternativePath
 
-  private def parseRGroup(stack: mutable.Stack[Node], start: Int): Unit =
+  private def parseRGroup(stack: mutable.Stack[Parsed[NodeData]], start: Int): Unit =
     assert(featureSet.reference.hasRCall, "Invalid group")
     next()
     pushCommand(stack, CommandKind.RCall, start)
 
-  private def parseNamedCallGroup(stack: mutable.Stack[Node], start: Int): Unit =
+  private def parseNamedCallGroup(stack: mutable.Stack[Parsed[NodeData]], start: Int): Unit =
     assert(featureSet.reference.hasCallCommand, "Invalid group")
     next()
     val name = parseGroupNameBody()
     pushCommand(stack, CommandKind.NamedCall(name), start)
 
-  private def parseIndexedCallGroup(stack: mutable.Stack[Node], start: Int): Unit =
+  private def parseIndexedCallGroup(stack: mutable.Stack[Parsed[NodeData]], start: Int): Unit =
     assert(featureSet.reference.hasCallCommand, "Invalid group")
     val n = parseIntOption().getOrElse(fail("Invalid group"))
     pushCommand(stack, CommandKind.IndexedCall(n), start)
 
-  private def parsePlusGroup(stack: mutable.Stack[Node], start: Int): Unit =
+  private def parsePlusGroup(stack: mutable.Stack[Parsed[NodeData]], start: Int): Unit =
     assert(featureSet.reference.hasCallCommand, "Invalid group")
     next()
     val n = parseIntOption().getOrElse(fail("Invalid group"))
     pushCommand(stack, CommandKind.RelativeCall(n), start)
 
-  private def parseMinusGroup(stack: mutable.Stack[Node], start: Int): Unit =
-    val flagsStart = offset
+  private def parseMinusGroup(stack: mutable.Stack[Parsed[NodeData]], start: Int): Unit =
     next()
     parseIntOption() match
       case Some(n) =>
@@ -1195,7 +1399,7 @@ private[parser] final class Parser(
         val removedStart = offset
         val (removed, removedFlags) = parseRemovedFlagSet(context.skipsComment)
         validateInlineFlagRemoval("", removedFlags, removedStart)
-        val diff = flagSetDiff(FlagSet(), Some(removed), flagsStart)
+        val diff = FlagSetDiff(FlagSet(), Some(removed))
         (currentChar: @switch) match
           case ')' =>
             pushInlineFlagCommand(stack, diff, start)
@@ -1206,55 +1410,35 @@ private[parser] final class Parser(
           case _ =>
             fail("Invalid group")
 
-  private def parseResetFlagGroup(stack: mutable.Stack[Node], start: Int): Unit =
+  private def parseResetFlagGroup(stack: mutable.Stack[Parsed[NodeData]], start: Int): Unit =
     assert(featureSet.inlineFlag.hasResetFlag, "Invalid group")
     next()
-    val flagsStart = offset
     val (flagSet, _) = parseFlagSet(resetting = true)
-    val written = writtenUnlessPlain(flagsStart, flagSet.letters)
     (currentChar: @switch) match
       case ')' =>
-        pushCommand(stack, CommandKind.ResetFlag(flagSet, written), start)
+        pushCommand(stack, CommandKind.ResetFlag(flagSet), start)
         applyResetFlag(flagSet)
       case ':' =>
         next()
         applyResetFlagWith(flagSet):
-          parseGroupBody(stack, GroupKind.ResetFlag(flagSet, written), start)
+          parseGroupBody(stack, GroupKind.ResetFlag(flagSet), start)
       case _ =>
         fail("Invalid group")
 
-  private def parseCommentGroup(stack: mutable.Stack[Node], start: Int): Unit =
+  /** Parses a comment group after `(?`, whose `(` is at `start`, as a trivia. */
+  private def parseCommentGroup(start: Int): Unit =
     assert(featureSet.comment.hasInlineComment, "Invalid group")
     next()
-    val textStart = offset
     while !isEnd && currentChar != ')' do
       if featureSet.comment.processBackslashInCommentGroup && currentChar == '\\' then
         next()
         if !isEnd then next()
       else next()
-    val text = source.slice(textStart, offset)
     // Boost.Regex's `(?#` without `)` is a comment to the end.
-    if isEnd && featureSet.group.allowsUnclosedCommentGroup then
-      stack.push(Node(NodeData.Command(CommandKind.Comment(text)), SourceLocation(start, offset)))
-      return
-    assert(!isEnd, "Invalid group")
-    pushCommand(stack, CommandKind.Comment(text), start)
-
-  /** Pushes the removed comments that end right before the current position, which are at a sequence position. */
-  private def pushRemovedComments(stack: mutable.Stack[Node]): Unit =
-    if removedCommentStarts.isEmpty then return
-    var comments = List.empty[Node]
-    var end = offset
-    while end > removedCommentEmittedEnd && removedCommentStarts.contains(end) do
-      val start = removedCommentStarts(end)
-      comments ::= Node(
-        NodeData.Command(CommandKind.Comment(source.slice(start + 3, end - 1))),
-        SourceLocation(start, end)
-      )
-      end = start
-    if comments.nonEmpty then
-      comments.foreach(stack.push)
-      removedCommentEmittedEnd = offset
+    if !isEnd || !featureSet.group.allowsUnclosedCommentGroup then
+      assert(!isEnd, "Invalid group")
+      closeGroup()
+    addTrivia(start, Trivia.Comment(_))
 
   /** Finds the `(?#...)` ranges as Ruby's `unescape_nonascii0` in `re.c` does. */
   private def scanRemovedComments(): Seq[(Int, Int)] =
@@ -1342,20 +1526,20 @@ private[parser] final class Parser(
     scan(0, featureSet.comment.skipsComment, recurse = false)
     ranges.result()
 
-  private def parseInlineCodeGroup(stack: mutable.Stack[Node], start: Int): Unit =
+  private def parseInlineCodeGroup(stack: mutable.Stack[Parsed[NodeData]], start: Int): Unit =
     assert(featureSet.group.hasInlineCode, "Invalid group")
     next()
     val code = parseCode(end = '}')
     pushCommand(stack, CommandKind.InlineCode(code), start)
 
-  private def parseEmbedCodeGroup(stack: mutable.Stack[Node], start: Int): Unit =
+  private def parseEmbedCodeGroup(stack: mutable.Stack[Parsed[NodeData]], start: Int): Unit =
     assert(featureSet.group.hasInlineCode, "Invalid group")
     next()
     expect('{', "Invalid group")
     val code = parseCode(end = '}')
     pushCommand(stack, CommandKind.EmbedCode(code), start)
 
-  private def parseCalloutGroup(stack: mutable.Stack[Node], start: Int): Unit =
+  private def parseCalloutGroup(stack: mutable.Stack[Parsed[NodeData]], start: Int): Unit =
     assert(featureSet.group.hasCallout, "Invalid group")
     next()
     pushCommand(stack, parseCallout(), start)
@@ -1391,10 +1575,9 @@ private[parser] final class Parser(
     next()
     code
 
-  private def parseInlineFlagGroup(stack: mutable.Stack[Node], start: Int): Unit =
+  private def parseInlineFlagGroup(stack: mutable.Stack[Parsed[NodeData]], start: Int): Unit =
     assert(featureSet.inlineFlag.hasInlineFlagGroup, "Invalid group")
 
-    val flagsStart = offset
     val (added, addedFlags) = parseFlagSet()
 
     (currentChar: @switch) match
@@ -1404,7 +1587,7 @@ private[parser] final class Parser(
         val (removed, removedFlags) = parseRemovedFlagSet(context.skipsComment || added.verbose)
         validateInlineFlagRemoval(addedFlags, removedFlags, removedStart)
         restartAtVersion1Flag(added)
-        val diff = flagSetDiff(added, Some(removed), flagsStart)
+        val diff = FlagSetDiff(added, Some(removed))
         (currentChar: @switch) match
           case ':' =>
             next()
@@ -1416,20 +1599,20 @@ private[parser] final class Parser(
             fail("Invalid flag")
       case ':' =>
         restartAtVersion1Flag(added)
-        val diff = flagSetDiff(added, None, flagsStart)
+        val diff = FlagSetDiff(added, None)
         next()
         applyFlagSetDiffWith(diff):
           parseGroupBody(stack, GroupKind.InlineFlag(diff), start)
       case ')' =>
         assert(addedFlags.nonEmpty || featureSet.inlineFlag.allowsEmptyInlineFlag, "Invalid flag")
         restartAtVersion1Flag(added)
-        val diff = flagSetDiff(added, None, flagsStart)
+        val diff = FlagSetDiff(added, None)
         pushInlineFlagCommand(stack, diff, start)
       case _ =>
         fail("Invalid flag")
 
   /** Parses an inline flag group with any sequence of flags and signs (e.g. `(?i-m+s)`). */
-  private def parseSignedInlineFlagGroup(stack: mutable.Stack[Node], start: Int): Unit =
+  private def parseSignedInlineFlagGroup(stack: mutable.Stack[Parsed[NodeData]], start: Int): Unit =
     val flagsStart = offset
     var added = FlagSet()
     var removed: Option[FlagSet] = None
@@ -1449,7 +1632,7 @@ private[parser] final class Parser(
           if flags.isEmpty then boundary.break()
     assert(offset > flagsStart || featureSet.inlineFlag.allowsEmptyInlineFlag, "Invalid flag")
 
-    val diff = flagSetDiff(added, removed, flagsStart)
+    val diff = FlagSetDiff(added, removed)
     (currentChar: @switch) match
       case ':' =>
         next()
@@ -1459,12 +1642,6 @@ private[parser] final class Parser(
         pushInlineFlagCommand(stack, diff, start)
       case _ =>
         fail("Invalid flag")
-
-  /** Returns the diff of the inline flags whose text starts at the position and ends here before `:` or `)`. */
-  private def flagSetDiff(added: FlagSet, removed: Option[FlagSet], textStart: Int): FlagSetDiff =
-    val diff = FlagSetDiff(added, removed)
-    val plain = PlainText.flagSetDiff(diff, currentChar == ':', context.skipsComment, featureSet)
-    diff.copy(written = writtenUnlessPlain(textStart, plain))
 
   /** Parses inline flag letters to remove, and Ruby also accepts more `-` among them (e.g. `(?i-m-x)`).
     *
@@ -1493,23 +1670,20 @@ private[parser] final class Parser(
   private def restartAtVersion1Flag(added: FlagSet): Unit =
     if featureSet.inlineFlag.restartsAtVersion1Flag && added.version1 then throw new Parser.Version1Restart
 
-  private def pushInlineFlagCommand(stack: mutable.Stack[Node], diff: FlagSetDiff, start: Int): Unit =
+  private def pushInlineFlagCommand(stack: mutable.Stack[Parsed[NodeData]], diff: FlagSetDiff, start: Int): Unit =
     assert(featureSet.inlineFlag.hasInlineFlag, "Invalid group", start)
     if diff.removed.isDefined then assert(featureSet.inlineFlag.hasInlineFlagRemovalCommand, "Invalid group", start)
     if featureSet.inlineFlag.requiresInlineFlagAtStart then
-      val atStart = sequenceStart == 0 && stack.forall:
-        case Node(NodeData.Command(_: CommandKind.InlineFlag), _) => true
-        case node                                                 => isComment(node)
-      assert(atStart, "Inline flag not at the start", start)
+      assert(sequenceStart == 0 && stack.forall(isInlineFlag), "Inline flag not at the start", start)
     pushCommand(stack, CommandKind.InlineFlag(diff), start)
     if featureSet.inlineFlag.hasIncomprehensiveInlineFlag then parseOpaqueDisjunction(stack, diff, start)
     else applyFlagSetDiff(diff)
 
-  private def parseOpaqueDisjunction(stack: mutable.Stack[Node], diff: FlagSetDiff, start: Int): Unit =
+  private def parseOpaqueDisjunction(stack: mutable.Stack[Parsed[NodeData]], diff: FlagSetDiff, start: Int): Unit =
     boundary:
       applyFlagSetDiffWith(diff):
         val node = nest(start)(parseDisjunction())
-        node.data match
+        node.green match
           case s: NodeData.Sequence =>
             if s.nodes.isEmpty then boundary.break()
           case _ => ()
@@ -1526,7 +1700,7 @@ private[parser] final class Parser(
     *
     * Without a letter after `(*`, it is a capture group starting with `*`, which repeats nothing.
     */
-  private def parseVerbGroup(stack: mutable.Stack[Node], start: Int): Unit =
+  private def parseVerbGroup(stack: mutable.Stack[Parsed[NodeData]], start: Int): Unit =
     next()
     val nameStart = offset
     val name = new java.lang.StringBuilder
@@ -1550,7 +1724,7 @@ private[parser] final class Parser(
   )
 
   /** Parses Boost.Regex's `(*VERB)`, which has no name after the verb. */
-  private def parseBoostRegexVerbGroup(stack: mutable.Stack[Node], start: Int): Unit =
+  private def parseBoostRegexVerbGroup(stack: mutable.Stack[Parsed[NodeData]], start: Int): Unit =
     next()
     val (name, kind) = BoostRegexVerbs
       .find((name, _) => source.startsWith(s"$name)", offset))
@@ -1587,7 +1761,7 @@ private[parser] final class Parser(
     else Seq.empty
   }
 
-  private def parseAlphabeticGroup(stack: mutable.Stack[Node], start: Int): Unit =
+  private def parseAlphabeticGroup(stack: mutable.Stack[Parsed[NodeData]], start: Int): Unit =
     assert(featureSet.group.hasAlphabeticGroup, "Invalid group")
 
     next()
@@ -1640,7 +1814,7 @@ private[parser] final class Parser(
 
   private val LimitStartOptions = Seq("LIMIT_DEPTH", "LIMIT_HEAP", "LIMIT_MATCH", "LIMIT_RECURSION")
 
-  private def parseStartOption(stack: mutable.Stack[Node], start: Int): Boolean =
+  private def parseStartOption(stack: mutable.Stack[Parsed[NodeData]], start: Int): Boolean =
     boundary:
       for name <- StartOptions do
         if source.startsWith(s"$name)", offset) then
@@ -1658,7 +1832,11 @@ private[parser] final class Parser(
 
       false
 
-  private def parseScanSubstringGroup(stack: mutable.Stack[Node], style: AssertNameStyle, start: Int): Unit =
+  private def parseScanSubstringGroup(
+      stack: mutable.Stack[Parsed[NodeData]],
+      style: AssertNameStyle,
+      start: Int
+  ): Unit =
     expect('(', "Invalid group")
     val refs = Seq.newBuilder[Reference.BaseReference]
     refs.addOne(parseScanSubstringReference())
@@ -1687,7 +1865,7 @@ private[parser] final class Parser(
     sliceSource(start, offset)
 
   private def parseBacktrackControl(
-      stack: mutable.Stack[Node],
+      stack: mutable.Stack[Parsed[NodeData]],
       start: Int,
       command: String,
       kind: BacktrackControlKind
@@ -1709,7 +1887,7 @@ private[parser] final class Parser(
         fail("Invalid group")
 
   private def parseAlphabetic(
-      stack: mutable.Stack[Node],
+      stack: mutable.Stack[Parsed[NodeData]],
       start: Int,
       alphabetic: String,
       abbrev: String,
@@ -1725,7 +1903,7 @@ private[parser] final class Parser(
 
     false
 
-  private def parseGroupBody(stack: mutable.Stack[Node], kind: GroupKind, start: Int): Unit =
+  private def parseGroupBody(stack: mutable.Stack[Parsed[NodeData]], kind: GroupKind, start: Int): Unit =
     val capture = kind match
       case GroupKind.IndexedCapture if !context.explicitCapture => Some(None)
       case GroupKind.NamedCapture(_, name)                      => Some(Some(name))
@@ -1737,14 +1915,13 @@ private[parser] final class Parser(
       captureOpenings += ((start, name))
     val node = nest(start)(protectContext(parseDisjunction()))
     closeGroup()
-    validateGroupBody(kind, node, start)
-    val end = offset
-    stack.push(Node(NodeData.Group(kind, node), SourceLocation(start, end)))
+    validateGroupBody(kind, node.green, start)
+    stack.push(this.node(start, children = Seq(node))(NodeData.Group(kind, node.green)(_)))
 
   /** Checks that Boost.Regex's look-ahead or atomic group matches something, though `(?!)` and a look-behind may not
     * (e.g. `(?=)` and `(?>(?#c))` are errors).
     */
-  private def validateGroupBody(kind: GroupKind, node: Node, start: Int): Unit =
+  private def validateGroupBody(kind: GroupKind, node: NodeData, start: Int): Unit =
     kind match
       case _: GroupKind.PositiveLookAhead | _: GroupKind.Atomic
           if featureSet.group.rejectsEmptyLookAheadAndAtomicGroup && isNothing(node) =>
@@ -1752,15 +1929,20 @@ private[parser] final class Parser(
       case _ => ()
 
   /** Tests whether the node is nothing to Boost.Regex, which has no state for comments and `\Q\E`. */
-  private def isNothing(node: Node): Boolean =
-    node.data match
+  private def isNothing(node: NodeData): Boolean =
+    node match
       case NodeData.Sequence(nodes) => nodes.forall(isNothing)
-      case _                        => isComment(node)
+      case _                        => false
 
-  private def pushCommand(stack: mutable.Stack[Node], kind: CommandKind, start: Int): Unit =
+  /** Pushes the command from `start` to the `)` here, whose nodes in the order of the data are `children`. */
+  private def pushCommand(
+      stack: mutable.Stack[Parsed[NodeData]],
+      kind: CommandKind,
+      start: Int,
+      children: Seq[Parsed[NodeData]] = Seq.empty
+  ): Unit =
     closeGroup()
-    val end = offset
-    stack.push(Node(NodeData.Command(kind), SourceLocation(start, end)))
+    stack.push(node(start, children = children)(NodeData.Command(kind)(_)))
 
   private def closeGroup(): Unit =
     expect(')', "Unclosed group")
@@ -1911,50 +2093,50 @@ private[parser] final class Parser(
     if featureSet.inlineFlag.limitsCharsetInlineFlagCount && previous.count(_ == c) >= (if c == 'a' then 2 else 1) then
       fail("Duplicated flag")
 
-  private def parseCaret(stack: mutable.Stack[Node]): Unit =
+  private def parseCaret(stack: mutable.Stack[Parsed[NodeData]]): Unit =
     val start = offset
     next()
+    stack.push(leaf(start)(NodeData.Caret()(_)))
+
+  private def parseDollar(stack: mutable.Stack[Parsed[NodeData]]): Unit =
+    val start = offset
+    next()
+    stack.push(leaf(start)(NodeData.Dollar()(_)))
+
+  private def parseDot(stack: mutable.Stack[Parsed[NodeData]]): Unit =
+    val start = offset
+    next()
+    stack.push(leaf(start)(NodeData.Dot()(_)))
+
+  private def parseBackslash(stack: mutable.Stack[Parsed[NodeData]]): Unit =
+    val start = offset
+    next()
+    // Perl's `\Q` quotes each byte (e.g. `\Å`, whose backslash comes from the same character).
+    if !rewritten.exists(_.continues(offset)) && parseByteLiteral(stack, start) then return
+    parseBackslashKind() match
+      case CaseCommandKind.QuoteCommand => parseQuote(start, parseLiteral(stack, isQuoted = true))
+      // PCRE ignores `\E` out of a quote.
+      case kind: CaseCommandKind    => addTrivia(start, Trivia.CaseCommand(kind, _))
+      case backslash: BackslashKind =>
+        pendingUnicodeList match
+          case Some(values) =>
+            pendingUnicodeList = None
+            val escapes = values.map: (value, valueStart, valueEnd) =>
+              val escape = BackslashKind.Escape(EscapeStyle.UnicodeBracket, value)
+              node(valueStart, valueEnd)(NodeData.Backslash(escape)(_))
+            stack.push(node(start, children = escapes)(NodeData.UnicodeList(escapes.map(_.green).toIndexedSeq)(_)))
+          case None => stack.push(leaf(start)(NodeData.Backslash(backslash)(_)))
+
+  /** Parses the characters after `\Q`, whose backslash is at `start`, up to `\E` or the end, which Java and PCRE read
+    * as literals by `parseLiteral`, and the commands as trivia.
+    */
+  private def parseQuote(start: Int, parseLiteral: => Unit): Unit =
+    addTrivia(start, Trivia.CaseCommand(CaseCommandKind.QuoteCommand, _))
+    while !isEnd && !source.startsWith("\\E", offset) do parseLiteral
     val end = offset
-    stack.push(Node(NodeData.Caret, SourceLocation(start, end)))
+    if startWith("\\E") then addTrivia(end, Trivia.CaseCommand(CaseCommandKind.EndCaseCommand, _))
 
-  private def parseDollar(stack: mutable.Stack[Node]): Unit =
-    val start = offset
-    next()
-    val end = offset
-    stack.push(Node(NodeData.Dollar, SourceLocation(start, end)))
-
-  private def parseDot(stack: mutable.Stack[Node]): Unit =
-    val start = offset
-    next()
-    val end = offset
-    stack.push(Node(NodeData.Dot, SourceLocation(start, end)))
-
-  private def parseBackslash(stack: mutable.Stack[Node]): Unit =
-    val start = offset
-    next()
-    val backslash = parseBackslashKind()
-    if backslash == BackslashKind.CaseCommand(CaseCommandKind.QuoteCommand) then
-      parseQuote(stack, start)
-      return
-
-    val loc = SourceLocation(start, offset)
-    pendingUnicodeList match
-      case Some(PendingUnicodeList(values, written)) =>
-        pendingUnicodeList = None
-        val escapes = values.map(value => NodeData.Backslash(BackslashKind.Escape(EscapeStyle.UnicodeBracket, value)))
-        stack.push(Node(NodeData.UnicodeList(escapes.map(Node(_, loc)), written), loc))
-      case None => stack.push(Node(NodeData.Backslash(backslash), loc))
-
-  /** Parses the characters after `\Q` up to `\E` or the end, which Java and PCRE read as literals. */
-  private def parseQuote(stack: mutable.Stack[Node], start: Int): Unit =
-    val literals = mutable.Stack.empty[Node]
-    while !isEnd && !source.startsWith("\\E", offset) do parseLiteral(literals)
-    val parts = literals.reverseIterator.map(node => CasePart(node, Some(source.slice(node.loc.start, node.loc.end))))
-    val end = if startWith("\\E") then CaseRegionEnd.Closed else CaseRegionEnd.Unclosed
-    val region = NodeData.CaseRegion(CaseCommandKind.QuoteCommand, parts.toSeq, end)
-    stack.push(Node(region, SourceLocation(start, offset)))
-
-  private def parseBackslashKind(): BackslashKind =
+  private def parseBackslashKind(): BackslashKind | CaseCommandKind =
     (currentChar: @switch) match
       case 'a'                                                 => parseBackslashLowerA()
       case 'b'                                                 => parseBackslashLowerB()
@@ -2059,20 +2241,23 @@ private[parser] final class Parser(
     if !featureSet.escape.hasBackslashControl then return parseBackslashUnknown()
 
     next()
-    val textStart = offset
     skipEscapeComment()
     // ICU reads `\c` at the end of the pattern as the letter.
     if featureSet.escape.readsBackslashControlAtEndAsLetter && isEnd then return BackslashKind.Unknown('c')
     if featureSet.escape.hasBackslashMetaControl && !isEnd && currentChar == '\\' then
       val value = parseMetaControlTarget()
-      return escape(EscapeStyle.Control('\\'), metaControlValue(value), textStart)
+      return BackslashKind.Escape(EscapeStyle.Control('\\'), metaControlValue(value))
 
     if !isControl then
       assert(featureSet.escape.allowsBrokenBackslashControl, "Invalid backslash escape")
       return BackslashKind.Unknown('c')
 
-    val char = currentChar
-    next()
+    val char = currentCodePoint
+    nextCodePoint(char)
+    // Boost.Regex takes the remainder of the first byte as a signed `char`, and leaves the other bytes as literals.
+    if readsBytes && char >= 0x80 then
+      val bytes = UTF8Encoding.encode(char)
+      return BackslashKind.ControlBytes(char, (bytes.head.toByte % 32 & 0xff) +: bytes.tail.toIndexedSeq)
 
     val value =
       if featureSet.escape.readsBackslashControlLowBits then char & 0x1f
@@ -2080,7 +2265,7 @@ private[parser] final class Parser(
       else if featureSet.escape.hasBackslashMetaControl then metaControlValue(char)
       else if isAlphabetic(char) || featureSet.charClass.hasBackslashControlDigitInClass then char % 32
       else char ^ 0x40
-    escape(EscapeStyle.Control(char), value, textStart)
+    BackslashKind.Escape(EscapeStyle.Control(char), value)
 
   private def metaControlValue(value: Int): Int =
     if value == '?' then 0x7f else value & 0x9f
@@ -2096,12 +2281,11 @@ private[parser] final class Parser(
       val save = offset
       next()
       parseBackslashKind() match
-        case kind @ BackslashKind.Escape(EscapeStyle.Single('\\' | 'n' | 't' | 'r' | 'f' | 'v' | 'a' | 'e'), _, _) =>
+        case kind @ BackslashKind.Escape(EscapeStyle.Single('\\' | 'n' | 't' | 'r' | 'f' | 'v' | 'a' | 'e'), _) =>
           kind.value
         case kind @ BackslashKind.Escape(
               EscapeStyle.BareOctal | EscapeStyle.Hex2 | EscapeStyle.Hex1 | EscapeStyle.Control(_) |
               EscapeStyle.ControlDash | EscapeStyle.Meta,
-              _,
               _
             ) =>
           kind.value
@@ -2237,7 +2421,7 @@ private[parser] final class Parser(
 
   private def parseBackslashLowerK(): BackslashKind =
     if featureSet.reference.hasBackslashGKBackReference then return parseBackslashGKBackReference()
-    if !featureSet.reference.hasBackslashKBackReference || context.inClass then return parseBackslashUnknown()
+    if !hasBackslashKBackReference || context.inClass then return parseBackslashUnknown()
     if featureSet.reference.allowsNamelessBackslashKG && !source.lift(offset + 1).exists(c => c == '<' || c == '\'')
     then return parseBackslashUnknown()
 
@@ -2351,10 +2535,9 @@ private[parser] final class Parser(
     if !featureSet.escape.hasBackslashOctal then return parseBackslashUnknown()
 
     next()
-    val textStart = offset
     expect('{', "Invalid backslash escape")
     val value = parseBracedCodePoint(8)
-    escape(EscapeStyle.Octal, value, textStart)
+    BackslashKind.Escape(EscapeStyle.Octal, value)
 
   private def parseBackslashLowerP(): BackslashKind = parseBackslashProperty(invert = false)
 
@@ -2373,8 +2556,9 @@ private[parser] final class Parser(
     if isEnd || currentChar != '{' then
       assert(featureSet.escape.hasBackslashUnicodePropertyBare, "Invalid backslash escape")
       assert(!isEnd, "Invalid backslash escape")
-      val name = currentChar.toString
-      next()
+      val value = currentCodePoint
+      nextCodePoint(value)
+      val name = String(Character.toChars(value))
       val klass =
         if invert then EscapeClassKind.NonUnicodeBareProperty(name) else EscapeClassKind.UnicodeBareProperty(name)
       return BackslashKind.EscapeClass(klass)
@@ -2568,14 +2752,13 @@ private[parser] final class Parser(
 
     val save = offset
     next()
-    val textStart = offset
     skipEscapeComment()
 
     if featureSet.escape.hasBackslashUnicodeBracket && currentChar == '{' then
       next()
-      if featureSet.escape.hasBackslashUnicodeList then return parseUnicodeList(textStart)
+      if featureSet.escape.hasBackslashUnicodeList then return parseUnicodeList()
       val value = parseBracedCodePoint(16)
-      return escape(EscapeStyle.UnicodeBracket, value, textStart)
+      return BackslashKind.Escape(EscapeStyle.UnicodeBracket, value)
 
     if !hasHexDigitsAhead(4) then
       assert(featureSet.escape.allowsBrokenBackslashHex, "Invalid backslash escape")
@@ -2592,33 +2775,32 @@ private[parser] final class Parser(
           val lowValue = parseHexDigits(4).toInt
           if UTF16Encoding.isLowSurrogate(lowValue) then
             val pairValue = UTF16Encoding.decodeSurrogatePair(value, lowValue)
-            return escape(EscapeStyle.UnicodeHex4Pair, pairValue, textStart)
+            return BackslashKind.Escape(EscapeStyle.UnicodeHex4Pair, pairValue)
       reset(lowStart)
 
-    escape(EscapeStyle.UnicodeHex4, value, textStart)
+    BackslashKind.Escape(EscapeStyle.UnicodeHex4, value)
 
   /** Parses the code points of Ruby's `\u{...}`, which are separated by ASCII spaces (`ISSPACE`, e.g. `\n`), with at
     * most six digits for each.
     */
-  private def parseUnicodeList(textStart: Int): BackslashKind =
+  private def parseUnicodeList(): BackslashKind =
     def skipSpaces(): Unit = while !isEnd && " \t\n\u000b\f\r".contains(currentChar) do next()
 
     skipSpaces()
-    val values = Seq.newBuilder[Int]
+    val values = Seq.newBuilder[(Int, Int, Int)]
     while !isEnd && isHexDigit do
       val start = offset
       val value = parseHexDigits(6)
       assert(isEnd || !isHexDigit, "Invalid backslash escape", start)
-      values.addOne(validateCodePoint(value, start))
+      values.addOne((validateCodePoint(value, start), start, offset))
       skipSpaces()
     expect('}', "Invalid backslash escape")
     values.result() match
-      case Seq()      => fail("Invalid backslash escape")
-      case Seq(value) => escape(EscapeStyle.UnicodeBracket, value, textStart)
-      case values     =>
-        val written = writtenUnlessPlain(textStart, PlainText.unicodeList(values))
-        pendingUnicodeList = Some(PendingUnicodeList(values, written))
-        BackslashKind.Escape(EscapeStyle.UnicodeBracket, values.head)
+      case Seq()              => fail("Invalid backslash escape")
+      case Seq((value, _, _)) => BackslashKind.Escape(EscapeStyle.UnicodeBracket, value)
+      case values             =>
+        pendingUnicodeList = Some(values)
+        BackslashKind.Escape(EscapeStyle.UnicodeBracket, values.head._1)
 
   private def parseBackslashLowerV(): BackslashKind =
     if !(featureSet.escape.hasBackslashVerticalSpace || featureSet.escape.hasBackslashVerticalTab) then
@@ -2637,7 +2819,6 @@ private[parser] final class Parser(
   private def parseBackslashLowerX(): BackslashKind =
     val save = offset
     next()
-    val textStart = offset
     skipEscapeComment()
 
     if featureSet.numberSyntax != NumberSyntax.Digits then return parseTraitsBackslashX()
@@ -2645,7 +2826,7 @@ private[parser] final class Parser(
     if featureSet.escape.hasBackslashXBracket && currentChar == '{' then
       next()
       val value = parseBracedCodePoint(16)
-      return escape(EscapeStyle.HexBracket, value, textStart)
+      return BackslashKind.Escape(EscapeStyle.HexBracket, value)
 
     if !isHexDigit then
       if featureSet.escape.allowsBackslashXWithoutDigit then return BackslashKind.Escape(EscapeStyle.Hex0, 0x00)
@@ -2653,9 +2834,9 @@ private[parser] final class Parser(
       reset(save)
       return parseBackslashUnknown()
 
-    if hasHexDigitsAhead(2) then return escape(EscapeStyle.Hex2, parseHexDigits(2).toInt, textStart)
+    if hasHexDigitsAhead(2) then return BackslashKind.Escape(EscapeStyle.Hex2, parseHexDigits(2).toInt)
 
-    if featureSet.escape.hasBackslashXHex1 then return escape(EscapeStyle.Hex1, parseHexDigits(1).toInt, textStart)
+    if featureSet.escape.hasBackslashXHex1 then return BackslashKind.Escape(EscapeStyle.Hex1, parseHexDigits(1).toInt)
 
     assert(featureSet.escape.allowsBrokenBackslashHex, "Invalid backslash escape")
     reset(save)
@@ -2675,12 +2856,12 @@ private[parser] final class Parser(
       val max = if featureSet.escape.readsCharAsSigned then 0x7f else Int.MaxValue
       if value > max then fail("Code point too large", start + 1)
       expect('}', "Invalid backslash escape")
-      return escape(EscapeStyle.HexBracket, value.toInt, start)
+      return BackslashKind.Escape(EscapeStyle.HexBracket, value.toInt)
 
     val value = parseTraitsNumber(16, 2)
     assert(value >= 0, "Invalid backslash escape", start)
     val style = if offset - start == 1 then EscapeStyle.Hex1 else EscapeStyle.Hex2
-    escape(style, value.toInt, start)
+    BackslashKind.Escape(style, value.toInt)
 
   private def parseBackslashLowerZ(): BackslashKind =
     if !featureSet.escape.hasBackslashEnd then return parseBackslashUnknown()
@@ -2720,21 +2901,20 @@ private[parser] final class Parser(
 
     next()
     expect('-', "Invalid backslash escape")
-    val textStart = offset
     val value = parseMetaControlTarget()
-    escape(EscapeStyle.ControlDash, metaControlValue(value), textStart)
+    BackslashKind.Escape(EscapeStyle.ControlDash, metaControlValue(value))
 
   private def parseBackslashUpperD(): BackslashKind =
     next()
     BackslashKind.EscapeClass(EscapeClassKind.NonDigit)
 
-  private def parseBackslashUpperE(): BackslashKind =
+  private def parseBackslashUpperE(): BackslashKind | CaseCommandKind =
     if !featureSet.escape.hasBackslashQuoteCommand || featureSet.escape.readsUnpairedQuoteEndAsLetter then
       return parseBackslashUnknown()
     assert(featureSet.escape.allowsUnpairedQuoteEnd, "Invalid backslash escape")
 
     next()
-    BackslashKind.CaseCommand(CaseCommandKind.EndCaseCommand)
+    CaseCommandKind.EndCaseCommand
 
   private def parseBackslashUpperG(): BackslashKind =
     if !featureSet.escape.hasBackslashStickyAssert then return parseBackslashUnknown()
@@ -2782,9 +2962,8 @@ private[parser] final class Parser(
 
     next()
     expect('-', "Invalid backslash escape")
-    val textStart = offset
     val value = parseMetaControlTarget()
-    escape(EscapeStyle.Meta, value | 0x80, textStart)
+    BackslashKind.Escape(EscapeStyle.Meta, value | 0x80)
 
   private def parseBackslashUpperN(): BackslashKind =
     if !(featureSet.escape.hasBackslashNonNewline || featureSet.escape.hasBackslashCharName || featureSet.escape.hasBackslashCharNameHex)
@@ -2792,12 +2971,10 @@ private[parser] final class Parser(
     if featureSet.escape.fallsBackBrokenBackslashToLiteral then return parseBackslashCharNameOrLetter()
 
     next()
-    val textStart = offset
     skipConstructComment()
 
-    val isCharName =
-      !isEnd && currentChar == '{' && !(featureSet.escape.hasBackslashNonNewline && isCurlyQuantifierAhead)
-    if !isCharName then
+    val isQuantifier = featureSet.escape.hasBackslashNonNewline && Parser.isCurlyQuantifier(source, offset)
+    if isEnd || currentChar != '{' || isQuantifier then
       assert(featureSet.escape.hasBackslashNonNewline, "Invalid backslash escape")
       return BackslashKind.EscapeClass(EscapeClassKind.NonNewline)
 
@@ -2807,7 +2984,7 @@ private[parser] final class Parser(
       assert(isHexDigit, "Invalid backslash escape")
       val value = validateCodePoint(parseHexDigits(Int.MaxValue), start)
       expect('}', "Invalid backslash escape")
-      return escape(EscapeStyle.NamedHex, value, textStart)
+      return BackslashKind.Escape(EscapeStyle.NamedHex, value)
 
     assert(featureSet.escape.hasBackslashCharName, "Invalid backslash escape")
     val start = offset
@@ -2836,20 +3013,13 @@ private[parser] final class Parser(
     reset(save)
     BackslashKind.Unknown('N')
 
-  private def isCurlyQuantifierAhead: Boolean =
-    val end = source.indexOf('}', offset)
-    end > 0 && {
-      val body = source.slice(offset + 1, end)
-      body.exists(_.isDigit) && body.forall(c => c.isDigit || c == ',' || c == ' ' || c == '\t')
-    }
-
   private def parseBackslashUpperP(): BackslashKind = parseBackslashProperty(invert = true)
 
-  private def parseBackslashUpperQ(): BackslashKind =
+  private def parseBackslashUpperQ(): BackslashKind | CaseCommandKind =
     if !featureSet.escape.hasBackslashQuoteCommand then return parseBackslashUnknown()
 
     next()
-    BackslashKind.CaseCommand(CaseCommandKind.QuoteCommand)
+    CaseCommandKind.QuoteCommand
 
   private def parseBackslashUpperR(): BackslashKind =
     if !featureSet.escape.hasBackslashGeneralNewline then return parseBackslashUnknown()
@@ -2869,11 +3039,10 @@ private[parser] final class Parser(
 
     val save = offset
     next()
-    val textStart = offset
 
     assert(hasHexDigitsAhead(8), "Invalid backslash escape")
 
-    escape(EscapeStyle.UnicodeHex8, validateCodePoint(parseHexDigits(8), save), textStart)
+    BackslashKind.Escape(EscapeStyle.UnicodeHex8, validateCodePoint(parseHexDigits(8), save))
 
   private def parseBackslashUpperV(): BackslashKind =
     if !featureSet.escape.hasBackslashVerticalSpace then return parseBackslashUnknown()
@@ -2913,7 +3082,7 @@ private[parser] final class Parser(
     val start = offset
     val value = parseOctalDigits(size)
     if value > 0xff && !featureSet.escape.allowsOctalAbove0377 then fail("Octal escape value too large", start)
-    escape(EscapeStyle.BareOctal, value, start)
+    BackslashKind.Escape(EscapeStyle.BareOctal, value)
 
   private def parseBackslashZeroOctal(): BackslashKind =
     val start = offset
@@ -2922,13 +3091,12 @@ private[parser] final class Parser(
       val value = parseTraitsNumber(8, 4)
       // Boost.Regex's `char` is signed, so `\0200` is an error.
       if featureSet.escape.readsCharAsSigned && value > 0x7f then fail("Octal escape value too large", start)
-      return escape(EscapeStyle.BareOctal, value.toInt, start + 1)
+      return BackslashKind.Escape(EscapeStyle.BareOctal, value.toInt)
     next()
-    val textStart = offset
     skipEscapeComment()
     assert(isOctalDigit, "Invalid octal escape")
     val size = if currentChar <= '3' then 3 else 2
-    escape(EscapeStyle.BareOctal, parseOctalDigits(size), textStart)
+    BackslashKind.Escape(EscapeStyle.BareOctal, parseOctalDigits(size))
 
   /** Parses Boost.Regex's `\\<` and `\\>`, the start and the end of a word, or the character in the other dialects. */
   private def parseBackslashAngle(): BackslashKind =
@@ -3084,7 +3252,7 @@ private[parser] final class Parser(
     then return
     fail("Invalid backslash escape")
 
-  private def parseClass(stack: mutable.Stack[Node]): Unit = protectContext:
+  private def parseClass(stack: mutable.Stack[Parsed[NodeData]]): Unit = protectContext:
     boundary:
       context = context.copy(inClass = true)
 
@@ -3092,15 +3260,14 @@ private[parser] final class Parser(
 
       if featureSet.charClass.hasClassPOSIXWordBoundary && (startWith("[[:<:]]") || startWith("[[:>:]]")) then
         val name = source.slice(start + 3, start + 4)
-        val end = offset
-        val item = ClassItem(ClassItemData.ClassPOSIX(false, name), SourceLocation(start + 1, end - 1))
-        stack.push(Node(NodeData.Class(false, item), SourceLocation(start, end)))
+        val item = node(start + 1, offset - 1)(ClassItemData.ClassPOSIX(false, name)(_))
+        pushClass(stack, start, invert = false, item)
         boundary.break()
 
       if featureSet.charClass.hasICUClass then
         next()
         val (invert, item) = nest(start)(parseICUClassBody())
-        stack.push(Node(NodeData.Class(invert, item), SourceLocation(start, offset)))
+        pushClass(stack, start, invert, item)
         boundary.break()
 
       next()
@@ -3111,7 +3278,7 @@ private[parser] final class Parser(
         val invert = startWith("^")
         val item = nest(start)(parsePythonRegexClassItem())
         expect(']', "Unclosed ']'")
-        stack.push(Node(NodeData.Class(invert, item), SourceLocation(start, offset)))
+        pushClass(stack, start, invert, item)
         boundary.break()
 
       if featureSet.charClass.rejectsClassPOSIXOutsideClass then
@@ -3127,20 +3294,27 @@ private[parser] final class Parser(
 
       val item = nest(start)(parseClassItem(!allowsClassEmpty(invert)))
       expect(']', "Unclosed ']'")
-      validateNegatedClassSet(invert, item, start)
+      validateNegatedClassSet(invert, item.green, start)
+      pushClass(stack, start, invert, item)
 
-      val end = offset
-      stack.push(Node(NodeData.Class(invert, item), SourceLocation(start, end)))
+  /** Pushes the class from `start` to here. */
+  private def pushClass(
+      stack: mutable.Stack[Parsed[NodeData]],
+      start: Int,
+      invert: Boolean,
+      item: Parsed[ClassItemData]
+  ): Unit =
+    stack.push(node(start, children = Seq(item))(NodeData.Class(invert, item.green)(_)))
 
   /** Tests whether a class, which `invert` tells is negated, may be empty (e.g. `[^]` of .NET's `e`). */
   private def allowsClassEmpty(invert: Boolean): Boolean =
     featureSet.charClass.allowsClassEmpty || invert && featureSet.charClass.allowsNegatedClassEmpty
 
-  private def parseClassItem(first: Boolean): ClassItem =
+  private def parseClassItem(first: Boolean): Parsed[ClassItemData] =
     val start = offset
 
     var item = parseClassItemUnion(first)
-    val operands = Seq.newBuilder[ClassItem]
+    val operands = Seq.newBuilder[ClassItemData]
     val operators = mutable.Set.empty[String]
     val savedDepth = depth
 
@@ -3154,21 +3328,19 @@ private[parser] final class Parser(
         if featureSet.charClass.validatesClassSetSyntax then
           assert(isEnd || currentChar != '&', "Invalid class set character")
         val right = parseClassItemUnion(false)
-        val end = offset
         if !featureSet.charClass.allowsEmptyClassIntersection then
-          assert(!(isEmptyClassItem(item) && isEmptyClassItem(right)), "Invalid class set operation", start)
-        operands.addOne(item).addOne(right)
+          assert(!(isEmptyClassItem(item.green) && isEmptyClassItem(right.green)), "Invalid class set operation", start)
+        operands.addOne(item.green).addOne(right.green)
         operators.add("&&")
-        item = ClassItem(ClassItemData.ClassIntersection(item, right), SourceLocation(start, end))
+        item = node(start, children = Seq(item, right))(ClassItemData.ClassIntersection(item.green, right.green)(_))
 
       if featureSet.charClass.allowsClassDiff && startWith("--") then
         continue = true
         enter(offset - 2)
         val right = parseClassItemUnion(false)
-        val end = offset
-        operands.addOne(item).addOne(right)
+        operands.addOne(item.green).addOne(right.green)
         operators.add("--")
-        item = ClassItem(ClassItemData.ClassDiff(item, right), SourceLocation(start, end))
+        item = node(start, children = Seq(item, right))(ClassItemData.ClassDiff(item.green, right.green)(_))
 
       if featureSet.charClass.hasClassSubtraction && startWith("-[") then
         val nestStart = offset - 1
@@ -3176,9 +3348,9 @@ private[parser] final class Parser(
         if invert then next()
         val inner = nest(nestStart)(parseClassItem(!allowsClassEmpty(invert)))
         expect(']', "Unclosed ']'")
-        val nested = ClassItem(ClassItemData.ClassNest(invert, inner), SourceLocation(nestStart, offset))
+        val nested = node(nestStart, children = Seq(inner))(ClassItemData.ClassNest(invert, inner.green)(_))
         assert(isEnd || currentChar == ']', "Class subtraction must be last")
-        item = ClassItem(ClassItemData.ClassDiff(item, nested), SourceLocation(start, offset))
+        item = node(start, children = Seq(item, nested))(ClassItemData.ClassDiff(item.green, nested.green)(_))
 
     depth = savedDepth
 
@@ -3192,13 +3364,6 @@ private[parser] final class Parser(
   private def skipClassComment(): Unit =
     if context.skipsComment && featureSet.comment.skipsCommentInClass then skipComment()
     else if context.verboseMore then skipBlank()
-
-  /** Parses the text that [[skipClassComment]] skips as a blank item, if any. */
-  private def parseClassBlank(): Option[ClassItem] =
-    val start = offset
-    skipClassComment()
-    Option.when(offset > start):
-      ClassItem(ClassItemData.ClassBlank(sliceSource(start, offset)), SourceLocation(start, offset))
 
   /** Reads `&&`, between which Java skips whitespace and comments (e.g. `[a& &b]`). */
   private def startWithClassIntersection(): Boolean =
@@ -3218,11 +3383,13 @@ private[parser] final class Parser(
     reset(save)
     found
 
-  private def isEmptyClassItem(item: ClassItem): Boolean =
-    item.data == ClassItemData.ClassUnion(Seq.empty) || isClassBlank(item) || isEmptyClassQuote(item)
+  private def isEmptyClassItem(item: ClassItemData): Boolean =
+    item match
+      case ClassItemData.ClassUnion(items) => items.isEmpty
+      case _                               => false
 
-  private def isClassSetOperand(item: ClassItem): Boolean =
-    item.data match
+  private def isClassSetOperand(item: ClassItemData): Boolean =
+    item match
       case ClassItemData.ClassUnion(_) | ClassItemData.ClassRange(_, _) => false
       case _                                                            => true
 
@@ -3230,8 +3397,8 @@ private[parser] final class Parser(
     *
     * Properties of strings are checked on building IR, where Unicode properties are resolved.
     */
-  private def mayContainStrings(item: ClassItem): Boolean =
-    item.data match
+  private def mayContainStrings(item: ClassItemData): Boolean =
+    item match
       case ClassItemData.ClassUnion(items)              => items.exists(mayContainStrings)
       case ClassItemData.ClassIntersection(left, right) => mayContainStrings(left) && mayContainStrings(right)
       case ClassItemData.ClassDiff(left, _)             => mayContainStrings(left)
@@ -3239,27 +3406,49 @@ private[parser] final class Parser(
       case ClassItemData.ClassBackslashClass(EscapeClassKind.QuoteSet(strings)) => strings.exists(_.size != 1)
       case _                                                                    => false
 
-  private def validateNegatedClassSet(invert: Boolean, item: ClassItem, start: Int): Unit =
+  private def validateNegatedClassSet(invert: Boolean, item: ClassItemData, start: Int): Unit =
     if featureSet.charClass.validatesClassSetSyntax && invert then
       assert(!mayContainStrings(item), "Negated class may contain strings", start)
 
-  private def parseClassItemUnion(first: Boolean): ClassItem =
+  private def parseClassItemUnion(first: Boolean): Parsed[ClassItemData] =
     val start = offset
-    val seq = mutable.ListBuffer.empty[ClassItem]
+    val seq = mutable.ListBuffer.empty[Parsed[ClassItemData]]
 
     // A `]` after only blanks, empty quotes and `\E` is still the first character (e.g. `[\E]]` in PCRE).
-    var empty = true
-
-    seq.addAll(parseClassBlank())
-    while (first && empty && !isEnd && currentChar == ']') || !isClassItemStop(start) do
+    skipClassComment()
+    while (first && seq.isEmpty && !isEnd && currentChar == ']') || !isClassItemStop(start) do
       parseClassItemAtom(seq, start)
-      if empty then empty = seq.forall(item => isClassBlank(item) || isSkippableInClassRange(item))
-      seq.addAll(parseClassBlank())
+      skipClassComment()
 
-    val end = offset
-    val items = seq.toSeq
-    if items.size == 1 then return items.head
-    ClassItem(ClassItemData.ClassUnion(items), SourceLocation(start, end))
+    row(seq.toIndexedSeq, start)(ClassItemData.ClassUnion(_)(_))
+
+  /** Adds the items of the part to the items of a union. */
+  private def addClassPart(items: mutable.Growable[Parsed[ClassItemData]], part: ClassPart): Unit =
+    part match
+      case quote: Quote                => items.addAll(quote.literals)
+      case list: ClassList             => items.addOne(classListNode(list))
+      case chain: RangeChain           => items.addOne(rangeChainNode(chain))
+      case item: Parsed[ClassItemData] => items.addOne(item)
+
+  private def classListNode(list: ClassList): Parsed[ClassItemData] =
+    val items = list.items.map:
+      case chain: RangeChain           => rangeChainNode(chain)
+      case item: Parsed[ClassItemData] => item
+    val greens = items.map(_.green).toIndexedSeq
+    node(list.start, list.end, items):
+      if list.isUnicodeList then ClassItemData.ClassUnicodeList(greens)(_) else ClassItemData.ClassExpansion(greens)(_)
+
+  private def rangeChainNode(chain: RangeChain): Parsed[ClassItemData] =
+    node(chain.start, chain.end, chain.values):
+      chain.values.map(_.green).toIndexedSeq match
+        case IndexedSeq(begin, end) => ClassItemData.ClassRange(begin, end)(_)
+        case values                 => ClassItemData.ClassRangeChain(values)(_)
+
+  /** Tests whether the part is an empty quote or a lone `\E`, which a range skips (e.g. `[a\Q\E-z]` is `[a-z]`). */
+  private def isEmptyQuote(part: ClassPart): Boolean =
+    part match
+      case quote: Quote => quote.literals.isEmpty
+      case _            => false
 
   private def isClassItemStop(start: Int): Boolean =
     isEnd ||
@@ -3268,22 +3457,25 @@ private[parser] final class Parser(
       featureSet.charClass.allowsClassDiff && source.startsWith("--", offset) ||
       featureSet.charClass.hasClassSubtraction && start != offset && source.startsWith("-[", offset)
 
-  private def parseClassItemAtom(seq: mutable.Builder[ClassItem, Seq[ClassItem]], unionStart: Int): Unit =
+  private def parseClassItemAtom(seq: mutable.Growable[Parsed[ClassItemData]], unionStart: Int): Unit =
     val start = offset
-    val item = parseClassItemNonRange()
-    if isSkippableInClassRange(item) then seq.addOne(item)
-    else parseClassRange(seq, unionStart, start, item)
+    val part = parseClassItemNonRange()
+    if !isEmptyQuote(part) then parseClassRange(seq, unionStart, start, part)
 
-  /** Parses a range from the item if `-` follows it, and adds the items to the union. */
+  /** Parses a range from the part if `-` follows it, and adds the items to the union.
+    *
+    * Java and PCRE read the literals of a quote as unquoted for a range (e.g. `[\Qab\E-c]` is `[ab-c]`).
+    */
   private def parseClassRange(
-      seq: mutable.Builder[ClassItem, Seq[ClassItem]],
+      seq: mutable.Growable[Parsed[ClassItemData]],
       unionStart: Int,
       start: Int,
-      item: ClassItem
+      part: ClassPart
   ): Unit =
-    val skippedBeforeHyphen = parseClassBlank().toSeq ++ parseClassItemsSkippableInRange(unionStart)
+    skipClassComment()
+    skipEmptyQuotesInClassRange(unionStart)
     if isClassItemStop(unionStart) || currentChar != '-' then
-      seq.addOne(item).addAll(skippedBeforeHyphen)
+      addClassPart(seq, part)
       return
 
     val save = offset
@@ -3293,128 +3485,201 @@ private[parser] final class Parser(
     if context.verboseMore then skipBlank()
     if isClassItemStop(unionStart) then
       reset(save)
-      seq.addOne(item).addAll(skippedBeforeHyphen)
+      addClassPart(seq, part)
       return
-
-    val (beforeBegin, begin) = (quotedValue(item), classRangeItems(item)) match
-      case (Some(value), _)                      => (Seq.empty, value)
-      case (None, Some(items)) if items.nonEmpty => (items.init, items.last)
-      case _                                     => (Seq.empty, item)
 
     skipClassComment()
-    var endItem = parseClassItemNonRange(rangeEnd = true)
-    val skippedAfterHyphen = mutable.ListBuffer.empty[ClassItem]
-    while isSkippableInClassRange(endItem) && !isClassItemStop(unionStart) do
-      skippedAfterHyphen.addOne(endItem)
+    var endPart = parseClassItemNonRange(rangeEnd = true)
+    while isEmptyQuote(endPart) && !isClassItemStop(unionStart) do
       skipClassComment()
-      endItem = parseClassItemNonRange(rangeEnd = true)
-    if isSkippableInClassRange(endItem) then
+      endPart = parseClassItemNonRange(rangeEnd = true)
+    if isEmptyQuote(endPart) then
       reset(save)
-      seq.addOne(item).addAll(skippedBeforeHyphen)
+      addClassPart(seq, part)
       return
 
-    val (end, afterEnd) = (quotedValue(endItem), classRangeItems(endItem)) match
-      case (Some(value), _)                      => (value, Seq.empty)
-      case (None, Some(items)) if items.nonEmpty => (items.head, items.tail)
-      case _                                     => (endItem, Seq.empty)
+    (classRangeEnd(part, last = true), classRangeEnd(endPart, last = false)) match
+      case (begin: ClassItemData.ClassValue, end: ClassItemData.ClassValue) =>
+        val (beforeBegin, left) = part match
+          case quote: Quote => (quote.literals.init, quote.literals.last)
+          case part         => (Seq.empty, part)
+        val (right, afterEnd) = endPart match
+          case quote: Quote => (quote.literals.head, quote.literals.tail)
+          case endPart      => (endPart, Seq.empty)
+        val beginStart = left match
+          case chain: RangeChain           => chain.values.last.start
+          case item: Parsed[ClassItemData] => item.start
+          case _                           => start
+        assert(classUnits(begin).last <= classUnits(end).head, "Out of order class range", beginStart)
 
-    (begin, end) match
-      case (begin: ClassItem.Value, end: ClassItem.Value) =>
-        assert(begin.data.value <= end.data.value, "Out of order class range", begin.loc.start)
-        val range = ClassItem(ClassItemData.ClassRange(begin, end), SourceLocation(begin.loc.start, end.loc.end))
-        (item.data, endItem.data) match
-          // The last escape of Ruby's `\u{...}` at the end of a range may begin another (e.g. `B-z` of `[0-\u{41 42}-z]`).
-          case (_, _: ClassItemData.ClassUnicodeList) =>
-            val list = joinClassUnicodeLists(item, beforeBegin ++ (range +: afterEnd), endItem)
-            parseClassRange(seq, unionStart, start, list)
-          case (_: ClassItemData.ClassUnicodeList, _) =>
-            seq.addOne(joinClassUnicodeLists(item, beforeBegin :+ range, endItem))
-          case _ =>
-            seq.addAll(beforeBegin)
-            seq.addOne(range)
-            // The `\E` inside a range is kept after it, and the blanks and the empty quotes are dropped.
-            seq.addAll(
-              (skippedBeforeHyphen ++ skippedAfterHyphen).filterNot(i => isClassBlank(i) || isEmptyClassQuote(i))
-            )
-            seq.addAll(afterEnd)
-            // Boost.Regex reads a `-` after a range as a character only before `]` (e.g. `[a-c-]`, but not `[a-c-e]`).
-            if featureSet.charClass.rejectsHyphenAfterClassRange && startWith("-") then
-              assert(!isEnd && currentChar == ']', "Invalid class range")
-              reset(offset - 1)
-      case _ =>
+        seq.addAll(beforeBegin)
+        val range = joinClassRange(left, right)
+        // The rest of the end may begin another range (e.g. `x-z` of `[a-\Qbx\E-z]`).
+        if afterEnd.nonEmpty then
+          addClassPart(seq, range)
+          parseClassRange(seq, unionStart, afterEnd.head.start, Quote(afterEnd, afterEnd.head.start, afterEnd.last.end))
+        else if hasUnitAfterRange(range) then parseClassRange(seq, unionStart, start, range)
+        else
+          addClassPart(seq, range)
+          // Boost.Regex reads a `-` after a range as a character only before `]` (e.g. `[a-c-]`, but not `[a-c-e]`).
+          if featureSet.charClass.rejectsHyphenAfterClassRange && startWith("-") then
+            assert(!isEnd && currentChar == ']', "Invalid class range")
+            reset(offset - 1)
+      case (begin, end) =>
         // Boost.Regex's range of a collating element (e.g. `[a-[.c.]]`) is kept as its items, which are unsupported.
-        val isCollatingRange = Seq(begin, end).exists(_.data.isInstanceOf[ClassItemData.ClassCollatingElement])
+        val isCollatingRange = Seq(begin, end).exists(_.isInstanceOf[ClassItemData.ClassCollatingElement])
         if !isCollatingRange then
-          if !isValueClassItem(begin) then
-            if !isClassNestItem(begin) then
+          if !begin.isInstanceOf[ClassItemData.ClassValue] then
+            if !begin.isInstanceOf[ClassItemData.ClassNest] then
               assert(featureSet.charClass.allowsBrokenClassRangeBegin, "Invalid class range", start)
-          else if !isClassNestItem(end) then
+          else if !end.isInstanceOf[ClassItemData.ClassNest] then
             assert(featureSet.charClass.allowsBrokenClassRangeEnd, "Invalid class range", start)
 
-        seq.addOne(item).addAll(skippedBeforeHyphen)
+        addClassPart(seq, part)
         if featureSet.charClass.consumesBrokenClassRange || isCollatingRange then
-          seq.addOne(ClassItem.Value(ClassItemData.ClassLiteral('-'), SourceLocation(save, save + 1)))
-          seq.addAll(skippedAfterHyphen)
-          seq.addOne(endItem)
+          seq.addOne(node(save, save + 1)(ClassItemData.ClassLiteral('-')(_)))
+          addClassPart(seq, endPart)
         else reset(save)
 
-  /** Parses the empty quotes, `\E` and blanks between a range begin and its `-`, which do not break the range. */
-  private def parseClassItemsSkippableInRange(unionStart: Int): Seq[ClassItem] =
-    val items = mutable.ListBuffer.empty[ClassItem]
-    if !featureSet.escape.hasBackslashQuoteCommand then return items.toSeq
+  /** Skips the empty quotes and `\E` between a range begin and its `-`, which do not break the range. */
+  private def skipEmptyQuotesInClassRange(unionStart: Int): Unit =
+    if !featureSet.escape.hasBackslashQuoteCommand then return
     boundary:
       while !isClassItemStop(unionStart) && currentChar == '\\' do
         val save = offset
-        val item = parseClassItemNonRange()
-        if !isSkippableInClassRange(item) then
+        if !isEmptyQuote(parseClassItemNonRange()) then
           reset(save)
           boundary.break()
-        items.addOne(item)
-        items.addAll(parseClassBlank())
-    items.toSeq
+        skipClassComment()
 
-  private def isSkippableInClassRange(item: ClassItem): Boolean =
-    isEmptyClassQuote(item) || item.data.isInstanceOf[ClassItemData.ClassCaseCommand]
+  /** Returns the item at an end of a range from the part, which is the last of several items at the begin (`last`) and
+    * the first one at the end.
+    */
+  private def classRangeEnd(part: ClassPart, last: Boolean): ClassItemData =
+    val items = part match
+      case list: ClassList             => list.items
+      case quote: Quote                => quote.literals
+      case chain: RangeChain           => Seq(chain)
+      case item: Parsed[ClassItemData] => Seq(item)
+    (if last then items.last else items.head) match
+      case chain: RangeChain           => (if last then chain.values.last else chain.values.head).green
+      case item: Parsed[ClassItemData] => item.green
 
-  private def isClassBlank(item: ClassItem): Boolean =
-    item.data.isInstanceOf[ClassItemData.ClassBlank]
+  /** Returns the units of a value in a class, which are the bytes of a character of a source read by its bytes. */
+  private def classUnits(value: ClassItemData.ClassValue): Seq[Int] = value match
+    case ClassItemData.ClassLiteral(v) if isByteCharacter(v)                               => UTF8Encoding.encode(v)
+    case ClassItemData.ClassBackslashValue(BackslashKind.Unknown(v)) if isByteCharacter(v) => UTF8Encoding.encode(v)
+    case ClassItemData.ClassBackslashValue(BackslashKind.ControlBytes(_, bytes))           => bytes
+    case _                                                                                 => Seq(value.value)
 
-  /** Returns the literals of a `\\Q...\\E` class item.
+  /** Tests whether the range has a unit after its end, which may begin another range: the last escape of Ruby's
+    * `\u{...}` (e.g. `B` of `[0-\u{41 42}-z]`), or the last byte of a character (e.g. `0xA9` of `[a-é-ÿ]`).
+    */
+  private def hasUnitAfterRange(range: ClassList | RangeChain): Boolean =
+    val last = range match
+      case list: ClassList   => list.items.last
+      case chain: RangeChain => chain
+    last match
+      case chain: RangeChain => classUnits(chain.values.last.green).size > 1
+      case _                 => true
+
+  /** Returns the value at an end of a range from the part, which is the last literal of a quote at the begin (`last`)
+    * and the first one at the end, and the other literals of the quote.
+    */
+  private def classRangeItems(
+      part: ClassPart,
+      last: Boolean
+  ): (Seq[Parsed[ClassItemData]], Parsed[ClassItemData.ClassValue]) =
+    part match
+      case quote: Quote =>
+        if last then (quote.literals.init, classValue(quote.literals.last))
+        else (quote.literals.tail, classValue(quote.literals.head))
+      case part => (Seq.empty, classValue(part))
+
+  /** Returns the value of a part that is checked to be a value. */
+  private def classValue(part: ClassPart): Parsed[ClassItemData.ClassValue] = part match
+    case Parsed(value: ClassItemData.ClassValue, start, end) => Parsed(value, start, end)
+    // $COVERAGE-OFF$
+    case _ => throw new IllegalStateException(s"Not a value: $part")
+    // $COVERAGE-ON$
+
+  /** Returns the range between `left` and `right`, neither of which is a quote.
     *
-    * Java and PCRE read them as unquoted for a range, so an empty `\\Q\\E` is ignored (e.g. `[a-\\Q\\Ez]` is `[a-z]`).
+    * A list at an end has the range in it (e.g. `0-A` of `[0-\u{41 42}]`, whose text is `0-\u{41`), and the last range
+    * of `left` goes on to `right` (see [[hasUnitAfterRange]]).
     */
-  private def classQuoteLiterals(item: ClassItem): Option[Seq[ClassItem]] =
-    item.data match
-      case ClassItemData.ClassCaseRegion(_, parts, _) => Some(parts.map(_.value))
-      case _                                          => None
+  private def joinClassRange(left: ClassPart, right: ClassPart): ClassList | RangeChain =
+    def items(part: ClassPart): Vector[Parsed[ClassItemData] | RangeChain] = part match
+      case list: ClassList   => list.items
+      case chain: RangeChain => Vector(chain)
+      case part              => Vector(classValue(part))
 
-  /** Returns the items that a range takes an end from: the literals of a quote, or the items of Ruby's `\u{...}`, which
-    * Ruby expands before reading the class (e.g. `[\u{41 42}-z]` is `[\x41\x42-z]`).
-    */
-  private def classRangeItems(item: ClassItem): Option[Seq[ClassItem]] = item.data match
-    case ClassItemData.ClassUnicodeList(items, _) => Some(items)
-    case _                                        => classQuoteLiterals(item)
-
-  /** Returns Ruby's `\u{...}` of the items made of a range between `left` and `right`, one of which is a list at least.
-    */
-  private def joinClassUnicodeLists(left: ClassItem, items: Seq[ClassItem], right: ClassItem): ClassItem =
-    val texts = Seq(left.data, right.data).collect:
-      case ClassItemData.ClassUnicodeList(items, written) => written.getOrElse(PlainText.classUnicodeList(items))
-    val text = texts.mkString("-\\u")
-    val written = Option.when(text != PlainText.classUnicodeList(items))(text)
-    ClassItem(ClassItemData.ClassUnicodeList(items, written), SourceLocation(items.head.loc.start, items.last.loc.end))
-
-  /** Returns the value of a quote of one character, with the quote as its form at an end of a range (e.g. `\Qa\E`). */
-  private def quotedValue(item: ClassItem): Option[ClassItem.Value] = item.data match
-    case ClassItemData.ClassCaseRegion(kind, Seq(CasePart(value: ClassItem.Value, Some(written))), end) =>
-      Some(value.copy(loc = item.loc, caseForm = Some(CaseForm(kind, written, end))))
-    case _ => None
-
-  private def isEmptyClassQuote(item: ClassItem): Boolean =
-    classQuoteLiterals(item).exists(_.isEmpty)
+    val (begins, ends) = (items(left), items(right))
+    val beginValues = begins.last match
+      case chain: RangeChain           => chain.values
+      case item: Parsed[ClassItemData] => Vector(classValue(item))
+    val chain = RangeChain(beginValues :+ classValue(ends.head))
+    val lists = Seq(left, right).collect { case list: ClassList => list }
+    if lists.isEmpty then chain
+    else
+      val start = left match
+        case list: ClassList => list.start
+        case _               => chain.start
+      val end = right match
+        case list: ClassList => list.end
+        case _               => chain.end
+      ClassList(begins.init ++ (chain +: ends.tail), lists.exists(_.isUnicodeList), start, end)
 
   /** Parses an item of a class but a range, where `rangeEnd` tells whether it is the end of a range. */
-  private def parseClassItemNonRange(rangeEnd: Boolean = false): ClassItem =
+  private def parseClassItemNonRange(rangeEnd: Boolean = false): ClassPart =
+    val start = offset
+    val part = parseClassPart(rangeEnd)
+    // A delimiter and a blank do not join the escape before them (e.g. `-` of `[\c\Q-\Ez]`, which is `[\c\-z]`).
+    def isJoined(endsRange: Boolean): Boolean = isSplitCharacter && (currentChar match
+      case ']'        => false
+      case '-'        => endsRange || !isClassRangeAhead
+      case ' ' | '\t' => !context.verboseMore
+      case _          => true)
+
+    if !isJoined(rangeEnd) then return part
+
+    val pos = offset
+    val values = Vector.newBuilder[ClassItemData.ClassValue]
+    values.addAll(splitClassValues(part, pos))
+    values.addAll(splitClassValues(parseClassPart(rangeEnd), pos))
+    // Only the first value ends the range, so a `-` after another one may begin a range.
+    while isJoined(endsRange = false) do values.addAll(splitClassValues(parseClassPart(rangeEnd), pos))
+    // The characters have no source of their own, so they are empty after the character that they come from.
+    val items = values
+      .result()
+      .map: value =>
+        node(offset, offset): text =>
+          value match
+            case ClassItemData.ClassLiteral(v)           => ClassItemData.ClassLiteral(v)(text)
+            case ClassItemData.ClassBackslashValue(kind) => ClassItemData.ClassBackslashValue(kind)(text)
+    ClassList(items, isUnicodeList = false, start, offset)
+
+  /** Tests whether the `-` here makes a range with a value after it (e.g. in `[+-z]`, but not in `[+-\d]`). */
+  private def isClassRangeAhead: Boolean =
+    val save = offset
+    next()
+    if context.verboseMore then skipBlank()
+    val isRange =
+      !isEnd && currentChar != ']' &&
+        classRangeEnd(parseClassPart(rangeEnd = true), last = false).isInstanceOf[ClassItemData.ClassValue]
+    reset(save)
+    isRange
+
+  /** Returns the values of a part that a character that Perl's lexer makes several of, first split at `pos`, is in. */
+  private def splitClassValues(part: ClassPart, pos: Int): Seq[ClassItemData.ClassValue] =
+    val items = part match
+      case list: ClassList => list.items
+      case part            => Seq(part)
+    items.map:
+      case Parsed(value: ClassItemData.ClassValue, _, _) if classUnits(value).size == 1 => value
+      case _ => throw new SplitCharacterException(pos)
+
+  private def parseClassPart(rangeEnd: Boolean): ClassPart =
     val start = offset
 
     if featureSet.charClass.allowsClassPOSIX && currentChar == '[' then
@@ -3430,9 +3695,8 @@ private[parser] final class Parser(
       if invert then next()
       val item = nest(start)(parseClassItem(!allowsClassEmpty(invert)))
       expect(']', "Unclosed ']'")
-      validateNegatedClassSet(invert, item, start)
-      val end = offset
-      return ClassItem(ClassItemData.ClassNest(invert, item), SourceLocation(start, end))
+      validateNegatedClassSet(invert, item.green, start)
+      return node(start, children = Seq(item))(ClassItemData.ClassNest(invert, item.green)(_))
 
     if currentChar == '\\' then
       return if featureSet.charClass.readsClassBackslashByLetter then parseBoostRegexClassBackslash(start, rangeEnd)
@@ -3445,13 +3709,13 @@ private[parser] final class Parser(
     * It is a class of its letter (e.g. `\\d` and `\\L`), but the letter itself at the end of a range (e.g. `[a-\\d]` is
     * `[a-d]`), or a character (e.g. `\\v` is VT, and `\\p` is `p`).
     */
-  private def parseBoostRegexClassBackslash(start: Int, rangeEnd: Boolean): ClassItem =
+  private def parseBoostRegexClassBackslash(start: Int, rangeEnd: Boolean): Parsed[ClassItemData] =
     next()
     assert(!isEnd, "Invalid backslash escape", start)
     BoostRegexClassEscapes.get(currentChar).filter(_ => !rangeEnd) match
       case Some(kind) =>
         next()
-        ClassItem(ClassItemData.ClassBackslashClass(kind), SourceLocation(start, offset))
+        leaf(start)(ClassItemData.ClassBackslashClass(kind)(_))
       case None =>
         val backslash = (currentChar: @switch) match
           case 'v' =>
@@ -3462,10 +3726,8 @@ private[parser] final class Parser(
             parseBackslashKind()
           case _ => parseBackslashUnknown()
         backslash match
-          case kind: BackslashKind.BackslashValue =>
-            ClassItem.Value(ClassItemData.ClassBackslashValue(kind), SourceLocation(start, offset))
-          case BackslashKind.EscapeClass(kind) =>
-            ClassItem(ClassItemData.ClassBackslashClass(kind), SourceLocation(start, offset))
+          case kind: BackslashKind.BackslashValue => leaf(start)(ClassItemData.ClassBackslashValue(kind)(_))
+          case BackslashKind.EscapeClass(kind)    => leaf(start)(ClassItemData.ClassBackslashClass(kind)(_))
           // The escapes of the characters above are values or `\\N{...}`.
           // $COVERAGE-OFF$
           case kind => throw new IllegalStateException(s"Unexpected escape in a class: $kind")
@@ -3494,7 +3756,7 @@ private[parser] final class Parser(
     * The name of `[:name:]` is looked up by the IR builder (e.g. `[:Lu:]` of `u32regex`), and an unclosed one is an
     * error (e.g. `[[:alpha]]`).
     */
-  private def parseBoostRegexClassBracket(): Option[ClassItem] =
+  private def parseBoostRegexClassBracket(): Option[Parsed[ClassItemData]] =
     val start = offset
     val terminator = source
       .lift(offset + 1)
@@ -3508,144 +3770,154 @@ private[parser] final class Parser(
       val name = sliceSource(nameStart, offset)
       expect(t, "Unclosed ']'")
       expect(']', "Unclosed ']'")
-      val data = t match
+      val make: Text => ClassItemData = t match
         case ':' =>
           val invert = name.startsWith("^")
-          ClassItemData.ClassPOSIX(invert, if invert then name.drop(1) else name)
-        case '.' => ClassItemData.ClassCollatingElement(name)
-        case _   => ClassItemData.ClassEquivalence(name)
-      ClassItem(data, SourceLocation(start, offset))
+          ClassItemData.ClassPOSIX(invert, if invert then name.drop(1) else name)(_)
+        case '.' => ClassItemData.ClassCollatingElement(name)(_)
+        case _   => ClassItemData.ClassEquivalence(name)(_)
+      leaf(start)(make)
 
   /** Parses an escape in a class, whose backslash is at `start`. */
-  private def parseClassBackslash(start: Int): ClassItem =
+  private def parseClassBackslash(start: Int): ClassPart =
     next()
     if isLiteralBackslashInClass then
       val kind = BackslashKind.Unknown(currentChar.toInt)
       next()
-      return ClassItem.Value(ClassItemData.ClassBackslashValue(kind), SourceLocation(start, offset))
+      return leaf(start)(ClassItemData.ClassBackslashValue(kind)(_))
     val backslash = parseBackslashKind()
-    val end = offset
     pendingUnicodeList match
-      case Some(PendingUnicodeList(values, written)) =>
+      case Some(values) =>
         pendingUnicodeList = None
-        val items = values.map: value =>
+        val items = values.map: (value, valueStart, valueEnd) =>
           val escape = BackslashKind.Escape(EscapeStyle.UnicodeBracket, value)
-          ClassItem.Value(ClassItemData.ClassBackslashValue(escape), SourceLocation(start, end))
-        return ClassItem(ClassItemData.ClassUnicodeList(items, written), SourceLocation(start, end))
+          node(valueStart, valueEnd)(ClassItemData.ClassBackslashValue(escape)(_))
+        return ClassList(items.toVector, isUnicodeList = true, start, offset)
       case None => ()
     backslash match
-      case kind: BackslashKind.BackslashValue =>
-        ClassItem.Value(ClassItemData.ClassBackslashValue(kind), SourceLocation(start, end))
+      case kind: BackslashKind.BackslashValue => leaf(start)(ClassItemData.ClassBackslashValue(kind)(_))
       case BackslashKind.EscapeClass(
             EscapeClassKind.GeneralNewline | EscapeClassKind.GraphemeCluster | EscapeClassKind.NonNewline
           ) =>
         fail("Invalid escape sequence", start)
-      case BackslashKind.EscapeClass(klass) =>
-        ClassItem(ClassItemData.ClassBackslashClass(klass), SourceLocation(start, end))
-      case BackslashKind.CaseCommand(CaseCommandKind.QuoteCommand) =>
-        parseClassQuote(start)
-      case BackslashKind.CaseCommand(kind) =>
-        ClassItem(ClassItemData.ClassCaseCommand(kind), SourceLocation(start, end))
+      case BackslashKind.EscapeClass(klass) => leaf(start)(ClassItemData.ClassBackslashClass(klass)(_))
+      case CaseCommandKind.QuoteCommand     => parseClassQuote(start)
+      case kind: CaseCommandKind            =>
+        addTrivia(start, Trivia.CaseCommand(kind, _))
+        Quote(Seq.empty, start, offset)
       case _ =>
         fail("Invalid escape sequence", start)
+
+  /** Returns the item of a part that is one item, which a character that Perl's lexer does not expand is. */
+  private def classItem(part: ClassPart): Parsed[ClassItemData] =
+    part match
+      case item: Parsed[ClassItemData] => item
+      // $COVERAGE-OFF$
+      case _ => throw new IllegalStateException(s"Not an item: $part")
+    // $COVERAGE-ON$
 
   /** Parses the items of python-regex's class after `[` and `^`, following `parse_set` of `_regex_core.py`.
     *
     * `V1` has the set operators, whose precedence is `||` < `~~` < `&&` < `--` < an implicit union, and nested classes.
     */
-  private def parsePythonRegexClassItem(): ClassItem =
+  private def parsePythonRegexClassItem(): Parsed[ClassItemData] =
     if featureSet.charClass.hasClassSetOperator then parsePythonRegexClassUnion()
     else parsePythonRegexClassImplicitUnion()
 
-  private def parsePythonRegexClassUnion(): ClassItem =
-    parsePythonRegexClassOperation("||", parsePythonRegexClassSymmetricDiff, ClassItemData.ClassExplicitUnion(_, _))
+  private def parsePythonRegexClassUnion(): Parsed[ClassItemData] =
+    parsePythonRegexClassOperation("||", parsePythonRegexClassSymmetricDiff, ClassItemData.ClassExplicitUnion(_, _)(_))
 
-  private def parsePythonRegexClassSymmetricDiff(): ClassItem =
-    parsePythonRegexClassOperation("~~", parsePythonRegexClassIntersection, ClassItemData.ClassSymmetricDiff(_, _))
+  private def parsePythonRegexClassSymmetricDiff(): Parsed[ClassItemData] =
+    parsePythonRegexClassOperation("~~", parsePythonRegexClassIntersection, ClassItemData.ClassSymmetricDiff(_, _)(_))
 
-  private def parsePythonRegexClassIntersection(): ClassItem =
-    parsePythonRegexClassOperation("&&", parsePythonRegexClassDiff, ClassItemData.ClassIntersection(_, _))
+  private def parsePythonRegexClassIntersection(): Parsed[ClassItemData] =
+    parsePythonRegexClassOperation("&&", parsePythonRegexClassDiff, ClassItemData.ClassIntersection(_, _)(_))
 
-  private def parsePythonRegexClassDiff(): ClassItem =
-    parsePythonRegexClassOperation("--", parsePythonRegexClassImplicitUnion, ClassItemData.ClassDiff(_, _))
+  private def parsePythonRegexClassDiff(): Parsed[ClassItemData] =
+    parsePythonRegexClassOperation("--", parsePythonRegexClassImplicitUnion, ClassItemData.ClassDiff(_, _)(_))
 
   /** Parses the operands of a left-associative operator of python-regex's class. */
   private def parsePythonRegexClassOperation(
       operator: String,
-      parseOperand: () => ClassItem,
-      build: (ClassItem, ClassItem) => ClassItemData
-  ): ClassItem =
+      parseOperand: () => Parsed[ClassItemData],
+      build: (ClassItemData, ClassItemData, Text) => ClassItemData
+  ): Parsed[ClassItemData] =
     val start = offset
     var item = parseOperand()
     while startWith(operator) do
       val right = parseOperand()
-      item = ClassItem(build(item, right), SourceLocation(start, offset))
+      val left = item
+      item = node(start, children = Seq(left, right))(build(left.green, right.green, _))
     item
 
-  private def parsePythonRegexClassImplicitUnion(): ClassItem =
+  private def parsePythonRegexClassImplicitUnion(): Parsed[ClassItemData] =
     val start = offset
     val items = mutable.ListBuffer(parsePythonRegexClassMember())
     while (isEnd || currentChar != ']') && !isPythonRegexClassOperatorAhead do
       items.addOne(parsePythonRegexClassMember())
-    if items.size == 1 then items.head
-    else ClassItem(ClassItemData.ClassUnion(items.toSeq), SourceLocation(start, offset))
+    row(items.toIndexedSeq, start)(ClassItemData.ClassUnion(_)(_))
 
   private def isPythonRegexClassOperatorAhead: Boolean =
     featureSet.charClass.hasClassSetOperator && Seq("||", "~~", "&&", "--").exists(source.startsWith(_, offset))
 
   /** Parses a member of python-regex's class, which is an item or a range of characters. */
-  private def parsePythonRegexClassMember(): ClassItem =
+  private def parsePythonRegexClassMember(): Parsed[ClassItemData] =
     val begin = parsePythonRegexClassAtom()
     val afterBegin = offset
     val beginValue = pythonRegexRangeEnd(begin) match
       case Some(value) => value
       case None        => return begin
     if !startWith("-") then return begin
-    val afterHyphen = offset
     // `V1` reads `--` after a character as the difference.
     if featureSet.charClass.hasClassSetOperator && !isEnd && currentChar == '-' then
       reset(afterBegin)
       return begin
-    val hyphen = ClassItem.Value(ClassItemData.ClassLiteral('-'), SourceLocation(afterBegin, afterHyphen))
+    val hyphen = leaf(afterBegin)(ClassItemData.ClassLiteral('-')(_))
     if !isEnd && currentChar == ']' then
-      return ClassItem(ClassItemData.ClassUnion(Seq(begin, hyphen)), SourceLocation(begin.loc.start, afterHyphen))
+      return node(begin.start, children = Seq(begin, hyphen)):
+        ClassItemData.ClassUnion(IndexedSeq(begin.green, hyphen.green))(_)
     val end = parsePythonRegexClassAtom()
     pythonRegexRangeEnd(end) match
       case Some(endValue) =>
-        assert(beginValue.data.value <= endValue.data.value, "Out of order class range", begin.loc.start)
-        ClassItem(ClassItemData.ClassRange(beginValue, endValue), SourceLocation(begin.loc.start, end.loc.end))
+        assert(beginValue.green.value <= endValue.green.value, "Out of order class range", begin.start)
+        node(begin.start, children = Seq(beginValue, endValue)):
+          ClassItemData.ClassRange(beginValue.green, endValue.green)(_)
       case None =>
-        ClassItem(ClassItemData.ClassUnion(Seq(begin, hyphen, end)), SourceLocation(begin.loc.start, end.loc.end))
+        node(begin.start, children = Seq(begin, hyphen, end)):
+          ClassItemData.ClassUnion(IndexedSeq(begin.green, hyphen.green, end.green))(_)
 
   /** Returns the value of an item of python-regex's class as an end of a range, which a nested class of one character
     * also is (e.g. `[c]` of `[a-[c]]`).
     */
-  private def pythonRegexRangeEnd(item: ClassItem): Option[ClassItem.Value] = item match
-    case value: ClassItem.Value                                                        => Some(value)
-    case ClassItem.NonValue(ClassItemData.ClassNest(false, value: ClassItem.Value), _) => Some(value)
-    case _                                                                             => None
+  private def pythonRegexRangeEnd(item: Parsed[ClassItemData]): Option[Parsed[ClassItemData.ClassValue]] =
+    item.green match
+      case value: ClassItemData.ClassValue => Some(Parsed(value, item.start, item.end))
+      // python-regex skips nothing in a class, so the value is right between the brackets.
+      case ClassItemData.ClassNest(false, value: ClassItemData.ClassValue) =>
+        Some(Parsed(value, item.start + 1, item.end - 1))
+      case _ => None
 
   /** Parses an item of python-regex's class: an escape, a POSIX class, a nested class (`V1`) or a character. */
-  private def parsePythonRegexClassAtom(): ClassItem =
+  private def parsePythonRegexClassAtom(): Parsed[ClassItemData] =
     val start = offset
-    if !isEnd && currentChar == '\\' then return parseClassBackslash(start)
+    if !isEnd && currentChar == '\\' then return classItem(parseClassBackslash(start))
 
     if startWith("[:") then
       val invert = startWith("^")
       val (name, value) = parsePythonRegexPropertyName()
       if startWith(":]") then
         val text = value.fold(name)(v => s"$name=$v")
-        return ClassItem(ClassItemData.ClassPOSIX(invert, text), SourceLocation(start, offset))
+        return leaf(start)(ClassItemData.ClassPOSIX(invert, text)(_))
       reset(start)
 
     if featureSet.charClass.hasClassSetOperator && startWith("[") then
       val invert = startWith("^")
       val item = nest(start)(parsePythonRegexClassUnion())
       expect(']', "Unclosed ']'")
-      return ClassItem(ClassItemData.ClassNest(invert, item), SourceLocation(start, offset))
+      return node(start, children = Seq(item))(ClassItemData.ClassNest(invert, item.green)(_))
 
     assert(!isEnd, "Unclosed ']'")
-    parseClassItemLiteral()
+    classItem(parseClassItemLiteral())
 
   /** Parses ICU's `\\p{...}` or `\\P{...}`, whose body is a property expression of ICU's `UnicodeSet` (e.g. `gc=L`),
     * which the IR builder resolves.
@@ -3669,7 +3941,7 @@ private[parser] final class Parser(
     * `[:name:]` is a property. The operators `--` and `&&` bind looser than an implicit union and a `-` or `&` between
     * classes (e.g. `[[a-z]-[aeiou]]`), and the ones of the same precedence go from left to right.
     */
-  private def parseICUClassBody(): (Boolean, ClassItem) =
+  private def parseICUClassBody(): (Boolean, Parsed[ClassItemData]) =
     val property = peekICUClassToken(':').flatMap: start =>
       reset(start)
       parseICUClassProperty()
@@ -3680,9 +3952,7 @@ private[parser] final class Parser(
       case None =>
         val invert = peekICUClassToken('^').isDefined
         // A `]` right after `[` or `[^` is a character.
-        val first = peekICUClassToken(']').map(start =>
-          ClassItem.Value(ClassItemData.ClassLiteral(']'), SourceLocation(start, offset))
-        )
+        val first = peekICUClassToken(']').map(start => leaf(start)(ClassItemData.ClassLiteral(']')(_)))
         val item = parseICUClassOperation(first)
         expect(']', "Unclosed ']'")
         (invert, item)
@@ -3693,15 +3963,15 @@ private[parser] final class Parser(
   private def peekICUClassToken(c: Char): Option[Int] =
     val save = offset
     readICUClassToken() match
-      case ICUClassToken.Character(item, false) if item.data.value == c => Some(item.loc.start)
-      case _                                                            =>
+      case ICUClassToken.Character(item, false) if item.green.value == c => Some(item.start)
+      case _                                                             =>
         reset(save)
         None
 
   /** Parses ICU's `[:name:]` at its first `:` up to its last `:`, or returns `None` for another class starting with `:`
     * (e.g. `[:a]`).
     */
-  private def parseICUClassProperty(): Option[ClassItem] =
+  private def parseICUClassProperty(): Option[Parsed[ClassItemData]] =
     val start = offset
     next()
     skipClassComment()
@@ -3716,22 +3986,22 @@ private[parser] final class Parser(
         if !isEnd && currentChar == ':' then
           next()
           if isEnd || currentChar != ']' then boundary.break()
-          return Some(ClassItem(ClassItemData.ClassPOSIX(invert, name.toString), SourceLocation(start, offset)))
+          return Some(leaf(start)(ClassItemData.ClassPOSIX(invert, name.toString)(_)))
     reset(start)
     None
 
   /** Parses the terms of ICU's class between `--` and `&&`, where `first` is the `]` right after `[`. */
-  private def parseICUClassOperation(first: Option[ClassItem.Value]): ClassItem =
-    val start = first.fold(offset)(_.loc.start)
+  private def parseICUClassOperation(first: Option[Parsed[ClassItemData.ClassValue]]): Parsed[ClassItemData] =
+    val start = first.fold(offset)(_.start)
     val savedDepth = depth
     var (item, operator) = parseICUClassTerm(first, ICUClassState.Start)
     while operator.isDefined do
       enter(offset - 2)
       val (right, next) = parseICUClassTerm(None, ICUClassState.Operator)
-      val data =
-        if operator.contains("--") then ClassItemData.ClassDiff(item, right)
-        else ClassItemData.ClassIntersection(item, right)
-      item = ClassItem(data, SourceLocation(start, offset))
+      val left = item
+      item = node(left.start.min(start), right.end, Seq(left, right)):
+        if operator.contains("--") then ClassItemData.ClassDiff(left.green, right.green)(_)
+        else ClassItemData.ClassIntersection(left.green, right.green)(_)
       operator = next
     depth = savedDepth
     item
@@ -3739,60 +4009,63 @@ private[parser] final class Parser(
   /** Parses a term of ICU's class up to `]` or an operator `--` or `&&`, and returns it with the operator.
     *
     * A term is items in a row, where a `-` or `&` between a class or a property and a nested class is the difference or
-    * the intersection of the items before it and the nested class. The blanks of the extended mode between the items
-    * are items, but the ones in a range are dropped.
+    * the intersection of the items before it and the nested class.
     */
-  private def parseICUClassTerm(first: Option[ClassItem.Value], initial: ICUClassState): (ClassItem, Option[String]) =
-    val start = first.fold(offset)(_.loc.start)
-    val items = mutable.ListBuffer.empty[ClassItem]
+  private def parseICUClassTerm(
+      first: Option[Parsed[ClassItemData.ClassValue]],
+      initial: ICUClassState
+  ): (Parsed[ClassItemData], Option[String]) =
+    val start = first.fold(offset)(_.start)
+    val items = mutable.ListBuffer.empty[Parsed[ClassItemData]]
     items ++= first
     var state = first.fold(initial)(ICUClassState.Literal(_))
     var operator: Option[String] = None
     var continues = true
     val savedDepth = depth
 
-    def add(item: ClassItem, after: ICUClassState): Unit =
-      items += item
+    def add(part: ClassPart, after: ICUClassState): Unit =
+      addClassPart(items, part)
       state = after
 
     def addClass(kind: EscapeClassKind, itemStart: Int, after: ICUClassState): Unit =
-      add(ClassItem(ClassItemData.ClassBackslashClass(kind), SourceLocation(itemStart, offset)), after)
+      add(leaf(itemStart)(ClassItemData.ClassBackslashClass(kind)(_)), after)
 
-    def union: ClassItem =
-      if items.size == 1 then items.head
-      else ClassItem(ClassItemData.ClassUnion(items.toSeq), SourceLocation(start, offset))
+    def union: Parsed[ClassItemData] = row(items.toIndexedSeq, start)(ClassItemData.ClassUnion(_)(_))
 
-    def addNested(nestStart: Int, operation: Option[(ClassItem, ClassItem) => ClassItemData]): Unit =
+    def addNested(
+        nestStart: Int,
+        operation: Option[(ClassItemData, ClassItemData, Text) => ClassItemData]
+    ): Unit =
       val (invert, item) = nest(nestStart)(parseICUClassBody())
-      val nested = ClassItem(ClassItemData.ClassNest(invert, item), SourceLocation(nestStart, offset))
+      val nested = node(nestStart, children = Seq(item))(ClassItemData.ClassNest(invert, item.green)(_))
       operation match
         case Some(build) =>
           enter(nestStart - 1)
           val left = union
           items.clear()
-          add(ClassItem(build(left, nested), SourceLocation(left.loc.start, offset)), ICUClassState.Set)
+          add(node(left.start, children = Seq(left, nested))(build(left.green, nested.green, _)), ICUClassState.Set)
         case None => add(nested, ICUClassState.Set)
 
     while continues do
-      items ++= parseClassBlank()
+      skipClassComment()
       val tokenStart = offset
       readICUClassToken() match
-        case ICUClassToken.End         => fail("Unclosed ']'")
-        case ICUClassToken.Quote(item) =>
-          add(item, ICUClassState.Literal(item))
+        case ICUClassToken.End          => fail("Unclosed ']'")
+        case ICUClassToken.Quote(quote) =>
+          add(quote, ICUClassState.Literal(quote))
         case ICUClassToken.Character(item, quoted) if quoted || !isICUClassSyntax(item) =>
           add(item, ICUClassState.Literal(item))
-        case ICUClassToken.Character(item, _) if item.data.value == ']' =>
-          assert(state != ICUClassState.Operator, "Invalid class set operation", item.loc.start)
-          reset(item.loc.start)
+        case ICUClassToken.Character(item, _) if item.green.value == ']' =>
+          assert(state != ICUClassState.Operator, "Invalid class set operation", item.start)
+          reset(item.start)
           continues = false
-        case ICUClassToken.Character(item, _) if item.data.value == '[' => addNested(tokenStart, None)
-        case ICUClassToken.Character(item, _)                           =>
-          val c = item.data.value.toChar
+        case ICUClassToken.Character(item, _) if item.green.value == '[' => addNested(tokenStart, None)
+        case ICUClassToken.Character(item, _)                            =>
+          val c = item.green.value.toChar
           val save = offset
           val next = readICUClassToken()
           def isNext(d: Char): Boolean = next match
-            case ICUClassToken.Character(nextItem, false) => nextItem.data.value == d
+            case ICUClassToken.Character(nextItem, false) => nextItem.green.value == d
             case _                                        => false
 
           def addCharacter(): Unit =
@@ -3806,12 +4079,15 @@ private[parser] final class Parser(
               operator = Some(s"$c$c")
               continues = false
             case ICUClassState.Set if isNext('[') =>
-              val build: (ClassItem, ClassItem) => ClassItemData =
-                if c == '-' then ClassItemData.ClassNestDiff(_, _) else ClassItemData.ClassNestIntersection(_, _)
+              val build: (ClassItemData, ClassItemData, Text) => ClassItemData =
+                if c == '-' then ClassItemData.ClassNestDiff(_, _)(_) else ClassItemData.ClassNestIntersection(_, _)(_)
               addNested(offset - 1, Some(build))
-            case ICUClassState.Literal(beginItem) if c == '-' && !isNext('[') && !isNext(']') =>
-              items.dropRightInPlace(items.reverseIterator.takeWhile(isClassBlank).size + 1)
-              val (beforeBegin, begin) = icuClassRangeEnd(beginItem, last = true)
+            case ICUClassState.Literal(beginPart) if c == '-' && !isNext('[') && !isNext(']') =>
+              val added = beginPart match
+                case quote: Quote => quote.literals.size
+                case _            => 1
+              items.dropRightInPlace(added)
+              val (beforeBegin, begin) = classRangeItems(beginPart, last = true)
               items ++= beforeBegin
               items ++= parseICUClassRange(begin, next, save)
               state = ICUClassState.Range
@@ -3837,49 +4113,36 @@ private[parser] final class Parser(
     * A range to an escape class or a property is an error (e.g. `[a-\w]`), and a range to `\N{...}` is `begin` and the
     * character of `\N{...}`, which recheck does not model.
     */
-  private def parseICUClassRange(begin: ClassItem.Value, token: ICUClassToken, start: Int): Seq[ClassItem] =
-    def range(last: ClassItem.Value): ClassItem =
-      assert(begin.data.value <= last.data.value, "Out of order class range", begin.loc.start)
-      ClassItem(ClassItemData.ClassRange(begin, last), SourceLocation(begin.loc.start, last.loc.end))
+  private def parseICUClassRange(
+      begin: Parsed[ClassItemData.ClassValue],
+      token: ICUClassToken,
+      start: Int
+  ): Seq[Parsed[ClassItemData]] =
+    def range(last: Parsed[ClassItemData.ClassValue]): Parsed[ClassItemData] =
+      assert(begin.green.value <= last.green.value, "Out of order class range", begin.start)
+      node(begin.start, last.end, Seq(begin, last))(ClassItemData.ClassRange(begin.green, last.green)(_))
 
+    // The other characters of a quote are out of the range (e.g. `[\Qab\E-c]` is `[ab-c]`), as in [[parseClassRange]].
     token match
       case ICUClassToken.Character(item, _) => Seq(range(item))
-      case ICUClassToken.Quote(item)        =>
-        val (afterEnd, end) = icuClassRangeEnd(item, last = false)
+      case ICUClassToken.Quote(quote)       =>
+        val (afterEnd, end) = classRangeItems(quote, last = false)
         range(end) +: afterEnd
       case ICUClassToken.End         => fail("Unclosed ']'")
       case ICUClassToken.Escape('N') =>
         val BackslashKind.EscapeClass(kind) = parseBackslashUpperN(): @unchecked
-        Seq(begin, ClassItem(ClassItemData.ClassBackslashClass(kind), SourceLocation(start, offset)))
+        Seq(begin, leaf(start)(ClassItemData.ClassBackslashClass(kind)(_)))
       case ICUClassToken.Escape(letter) =>
         assert(!ICUClassEscapes.contains(letter) && letter != 'p' && letter != 'P', "Invalid class range", start)
         Seq(range(parseICUClassLetter(start)))
 
-  /** Returns the value of a character or a quote of ICU's class at an end of a range, and the other characters of the
-    * quote, which are before the value at the begin (`last`) and after it at the end.
-    *
-    * A quote of one character is the value with the quote as its form (e.g. `\Qc\E` of `[a-\Qc\E]`), and the other
-    * characters of a longer quote are out of it (e.g. `[\Qab\E-c]` is `[ab-c]`), as in [[parseClassRange]].
-    */
-  private def icuClassRangeEnd(item: ClassItem, last: Boolean): (Seq[ClassItem], ClassItem.Value) =
-    quotedValue(item) match
-      case Some(value) => (Seq.empty, value)
-      case None        =>
-        val literals = classQuoteLiterals(item).getOrElse(Seq(item))
-        val (others, endItem) = if last then (literals.init, literals.last) else (literals.tail, literals.head)
-        endItem match
-          case value: ClassItem.Value => (others, value)
-          // $COVERAGE-OFF$
-          case _ => throw new IllegalStateException(s"Not a character: $endItem")
-          // $COVERAGE-ON$
-
   /** Parses the character of an escape in ICU's class that is the character itself (e.g. `\b`), whose backslash is at
     * `start`.
     */
-  private def parseICUClassLetter(start: Int): ClassItem.Value =
+  private def parseICUClassLetter(start: Int): Parsed[ClassItemData.ClassValue] =
     val value = currentCodePoint
     nextCodePoint(value)
-    ClassItem.Value(ClassItemData.ClassBackslashValue(BackslashKind.Unknown(value)), SourceLocation(start, offset))
+    leaf(start)(ClassItemData.ClassBackslashValue(BackslashKind.Unknown(value))(_))
 
   /** The escape classes of ICU's class, which are the escapes that a `-` after them reads as a character. */
   private val ICUClassEscapes: Map[Char, EscapeClassKind] = Map(
@@ -3896,8 +4159,8 @@ private[parser] final class Parser(
   )
 
   /** Checks whether the character of ICU's class is its syntax, unless an escape or `\Q...\E` quotes it. */
-  private def isICUClassSyntax(item: ClassItem.Value): Boolean =
-    val c = item.data.value
+  private def isICUClassSyntax(item: Parsed[ClassItemData.ClassValue]): Boolean =
+    val c = item.green.value
     c == '[' || c == ']' || c == '-' || c == '&'
 
   /** Reads a token of ICU's class, where the escapes of characters that ICU's scanner reads are characters (e.g.
@@ -3920,7 +4183,7 @@ private[parser] final class Parser(
           token = parseICUClassQuote(start)
         else if "acefnrtuUx0".contains(currentChar) then
           val (kind: BackslashKind.BackslashValue) = parseBackslashKind(): @unchecked
-          val item = ClassItem.Value(ClassItemData.ClassBackslashValue(kind), SourceLocation(start, offset))
+          val item = leaf(start)(ClassItemData.ClassBackslashValue(kind)(_))
           token = Some(ICUClassToken.Character(item, quoted = true))
         else token = Some(ICUClassToken.Escape(currentChar))
     token.get
@@ -3929,21 +4192,22 @@ private[parser] final class Parser(
     * token, or `None` for an empty one.
     */
   private def parseICUClassQuote(start: Int): Option[ICUClassToken] =
-    val parts = Seq.newBuilder[CasePart[ClassItem]]
-    while !isEnd && !source.startsWith("\\E", offset) do
-      val item = parseICUClassLiteral()
-      parts.addOne(CasePart(item, Some(source.slice(item.loc.start, item.loc.end))))
+    addTrivia(start, Trivia.CaseCommand(CaseCommandKind.QuoteCommand, _))
+    val literals = Seq.newBuilder[Parsed[ClassItemData]]
+    while !isEnd && !source.startsWith("\\E", offset) do literals.addOne(parseICUClassLiteral())
     if isEnd then return Some(ICUClassToken.End)
+    val end = offset
     next()
     next()
-    val region = ClassItemData.ClassCaseRegion(CaseCommandKind.QuoteCommand, parts.result(), CaseRegionEnd.Closed)
-    Option.when(region.parts.nonEmpty)(ICUClassToken.Quote(ClassItem(region, SourceLocation(start, offset))))
+    addTrivia(end, Trivia.CaseCommand(CaseCommandKind.EndCaseCommand, _))
+    val quote = Quote(literals.result(), start, offset)
+    Option.when(quote.literals.nonEmpty)(ICUClassToken.Quote(quote))
 
-  private def parseICUClassLiteral(): ClassItem.Value =
+  private def parseICUClassLiteral(): Parsed[ClassItemData.ClassValue] =
     val start = offset
     val value = currentCodePoint
     nextCodePoint(value)
-    ClassItem.Value(ClassItemData.ClassLiteral(value), SourceLocation(start, offset))
+    leaf(start)(ClassItemData.ClassLiteral(value)(_))
 
   private val ClassPOSIXNames: Set[String] = Set(
     "alnum",
@@ -3967,7 +4231,7 @@ private[parser] final class Parser(
     * It returns `None` if the source does not look like a POSIX class, and it returns the `[` literal if the source
     * looks like a POSIX class but the dialect reads it as literals.
     */
-  private def parseClassPOSIXOption(): Option[ClassItem] =
+  private def parseClassPOSIXOption(): Option[Parsed[ClassItemData]] =
     val start = offset
     val bodyStart = offset + 2
     val bodyEnd = findClassPOSIXEnd(start) match
@@ -3982,10 +4246,12 @@ private[parser] final class Parser(
 
     if ClassPOSIXNames.contains(name) then
       reset(bodyEnd + 2)
-      return Some(ClassItem(ClassItemData.ClassPOSIX(invert, name), SourceLocation(start, offset)))
+      return Some(leaf(start)(ClassItemData.ClassPOSIX(invert, name)(_)))
 
-    if !featureSet.charClass.classPOSIXNameRule.looksLikeName(name, ClassPOSIXNames) then
-      return Some(parseClassItemLiteral())
+    val chars = UnitMode.CodePoint.decode(name).iterator
+    val length = if readsBytes then chars.map(UTF8Encoding.encode(_).size).sum else chars.size
+    if !featureSet.charClass.classPOSIXNameRule.looksLikeName(name, length, ClassPOSIXNames) then
+      return Some(classItem(parseClassItemLiteral()))
 
     fail("Unknown POSIX class", start)
 
@@ -4016,16 +4282,16 @@ private[parser] final class Parser(
       case 'C'                                     => featureSet.charClass.treatsBackslashUpperCInClassAsLiteral
       case _                                       => false)
 
-  private def parseClassQuote(start: Int): ClassItem =
-    val parts = Seq.newBuilder[CasePart[ClassItem]]
-    while !isEnd && !source.startsWith("\\E", offset) do
-      val item = parseClassItemLiteral()
-      parts.addOne(CasePart(item, Some(source.slice(item.loc.start, item.loc.end))))
-    startWith("\\E")
-    val region = ClassItemData.ClassCaseRegion(CaseCommandKind.QuoteCommand, parts.result(), CaseRegionEnd.Closed)
-    ClassItem(region, SourceLocation(start, offset))
+  /** Parses the characters of `\Q...\E` in a class after `\Q`, whose backslash is at `start`. */
+  private def parseClassQuote(start: Int): Quote =
+    addTrivia(start, Trivia.CaseCommand(CaseCommandKind.QuoteCommand, _))
+    val literals = Seq.newBuilder[Parsed[ClassItemData]]
+    while !isEnd && !source.startsWith("\\E", offset) do literals.addOne(classItem(parseClassItemLiteral()))
+    val end = offset
+    if startWith("\\E") then addTrivia(end, Trivia.CaseCommand(CaseCommandKind.EndCaseCommand, _))
+    Quote(literals.result(), start, offset)
 
-  private def parseClassItemLiteral(): ClassItem =
+  private def parseClassItemLiteral(): ClassPart =
     if featureSet.charClass.validatesClassSetSyntax then
       assert(!ClassSetSyntaxCharacters.contains(currentChar), "Invalid class set character")
       assert(
@@ -4033,40 +4299,71 @@ private[parser] final class Parser(
           .contains(currentChar) && source.startsWith(s"$currentChar$currentChar", offset)),
         "Invalid class set character"
       )
-    val value =
-      if featureSet.readsAsUnicode then currentCodePoint else currentChar.toInt
     val start = offset
-    nextCodePoint(value)
-    val end = offset
-    ClassItem.Value(ClassItemData.ClassLiteral(value), SourceLocation(start, end))
+    readLiteral() match
+      case Seq(value) => leaf(start)(ClassItemData.ClassLiteral(value)(_))
+      case values     =>
+        val items = values.map(value => node(offset, offset)(ClassItemData.ClassLiteral(value)(_)))
+        ClassList(items.toVector, isUnicodeList = false, start, offset)
 
-  private def isValueClassItem(item: ClassItem): Boolean =
-    item.isInstanceOf[ClassItem.Value]
-
-  private def isClassNestItem(item: ClassItem): Boolean =
-    item.data.isInstanceOf[ClassItemData.ClassNest]
-
-  private def parseCloseCurly(stack: mutable.Stack[Node]): Unit =
+  private def parseCloseCurly(stack: mutable.Stack[Parsed[NodeData]]): Unit =
     assert(featureSet.quantifier.allowsBrokenCloseCurly, "Incomplete quantifier")
     val start = offset
     next()
-    val end = offset
-    stack.push(Node(NodeData.Literal('}'), SourceLocation(start, end)))
+    stack.push(leaf(start)(NodeData.Literal('}')(_)))
 
-  private def parseCloseBracket(stack: mutable.Stack[Node]): Unit =
+  private def parseCloseBracket(stack: mutable.Stack[Parsed[NodeData]]): Unit =
     assert(featureSet.charClass.allowsBrokenCloseBracket, "Unclosed ']'")
     val start = offset
     next()
-    val end = offset
-    stack.push(Node(NodeData.Literal(']'), SourceLocation(start, end)))
+    stack.push(leaf(start)(NodeData.Literal(']')(_)))
 
-  private def parseLiteral(stack: mutable.Stack[Node]): Unit =
-    val value =
-      if featureSet.readsAsUnicode then currentCodePoint else currentChar.toInt
+  private def parseLiteral(stack: mutable.Stack[Parsed[NodeData]], isQuoted: Boolean = false): Unit =
     val start = offset
-    nextCodePoint(value)
-    val end = offset
-    stack.push(Node(NodeData.Literal(value), SourceLocation(start, end)))
+    if !isQuoted && parseByteLiteral(stack, start) then return
+    readLiteral() match
+      case Seq(value) => stack.push(leaf(start)(NodeData.Literal(value)(_)))
+      // The characters have no source of their own, so they are empty after the character that they come from.
+      case values =>
+        val literals = values.map(value => node(offset, offset)(NodeData.Literal(value)(_)))
+        stack.push(node(start, children = literals)(NodeData.Expansion(literals.map(_.green).toIndexedSeq)(_)))
+
+  /** Parses the character here whose bytes the extended mode skips in part, and returns whether it is one. */
+  private def parseByteLiteral(stack: mutable.Stack[Parsed[NodeData]], start: Int): Boolean =
+    unskippedBytes match
+      case Some(bytes) =>
+        nextCodePoint(currentCodePoint)
+        stack.push(leaf(start)(NodeData.ByteLiteral(bytes)(_)))
+        true
+      case None => false
+
+  /** Returns the bytes of the character here that the extended mode leaves, if it skips some of them.
+    *
+    * It skips `0x85` as a blank (e.g. the last byte of `Å`), and the bytes up to the end of a comment in the character.
+    */
+  private def unskippedBytes: Option[IndexedSeq[Int]] =
+    if isEnd || !readsBytes || currentChar < 0x80 then return None
+    if !(context.skipsComment && featureSet.comment.skipsPatternWhiteSpace) then return None
+    val bytes = UTF8Encoding.encode(currentCodePoint)
+    val inComment = commentEnd.fold(0)((start, count) => if start == offset then count else 0)
+    val rest = bytes.drop(inComment).filter(_ != 0x85)
+    Option.when(rest.size < bytes.size)(rest.toIndexedSeq)
+
+  /** Reads a character as a literal, and returns its values, which are the characters that Perl's case command makes of
+    * one character (e.g. `SS` of `\Uß`).
+    *
+    * A value is a code point if the dialect reads code points, or if the source is read by its bytes, whose bytes the
+    * IR builder takes.
+    */
+  private def readLiteral(): Seq[Int] =
+    val values = Seq.newBuilder[Int]
+    var continues = true
+    while continues do
+      val value = if featureSet.readsAsUnicode || readsBytes then currentCodePoint else currentChar.toInt
+      nextCodePoint(value)
+      values.addOne(value)
+      continues = rewritten.exists(_.continues(offset))
+    values.result()
 
   /** Parses the body one level deeper. */
   private def nest[A](start: Int)(body: => A): A =
@@ -4080,16 +4377,16 @@ private[parser] final class Parser(
     depth += 1
 
   /** Validates the depth of a repeat of the node, where a repeat of a repeat is one deeper. */
-  private def validateRepeatNesting(node: Node): Unit =
-    @tailrec def loop(current: Node, repeatDepth: Int): Unit =
-      current.data match
-        case NodeData.Repeat(inner, _, _) =>
+  private def validateRepeatNesting(node: Parsed[NodeData]): Unit =
+    @tailrec def loop(current: NodeData, repeatDepth: Int): Unit =
+      current match
+        case NodeData.Repeat(inner, _) =>
           if repeatDepth >= Parser.MaxNestingDepth then
-            throw new NestingLimitException(Parser.MaxNestingDepth, node.loc.end)
+            throw new NestingLimitException(Parser.MaxNestingDepth, node.end)
           loop(inner, repeatDepth + 1)
         case _ => ()
 
-    loop(node, depth)
+    loop(node.green, depth)
 
   private def protectContext[A](body: => A): A =
     val savedContext = context
@@ -4238,7 +4535,7 @@ private[parser] final class Parser(
     if 'a' <= c && c <= 'z' || 'A' <= c && c <= 'Z' then true
     else if c == '_' then featureSet.group.allowsUnderscoreInGroupName
     else if c == '$' then featureSet.group.allowsDollarInGroupName
-    else if c < 0x80 then false
+    else if c < 0x80 || readsBytes then false
     else if featureSet.group.allowsUnicodeIdentifierGroupName then Character.isUnicodeIdentifierStart(c)
     else if featureSet.group.allowsUnicodeWordGroupName then
       (c < 0x10000 || featureSet.readsAsUnicode) && Character.isLetter(c)
@@ -4248,6 +4545,7 @@ private[parser] final class Parser(
 
   private def isGroupNameContinue(c: Int): Boolean =
     if c < 0x80 then isDigit(c) || isGroupNameStart(c)
+    else if readsBytes then false
     else if featureSet.group.allowsUnicodeIdentifierGroupName then Character.isUnicodeIdentifierPart(c)
     else if featureSet.group.allowsUnicodeWordGroupName then
       (c < 0x10000 || featureSet.readsAsUnicode) && Character.isLetterOrDigit(c)
@@ -4395,8 +4693,10 @@ private[parser] final class Parser(
       fail("Invalid Unicode escape", pos)
     value.min(Int.MaxValue).toInt
 
-  /** Skips the whitespace and `#` comments of the extended mode (`x`), and returns whether it skipped any. */
+  /** Skips the whitespace and `#` comments of the extended mode (`x`) as a trivia, and returns whether it skipped any.
+    */
   private def skipComment(): Boolean =
+    val start = offset
     var skipped = false
 
     var continue = true
@@ -4413,18 +4713,19 @@ private[parser] final class Parser(
         continue = true
         skipped = true
 
+    addTrivia(start, Trivia.Blank(_))
     skipped
 
   /** Skips a `#` comment up to its line terminator, which Java keeps (e.g. U+2028 after it is a literal). */
   private def skipLineComment(): Unit =
-    val terminators = if context.unixLines then LineTerminatorSet.LF else featureSet.comment.commentTerminators
+    val terminators = if context.unixLines then LineTerminatorSet.LF else commentTerminators
     val hasCRLF = terminators.crlf != LineTerminatorSet.CRLF.Ignored
     def isCRLF: Boolean = hasCRLF && source.startsWith("\r\n", offset)
+    def isByteCharacter: Boolean = readsBytes && currentChar >= 0x80
     // Java's pattern buffer ends with NUL, so a NUL also ends a comment.
     def isTerminator: Boolean =
-      terminators.chars.contains(
-        currentChar.toInt
-      ) || isCRLF || featureSet.comment.endsCommentAtNUL && currentChar == '\u0000'
+      !isByteCharacter && terminators.chars.contains(currentChar.toInt) || isCRLF ||
+        featureSet.comment.endsCommentAtNUL && currentChar == '\u0000'
 
     while !isEnd && !isTerminator do
       if featureSet.comment.processBackslashInLineComment && currentChar == '\\' then
@@ -4432,6 +4733,14 @@ private[parser] final class Parser(
         next()
         assert(!isEnd, "Invalid backslash escape", start)
         next()
+      else if isByteCharacter then
+        val value = currentCodePoint
+        val terminator = UTF8Encoding.encode(value).indexWhere(terminators.chars.contains)
+        if terminator >= 0 then
+          commentEnd = Some((offset, terminator + 1))
+          if unskippedBytes.exists(_.isEmpty) then nextCodePoint(value)
+          return
+        nextCodePoint(value)
       else next()
     if !isEnd && !featureSet.comment.keepsCommentEnd then reset(offset + (if isCRLF then 2 else 1))
 
@@ -4462,27 +4771,14 @@ private[parser] final class Parser(
           i += 1
     builder.toString
 
-  /** Returns the source text from the position to here, without the comments that Ruby removes at its end. */
-  private def writtenText(start: Int): String =
-    var end = offset
-    while removedCommentStarts.contains(end) do end = removedCommentStarts(end)
-    source.slice(start, end)
-
-  /** Returns the source text from the position to here, or `None` if it is the plain text. */
-  private def writtenUnlessPlain(start: Int, plain: String): Option[String] =
-    val text = writtenText(start)
-    Option.when(text != plain)(text)
-
-  /** Returns the escape whose text after its letters starts at the position. */
-  private def escape(style: EscapeStyle, value: Int, textStart: Int): BackslashKind.Escape =
-    BackslashKind.Escape(style, value, writtenUnlessPlain(textStart, PlainText.escape(style, value, featureSet)))
-
   private def next(): Unit = reset(offset + 1)
 
   private def nextCodePoint(codePoint: Int): Unit =
     reset(if codePoint >= 0x10000 then offset + 2 else offset + 1)
 
+  /** Moves to the position, and drops the trivia read after it if it is back. */
   private def reset(save: Int): Unit =
+    if save < offset then dropTrivia(save)
     offset = save
     while removedCommentEnds.contains(offset) do offset = removedCommentEnds(offset)
     currentChar = if offset >= source.length then '\u0000' else source.charAt(offset)
@@ -4516,12 +4812,12 @@ private[parser] final class Parser(
 
   /** Tests whether the current character is whitespace of the extended mode (`x`).
     *
-    * PCRE and Perl skip Pattern_White_Space, whose U+0085 is also a byte of their byte modes. python-regex skips the
-    * ASCII whitespace in `V0`, and the characters of Python's `str.isspace` in `V1`, which a `bytes` pattern reads as
-    * Latin-1.
+    * PCRE and Perl skip Pattern_White_Space. python-regex skips the ASCII whitespace in `V0`, and the characters of
+    * Python's `str.isspace` in `V1`, which a `bytes` pattern reads as Latin-1. A non-ASCII character of a source read
+    * by its bytes is not whitespace as a whole (see [[unskippedBytes]]).
     */
   private def isSpace: Boolean =
-    !isEnd && ((currentChar: @switch) match
+    !isEnd && !(readsBytes && currentChar >= 0x80) && ((currentChar: @switch) match
       case '\t' | '\f' | '\r' | ' '       => true
       case '\n'                           => !featureSet.readsNewlineAsAlternation
       case '\u000b'                       => featureSet.comment.skipsVerticalTab

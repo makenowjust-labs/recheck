@@ -92,53 +92,7 @@ final case class FlagSet(
     verboseMore: Boolean = false,
     // `y` (JavaScript)
     sticky: Boolean = false
-):
-
-  /** Returns the letters of the flags in the order of the fields (e.g. `im` for `i` and `m`). */
-  def letters: String =
-    Seq(
-      anchored -> "A",
-      dollarEndOnly -> "D",
-      notEmpty -> "E",
-      notEmptyAtStart -> "I",
-      dupNames -> "J",
-      localeUpper -> "L",
-      noMultiline -> "M",
-      newlineAlternation -> "N",
-      analyze -> "S",
-      ungreedy -> "U",
-      version0 -> "V0",
-      version1 -> "V1",
-      extra -> "X",
-      notDotNull -> "Z",
-      (ascii && !asciiRestrict) -> "a",
-      asciiRestrict -> "aa",
-      asciiDigit -> "aD",
-      asciiPOSIX -> "aP",
-      asciiSpace -> "aS",
-      asciiPOSIXDigit -> "aT",
-      asciiWord -> "aW",
-      bestMatch -> "b",
-      continue -> "c",
-      hasIndices -> "d",
-      evaluate -> "e",
-      fullCase -> "f",
-      global -> "g",
-      ignoreCase -> "i",
-      localeLower -> "l",
-      multiline -> "m",
-      explicitCapture -> "n",
-      once -> "o",
-      preserve -> "p",
-      nonDestructive -> "r",
-      dotAll -> "s",
-      unicode -> "u",
-      unicodeSets -> "v",
-      word -> "w",
-      (verbose && !verboseMore) -> "x",
-      verboseMore -> "xx",
-      sticky -> "y"
-    ).collect { case (true, letters) => letters }.mkString
+)
 
 object FlagSet:
 

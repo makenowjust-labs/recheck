@@ -20,12 +20,11 @@ package codes.quine.labs.resyntax.ast
   */
 sealed abstract class ConditionalTest extends Product with Serializable:
 
-  def equalsWithoutLoc(that: ConditionalTest): Boolean = (this, that) match
-    case (ConditionalTest.LookAround(kl, l), ConditionalTest.LookAround(kr, r)) =>
-      kl == kr && l.equalsWithoutLoc(r)
-    case (ConditionalTest.CalloutLookAround(cl, l), ConditionalTest.CalloutLookAround(cr, r)) =>
-      cl == cr && l.equalsWithoutLoc(r)
-    case (l, r) => l == r
+  /** The nodes in the test. */
+  def nodes: IndexedSeq[NodeData] = this match
+    case ConditionalTest.LookAround(_, node)                                       => IndexedSeq(node)
+    case ConditionalTest.CalloutLookAround(_, ConditionalTest.LookAround(_, node)) => IndexedSeq(node)
+    case _                                                                         => IndexedSeq.empty
 
 object ConditionalTest:
 
@@ -57,13 +56,13 @@ object ConditionalTest:
   final case class Version(lt: Boolean, major: Int, minor: Int) extends ConditionalTest
 
   /** LookAround is a look-around test (e.g. `(foo)`). */
-  final case class LookAround(kind: Option[GroupKind.LookAround], node: Node) extends ConditionalTest
+  final case class LookAround(kind: Option[GroupKind.LookAround], node: NodeData) extends ConditionalTest
 
   object LookAround:
 
-    def apply(kind: GroupKind.LookAround, data: NodeData): LookAround = LookAround(Some(kind), Node(data))
+    def apply(kind: GroupKind.LookAround, node: NodeData): LookAround = LookAround(Some(kind), node)
 
-    def apply(data: NodeData): LookAround = LookAround(None, Node(data))
+    def apply(node: NodeData): LookAround = LookAround(None, node)
 
   /** CalloutLookAround is a look-around test following a callout (e.g. `(?C1)(?=foo)` in PCRE). */
   final case class CalloutLookAround(callout: CommandKind, test: LookAround) extends ConditionalTest

@@ -8,8 +8,8 @@ import codes.quine.labs.resyntax.ast.BackslashKind
 import codes.quine.labs.resyntax.ast.CommandKind
 import codes.quine.labs.resyntax.ast.ConditionalTest
 import codes.quine.labs.resyntax.ast.GroupKind
-import codes.quine.labs.resyntax.ast.Node
 import codes.quine.labs.resyntax.ast.NodeData
+import codes.quine.labs.resyntax.ast.SyntaxNode
 
 /** SemanticAnalyzer finds the errors of a whole pattern that the parser cannot find, including the ones in unsupported
   * nodes, and resolves the back-references and the capture tests of conditionals.
@@ -21,18 +21,19 @@ private[build] final class SemanticAnalyzer(
     featureSet: IRFeatureSet
 ):
 
-  private val backReferences = mutable.Map.empty[NodeKey, Seq[Int]]
+  private val backReferences = mutable.Map.empty[SyntaxNode, Seq[Int]]
 
   /** Analyzes the pattern, and returns the resolved indices of each back-reference node and each conditional node
     * testing captures.
     */
-  def analyze(root: Node): Map[NodeKey, Seq[Int]] =
+  def analyze(root: SyntaxNode): Map[SyntaxNode, Seq[Int]] =
     walk(root, inLookAround = false)
     backReferences.toMap
 
-  private def walk(node: Node, inLookAround: Boolean): Unit =
-    node.data match
-      case NodeData.Group(kind, child) =>
+  private def walk(node: SyntaxNode, inLookAround: Boolean): Unit =
+    node.green match
+      case NodeData.Group(kind, _) =>
+        val child = node.child(0)
         kind match
           case _: GroupKind.PositiveLookBehind | _: GroupKind.NonAtomicPositiveLookBehind =>
             lookBehindAnalyzer.validateLookBehind(node, child, negative = false)
@@ -52,43 +53,43 @@ private[build] final class SemanticAnalyzer(
       case NodeData.Command(kind) =>
         kind match
           case CommandKind.PBackReference(name) =>
-            backReferences(NodeKey(node)) = resolver.namedBackReference(name, table.siteOf(node), node.loc)
-          case CommandKind.IndexedCall(n)   => resolver.resolveIndex(n, node.loc)
-          case CommandKind.RelativeCall(n)  => resolver.resolveRelativeReference(n, table.siteOf(node), node.loc)
-          case CommandKind.NamedCall(name)  => resolver.calledName(name, node.loc)
-          case CommandKind.PNamedCall(name) => resolver.calledName(name, node.loc)
-          case CommandKind.Conditional(test, yes, no) =>
+            backReferences(node) = resolver.namedBackReference(name, table.siteOf(node), node.loc)
+          case CommandKind.IndexedCall(n)          => resolver.resolveIndex(n, node.loc)
+          case CommandKind.RelativeCall(n)         => resolver.resolveRelativeReference(n, table.siteOf(node), node.loc)
+          case CommandKind.NamedCall(name)         => resolver.calledName(name, node.loc)
+          case CommandKind.PNamedCall(name)        => resolver.calledName(name, node.loc)
+          case CommandKind.Conditional(test, _, _) =>
             walkTest(node, test)
-            walk(yes, inLookAround)
-            for no <- no do walk(no, inLookAround)
-          case _ => for child <- NodeKey.children(node) do walk(child, inLookAround)
+            for child <- node.dataChildren.drop(test.nodes.size) do walk(child, inLookAround)
+          case _ => for child <- node.patternChildren do walk(child, inLookAround)
       case NodeData.Backslash(BackslashKind.EscapeBackReference(_, ref)) =>
-        backReferences(NodeKey(node)) = resolver.backReference(ref, table.siteOf(node), node.loc)
+        backReferences(node) = resolver.backReference(ref, table.siteOf(node), node.loc)
       case NodeData.Backslash(BackslashKind.EscapeCall(_, ref)) =>
         resolver.escapeCall(ref, table.siteOf(node), node.loc)
       case NodeData.Backslash(BackslashKind.Assert(AssertKind.Cut)) =>
         if inLookAround && featureSet.rejectsCutInLookAround then
           throw new IRBuildingException("\\K is not allowed in a look-around", node.loc)
-      case _ => for child <- NodeKey.children(node) do walk(child, inLookAround)
+      case _ => for child <- node.patternChildren do walk(child, inLookAround)
 
-  private def walkTest(node: Node, test: ConditionalTest): Unit = test match
+  private def walkTest(node: SyntaxNode, test: ConditionalTest): Unit = test match
     case ConditionalTest.Indexed(n) =>
-      backReferences(NodeKey(node)) =
+      backReferences(node) =
         if featureSet.validatesIndexedCaptureTest then
           resolver.resolveTest(resolver.resolveIndex(n, node.loc), table.siteOf(node), node.loc)
         // Perl accepts a test of a missing group, which never holds.
         else Seq(n).filter(table.defined.contains)
     case ConditionalTest.Relative(n) =>
-      backReferences(NodeKey(node)) = resolver.resolveRelativeReference(n, table.siteOf(node), node.loc)
+      backReferences(node) = resolver.resolveRelativeReference(n, table.siteOf(node), node.loc)
     case ConditionalTest.Named(_, name) =>
-      backReferences(NodeKey(node)) =
+      backReferences(node) =
         resolver.resolveTest(resolver.groupName(name, table.siteOf(node), node.loc), table.siteOf(node), node.loc)
     case ConditionalTest.Referenced(_, ref) =>
-      backReferences(NodeKey(node)) = resolver.backReference(ref, table.siteOf(node), node.loc)
+      backReferences(node) = resolver.backReference(ref, table.siteOf(node), node.loc)
     case ConditionalTest.IndexedRecursion(n) =>
       if featureSet.validatesIndexedRecursionTest then resolver.resolveIndex(n, node.loc)
-    case ConditionalTest.NamedRecursion(name)   => resolver.calledName(name, node.loc)
-    case ConditionalTest.LookAround(kind, body) =>
+    case ConditionalTest.NamedRecursion(name) => resolver.calledName(name, node.loc)
+    case ConditionalTest.LookAround(kind, _)  =>
+      val body = node.child(0)
       kind match
         case Some(_: GroupKind.PositiveLookBehind) =>
           lookBehindAnalyzer.validateLookBehind(node, body, negative = false)

@@ -63,6 +63,9 @@ class LookBehindAnalyzerSuite extends munit.FunSuite with IRHelper:
   error("(?i)(?<=(?:\\xDF){128})", "", Perl(source = PerlSource.String))("Look-behind longer than 255 at 4")
   error("(?i)(?<=(?:\\xDF){128})é", "", Perl())("Look-behind longer than 255 at 4")
   error("(?i)(?<=(?:\\xDF){128})\\x{100}", "", Perl(), Perl(utf8 = false))("Look-behind longer than 255 at 4")
+  // The folding in a class of a byte string is of its bytes (e.g. `ss` of `\xDF` of U+07C5, but not of `ß`).
+  valid("(?i)(?<=(?u:[ß]){255})", Perl(utf8 = false))
+  error("(?i)(?<=(?u:[\u07c5]){128})", "", Perl(utf8 = false))("Look-behind longer than 255 at 4")
   error("(?<=\\X)", "", Perl())("Look-behind longer than 255 at 0")
   error("(?<=(?<=a+)b)", "", Perl())("Look-behind longer than 255 at 4")
   error("(?(?<=a+)b|c)", "", Perl())("Look-behind longer than 255 at 0")
@@ -131,6 +134,8 @@ class LookBehindAnalyzerSuite extends munit.FunSuite with IRHelper:
   valid("(?<=a(?:b|c))", Ruby())
   valid("(?<=(?:a|b)|cd)", Ruby())
   valid("(?<=a{2})", Ruby())
+  valid("(?<=é{2}{2})", Ruby(), Ruby(Ruby.Encoding.ASCII8Bit))
+  error("(?<=é{2}*)", "", Ruby(), Ruby(Ruby.Encoding.ASCII8Bit))("Invalid pattern in look-behind at 0")
   valid("(?<=(?:ab){2})", Ruby())
   valid("(?<=(?:a|b){2})", Ruby())
   valid("(?<=(a))", Ruby())
@@ -266,6 +271,12 @@ class LookBehindAnalyzerSuite extends munit.FunSuite with IRHelper:
   matching("(?<=(?(1)a|bc))(a)", PCRE, Perl())(IRLookBehindStartRange(1, 2))
   matching("(?(?<=a|bc)x)", PCRE)(IRLookBehindStartRange(1, 1), IRLookBehindStartRange(2, 2))
   matching("(?<*a|bc)", PCRE)(IRLookBehindStartRange(1, 1), IRLookBehindStartRange(2, 2))
+  // A character of a source read by its bytes is as long as its bytes, also in an escape.
+  matching("(?<=é)", PCRE)(IRLookBehindStartRange(2, 2))
+  matching("(?<=\\é)", PCRE)(IRLookBehindStartRange(2, 2))
+  matching("(?<=\\cé)", BoostRegex(BoostRegex.Type.Char))(IRLookBehindStartRange(2, 2))
+  // PCRE skips the byte 0x85 of a character in the extended mode.
+  matching("(?x)(?<=Å)", PCRE)(IRLookBehindStartRange(1, 1))
   // PCRE's length of a branch ends at `(*ACCEPT)`, and Perl tries the starts to `(*ACCEPT)` too.
   matching("(?<=a(*ACCEPT)b{0,300})", PCRE)(IRLookBehindStartRange(1, 1))
   matching("(?<=(?:a(*ACCEPT))bc)", PCRE)(IRLookBehindStartRange(3, 3))

@@ -29,7 +29,7 @@ final case class FeatureSet(
 
 object FeatureSet:
 
-  def from(prescan: SourcePrescan, dialect: Dialect, flagSet: FlagSet, mode: UnitMode): FeatureSet =
+  def from(dialect: Dialect, flagSet: FlagSet, mode: UnitMode): FeatureSet =
     import dialect.*
 
     val isByte = FeatureSet.isByte(mode)
@@ -40,10 +40,7 @@ object FeatureSet:
       readsNewlineAsAlternation = isBoostRegex && flagSet.newlineAlternation,
       limitsCodePointTo0xFF = (isBoostRegex && isByte) || (isPCRE && !isUnicode),
       readsAsUnicode = mode.isCodePoint,
-      sourceEncoding =
-        if !isByte then SourceEncoding.Text
-        else if isPython || isPythonRegex then SourceEncoding.Latin1
-        else SourceEncoding.UTF8,
+      sourceEncoding = SourceEncoding.from(dialect, mode),
       numberSyntax =
         if !isBoostRegex then NumberSyntax.Digits
         else if isByte then NumberSyntax.Stream
@@ -51,10 +48,10 @@ object FeatureSet:
       escape = Escape.from(dialect, flagSet, mode),
       charClass = CharClass.from(dialect, flagSet, mode),
       group = Group.from(dialect, flagSet, mode),
-      reference = Reference.from(prescan, dialect, flagSet, mode),
+      reference = Reference.from(dialect, flagSet, mode),
       inlineFlag = InlineFlag.from(dialect, flagSet, mode),
       quantifier = Quantifier.from(dialect, flagSet, mode),
-      comment = Comment.from(prescan, dialect, flagSet, mode)
+      comment = Comment.from(dialect, flagSet, mode)
     )
 
   private def isByte(mode: UnitMode): Boolean = mode == UnitMode.Byte
@@ -605,8 +602,10 @@ object FeatureSet:
       hasBackslashGAngleBackReference: Boolean,
       // PCRE, Ruby
       hasBackslashGCall: Boolean,
-      // .NET, ICU, Java, JavaScript (with named capture), PCRE, Perl, Ruby
+      // .NET, ICU, Java, PCRE, Perl, Ruby
       hasBackslashKBackReference: Boolean,
+      // JavaScript
+      hasBackslashKBackReferenceWithNamedCapture: Boolean,
       // .NET, PCRE, Perl, Ruby
       hasBackslashKBackReferenceQuote: Boolean,
       // PCRE, Perl
@@ -641,7 +640,7 @@ object FeatureSet:
 
   object Reference:
 
-    def from(prescan: SourcePrescan, dialect: Dialect, flagSet: FlagSet, mode: UnitMode): Reference =
+    def from(dialect: Dialect, flagSet: FlagSet, mode: UnitMode): Reference =
       import dialect.*
 
       val isUnicode = FeatureSet.isUnicode(dialect, flagSet, mode)
@@ -659,8 +658,8 @@ object FeatureSet:
         hasBackslashGBackReference = isPCRE || isPerl,
         hasBackslashGAngleBackReference = isPythonRegex,
         hasBackslashGCall = isPCRE || isRuby,
-        hasBackslashKBackReference =
-          isDotNet || isICU || isJava || (isJavaScript && prescan.containsNamedCapture) || isPCRE || isPerl || isRuby,
+        hasBackslashKBackReference = isDotNet || isICU || isJava || isPCRE || isPerl || isRuby,
+        hasBackslashKBackReferenceWithNamedCapture = isJavaScript,
         hasBackslashKBackReferenceQuote = isDotNet || isPCRE || isPerl || isRuby,
         hasBackslashKBackReferenceCurly = isPCRE || isPerl,
         hasCallCommand = isBoostRegex || isPCRE || isPerl || isPythonRegex,
@@ -969,13 +968,15 @@ object FeatureSet:
       endsCommentAtNUL: Boolean,
       // Java
       keepsCommentEnd: Boolean,
-      // Boost.Regex: `\n`, `\f`, `\r` (and U+0085, U+2028 and U+2029 for `u32regex`), ICU: `\n`, `\r`, U+0085 and U+2028, Java: `\n`, `\r`, U+0085, U+2028 and U+2029, PCRE: its newline start option (`\n` by default), the others: `\n`
-      commentTerminators: LineTerminatorSet
+      // Boost.Regex: `\n`, `\f`, `\r` (and U+0085, U+2028 and U+2029 for `u32regex`), ICU: `\n`, `\r`, U+0085 and U+2028, Java: `\n`, `\r`, U+0085, U+2028 and U+2029, the others: `\n`
+      commentTerminators: LineTerminatorSet,
+      // PCRE
+      endsCommentByNewlineStartOption: Boolean
   )
 
   object Comment:
 
-    def from(prescan: SourcePrescan, dialect: Dialect, flagSet: FlagSet, mode: UnitMode): Comment =
+    def from(dialect: Dialect, flagSet: FlagSet, mode: UnitMode): Comment =
       import dialect.*
 
       val isByte = FeatureSet.isByte(mode)
@@ -1008,7 +1009,6 @@ object FeatureSet:
             terminators.copy(crlf = LineTerminatorSet.CRLF.Ignored)
           else if isICU then LineTerminatorSet.ICUComment
           else if isJava then LineTerminatorSet.Java
-          else if isPCRE then
-            LineTerminatorSet.fromPCREStartOptions(prescan.startOptions).getOrElse(LineTerminatorSet.LF)
-          else LineTerminatorSet.LF
+          else LineTerminatorSet.LF,
+        endsCommentByNewlineStartOption = isPCRE
       )

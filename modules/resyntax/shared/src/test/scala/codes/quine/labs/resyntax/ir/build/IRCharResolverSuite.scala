@@ -3,11 +3,10 @@ package build
 
 import codes.quine.labs.resyntax.ast.BackslashKind.EscapeClass
 import codes.quine.labs.resyntax.ast.BacktrackStrategy
-import codes.quine.labs.resyntax.ast.ClassItemData
 import codes.quine.labs.resyntax.ast.EscapeClassKind.CharName
 import codes.quine.labs.resyntax.ast.EscapeClassKind.NamedList
+import codes.quine.labs.resyntax.ast.ExpectedNodes
 import codes.quine.labs.resyntax.ast.FlagSet
-import codes.quine.labs.resyntax.ast.NodeData
 import codes.quine.labs.resyntax.charset.CaseMapping
 import codes.quine.labs.resyntax.charset.CharSet
 import codes.quine.labs.resyntax.charset.ClassSet
@@ -33,8 +32,7 @@ class IRCharResolverSuite extends munit.FunSuite:
 
   def build(s: String, flags: String, dialect: Dialect): IRPattern =
     val flagSet = FlagSet.parse(flags, dialect)
-    val mode = Parser.determineUnitMode(s, flagSet, dialect)
-    IRBuilder.build(Parser.parse(s, flagSet, dialect, mode), flagSet, dialect, mode)
+    IRBuilder.build(Parser.parse(s, flagSet, dialect), flagSet, dialect)
 
   def of(s: String): CharSet = CharSet.of(UnitMode.CodePoint.decode(s).iterator.toSeq*)
 
@@ -134,6 +132,51 @@ class IRCharResolverSuite extends munit.FunSuite:
   chars("[𝌆-𝌈a-z]", "", PCRE)(
     CharSet.of(0xf0, 0x9d, 0x8c, 0x88).union(CharSet.range(0x86, 0xf0)).union(CharSet.range('a', 'z'))
   )
+  val PerlBytes: Dialect = Perl(utf8 = false)
+  val RubyBytes: Dialect = Ruby(Ruby.Encoding.ASCII8Bit)
+  // The bytes beside a hyphen are the ends of a range, also between ranges in a row.
+  chars("[a-é-ÿ]", "", PCRE, PerlBytes, RubyBytes, BoostRegex(BoostRegex.Type.Char))(CharSet.range('a', 0xc3))
+  chars("[é-ÿ]", "i", BoostRegex(BoostRegex.Type.Char))(CharSet.range(0xa9, 0xc3))
+  check("\\cé+", "", BoostRegex(BoostRegex.Type.Char))(
+    Sequence(
+      Chars(CharSet.single(0xe3)),
+      Repeat(IRNode(Chars(CharSet.single(0xa9))), IRQuantifier.Unbounded(1, BacktrackStrategy.Greedy))
+    )
+  )
+  chars("[\\cé-\u0143]", "", BoostRegex(BoostRegex.Type.Char))(CharSet.range(0xa9, 0xc5).union(CharSet.of(0xe3, 0x83)))
+  chars("[ÿ-\\x{100}]", "", PerlBytes)(CharSet.range(0xbf, 0xff))
+  // PCRE and Perl skip the byte 0x85 of a character in the extended mode, and a quantifier repeats the last byte left.
+  check("Å+", "x", PCRE, PerlBytes)(
+    Repeat(IRNode(Chars(CharSet.single(0xc3))), IRQuantifier.Unbounded(1, BacktrackStrategy.Greedy))
+  )
+  check("ㅏ+", "x", PCRE, PerlBytes)(
+    Sequence(
+      Chars(CharSet.single(0xe3)),
+      Repeat(IRNode(Chars(CharSet.single(0x8f))), IRQuantifier.Unbounded(1, BacktrackStrategy.Greedy))
+    )
+  )
+  // Ruby's quantifiers in a row repeat the last byte.
+  check("é{2}*", "", RubyBytes)(
+    Sequence(
+      Chars(CharSet.single(0xc3)),
+      Repeat(
+        IRNode(Repeat(IRNode(Chars(CharSet.single(0xa9))), IRQuantifier.Exact(2))),
+        IRQuantifier.Unbounded(0, BacktrackStrategy.Greedy)
+      )
+    )
+  )
+  // Perl folds the bytes of a class to several characters, not the character that they are.
+  chars("(?u:[ß])", "i", PerlBytes)(CharSet.of(0x9f, 0xc3, 0xe3))
+  for s <- Seq("(?u:[\u07c5])", "(?u:[\\\u07c5])") do
+    check(s, "i", PerlBytes)(
+      Disjunction(
+        Disjunction(Sequence(Chars(of("sS")), Chars(of("sS"))), Chars(CharSet.single(0xdf))),
+        Chars(CharSet.single(0x85))
+      )
+    )
+  chars("(?u:[a-é-ÿ])", "i", PerlBytes)(
+    CharSet.range('A', 'Z').union(CharSet.range('a', 0xc3)).union(CharSet.range(0xe0, 0xe3))
+  )
   test("IRBuilder.build: Perl's byte strings"):
     def set(s: String): CharSet = setOf(build(s, "", Perl(utf8 = false)).node.data)
 
@@ -201,6 +244,7 @@ class IRCharResolverSuite extends munit.FunSuite:
   chars("\\xC3\\xA9", "", Ruby())(of("é"))
   chars("[\\xC3\\xA9]", "", Ruby())(of("é"))
   error("\\xC3", "", Ruby())("Invalid multibyte escape at 0")
+  error("(a)\\xA9+", "", Ruby())("Invalid multibyte escape at 3")
   // Ruby rejects the UTF-8 bytes of a surrogate.
   error("\\xED\\xA0\\x80", "", Ruby())("Invalid multibyte escape at 0")
   error("[\\xED\\xA0\\x80]", "", Ruby())("Invalid multibyte escape at 1")
@@ -237,6 +281,9 @@ class IRCharResolverSuite extends munit.FunSuite:
   check("\\Fß", "", Perl())(Sequence(Chars(of("s")), Chars(of("s"))))
   check("\\uß", "", Perl())(Sequence(Chars(of("S")), Chars(of("s"))))
   check("\\Uß", "", Perl())(Sequence(Chars(of("S")), Chars(of("S"))))
+  chars("[\\Uß]", "", Perl())(of("S"))
+  chars("[\\Uß]", "i", Perl())(of("sS\u017f"))
+  chars("[\\Ußa]", "", Perl())(of("SA"))
   check("\\u\u01c6x", "", Perl())(Sequence(Chars(of("\u01c5")), Chars(of("x"))))
   check("\\Ux\\L\\u\\Ey", "", Perl())(Sequence(Chars(of("X")), Chars(of("Y"))))
   chars("\\Q.\\E", "", Perl())(of("."))
@@ -915,9 +962,9 @@ class IRCharResolverSuite extends munit.FunSuite:
     assertEquals(strip(build("İ", "iV1", PR).node.data), Chars(of("iİ")))
   // python-regex's `\N{...}` and `\L<...>` need the tables that recheck does not have.
   check("\\N{LATIN SMALL LETTER A}", "", PR)(
-    Unsupported(NodeData.Backslash(EscapeClass(CharName("LATIN SMALL LETTER A"))))
+    Unsupported(ExpectedNodes.Backslash(EscapeClass(CharName("LATIN SMALL LETTER A"))))
   )
-  check("\\L<x>", "", PR)(Unsupported(NodeData.Backslash(EscapeClass(NamedList("x")))))
+  check("\\L<x>", "", PR)(Unsupported(ExpectedNodes.Backslash(EscapeClass(NamedList("x")))))
 
   // ICU folds literals and back-references to several characters, but not classes.
   check("ß", "i", ICU)(sharpS)
@@ -984,12 +1031,15 @@ class IRCharResolverSuite extends munit.FunSuite:
   chars("\\p{Lt}", "i", BoostU32)(CaseMapping.SimpleFold.preimage(gc("Lt")))
   chars("\\p{Lu}", "i", BoostU32)(CaseMapping.SimpleFold.preimage(gc("L")).intersect(Scalars))
   // Collation is unsupported: the collating elements, the equivalence classes, and the ranges with `c` (`collate`).
-  check("[[.a.]]", "", BoostRegex())(Unsupported(NodeData.Class(false, ClassItemData.ClassCollatingElement("a"))))
-  check("[[=a=]]", "", BoostRegex())(Unsupported(NodeData.Class(false, ClassItemData.ClassEquivalence("a"))))
+  check("[[.a.]]", "", BoostRegex())(Unsupported(ExpectedNodes.Class(false, ExpectedNodes.ClassCollatingElement("a"))))
+  check("[[=a=]]", "", BoostRegex())(Unsupported(ExpectedNodes.Class(false, ExpectedNodes.ClassEquivalence("a"))))
   check("[a-c]", "c", BoostRegex())(
     Unsupported(
-      NodeData.Class(false, ClassItemData.ClassRange(ClassItemData.ClassLiteral('a'), ClassItemData.ClassLiteral('c')))
+      ExpectedNodes.Class(
+        false,
+        ExpectedNodes.ClassRange(ExpectedNodes.ClassLiteral('a'), ExpectedNodes.ClassLiteral('c'))
+      )
     )
   )
   chars("[ac]", "c", BoostRegex())(of("ac"))
-  check("\\N{space}", "", BoostRegex())(Unsupported(NodeData.Backslash(EscapeClass(CharName("space")))))
+  check("\\N{space}", "", BoostRegex())(Unsupported(ExpectedNodes.Backslash(EscapeClass(CharName("space")))))

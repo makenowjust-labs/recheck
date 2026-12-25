@@ -105,6 +105,9 @@ object IRNodeData:
 
   final case class Unsupported(data: NodeData) extends IRNodeData
 
+  /** UnsupportedFlag is a flag given out of the pattern that the IR does not model (e.g. python-regex's `r`). */
+  final case class UnsupportedFlag(letter: String) extends IRNodeData
+
 /** IRCondition is a condition of [[IRNodeData.Conditional]]. */
 sealed abstract class IRCondition extends Product with Serializable
 

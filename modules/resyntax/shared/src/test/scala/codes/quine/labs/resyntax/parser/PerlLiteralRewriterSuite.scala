@@ -1,6 +1,7 @@
 package codes.quine.labs.resyntax.parser
 
-import codes.quine.labs.resyntax.ast.SourceLocation
+import codes.quine.labs.resyntax.ast.CaseCommandKind.*
+import codes.quine.labs.resyntax.ast.Trivia
 
 class PerlLiteralRewriterSuite extends munit.FunSuite:
 
@@ -121,23 +122,30 @@ class PerlLiteralRewriterSuite extends munit.FunSuite:
   rewrite("\\U[]#\\Ea]b", extended = true)("[]#\\EA]B")
   rewrite("\\U[[:alpha:]#\\Ea]b", extended = true)("[[:ALPHA:]#\\EA]B")
 
-  test("PerlLiteralRewriter.Rewritten: positions and locations"):
+  // Each `\Q` doubles the text, so its depth is limited, which the other commands do not count for.
+  rewrite("\\Q\\Q\\Q\\Q.")("\\" * 15 + ".")
+  rewrite("\\Q\\Q\\u\\Q\\U\\Q.")("\\" * 15 + ".")
+  rewrite("\\Qa\\E\\Qb\\E\\Qc\\E\\Qd\\E\\Q.")("abcd\\.")
+  test("PerlLiteralRewriter.rewrite: nested `\\Q` beyond the limit"):
+    for (s, pos) <- Seq(("a\\Q\\Q\\Q\\Q\\Q.", 9), ("\\Q" * 100 + ".", 8), ("\\Q\\Q\\u\\Q\\U\\Q\\Q.", 12)) do
+      interceptMessage[NestingLimitException](s"Too deeply nested (limit 4) at $pos"):
+        PerlLiteralRewriter.rewrite(s, extended = false, bytes = false)
+
+  test("PerlLiteralRewriter.Rewritten: source ranges and commands"):
     val r = PerlLiteralRewriter.rewrite("\\Ua[\\Lb]", extended = false, bytes = false).get
     assertEquals(r.text, "A[b]")
-    assertEquals((0 to 4).map(r.position), Seq(2, 3, 6, 7, 8))
-    assertEquals(r.location(SourceLocation(0, 4)), SourceLocation(0, 8))
-    assertEquals(r.location(SourceLocation(0, 1)), SourceLocation(0, 3))
-    assertEquals(r.location(SourceLocation(1, 4)), SourceLocation(3, 8))
-    assertEquals(r.location(SourceLocation(2, 3)), SourceLocation(6, 7))
-    assertEquals(r.location(SourceLocation(1, 1)), SourceLocation(3, 3))
-    assertEquals(r.location(SourceLocation.Invalid), SourceLocation.Invalid)
+    assertEquals((0 to 4).map(r.sourceStart), Seq(2, 3, 6, 7, 8))
+    assertEquals((0 to 4).map(r.sourceEnd), Seq(0, 3, 4, 7, 8))
+    assertEquals(
+      r.commands,
+      Seq((0, 2, Trivia.CaseCommand(UpperCommand, "\\U")), (4, 6, Trivia.CaseCommand(LowerCommand, "\\L")))
+    )
 
   test("PerlLiteralRewriter.Rewritten: a character mapped to several"):
     val r = PerlLiteralRewriter.rewrite("a\\Uß\\Q.", extended = false, bytes = false).get
     assertEquals(r.text, "aSS\\.")
-    assertEquals((0 to 5).map(r.position), Seq(0, 3, 3, 6, 6, 7))
-    assertEquals(r.location(SourceLocation(1, 2)), SourceLocation(3, 4))
-    assertEquals(r.location(SourceLocation(3, 5)), SourceLocation(6, 7))
+    assertEquals((0 to 5).map(r.sourceStart), Seq(0, 3, 3, 6, 6, 7))
+    assertEquals((0 to 5).map(r.continues), Seq(false, false, true, false, true, false))
 
   // `\N{2,3}` is `\N` with a quantifier, not a name.
   rewrite("\\U\\N{2,3}a")("\\N{2,3}A")
