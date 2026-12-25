@@ -31,7 +31,7 @@ jobs:
         with:
           build: true
       - name: Build
-        run: sbt "compile; js/fullLinkJS; cli/assembly"
+        run: sbt --server "compile; js/fullLinkJS; cli/assembly"
       - id: save-settings
         name: Save Settings
         run: |
@@ -64,7 +64,7 @@ jobs:
         with:
           build: true
       - name: Lint
-        run: sbt "scalafmtCheckAll; scalafmtSbtCheck; scalafixAll --check"
+        run: sbt --server "scalafmtCheckAll; scalafmtSbtCheck; scalafixAll --check"
 
   node-lint:
     runs-on: ubuntu-26.04
@@ -96,7 +96,7 @@ jobs:
         run: mise run python-requirements
       - uses: ./.github/actions/sbt-cache
       - name: Test
-        run: sbt "coverage; test; coverageAggregate"
+        run: sbt --server "coverage; test; coverageAggregate"
       - uses: codecov/codecov-action@v7
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
@@ -238,7 +238,7 @@ jobs:
         with:
           arch: x64
       - if: steps.restore-binary.outputs.cache-hit != 'true'
-        run: sbt cli/nativeImage
+        run: sbt --server cli/nativeImage
         env:
           NATIVE_IMAGE_INSTALLED: true
       - if: steps.restore-binary.outcome == 'success' && steps.restore-binary.outputs.cache-hit != 'true'
@@ -322,7 +322,7 @@ jobs:
           fi
       - name: Publish
         if: steps.check-published.outputs.published != 'true'
-        run: sbt ci-release
+        run: sbt --server ci-release
         env:
           PGP_PASSPHRASE: ${{ secrets.PGP_PASSPHRASE }}
           PGP_SECRET: ${{ secrets.PGP_SECRET }}

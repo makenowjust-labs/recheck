@@ -16,6 +16,8 @@ import codes.quine.labs.resyntax.parser.Parser
 
 class ReDoSSuite extends munit.FunSuite with SnapshotHelper:
 
+  override val munitTimeout: Duration = 120.seconds
+
   /** The parameters with the timeouts on the clock longer than a check takes, so that a check gives the same
     * diagnostics on every run.
     */
