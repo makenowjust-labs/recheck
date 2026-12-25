@@ -392,5 +392,8 @@ class ReDoSSuite extends munit.FunSuite with SnapshotHelper:
     val source = "(?:" * (MaxNestingDepth + 1) + "a" + ")" * (MaxNestingDepth + 1)
     Seq(check(source, JavaScript))
 
+  testDiagnostics("ReDoS.check: a character split across nodes"):
+    Seq(check("\\p\\Uß", Perl()))
+
   testDiagnostics("ReDoS.check: a literal with too many multi-character case foldings"):
     Seq(check("s" * 8, Ruby(), "i"))

@@ -78,10 +78,10 @@ object ClassItemData:
     */
   final case class ClassUnicodeList(items: IndexedSeq[ClassItemData])(val text: Text) extends ClassItemData
 
-  /** ClassExpansion is the characters that Perl's case command makes of one character in a class (e.g. `SS` of
-    * `[\Uß]`).
+  /** ClassExpansion is the characters that Perl's lexer makes of one character in a class (e.g. `SS` of `[\Uß]`), with
+    * an escape that takes the first of them (e.g. `\cS` and `S` of `[\c\Uß]`).
     *
-    * The items are the literals, whose texts are empty since they have no source of their own, and the character is the
+    * The items are the literals, whose texts are empty since they have no source of their own, and their source is the
     * text of the expansion. A literal at an end is the end of a range with the value beside it if `-` is between them,
     * as the ones of [[ClassUnicodeList]] (e.g. `S-z` of `[\Uß-z]`, whose text is `-z`).
     */

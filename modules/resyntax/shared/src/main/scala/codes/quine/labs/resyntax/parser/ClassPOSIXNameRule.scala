@@ -4,9 +4,9 @@ package codes.quine.labs.resyntax.parser
   *
   * Such a name is an error, and otherwise the `[` is read as a literal.
   *
-  * A name looks like a POSIX class name if its length in code points is from `minLength` to `maxLength`, it has none of
-  * `rejectedChars`, and it has at most `maxPunctuationCount` ASCII punctuation characters. With `acceptsKnownPrefix`, a
-  * name starting with a known name always looks like one.
+  * A name looks like a POSIX class name if its length in code points, or in bytes for a source read by its bytes, is
+  * from `minLength` to `maxLength`, it has none of `rejectedChars`, and it has at most `maxPunctuationCount` ASCII
+  * punctuation characters. With `acceptsKnownPrefix`, a name starting with a known name always looks like one.
   */
 final case class ClassPOSIXNameRule(
     minLength: Int,
@@ -16,9 +16,8 @@ final case class ClassPOSIXNameRule(
     acceptsKnownPrefix: Boolean
 ):
 
-  def looksLikeName(name: String, knownNames: Set[String]): Boolean =
+  def looksLikeName(name: String, length: Int, knownNames: Set[String]): Boolean =
     if acceptsKnownPrefix && knownNames.exists(name.startsWith) then return true
-    val length = name.codePointCount(0, name.length)
     minLength <= length && length <= maxLength && !name.exists(rejectedChars.contains) &&
     name.count(ClassPOSIXNameRule.isPunctuation) <= maxPunctuationCount
 

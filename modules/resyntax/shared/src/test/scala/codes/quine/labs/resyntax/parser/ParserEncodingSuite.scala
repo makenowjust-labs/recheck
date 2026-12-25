@@ -113,6 +113,20 @@ class ParserEncodingSuite extends munit.FunSuite with ParserHelper:
     val Seq(a, b) = Seq(0x41, 0x42).map(value => ClassBackslashValue(Escape(EscapeStyle.UnicodeBracket, value)))
     Class(false, ClassUnicodeList(Seq(a, ClassRangeChain(b, ClassLiteral(0xe9), ClassLiteral(0xff)))))
 
+  // Boost.Regex's `\c` takes only the first byte of a character.
+  val BoostBytes: Dialect = BoostRegex(BoostRegex.Type.Char)
+  check("\\c\u0800+", "", BoostBytes)(Repeat(Backslash(ControlBytes(0x800, Vector(0x00, 0xa0, 0x80))), Plus(Greedy)))
+  check("[\\c\u00e9-\u00c3]", "", BoostBytes):
+    Class(false, ClassRange(ClassBackslashValue(ControlBytes(0xe9, Vector(0xe3, 0xa9))), ClassLiteral(0xc3)))
+
+  // The length of a name in `[:name:]`, which decides whether it is a POSIX class, is in bytes.
+  error("[[:\u0800:]]", "", PerlBytes)("Unknown POSIX class at 1")
+  check("[[:\u0800:]", "", Perl()):
+    Class(false, ClassUnion(ClassLiteral('['), ClassLiteral(':'), ClassLiteral(0x800), ClassLiteral(':')))
+  error(s"[[:${"\u00e9" * 11}:]]", "", Ruby())("Unknown POSIX class at 1")
+  check("[[:" + "\u00e9" * 11 + ":]", "", RubyBytes):
+    Class(false, ClassUnion("[:".map(ClassLiteral(_)) ++ Seq.fill(11)(ClassLiteral(0xe9)) :+ ClassLiteral(':')))
+
   // PCRE and Perl skip the byte 0x85 as a blank in the extended mode, even in a character and after a backslash.
   for dialect <- Seq(PCRE, PerlBytes) do
     check("\u00c5+", "x", dialect)(Repeat(ByteLiteral(0xc3), Plus(Greedy)))

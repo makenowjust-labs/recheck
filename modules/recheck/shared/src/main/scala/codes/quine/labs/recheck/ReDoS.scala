@@ -33,6 +33,7 @@ import codes.quine.labs.resyntax.parser.NestingLimitException
 import codes.quine.labs.resyntax.parser.ParseResult
 import codes.quine.labs.resyntax.parser.Parser
 import codes.quine.labs.resyntax.parser.ParsingException
+import codes.quine.labs.resyntax.parser.SplitCharacterException
 
 /** ReDoS is a ReDoS checker frontend. */
 object ReDoS:
@@ -101,7 +102,8 @@ object ReDoS:
   /** Parses the pattern and the flags in the dialect, and builds its IR.
     *
     * It throws [[InvalidRegExpException]] on an invalid pattern, and [[UnsupportedException]] on a pattern nested
-    * deeper than [[Parser.MaxNestingDepth]] or with too many multi-character case foldings in a literal.
+    * deeper than [[Parser.MaxNestingDepth]], with a character split across nodes, or with too many multi-character case
+    * foldings in a literal.
     */
   private[recheck] def parse(source: String, flags: String, dialect: Dialect)(using ctx: Context): IRPattern =
     ctx.log("parse: start")
@@ -118,8 +120,9 @@ object ReDoS:
   private def parseSource(source: String, flagSet: FlagSet, dialect: Dialect): ParseResult =
     try Parser.parse(source, flagSet, dialect)
     catch
-      case ex: ParsingException      => throw new InvalidRegExpException(ex.getMessage)
-      case ex: NestingLimitException => throw new UnsupportedException(ex.getMessage)
+      case ex: ParsingException        => throw new InvalidRegExpException(ex.getMessage)
+      case ex: NestingLimitException   => throw new UnsupportedException(ex.getMessage)
+      case ex: SplitCharacterException => throw new UnsupportedException(ex.getMessage)
 
   private def buildIR(result: ParseResult, flagSet: FlagSet, dialect: Dialect): IRPattern =
     try IRBuilder.build(result, flagSet, dialect)

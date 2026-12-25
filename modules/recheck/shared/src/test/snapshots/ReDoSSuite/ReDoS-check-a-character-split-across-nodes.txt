@@ -1,0 +1,5 @@
+Input  : /\p\Uß/
+Dialect: perl (utf8: true, source: literal)
+Status : unknown
+Error  : unsupported (Character split across nodes at 4)
+Checker: (none)

@@ -120,8 +120,9 @@ private[build] final class IRCharResolver(
     case NodeData.Literal(value) if readsSourceBytes && value >= 0x80 => Some(UTF8Encoding.encode(value))
     case NodeData.Backslash(BackslashKind.Unknown(value)) if readsSourceBytes && value >= 0x80 =>
       Some(UTF8Encoding.encode(value))
-    case NodeData.ByteLiteral(bytes) => Some(bytes)
-    case _                           => None
+    case NodeData.ByteLiteral(bytes)                              => Some(bytes)
+    case NodeData.Backslash(BackslashKind.ControlBytes(_, bytes)) => Some(bytes)
+    case _                                                        => None
 
   /** Returns the byte of Ruby's byte escape (e.g. `0xA9` of `\xA9`), if the node is one. */
   def rubyByteOf(node: NodeData): Option[Int] = node match
@@ -155,6 +156,8 @@ private[build] final class IRCharResolver(
         case NodeData.Literal(value) =>
           lits += sourceLit(value, flags, loc)
         case NodeData.ByteLiteral(bytes) =>
+          lits ++= bytes.map(Lit(_, None, flags, loc))
+        case NodeData.Backslash(BackslashKind.ControlBytes(_, bytes)) =>
           lits ++= bytes.map(Lit(_, None, flags, loc))
         case NodeData.Backslash(BackslashKind.Unknown(value)) =>
           lits += sourceLit(value, flags, loc)
@@ -884,9 +887,16 @@ private[build] final class IRCharResolver(
     case ClassItemData.ClassBackslashValue(BackslashKind.Unknown(v))       => sourceLit(v, flags, loc)
     case ClassItemData.ClassBackslashValue(BackslashKind.Escape(style, v)) =>
       Lit(escapeValue(style, v, flags), Some(style), flags, loc)
+    // Only Boost.Regex has it, whose values are read by `valueUnits`.
+    // $COVERAGE-OFF$
+    case ClassItemData.ClassBackslashValue(kind: BackslashKind.ControlBytes) =>
+      throw new IllegalArgumentException(s"Not a character: $kind")
+    // $COVERAGE-ON$
 
   private def valueUnits(value: ClassItemData.ClassValue, flags: IRCharFlagSet, loc: SourceLocation): Seq[UChar] =
-    val units = unitsOf(classLit(value, flags, loc))
+    val units = value match
+      case ClassItemData.ClassBackslashValue(BackslashKind.ControlBytes(_, bytes)) => bytes
+      case _ => unitsOf(classLit(value, flags, loc))
     // A class item is one unit in UTF-16 mode, so a code point beyond it cannot be a class member.
     if mode == UnitMode.UTF16 && units.length != 1 then throw new NotModeledException
     units

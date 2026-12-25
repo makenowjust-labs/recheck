@@ -137,6 +137,13 @@ class IRCharResolverSuite extends munit.FunSuite:
   // The bytes beside a hyphen are the ends of a range, also between ranges in a row.
   chars("[a-é-ÿ]", "", PCRE, PerlBytes, RubyBytes, BoostRegex(BoostRegex.Type.Char))(CharSet.range('a', 0xc3))
   chars("[é-ÿ]", "i", BoostRegex(BoostRegex.Type.Char))(CharSet.range(0xa9, 0xc3))
+  check("\\cé+", "", BoostRegex(BoostRegex.Type.Char))(
+    Sequence(
+      Chars(CharSet.single(0xe3)),
+      Repeat(IRNode(Chars(CharSet.single(0xa9))), IRQuantifier.Unbounded(1, BacktrackStrategy.Greedy))
+    )
+  )
+  chars("[\\cé-\u0143]", "", BoostRegex(BoostRegex.Type.Char))(CharSet.range(0xa9, 0xc5).union(CharSet.of(0xe3, 0x83)))
   chars("[ÿ-\\x{100}]", "", PerlBytes)(CharSet.range(0xbf, 0xff))
   // PCRE and Perl skip the byte 0x85 of a character in the extended mode, and a quantifier repeats the last byte left.
   check("Å+", "x", PCRE, PerlBytes)(

@@ -120,6 +120,8 @@ object Parser:
         throw new ParsingException(ex.message, ex.pos.map(rewritten.get.sourceStart))
       case ex: NestingLimitException if rewritten.isDefined =>
         throw new NestingLimitException(ex.limit, rewritten.get.sourceStart(ex.pos))
+      case ex: SplitCharacterException if rewritten.isDefined =>
+        throw new SplitCharacterException(rewritten.get.sourceStart(ex.pos))
 
   /** Determines the unit of the input of the pattern, which reads only PCRE's start options of the source. */
   private def determineUnitMode(source: String, flagSet: FlagSet, dialect: Dialect): UnitMode =
@@ -425,8 +427,8 @@ private[parser] final class Parser(
       val childFrom =
         if child.start < child.end then rangeFrom(child.start, child.end) else sourceEnd(child.start).max(pos).min(to)
       val childTo = if child.start < child.end then rangeTo(child.start, child.end) else childFrom
-      // A character that Perl's lexer makes several of may be split across nodes (e.g. `\c\Uß`).
-      if childFrom < pos || childTo > to then fail("Unsupported character split across nodes", child.start)
+      // A character that Perl's lexer makes several of may be split across nodes (e.g. `\p\Uß`).
+      if childFrom < pos || childTo > to then throw new SplitCharacterException(child.start)
       addGapElements(elements, pos, childFrom)
       elements += TextElement.Child(index)
       pos = childTo
@@ -529,6 +531,7 @@ private[parser] final class Parser(
 
   private def parseSequenceItem(stack: mutable.Stack[Parsed[NodeData]]): Unit =
     if context.skipsComment && parseBlank() then return
+    val isSplit = isSplitCharacter
 
     (currentChar: @switch) match
       case '*' =>
@@ -557,6 +560,29 @@ private[parser] final class Parser(
         parseCloseBracket(stack)
       case _ =>
         parseLiteral(stack)
+
+    if isSplit then joinSplitCharacter(stack)
+
+  /** Tests whether the character here comes from the same character of the source as the one before it. */
+  private def isSplitCharacter: Boolean = rewritten.exists(_.continues(offset))
+
+  /** Joins the last two nodes, which a character that Perl's lexer makes several of is in, into an expansion. */
+  private def joinSplitCharacter(stack: mutable.Stack[Parsed[NodeData]]): Unit =
+    if stack.size < 2 then throw new SplitCharacterException(offset)
+    val right = stack.pop()
+    val left = stack.pop()
+    val nodes = Seq(left, right).flatMap: part =>
+      part.green match
+        case NodeData.Expansion(nodes)                                                   => nodes
+        case NodeData.Literal(value) if !isByteCharacter(value)                          => Seq(part.green)
+        case NodeData.Backslash(BackslashKind.Unknown(value)) if !isByteCharacter(value) => Seq(part.green)
+        case NodeData.Backslash(_: BackslashKind.Escape)                                 => Seq(part.green)
+        case _ => throw new SplitCharacterException(right.start)
+    val children = nodes.map(data => node(offset, offset)(data.withText(_)))
+    stack.push(node(left.start, children = children)(NodeData.Expansion(children.map(_.green).toIndexedSeq)(_)))
+
+  /** Tests whether the character is several bytes of the source, each of which Perl's `\Q` quotes. */
+  private def isByteCharacter(value: Int): Boolean = readsBytes && value >= 0x80
 
   private def parseSimpleRepeat(
       stack: mutable.Stack[Parsed[NodeData]],
@@ -2208,8 +2234,12 @@ private[parser] final class Parser(
       assert(featureSet.escape.allowsBrokenBackslashControl, "Invalid backslash escape")
       return BackslashKind.Unknown('c')
 
-    val char = currentChar
-    next()
+    val char = currentCodePoint
+    nextCodePoint(char)
+    // Boost.Regex takes the remainder of the first byte as a signed `char`, and leaves the other bytes as literals.
+    if readsBytes && char >= 0x80 then
+      val bytes = UTF8Encoding.encode(char)
+      return BackslashKind.ControlBytes(char, (bytes.head.toByte % 32 & 0xff) +: bytes.tail.toIndexedSeq)
 
     val value =
       if featureSet.escape.readsBackslashControlLowBits then char & 0x1f
@@ -2508,8 +2538,9 @@ private[parser] final class Parser(
     if isEnd || currentChar != '{' then
       assert(featureSet.escape.hasBackslashUnicodePropertyBare, "Invalid backslash escape")
       assert(!isEnd, "Invalid backslash escape")
-      val name = currentChar.toString
-      next()
+      val value = currentCodePoint
+      nextCodePoint(value)
+      val name = String(Character.toChars(value))
       val klass =
         if invert then EscapeClassKind.NonUnicodeBareProperty(name) else EscapeClassKind.UnicodeBareProperty(name)
       return BackslashKind.EscapeClass(klass)
@@ -3525,12 +3556,11 @@ private[parser] final class Parser(
       case item: Parsed[ClassItemData] => item.green
 
   /** Returns the units of a value in a class, which are the bytes of a character of a source read by its bytes. */
-  private def classUnits(value: ClassItemData.ClassValue): Seq[Int] =
-    val written = value match
-      case ClassItemData.ClassLiteral(v)                               => v
-      case ClassItemData.ClassBackslashValue(BackslashKind.Unknown(v)) => v
-      case _                                                           => -1
-    if readsBytes && written >= 0x80 then UTF8Encoding.encode(written) else Seq(value.value)
+  private def classUnits(value: ClassItemData.ClassValue): Seq[Int] = value match
+    case ClassItemData.ClassLiteral(v) if isByteCharacter(v)                               => UTF8Encoding.encode(v)
+    case ClassItemData.ClassBackslashValue(BackslashKind.Unknown(v)) if isByteCharacter(v) => UTF8Encoding.encode(v)
+    case ClassItemData.ClassBackslashValue(BackslashKind.ControlBytes(_, bytes))           => bytes
+    case _                                                                                 => Seq(value.value)
 
   /** Tests whether the range has a unit after its end, which may begin another range: the last escape of Ruby's
     * `\u{...}` (e.g. `B` of `[0-\u{41 42}-z]`), or the last byte of a character (e.g. `0xA9` of `[a-é-ÿ]`).
@@ -3592,6 +3622,30 @@ private[parser] final class Parser(
 
   /** Parses an item of a class but a range, where `rangeEnd` tells whether it is the end of a range. */
   private def parseClassItemNonRange(rangeEnd: Boolean = false): ClassPart =
+    val start = offset
+    var part = parseClassPart(rangeEnd)
+    while isSplitCharacter do
+      val right = offset
+      val values = Seq(part, parseClassPart(rangeEnd)).flatMap(splitClassValues(_, right))
+      // The characters have no source of their own, so they are empty after the character that they come from.
+      val items = values.map: value =>
+        node(offset, offset): text =>
+          value match
+            case ClassItemData.ClassLiteral(v)           => ClassItemData.ClassLiteral(v)(text)
+            case ClassItemData.ClassBackslashValue(kind) => ClassItemData.ClassBackslashValue(kind)(text)
+      part = ClassList(items.toVector, isUnicodeList = false, start, offset)
+    part
+
+  /** Returns the values of a part that a character that Perl's lexer makes several of is in with the part at `pos`. */
+  private def splitClassValues(part: ClassPart, pos: Int): Seq[ClassItemData.ClassValue] =
+    val items = part match
+      case list: ClassList => list.items
+      case part            => Seq(part)
+    items.map:
+      case Parsed(value: ClassItemData.ClassValue, _, _) if classUnits(value).size == 1 => value
+      case _ => throw new SplitCharacterException(pos)
+
+  private def parseClassPart(rangeEnd: Boolean): ClassPart =
     val start = offset
 
     if featureSet.charClass.allowsClassPOSIX && currentChar == '[' then
@@ -4161,7 +4215,9 @@ private[parser] final class Parser(
       reset(bodyEnd + 2)
       return Some(leaf(start)(ClassItemData.ClassPOSIX(invert, name)(_)))
 
-    if !featureSet.charClass.classPOSIXNameRule.looksLikeName(name, ClassPOSIXNames) then
+    val chars = UnitMode.CodePoint.decode(name).iterator
+    val length = if readsBytes then chars.map(UTF8Encoding.encode(_).size).sum else chars.size
+    if !featureSet.charClass.classPOSIXNameRule.looksLikeName(name, length, ClassPOSIXNames) then
       return Some(classItem(parseClassItemLiteral()))
 
     fail("Unknown POSIX class", start)

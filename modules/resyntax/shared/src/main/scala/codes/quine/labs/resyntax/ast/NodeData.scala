@@ -139,10 +139,10 @@ object NodeData:
     */
   final case class UnicodeList(nodes: IndexedSeq[NodeData])(val text: Text) extends NodeData
 
-  /** Expansion is the characters that Perl's case command makes of one character (e.g. `SS` of `\Uß`), so a quantifier
-    * after it repeats the last one.
+  /** Expansion is the characters that Perl's lexer makes of one character (e.g. `SS` of `\Uß`), so a quantifier after
+    * it repeats the last one. An escape that takes the first of them is in it too (e.g. `\cS` and `S` of `\c\Uß`).
     *
-    * The literals are the children, whose texts are empty since they have no source of their own, and the character is
+    * The literals are the children, whose texts are empty since they have no source of their own, and their source is
     * the text of the expansion.
     */
   final case class Expansion(nodes: IndexedSeq[NodeData])(val text: Text) extends NodeData

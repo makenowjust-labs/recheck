@@ -88,6 +88,8 @@ class ParserBackslashSuite extends munit.FunSuite with ParserHelper:
   check("\\cA", "", DotNet, Java, JavaScript, PCRE, Perl(), Ruby())(Backslash(Escape(Control('A'), 0x01)))
   check("\\cz", "", DotNet, JavaScript, PCRE, Perl(), Ruby())(Backslash(Escape(Control('z'), 0x1a)))
   check("\\cz", "", Java)(Backslash(Escape(Control('z'), 0x3a)))
+  check("\\c\uD83C\uDD70", "", Java)(Backslash(Escape(Control(0x1f170), 0x1f130)))
+  check("\\c\uD83C\uDD70", "", BoostRegex(BoostRegex.Type.U32Regex))(Backslash(Escape(Control(0x1f170), 0x10)))
   check("\\c1", "", Java, PCRE, Perl())(Backslash(Escape(Control('1'), 0x71)))
   check("\\c1", "", Ruby())(Backslash(Escape(Control('1'), 0x11)))
   error("\\c1", "", DotNet)("Invalid backslash escape at 2")
@@ -433,7 +435,29 @@ class ParserBackslashSuite extends munit.FunSuite with ParserHelper:
   check("a\\Uß*", "", Perl())(
     Sequence(Literal('a'), Repeat(Expansion(Seq(Literal('S'), Literal('S'))), Star(Greedy)))
   )
-  error("\\c\\Uß", "", Perl())("Unsupported character split across nodes at 4")
+  // An escape that takes the first of the characters is in the expansion.
+  check("\\c\\Uß+", "", Perl())(
+    Repeat(Expansion(Seq(Backslash(Escape(Control('S'), 0x13)), Literal('S'))), Plus(Greedy))
+  )
+  check("\\x4\\Uﬀ", "", Perl())(Expansion(Seq(Backslash(Escape(Hex2, 0x4f)), Literal('F'))))
+  check("\\Q\\Q.\\E\\E", "", Perl())(
+    Expansion(Seq('\\', '.').map(c => Backslash(Escape(Single(c), c))))
+  )
+  check("[\\x4\\Uﬀ-J]", "", Perl()):
+    val o = ClassBackslashValue(Escape(Hex2, 0x4f))
+    Class(false, ClassExpansion(Seq(o, ClassRange(ClassLiteral('F'), ClassLiteral('J')))))
+  check("[\\Q\\Q.\\E\\E]", "", Perl()):
+    Class(false, ClassExpansion(Seq('\\', '.').map(c => ClassBackslashValue(Escape(Single(c), c)))))
+  // The other nodes, and the bytes of a character that `\Q` quotes twice, are not.
+  for (s, dialect, pos) <- Seq(
+      ("\\p\\Uß", Perl(), 4),
+      ("[\\p\\Uß]", Perl(), 5),
+      ("\\Q\\Qé", Perl(utf8 = false), 4),
+      ("[\\Q\\Qé\\E\\E]", Perl(utf8 = false), 5)
+    )
+  do
+    test(s"Parser.parse: /$s/ in $dialect splits a character"):
+      interceptMessage[SplitCharacterException](s"Character split across nodes at $pos")(parse(s, "", dialect))
   checkPerlString("\\Qa.\\E", "")(Sequence(Backslash(Unknown('Q')), Literal('a'), Dot(), Backslash(Unknown('E'))))
   checkPerlString("\\U\\d", "")(Sequence(Backslash(Unknown('U')), Backslash(EscapeClass(Digit))))
   check("\\N", "", PCRE, Perl())(Backslash(EscapeClass(NonNewline)))
