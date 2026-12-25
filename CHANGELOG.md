@@ -77,6 +77,7 @@ Misc:
 - [#2039](https://github.com/makenowjust-labs/recheck/pull/2039) Update regex to 2026.11.19 ([@makenowjust](https://github.com/makenowjust))
 - [#2071](https://github.com/makenowjust-labs/recheck/pull/2071) Update Node to 26.14.0 and regex to 2026.12.2 ([@makenowjust](https://github.com/makenowjust))
 - [#2072](https://github.com/makenowjust-labs/recheck/pull/2072) Write the runtime versions only where they matter ([@makenowjust](https://github.com/makenowjust))
+- [#2108](https://github.com/makenowjust-labs/recheck/pull/2108) Update Node to 26.15.1, Python to 3.15.3, Perl to 5.44.0.1 and regex to 2026.12.23 ([@makenowjust](https://github.com/makenowjust))
 
 # 4.6.2 (2026-10-26)
 
