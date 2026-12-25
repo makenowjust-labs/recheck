@@ -83,6 +83,7 @@ Misc:
 - [#2109](https://github.com/makenowjust-labs/recheck/pull/2109) Update munit to 1.3.7 and sbt-scalajs to 1.23.0 ([@makenowjust](https://github.com/makenowjust))
 - [#2045](https://github.com/makenowjust-labs/recheck/pull/2045) Test ReDoS.check by the snapshots of the diagnostics ([@makenowjust](https://github.com/makenowjust))
 - [#2047](https://github.com/makenowjust-labs/recheck/pull/2047) Put the arguments carrying the parameters last in the order of the schema ([@makenowjust](https://github.com/makenowjust))
+- [#2110](https://github.com/makenowjust-labs/recheck/pull/2110) Fix the stalls of sbt and the test timeout on CI ([@makenowjust](https://github.com/makenowjust))
 
 # 4.6.2 (2026-10-26)
 
