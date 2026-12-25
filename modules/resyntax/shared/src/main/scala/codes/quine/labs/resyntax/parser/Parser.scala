@@ -531,8 +531,18 @@ private[parser] final class Parser(
 
   private def parseSequenceItem(stack: mutable.Stack[Parsed[NodeData]]): Unit =
     if context.skipsComment && parseBlank() then return
-    val isSplit = isSplitCharacter
 
+    val size = stack.size
+    parseSequenceNode(stack)
+    // A delimiter and a quantifier do not join the escape before them (e.g. `|` of `\c\Q|`, which is `\c\|`).
+    def isJoined: Boolean = isSplitCharacter && !isSequenceStop && !"*+?".contains(currentChar)
+
+    val pos = offset
+    val parsedSize = stack.size
+    while isJoined && !(context.skipsComment && parseBlank()) do parseSequenceNode(stack)
+    if stack.size > parsedSize then joinSplitCharacter(stack, size, pos)
+
+  private def parseSequenceNode(stack: mutable.Stack[Parsed[NodeData]]): Unit =
     (currentChar: @switch) match
       case '*' =>
         parseSimpleRepeat(stack, Quantifier.Star(_))
@@ -561,25 +571,23 @@ private[parser] final class Parser(
       case _ =>
         parseLiteral(stack)
 
-    if isSplit then joinSplitCharacter(stack)
-
   /** Tests whether the character here comes from the same character of the source as the one before it. */
   private def isSplitCharacter: Boolean = rewritten.exists(_.continues(offset))
 
-  /** Joins the last two nodes, which a character that Perl's lexer makes several of is in, into an expansion. */
-  private def joinSplitCharacter(stack: mutable.Stack[Parsed[NodeData]]): Unit =
-    if stack.size < 2 then throw new SplitCharacterException(offset)
-    val right = stack.pop()
-    val left = stack.pop()
-    val nodes = Seq(left, right).flatMap: part =>
+  /** Joins the nodes after the first `size` ones, which a character that Perl's lexer makes several of is in, into an
+    * expansion, where `pos` is the position at which the character is first split.
+    */
+  private def joinSplitCharacter(stack: mutable.Stack[Parsed[NodeData]], size: Int, pos: Int): Unit =
+    val parts = IndexedSeq.fill(stack.size - size)(stack.pop()).reverse
+    val nodes = parts.flatMap: part =>
       part.green match
         case NodeData.Expansion(nodes)                                                   => nodes
         case NodeData.Literal(value) if !isByteCharacter(value)                          => Seq(part.green)
         case NodeData.Backslash(BackslashKind.Unknown(value)) if !isByteCharacter(value) => Seq(part.green)
         case NodeData.Backslash(_: BackslashKind.Escape)                                 => Seq(part.green)
-        case _ => throw new SplitCharacterException(right.start)
+        case _ => throw new SplitCharacterException(pos)
     val children = nodes.map(data => node(offset, offset)(data.withText(_)))
-    stack.push(node(left.start, children = children)(NodeData.Expansion(children.map(_.green).toIndexedSeq)(_)))
+    stack.push(node(parts.head.start, children = children)(NodeData.Expansion(children.map(_.green))(_)))
 
   /** Tests whether the character is several bytes of the source, each of which Perl's `\Q` quotes. */
   private def isByteCharacter(value: Int): Boolean = readsBytes && value >= 0x80
@@ -3623,20 +3631,31 @@ private[parser] final class Parser(
   /** Parses an item of a class but a range, where `rangeEnd` tells whether it is the end of a range. */
   private def parseClassItemNonRange(rangeEnd: Boolean = false): ClassPart =
     val start = offset
-    var part = parseClassPart(rangeEnd)
-    while isSplitCharacter do
-      val right = offset
-      val values = Seq(part, parseClassPart(rangeEnd)).flatMap(splitClassValues(_, right))
-      // The characters have no source of their own, so they are empty after the character that they come from.
-      val items = values.map: value =>
+    val part = parseClassPart(rangeEnd)
+    // A delimiter and a blank do not join the escape before them (e.g. `-` of `[\c\Q-\Ez]`, which is `[\c\-z]`).
+    def isJoined: Boolean = isSplitCharacter && (currentChar match
+      case ']'        => false
+      case '-'        => source.lift(offset + 1).contains(']')
+      case ' ' | '\t' => !context.verboseMore
+      case _          => true)
+
+    if !isJoined then return part
+
+    val pos = offset
+    val values = Vector.newBuilder[ClassItemData.ClassValue]
+    values.addAll(splitClassValues(part, pos))
+    while isJoined do values.addAll(splitClassValues(parseClassPart(rangeEnd), pos))
+    // The characters have no source of their own, so they are empty after the character that they come from.
+    val items = values
+      .result()
+      .map: value =>
         node(offset, offset): text =>
           value match
             case ClassItemData.ClassLiteral(v)           => ClassItemData.ClassLiteral(v)(text)
             case ClassItemData.ClassBackslashValue(kind) => ClassItemData.ClassBackslashValue(kind)(text)
-      part = ClassList(items.toVector, isUnicodeList = false, start, offset)
-    part
+    ClassList(items, isUnicodeList = false, start, offset)
 
-  /** Returns the values of a part that a character that Perl's lexer makes several of is in with the part at `pos`. */
+  /** Returns the values of a part that a character that Perl's lexer makes several of, first split at `pos`, is in. */
   private def splitClassValues(part: ClassPart, pos: Int): Seq[ClassItemData.ClassValue] =
     val items = part match
       case list: ClassList => list.items

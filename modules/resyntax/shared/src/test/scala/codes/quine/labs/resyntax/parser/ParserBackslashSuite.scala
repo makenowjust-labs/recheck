@@ -448,6 +448,28 @@ class ParserBackslashSuite extends munit.FunSuite with ParserHelper:
     Class(false, ClassExpansion(Seq(o, ClassRange(ClassLiteral('F'), ClassLiteral('J')))))
   check("[\\Q\\Q.\\E\\E]", "", Perl()):
     Class(false, ClassExpansion(Seq('\\', '.').map(c => ClassBackslashValue(Escape(Single(c), c)))))
+  check("\\Q\\Q\\Q.\\E\\E\\E+", "", Perl())(
+    Repeat(Expansion(Seq('\\', '\\', '\\', '.').map(c => Backslash(Escape(Single(c), c)))), Plus(Greedy))
+  )
+  check("[\\Q\\Q\\Q.\\E\\E\\E]", "", Perl()):
+    Class(false, ClassExpansion(Seq('\\', '\\', '\\', '.').map(c => ClassBackslashValue(Escape(Single(c), c)))))
+  // A delimiter, a quantifier and a blank are not.
+  check("\\c\\Q|\\Ea", "", Perl())(Disjunction(Seq(Backslash(Escape(Control('\\'), 0x1c)), Literal('a'))))
+  check("\\c\\Q+\\E", "", Perl())(Repeat(Backslash(Escape(Control('\\'), 0x1c)), Plus(Greedy)))
+  check("\\c\\Q \\Ea", "x", Perl())(Sequence(Seq(Backslash(Escape(Control('\\'), 0x1c)), Literal('a'))))
+  check("\\c\\Q\\E\\Q\\Q \\E\\Ea", "x", Perl()):
+    val backslashes = Expansion(Seq(Backslash(Escape(Control('\\'), 0x1c)), Backslash(Escape(Single('\\'), '\\'))))
+    Sequence(Seq(backslashes, Literal('a')))
+  check("[\\c\\Q]\\E", "", Perl())(Class(false, ClassBackslashValue(Escape(Control('\\'), 0x1c))))
+  check("[\\c\\Q-\\Ez]", "", Perl()):
+    Class(false, ClassRange(ClassBackslashValue(Escape(Control('\\'), 0x1c)), ClassLiteral('z')))
+  check("[\\c\\Q-\\E]", "", Perl()):
+    Class(false, ClassExpansion(Seq(ClassBackslashValue(Escape(Control('\\'), 0x1c)), ClassLiteral('-'))))
+  check("[\\c\\Q \\Ea]", "", Perl()):
+    val space = ClassExpansion(Seq(ClassBackslashValue(Escape(Control('\\'), 0x1c)), ClassLiteral(' ')))
+    Class(false, ClassUnion(space, ClassLiteral('a')))
+  check("[\\c\\Q \\Ea]", "xx", Perl()):
+    Class(false, ClassUnion(ClassBackslashValue(Escape(Control('\\'), 0x1c)), ClassLiteral('a')))
   // The other nodes, and the bytes of a character that `\Q` quotes twice, are not.
   for (s, dialect, pos) <- Seq(
       ("\\p\\Uß", Perl(), 4),
