@@ -12,6 +12,6 @@
 }
 
 .numberInput:focus {
-  border-color: var(--ifm-color-info);
+  border-color: var(--ifm-color-primary);
   outline: none;
 }

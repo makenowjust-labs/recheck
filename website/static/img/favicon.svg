@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 800">
+  <style>
+    .slash { fill: #1E293B; stroke: #1E293B; }
+    .check { stroke: #0D9488; }
+    .star { fill: #F43F5E; stroke: #F43F5E; }
+    @media (prefers-color-scheme: dark) {
+      .slash { fill: #F1F5F9; stroke: #F1F5F9; }
+      .check { stroke: #2DD4BF; }
+      .star { fill: #FB7185; stroke: #FB7185; }
+    }
+  </style>
+  <polygon class="slash" points="24,622 90,622 218,178 152,178" stroke-width="12" stroke-linejoin="round"/>
+  <polygon class="slash" points="582,622 648,622 776,178 710,178" stroke-width="12" stroke-linejoin="round"/>
+  <path class="check" d="M 200 415 L 287 516 L 484 192" fill="none" stroke-width="74" stroke-linecap="round" stroke-linejoin="round"/>
+  <polygon class="star" points="480.5,404.0 511.5,404.0 506.5,474.8 565.3,435.1 580.8,461.9 517.0,493.0 580.8,524.1 565.3,550.9 506.5,511.2 511.5,582.0 480.5,582.0 485.5,511.2 426.7,550.9 411.2,524.1 475.0,493.0 411.2,461.9 426.7,435.1 485.5,474.8" stroke-width="11.5" stroke-linejoin="round"/>
+</svg>

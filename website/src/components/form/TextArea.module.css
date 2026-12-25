@@ -12,5 +12,5 @@
 
 .textArea:focus {
   outline: none;
-  border-color: var(--ifm-color-info);
+  border-color: var(--ifm-color-primary);
 }

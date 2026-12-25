@@ -1,5 +1,44 @@
 @import url("https://fonts.googleapis.com/css2?family=Cutive+Mono&display=swap");
 
+:root {
+  --ifm-color-primary: #0d8a7b;
+  --ifm-color-primary-dark: #0c7c6f;
+  --ifm-color-primary-darker: #0b7569;
+  --ifm-color-primary-darkest: #096156;
+  --ifm-color-primary-light: #0e9887;
+  --ifm-color-primary-lighter: #0f9f8d;
+  --ifm-color-primary-lightest: #12b4a0;
+
+  --recheck-color-hot: #e11d48;
+  --recheck-color-warm: #d97706;
+  --recheck-color-cold: #0284c7;
+}
+
+html[data-theme="dark"] {
+  --ifm-color-primary: #2dd4bf;
+  --ifm-color-primary-dark: #1bc7b1;
+  --ifm-color-primary-darker: #19bca7;
+  --ifm-color-primary-darkest: #159b8a;
+  --ifm-color-primary-light: #47dac8;
+  --ifm-color-primary-lighter: #55ddcc;
+  --ifm-color-primary-lightest: #7de6d8;
+  --ifm-background-color: #131c26;
+  --ifm-background-surface-color: #1b2634;
+
+  --recheck-color-hot: #f43f5e;
+  --recheck-color-warm: #d97706;
+  --recheck-color-cold: #0284c7;
+}
+
+.hero--dark {
+  --ifm-hero-background-color: #1b2634;
+  --ifm-hero-text-color: #f1f5f9;
+}
+
+.footer--dark {
+  --ifm-footer-background-color: #131c26;
+}
+
 .docusaurus-highlight-code-line {
   background-color: rgba(0, 0, 0, 0.1);
   display: block;

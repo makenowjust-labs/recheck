@@ -1,31 +1,7 @@
-<?xml version="1.0" encoding="utf-8" ?>
-<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="800" height="800" viewBox="0 0 800 800">
-	<path fill="#F55D5D" fill-opacity="0.87450981" d="M0 0L0 800L100 700L0 0Z"/>
-	<path fill="#F55D5D" fill-opacity="0.74901962" d="M0 0L100 700L200 600L0 0Z"/>
-	<path fill="#F55D5D" fill-opacity="0.62352943" d="M0 0L200 600L300 500L0 0Z"/>
-	<path fill="#F55D5D" fill-opacity="0.50196081" d="M0 0L300 500L400 400L0 0Z"/>
-	<path fill="#F55D5D" fill-opacity="0.3764706" d="M0 0L400 400L500 300L0 0Z"/>
-	<path fill="#F55D5D" fill-opacity="0.25098041" d="M0 0L500 300L600 200L0 0Z"/>
-	<path fill="#F55D5D" fill-opacity="0.1254902" d="M0 0L600 200L700 100L0 0Z"/>
-	<path fill="#F55D5D" fill-opacity="0.87450981" d="M800 800L800 0L700 100L800 800Z"/>
-	<path fill="#F55D5D" fill-opacity="0.74901962" d="M800 800L700 100L600 200L800 800Z"/>
-	<path fill="#F55D5D" fill-opacity="0.62352943" d="M800 800L600 200L500 300L800 800Z"/>
-	<path fill="#F55D5D" fill-opacity="0.50196081" d="M800 800L500 300L400 400L800 800Z"/>
-	<path fill="#F55D5D" fill-opacity="0.3764706" d="M800 800L400 400L300 500L800 800Z"/>
-	<path fill="#F55D5D" fill-opacity="0.25098041" d="M800 800L300 500L200 600L800 800Z"/>
-	<path fill="#F55D5D" fill-opacity="0.1254902" d="M800 800L200 600L100 700L800 800Z"/>
-	<path fill="#F55D5D" fill-opacity="0.87450981" d="M400 0L0 400L100 400L400 0Z"/>
-	<path fill="#F55D5D" fill-opacity="0.74901962" d="M400 0L100 400L200 400L400 0Z"/>
-	<path fill="#F55D5D" fill-opacity="0.62352943" d="M400 0L200 400L300 400L400 0Z"/>
-	<path fill="#F55D5D" fill-opacity="0.50196081" d="M400 0L300 400L400 400L400 0Z"/>
-	<path fill="#F55D5D" fill-opacity="0.3764706" d="M400 0L400 400L500 400L400 0Z"/>
-	<path fill="#F55D5D" fill-opacity="0.25098041" d="M400 0L500 400L600 400L400 0Z"/>
-	<path fill="#F55D5D" fill-opacity="0.1254902" d="M400 0L600 400L700 400L400 0Z"/>
-	<path fill="#F55D5D" fill-opacity="0.87450981" d="M400 800L800 400L700 400L400 800Z"/>
-	<path fill="#F55D5D" fill-opacity="0.74901962" d="M400 800L700 400L600 400L400 800Z"/>
-	<path fill="#F55D5D" fill-opacity="0.62352943" d="M400 800L600 400L500 400L400 800Z"/>
-	<path fill="#F55D5D" fill-opacity="0.50196081" d="M400 800L500 400L400 400L400 800Z"/>
-	<path fill="#F55D5D" fill-opacity="0.3764706" d="M400 800L400 400L300 400L400 800Z"/>
-	<path fill="#F55D5D" fill-opacity="0.25098041" d="M400 800L300 400L200 400L400 800Z"/>
-	<path fill="#F55D5D" fill-opacity="0.1254902" d="M400 800L200 400L100 400L400 800Z"/>
+<?xml version="1.0" encoding="utf-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="800" viewBox="0 0 800 800">
+  <polygon points="24,622 90,622 218,178 152,178" fill="#1E293B" stroke="#1E293B" stroke-width="12" stroke-linejoin="round"/>
+  <polygon points="582,622 648,622 776,178 710,178" fill="#1E293B" stroke="#1E293B" stroke-width="12" stroke-linejoin="round"/>
+  <path d="M 200 415 L 287 516 L 484 192" fill="none" stroke="#0D9488" stroke-width="74" stroke-linecap="round" stroke-linejoin="round"/>
+  <polygon points="480.5,404.0 511.5,404.0 506.5,474.8 565.3,435.1 580.8,461.9 517.0,493.0 580.8,524.1 565.3,550.9 506.5,511.2 511.5,582.0 480.5,582.0 485.5,511.2 426.7,550.9 411.2,524.1 475.0,493.0 411.2,461.9 426.7,435.1 485.5,474.8" fill="#F43F5E" stroke="#F43F5E" stroke-width="11.5" stroke-linejoin="round"/>
 </svg>

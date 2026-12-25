@@ -43,7 +43,7 @@ const config = {
   url: "https://makenowjust-labs.github.io",
   baseUrl: "/recheck/",
   onBrokenLinks: "throw",
-  favicon: "img/favicon.png",
+  favicon: "img/favicon.svg",
   organizationName: "makenowjust-labs",
   projectName: "recheck",
   trailingSlash: true,

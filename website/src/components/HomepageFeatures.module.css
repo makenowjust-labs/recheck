@@ -11,13 +11,13 @@
 }
 
 .featureSvgGears path {
-  fill: var(--ifm-color-info);
+  fill: var(--recheck-color-cold);
 }
 
 .featureSvgMagicWandSparkles path {
-  fill: var(--ifm-color-warning);
+  fill: var(--recheck-color-warm);
 }
 
 .featureSvgBookOpen path {
-  fill: var(--ifm-color-danger);
+  fill: var(--recheck-color-hot);
 }
