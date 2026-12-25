@@ -101,9 +101,8 @@ object ReDoS:
 
   /** Parses the pattern and the flags in the dialect, and builds its IR.
     *
-    * It throws [[InvalidRegExpException]] on an invalid pattern, and [[UnsupportedException]] on a pattern nested
-    * deeper than [[Parser.MaxNestingDepth]], with a character split across nodes, or with too many multi-character case
-    * foldings in a literal.
+    * It throws [[InvalidRegExpException]] on an invalid pattern, and [[UnsupportedException]] on a pattern nested too
+    * deeply, with a character split across nodes, or with too many multi-character case foldings in a literal.
     */
   private[recheck] def parse(source: String, flags: String, dialect: Dialect)(using ctx: Context): IRPattern =
     ctx.log("parse: start")

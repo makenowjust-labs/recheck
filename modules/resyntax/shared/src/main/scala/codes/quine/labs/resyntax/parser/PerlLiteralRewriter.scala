@@ -22,6 +22,13 @@ import codes.quine.labs.resyntax.charset.UTF16Encoding
   */
 private[parser] object PerlLiteralRewriter:
 
+  /** The maximum nesting depth of `\Q`.
+    *
+    * A deeper one throws [[NestingLimitException]], since each `\Q` quotes the backslashes that the ones in it add, and
+    * the text doubles.
+    */
+  val MaxQuoteDepth: Int = 4
+
   /** Rewrites the regex literal, or returns `None` if it has no command.
     *
     * With `extended` (the `x` flag), the lexer skips `#` comments. With `bytes`, the literal is a byte string, whose
@@ -147,6 +154,8 @@ private final class PerlLiteralRewriter(source: String, extended: Boolean, bytes
         pop()
         true
       else
+        if command == 'Q' && stack.count(_.command == 'Q') >= MaxQuoteDepth then
+          throw new NestingLimitException(MaxQuoteDepth, pos)
         top.hasContent = true
         stack = new Frame(command) :: stack
         removeCommand(pos)

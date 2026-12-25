@@ -1,6 +1,7 @@
 package codes.quine.labs.resyntax.parser
 
-/** NestingLimitException is thrown when a pattern nests deeper than [[Parser.MaxNestingDepth]].
+/** NestingLimitException is thrown when a pattern nests deeper than [[Parser.MaxNestingDepth]], or `\Q` of a Perl regex
+  * literal nests deeper than [[PerlLiteralRewriter.MaxQuoteDepth]].
   *
   * Unlike [[ParsingException]], the pattern may be valid on the engine.
   */

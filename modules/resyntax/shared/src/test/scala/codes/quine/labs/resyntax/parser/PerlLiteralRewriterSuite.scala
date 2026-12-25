@@ -122,6 +122,15 @@ class PerlLiteralRewriterSuite extends munit.FunSuite:
   rewrite("\\U[]#\\Ea]b", extended = true)("[]#\\EA]B")
   rewrite("\\U[[:alpha:]#\\Ea]b", extended = true)("[[:ALPHA:]#\\EA]B")
 
+  // Each `\Q` doubles the text, so its depth is limited, which the other commands do not count for.
+  rewrite("\\Q\\Q\\Q\\Q.")("\\" * 15 + ".")
+  rewrite("\\Q\\Q\\u\\Q\\U\\Q.")("\\" * 15 + ".")
+  rewrite("\\Qa\\E\\Qb\\E\\Qc\\E\\Qd\\E\\Q.")("abcd\\.")
+  test("PerlLiteralRewriter.rewrite: nested `\\Q` beyond the limit"):
+    for (s, pos) <- Seq(("a\\Q\\Q\\Q\\Q\\Q.", 9), ("\\Q" * 100 + ".", 8), ("\\Q\\Q\\u\\Q\\U\\Q\\Q.", 12)) do
+      interceptMessage[NestingLimitException](s"Too deeply nested (limit 4) at $pos"):
+        PerlLiteralRewriter.rewrite(s, extended = false, bytes = false)
+
   test("PerlLiteralRewriter.Rewritten: source ranges and commands"):
     val r = PerlLiteralRewriter.rewrite("\\Ua[\\Lb]", extended = false, bytes = false).get
     assertEquals(r.text, "A[b]")

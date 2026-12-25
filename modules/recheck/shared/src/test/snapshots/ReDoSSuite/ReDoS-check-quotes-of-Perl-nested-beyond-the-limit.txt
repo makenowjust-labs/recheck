@@ -1,0 +1,5 @@
+Input  : /\Q\Q\Q\Q\Q./
+Dialect: perl (utf8: true, source: literal)
+Status : unknown
+Error  : unsupported (Too deeply nested (limit 4) at 8)
+Checker: (none)

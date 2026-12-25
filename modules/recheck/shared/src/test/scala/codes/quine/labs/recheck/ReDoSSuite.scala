@@ -392,6 +392,9 @@ class ReDoSSuite extends munit.FunSuite with SnapshotHelper:
     val source = "(?:" * (MaxNestingDepth + 1) + "a" + ")" * (MaxNestingDepth + 1)
     Seq(check(source, JavaScript))
 
+  testDiagnostics("ReDoS.check: quotes of Perl nested beyond the limit"):
+    Seq(check("\\Q" * 5 + ".", Perl()))
+
   testDiagnostics("ReDoS.check: a character split across nodes"):
     Seq(check("\\p\\Uß", Perl()))
 
