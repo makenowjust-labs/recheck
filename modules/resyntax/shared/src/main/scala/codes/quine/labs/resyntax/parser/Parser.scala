@@ -427,8 +427,8 @@ private[parser] final class Parser(
     while removedCommentStarts.contains(end) do end = removedCommentStarts(end)
     end
 
-  /** Returns a node made by `make` with its text, whose range is from `start` to `end`, and whose children in the order
-    * of the data are `children`.
+  /** Returns a node made by `make` with its text, whose range is from `start` to `end`, and whose children are
+    * `children`, which are in the order of the source and of the data.
     *
     * The text has the children, the trivia in the range out of the children, and the pieces of the source between them.
     */
@@ -438,14 +438,9 @@ private[parser] final class Parser(
       children: Seq[Parsed[Green]] = Seq.empty
   )(make: Text => A): Parsed[A] =
     val to = rangeTo(start, end)
-    // The children are in the order of the source except in a few nodes.
-    val indexed =
-      if isInSourceOrder(children) then children.iterator.zipWithIndex
-      else children.zipWithIndex.sortBy((child, _) => (child.start, child.end)).iterator
     val elements = new mutable.ArrayBuilder.ofRef[TextElement]()(using Parser.TextElementTag)
     var pos = rangeFrom(start, end)
-    while indexed.hasNext do
-      val (child, index) = indexed.next()
+    for (child, index) <- children.iterator.zipWithIndex do
       val childFrom =
         if child.start < child.end then rangeFrom(child.start, child.end) else sourceEnd(child.start).max(pos).min(to)
       val childTo = if child.start < child.end then rangeTo(child.start, child.end) else childFrom
@@ -462,16 +457,6 @@ private[parser] final class Parser(
     if !sameChildren then throw new IllegalStateException(s"The children do not match the node: $green")
     // $COVERAGE-ON$
     Parsed(green, start, end)
-
-  private def isInSourceOrder(children: Seq[Parsed[Green]]): Boolean =
-    val iterator = children.iterator
-    if !iterator.hasNext then return true
-    var left = iterator.next()
-    while iterator.hasNext do
-      val right = iterator.next()
-      if left.start > right.start || left.start == right.start && left.end > right.end then return false
-      left = right
-    true
 
   /** Adds the elements of the text of the original source from `from` to `to`: the trivia there, and the pieces of the
     * source between them.
@@ -3823,11 +3808,10 @@ private[parser] final class Parser(
       case _ =>
         fail("Invalid escape sequence", start)
 
-  /** Returns the item of a part that is not a quote, which a dialect without `\Q` has. */
+  /** Returns the item of a part that is one item, which a character that Perl's lexer does not expand is. */
   private def classItem(part: ClassPart): Parsed[ClassItemData] =
     part match
       case item: Parsed[ClassItemData] => item
-      case list: ClassList             => classListNode(list)
       // $COVERAGE-OFF$
       case _ => throw new IllegalStateException(s"Not an item: $part")
     // $COVERAGE-ON$

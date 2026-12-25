@@ -78,3 +78,4 @@ class IRNodeSuite extends munit.FunSuite with IRHelper:
     assertEquals(message("(*UTF)\\C", Dialect.PCRE), "unsupported syntax (CodeUnit) at 6")
     assertEquals(message("()\\g<1>", Dialect.PCRE), "unsupported syntax (EscapeCall) at 2")
     assertEquals(message("(?c)a", Dialect.Java), "unsupported syntax (Literal) at 4")
+    assertEquals(node("a", "r", Dialect.PythonRegex()).unsupportedMessage, "unsupported flag (r)")

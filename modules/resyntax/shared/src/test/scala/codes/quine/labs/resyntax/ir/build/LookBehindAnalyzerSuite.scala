@@ -271,6 +271,12 @@ class LookBehindAnalyzerSuite extends munit.FunSuite with IRHelper:
   matching("(?<=(?(1)a|bc))(a)", PCRE, Perl())(IRLookBehindStartRange(1, 2))
   matching("(?(?<=a|bc)x)", PCRE)(IRLookBehindStartRange(1, 1), IRLookBehindStartRange(2, 2))
   matching("(?<*a|bc)", PCRE)(IRLookBehindStartRange(1, 1), IRLookBehindStartRange(2, 2))
+  // A character of a source read by its bytes is as long as its bytes, also in an escape.
+  matching("(?<=é)", PCRE)(IRLookBehindStartRange(2, 2))
+  matching("(?<=\\é)", PCRE)(IRLookBehindStartRange(2, 2))
+  matching("(?<=\\cé)", BoostRegex(BoostRegex.Type.Char))(IRLookBehindStartRange(2, 2))
+  // PCRE skips the byte 0x85 of a character in the extended mode.
+  matching("(?x)(?<=Å)", PCRE)(IRLookBehindStartRange(1, 1))
   // PCRE's length of a branch ends at `(*ACCEPT)`, and Perl tries the starts to `(*ACCEPT)` too.
   matching("(?<=a(*ACCEPT)b{0,300})", PCRE)(IRLookBehindStartRange(1, 1))
   matching("(?<=(?:a(*ACCEPT))bc)", PCRE)(IRLookBehindStartRange(3, 3))

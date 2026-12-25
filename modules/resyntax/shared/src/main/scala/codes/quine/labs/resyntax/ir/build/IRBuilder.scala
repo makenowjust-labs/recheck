@@ -372,8 +372,8 @@ private[build] class IRBuilder(
 
   def build(node: SyntaxNode): IRNode =
     val result = node.data match
-      case NodeData.Disjunction(_) => Left(buildDisjunction(node.dataChildren))
-      case NodeData.Sequence(_)    => buildSequence(node.dataChildren)
+      case NodeData.Disjunction(_)                       => Left(buildDisjunction(node.dataChildren))
+      case NodeData.Sequence(_) | NodeData.Flagged(_, _) => buildSequence(node.dataChildren)
       // A quantifier repeats the last character of literal characters (e.g. `\u{42}` of `\u{41 42}*`).
       case NodeData.Repeat(_, _) if chars.literalRepeat(node).isDefined => buildSequence(Seq(node))
       // python-regex applies the inline flags skipped by a quantifier after it (e.g. `(?i)` of `a(?i)*`).
@@ -383,7 +383,6 @@ private[build] class IRBuilder(
         flagged.dataChildren.tail.foreach(build)
         Left(repeat)
       case NodeData.Repeat(_, quantifier) => Left(buildRepeat(node, build(node.child(0)), quantifier))
-      case NodeData.Flagged(_, _)         => buildSequence(node.dataChildren)
       case NodeData.Group(kind, _)        => buildGroup(node, kind, node.child(0))
       case NodeData.Command(kind)         => buildCommand(node, kind)
       case NodeData.Caret() | NodeData.Dollar() if isWordFlag => Left(IRNodeData.Unsupported(node.data))

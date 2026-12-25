@@ -760,7 +760,7 @@ private[build] final class IRCharResolver(
 
   private def negate(item: ClassItemData, flags: IRCharFlagSet)(using ClassLocations): ClassSet = item match
     // .NET's `[^a-z-[aeiou]]` negates the base before the subtraction.
-    case Diff(left, right) if featureSet.negatesClassBeforeSubtraction =>
+    case ClassItemData.ClassDiff(left, right) if featureSet.negatesClassBeforeSubtraction =>
       ClassSet(classItem(left, flags).chars.complement(universe)).diff(classItem(right, flags))
     case _ => ClassSet(classItem(item, flags).chars.complement(universe))
 
@@ -1022,22 +1022,6 @@ private[build] object IRCharResolver:
     */
   private def flattenItems(items: Seq[ClassItemData]): Seq[ClassItemData] = items.flatMap(ClassList.items)
 
-  /** Intersection takes an intersection, which ICU's `&` before a nested class also is. */
-  private object Intersection:
-
-    def unapply(item: ClassItemData): Option[(ClassItemData, ClassItemData)] = item match
-      case ClassItemData.ClassIntersection(left, right)     => Some((left, right))
-      case ClassItemData.ClassNestIntersection(left, right) => Some((left, right))
-      case _                                                => None
-
-  /** Diff takes a difference, which ICU's `-` before a nested class also is. */
-  private object Diff:
-
-    def unapply(item: ClassItemData): Option[(ClassItemData, ClassItemData)] = item match
-      case ClassItemData.ClassDiff(left, right)     => Some((left, right))
-      case ClassItemData.ClassNestDiff(left, right) => Some((left, right))
-      case _                                        => None
-
   /** Lit is a literal character before being resolved, which is its UTF-8 bytes in byte mode if `bytes` is true. */
   final case class Lit(
       value: Int,
@@ -1119,11 +1103,10 @@ private[build] object IRCharResolver:
   /** Checks whether a class item may contain strings, as ECMAScript's `MayContainStrings`. */
   def mayContainStrings(item: ClassItemData): Boolean =
     item match
-      case ClassItemData.ClassUnion(items)               => items.exists(mayContainStrings)
-      case ClassItemData.ClassExplicitUnion(left, right) => mayContainStrings(left) || mayContainStrings(right)
-      case Intersection(left, right)                     => mayContainStrings(left) && mayContainStrings(right)
-      case Diff(left, _)                                 => mayContainStrings(left)
-      case ClassItemData.ClassNest(invert, item)         => !invert && mayContainStrings(item)
+      case ClassItemData.ClassUnion(items)              => items.exists(mayContainStrings)
+      case ClassItemData.ClassIntersection(left, right) => mayContainStrings(left) && mayContainStrings(right)
+      case ClassItemData.ClassDiff(left, _)             => mayContainStrings(left)
+      case ClassItemData.ClassNest(invert, item)        => !invert && mayContainStrings(item)
       case ClassItemData.ClassBackslashClass(EscapeClassKind.UnicodeProperty(name)) =>
         IRPropertyLookup.isJavaScriptStringProperty(name)
       case ClassItemData.ClassBackslashClass(EscapeClassKind.QuoteSet(strings)) => strings.exists(_.length != 1)

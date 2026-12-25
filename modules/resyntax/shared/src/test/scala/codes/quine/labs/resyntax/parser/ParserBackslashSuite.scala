@@ -440,9 +440,16 @@ class ParserBackslashSuite extends munit.FunSuite with ParserHelper:
     Repeat(Expansion(Seq(Backslash(Escape(Control('S'), 0x13)), Literal('S'))), Plus(Greedy))
   )
   check("\\x4\\Uﬀ", "", Perl())(Expansion(Seq(Backslash(Escape(Hex2, 0x4f)), Literal('F'))))
+  check("\\c\\Uﬃ", "", Perl())(
+    Expansion(Seq(Backslash(Escape(Control('F'), 0x06)), Literal('F'), Literal('I')))
+  )
   check("\\Q\\Q.\\E\\E", "", Perl())(
     Expansion(Seq('\\', '.').map(c => Backslash(Escape(Single(c), c))))
   )
+  check("[\\Uß]", "", Perl())(Class(false, ClassExpansion(Seq(ClassLiteral('S'), ClassLiteral('S')))))
+  check("[\\c\\Uﬃ]", "", Perl()):
+    val f = ClassBackslashValue(Escape(Control('F'), 0x06))
+    Class(false, ClassExpansion(Seq(f, ClassLiteral('F'), ClassLiteral('I'))))
   check("[\\x4\\Uﬀ-J]", "", Perl()):
     val o = ClassBackslashValue(Escape(Hex2, 0x4f))
     Class(false, ClassExpansion(Seq(o, ClassRange(ClassLiteral('F'), ClassLiteral('J')))))

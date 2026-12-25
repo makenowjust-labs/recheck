@@ -167,11 +167,15 @@ class IRCharResolverSuite extends munit.FunSuite:
   )
   // Perl folds the bytes of a class to several characters, not the character that they are.
   chars("(?u:[ß])", "i", PerlBytes)(CharSet.of(0x9f, 0xc3, 0xe3))
-  check("(?u:[\u07c5])", "i", PerlBytes)(
-    Disjunction(
-      Disjunction(Sequence(Chars(of("sS")), Chars(of("sS"))), Chars(CharSet.single(0xdf))),
-      Chars(CharSet.single(0x85))
+  for s <- Seq("(?u:[\u07c5])", "(?u:[\\\u07c5])") do
+    check(s, "i", PerlBytes)(
+      Disjunction(
+        Disjunction(Sequence(Chars(of("sS")), Chars(of("sS"))), Chars(CharSet.single(0xdf))),
+        Chars(CharSet.single(0x85))
+      )
     )
+  chars("(?u:[a-é-ÿ])", "i", PerlBytes)(
+    CharSet.range('A', 'Z').union(CharSet.range('a', 0xc3)).union(CharSet.range(0xe0, 0xe3))
   )
   test("IRBuilder.build: Perl's byte strings"):
     def set(s: String): CharSet = setOf(build(s, "", Perl(utf8 = false)).node.data)
@@ -240,6 +244,7 @@ class IRCharResolverSuite extends munit.FunSuite:
   chars("\\xC3\\xA9", "", Ruby())(of("é"))
   chars("[\\xC3\\xA9]", "", Ruby())(of("é"))
   error("\\xC3", "", Ruby())("Invalid multibyte escape at 0")
+  error("(a)\\xA9+", "", Ruby())("Invalid multibyte escape at 3")
   // Ruby rejects the UTF-8 bytes of a surrogate.
   error("\\xED\\xA0\\x80", "", Ruby())("Invalid multibyte escape at 0")
   error("[\\xED\\xA0\\x80]", "", Ruby())("Invalid multibyte escape at 1")
@@ -276,6 +281,9 @@ class IRCharResolverSuite extends munit.FunSuite:
   check("\\Fß", "", Perl())(Sequence(Chars(of("s")), Chars(of("s"))))
   check("\\uß", "", Perl())(Sequence(Chars(of("S")), Chars(of("s"))))
   check("\\Uß", "", Perl())(Sequence(Chars(of("S")), Chars(of("S"))))
+  chars("[\\Uß]", "", Perl())(of("S"))
+  chars("[\\Uß]", "i", Perl())(of("sS\u017f"))
+  chars("[\\Ußa]", "", Perl())(of("SA"))
   check("\\u\u01c6x", "", Perl())(Sequence(Chars(of("\u01c5")), Chars(of("x"))))
   check("\\Ux\\L\\u\\Ey", "", Perl())(Sequence(Chars(of("X")), Chars(of("Y"))))
   chars("\\Q.\\E", "", Perl())(of("."))

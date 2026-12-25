@@ -599,6 +599,15 @@ class IRBuilderSuite extends munit.FunSuite with IRHelper:
   check("a{e}", "", PythonRegex())(
     Unsupported(ExpectedNodes.Command(CommandKind.Fuzzy(ExpectedNodes.Literal('a'), "e")))
   )
+  // The inline flags skipped by a fuzzy constraint apply after it.
+  check("a(?i){e}b", "", PythonRegex()):
+    val flag = ExpectedNodes.Command(CommandKind.InlineFlag(FlagSetDiff(FlagSet(ignoreCase = true), None)))
+    val flagged = ExpectedNodes.Flagged(ExpectedNodes.Literal('a'), Seq(flag))
+    Sequence(
+      Unsupported(ExpectedNodes.Command(CommandKind.Fuzzy(flagged, "e"))),
+      Chars(CharSet.of('B', 'b'))
+    )
+  error("a(?a){e}(?u)", "", PythonRegex())("ASCII, LOCALE and UNICODE flags are incompatible")
 
   // ICU's `\b` skips the characters of `Grapheme_Extend` and `Cf`, and `(?w)` makes it UAX #29's.
   locally:
