@@ -43,8 +43,8 @@ class ParserSuite extends munit.FunSuite with ParserHelper:
   check("\u0085*", "x", DotNet, Java, Python(), Ruby())(Repeat(Literal(0x85), Star(Greedy)))
   error("\u0085*", "x", Perl())("Nothing to repeat at 1")
   error("\u0085*", "xu", PCRE)("Nothing to repeat at 1")
-  // In a byte mode, U+0085 is the bytes C2 85, whose byte 85 the engines skip as whitespace, which is not reproduced.
-  check("\u0085*", "x", PCRE, Perl(utf8 = false))(Repeat(Literal(0x85), Star(Greedy)))
+  // In a byte mode, U+0085 is the bytes C2 85, whose byte 85 the engines skip as whitespace.
+  check("\u0085*", "x", PCRE, Perl(utf8 = false))(Repeat(ByteLiteral(0xc2), Star(Greedy)))
   checkSameTree("#c\r)", "", "x", DotNet, PCRE, Perl(), Python(), Ruby())(Sequence())
   error("#c\r)", "x", Java)("Unmatched ')' at 3")
   checkSameTree("#c\r)", "", "xd", Java)(Sequence())

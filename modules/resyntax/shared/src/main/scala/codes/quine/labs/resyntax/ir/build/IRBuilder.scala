@@ -145,12 +145,8 @@ object IRBuilder:
         def fold(value: Int, flags: IRCharFlagSet): Int =
           if perlFoldsMulti(value, flags, perlUTF8Pattern) then FullCaseFolding(value).length else 1
 
-        def classWidth(data: ClassItemData, flags: IRCharFlagSet): Int = data match
-          case ClassItemData.ClassUnion(items)     => items.map(classWidth(_, flags)).maxOption.getOrElse(1)
-          case ClassItemData.ClassExpansion(items) => items.map(classWidth(_, flags)).maxOption.getOrElse(1)
-          case value: ClassItemData.ClassValue     => fold(value.value, flags)
-          case ClassItemData.ClassRange(b, e) if b.value == e.value => fold(b.value, flags)
-          case _                                                    => 1
+        def classWidth(item: ClassItemData, flags: IRCharFlagSet): Int =
+          chars.perlClassValues(item).map(fold(_, flags)).maxOption.getOrElse(1)
 
         atoms =>
           val atom = atoms.head
@@ -158,11 +154,11 @@ object IRBuilder:
             .charFlagsOf(atom.node)
             .fold(1): flags =>
               atom.data match
-                case NodeData.Literal(value)                                 => fold(atom.byte.getOrElse(value), flags)
-                case NodeData.Backslash(value: BackslashKind.BackslashValue) =>
-                  fold(atom.byte.getOrElse(value.value), flags)
-                case NodeData.Class(false, item) => classWidth(item, flags)
-                case _                           => 1
+                case _ if atom.byte.isDefined                                => fold(atom.byte.get, flags)
+                case NodeData.Literal(value)                                 => fold(value, flags)
+                case NodeData.Backslash(value: BackslashKind.BackslashValue) => fold(value.value, flags)
+                case NodeData.Class(false, item)                             => classWidth(item, flags)
+                case _                                                       => 1
           Width(1, width.toLong)
       case IRLookBehindRule.Ruby =>
         def fold(value: Int): Int = FullCaseFolding(value).length.max(1)
@@ -348,10 +344,10 @@ object IRBuilder:
     */
   private[build] final case class Atom(data: NodeData, node: SyntaxNode, byte: Option[Int] = None)
 
-  /** Repeated is the repeat of literal characters in a sequence: the last character of a node, and Ruby's escapes of
-    * the bytes before it that make a character with it.
+  /** Repeated is the repeats of literal characters in a sequence, from the inner one: the last character of a node, and
+    * Ruby's escapes of the bytes before it that make a character with it.
     */
-  private[build] final case class Repeated(repeat: SyntaxNode, atoms: Seq[Atom])
+  private[build] final case class Repeated(repeats: List[(SyntaxNode, Quantifier)], atoms: Seq[Atom])
 
   /** Item is an item of a sequence to build: a node, a literal character of a node, or a repeat of literal characters.
     */
@@ -379,7 +375,7 @@ private[build] class IRBuilder(
       case NodeData.Disjunction(_) => Left(buildDisjunction(node.dataChildren))
       case NodeData.Sequence(_)    => buildSequence(node.dataChildren)
       // A quantifier repeats the last character of literal characters (e.g. `\u{42}` of `\u{41 42}*`).
-      case NodeData.Repeat(child, _) if chars.isLiteral(child) => buildSequence(Seq(node))
+      case NodeData.Repeat(_, _) if chars.literalRepeat(node).isDefined => buildSequence(Seq(node))
       // python-regex applies the inline flags skipped by a quantifier after it (e.g. `(?i)` of `a(?i)*`).
       case NodeData.Repeat(NodeData.Flagged(_, _), quantifier) =>
         val flagged = node.child(0)
@@ -394,8 +390,8 @@ private[build] class IRBuilder(
       case NodeData.Caret()                                   => Left(buildCaret())
       case NodeData.Dollar()                                  => Left(buildDollar())
       case NodeData.Backslash(kind)                           => Left(buildBackslash(node, kind))
-      case NodeData.Dot() | NodeData.Class(_, _) | NodeData.Literal(_) | NodeData.UnicodeList(_) |
-          NodeData.Expansion(_) =>
+      case NodeData.Dot() | NodeData.Class(_, _) | NodeData.Literal(_) | NodeData.ByteLiteral(_) |
+          NodeData.UnicodeList(_) | NodeData.Expansion(_) =>
         Left(buildCharacter(node))
     result match
       case Left(data) => IRNode(data, node.loc)
@@ -438,12 +434,12 @@ private[build] class IRBuilder(
           while j < items.length && items(j).isInstanceOf[IRBuilder.Atom] do j += 1
           nodes ++= buildPart(items.slice(i, j).collect { case atom: IRBuilder.Atom => atom })
           i = j
-        case IRBuilder.Repeated(repeat, atoms) =>
-          val NodeData.Repeat(_, quantifier) = repeat.data: @unchecked
-          // The characters before the last one that a part has (e.g. the bytes of a character) are out of the repeat.
+        case IRBuilder.Repeated(repeats, atoms) =>
+          // The characters before the last one that a part has (e.g. the bytes of a character) are out of the repeats.
           val part = buildPart(atoms)
           nodes ++= part.init
-          nodes += IRNode(buildRepeat(repeat, part.last, quantifier), repeat.loc)
+          nodes += repeats.foldLeft(part.last):
+            case (ir, (repeat, quantifier)) => IRNode(buildRepeat(repeat, ir, quantifier), repeat.loc)
           i += 1
         case node: SyntaxNode =>
           nodes += build(node)
@@ -464,13 +460,15 @@ private[build] class IRBuilder(
     for child <- children do
       child.data match
         case data if chars.isLiteral(data) => out ++= chars.atomsOf(data).map(IRBuilder.Atom(_, child))
-        case NodeData.Repeat(repeated, _) if chars.isLiteral(repeated) =>
-          val atoms = chars.atomsOf(repeated).map(IRBuilder.Atom(_, child.child(0)))
-          out ++= atoms.init
-          val bytes = rubyLeadBytes(out, atoms.last)
-          out.dropRightInPlace(bytes.size)
-          out += IRBuilder.Repeated(child, bytes :+ atoms.last)
-        case _ => out += child
+        case _                             =>
+          chars.literalRepeat(child) match
+            case Some((literal, repeats)) =>
+              val atoms = chars.atomsOf(literal.data).map(IRBuilder.Atom(_, literal))
+              out ++= atoms.init
+              val bytes = rubyLeadBytes(out, atoms.last)
+              out.dropRightInPlace(bytes.size)
+              out += IRBuilder.Repeated(repeats, bytes :+ atoms.last)
+            case None => out += child
     out.toSeq
 
   /** Returns Ruby's escapes of the bytes at the end of the items, which make a character with the given byte. */

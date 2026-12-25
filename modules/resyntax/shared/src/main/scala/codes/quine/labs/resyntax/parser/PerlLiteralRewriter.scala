@@ -168,7 +168,7 @@ private final class PerlLiteralRewriter(source: String, extended: Boolean, bytes
       val (start, end) = (starts(i), ends(i + len - 1))
       frame.command match
         case 'Q' =>
-          if isQuoted(c) then out.add('\\', start, end)
+          if isQuoted(c) || bytes && c >= 0x80 then out.add('\\', start, end)
           out.addCodePoints(UString(c), start, end)
         case _ if bytes && c >= 0x80 => out.addCodePoints(UString(c), start, end)
         case 'U'                     => out.addCodePoints(FullCaseMapping.upper(c), start, end)

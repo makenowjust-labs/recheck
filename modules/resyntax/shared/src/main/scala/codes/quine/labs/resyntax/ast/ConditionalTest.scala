@@ -21,10 +21,10 @@ package codes.quine.labs.resyntax.ast
 sealed abstract class ConditionalTest extends Product with Serializable:
 
   /** The nodes in the test. */
-  def nodes: Seq[NodeData] = this match
-    case ConditionalTest.LookAround(_, node)                                       => Seq(node)
-    case ConditionalTest.CalloutLookAround(_, ConditionalTest.LookAround(_, node)) => Seq(node)
-    case _                                                                         => Seq.empty
+  def nodes: IndexedSeq[NodeData] = this match
+    case ConditionalTest.LookAround(_, node)                                       => IndexedSeq(node)
+    case ConditionalTest.CalloutLookAround(_, ConditionalTest.LookAround(_, node)) => IndexedSeq(node)
+    case _                                                                         => IndexedSeq.empty
 
 object ConditionalTest:
 

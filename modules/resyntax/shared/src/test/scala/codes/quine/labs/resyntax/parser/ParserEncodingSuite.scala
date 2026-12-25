@@ -88,6 +88,54 @@ class ParserEncodingSuite extends munit.FunSuite with ParserHelper:
       val list = UnicodeList(escapes.map(Backslash(_)))
       val Seq(a, b) = escapes.map(ClassBackslashValue(_))
       Sequence(Literal(0xe9), list, Class(false, ClassUnicodeList(Seq(a, ClassRange(b, ClassLiteral('z'))))))
+
+  // A character between two hyphens ends a range with its first byte and begins the next one with its last byte.
+  for dialect <- Seq(PCRE, PerlBytes, RubyBytes, BoostRegex(BoostRegex.Type.Char)) do
+    error("[a-\u00e9-z]", "", dialect)("Out of order class range at 3")
+    check("[a-\u00e9-\u00ff]", "", dialect):
+      Class(false, ClassRangeChain(ClassLiteral('a'), ClassLiteral(0xe9), ClassLiteral(0xff)))
+    check("[a-\u00e9-\u00ff-\u00e9]", "", dialect):
+      Class(
+        false,
+        ClassRangeChain(ClassLiteral('a'), ClassLiteral(0xe9), ClassLiteral(0xff), ClassLiteral(0xe9))
+      )
+    check("[a-\u00e9-]", "", dialect):
+      Class(false, ClassUnion(ClassRange(ClassLiteral('a'), ClassLiteral(0xe9)), ClassLiteral('-')))
+  check("[a-\u00e9-z]", "u", PCRE):
+    Class(
+      false,
+      ClassUnion(ClassRange(ClassLiteral('a'), ClassLiteral(0xe9)), ClassLiteral('-'), ClassLiteral('z'))
+    )
+  checkSameTree("[a-\\Q\u00e9\\E-\u00ff]", "[a-\u00e9-\u00ff]", "", PCRE):
+    Class(false, ClassRangeChain(ClassLiteral('a'), ClassLiteral(0xe9), ClassLiteral(0xff)))
+  // Ruby's `\u{...}` has the ranges with the values beside it.
+  check("[\\u{41 42}-\u00e9-\u00ff]", "", RubyBytes):
+    val Seq(a, b) = Seq(0x41, 0x42).map(value => ClassBackslashValue(Escape(EscapeStyle.UnicodeBracket, value)))
+    Class(false, ClassUnicodeList(Seq(a, ClassRangeChain(b, ClassLiteral(0xe9), ClassLiteral(0xff)))))
+
+  // PCRE and Perl skip the byte 0x85 as a blank in the extended mode, even in a character and after a backslash.
+  for dialect <- Seq(PCRE, PerlBytes) do
+    check("\u00c5+", "x", dialect)(Repeat(ByteLiteral(0xc3), Plus(Greedy)))
+    check("\u314f", "x", dialect)(ByteLiteral(0xe3, 0x8f))
+    check("\u0085", "x", dialect)(ByteLiteral(0xc2))
+    check("\\\u00c5", "x", dialect)(ByteLiteral(0xc3))
+    check("\u00e9", "x", dialect)(Literal(0xe9))
+    check("\u00c5", "", dialect)(Literal(0xc5))
+    check("[\u00c5]", "x", dialect)(Class(false, ClassLiteral(0xc5)))
+  // A quote keeps the byte.
+  check("\\Q\u00c5\\E", "x", PCRE)(Literal(0xc5))
+  check("\\Q\u00c5\\E", "x", PerlBytes)(Backslash(Unknown(0xc5)))
+  check("\u00c5", "x", RubyBytes)(Literal(0xc5))
+
+  // A comment ends at the byte 0x85 of a character with `(*ANY)`, but not at U+2028, whose bytes have no terminator.
+  for (s, nodes) <- Seq(
+      "#\u00c5a" -> Seq(Literal('a')),
+      "#\u314fa" -> Seq(ByteLiteral(0x8f), Literal('a')),
+      "#\u2028a\nb" -> Seq(Literal('b'))
+    )
+  do check(s"(*ANY)$s", "x", PCRE)(Sequence(Command(CommandKind.StartOption("ANY", None)) +: nodes))
+  check("#\u00c5a\nb", "x", PCRE)(Literal('b'))
+
   check("a\u00e9", "", Ruby())(Sequence(Literal('a'), Literal(0xe9)))
   checkSameTree("\\u00e9", "\\u00E9", "", Ruby())(Backslash(Escape(EscapeStyle.UnicodeHex4, 0xe9)))
 

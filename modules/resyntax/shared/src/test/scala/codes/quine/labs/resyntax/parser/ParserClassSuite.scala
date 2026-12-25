@@ -113,6 +113,15 @@ class ParserClassSuite extends munit.FunSuite with ParserHelper:
         (range.child(0).loc, range.child(1).loc, range.loc),
         (SourceLocation(3, 4), SourceLocation(9, 10), SourceLocation(3, 10))
       )
+  // The last character of a quote at the end of a range begins another one.
+  checkSameTree("[a-\\Qbx\\E-z]", "[a-bx-z]", "", Java, PCRE, Perl()):
+    Class(
+      false,
+      ClassUnion(
+        ClassRange(ClassLiteral('a'), ClassLiteral('b')),
+        ClassRange(ClassLiteral('x'), ClassLiteral('z'))
+      )
+    )
   checkSameTree("[\\Qxy\\E-\\Qza\\E]", "[xy-za]", "", Java, PCRE, Perl()):
     Class(false, ClassUnion(ClassLiteral('x'), ClassRange(ClassLiteral('y'), ClassLiteral('z')), ClassLiteral('a')))
   error("[\\Qxz\\E-y]", "", Java, PCRE)("Out of order class range at 4")

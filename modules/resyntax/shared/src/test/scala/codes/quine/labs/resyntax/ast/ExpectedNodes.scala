@@ -7,17 +7,20 @@ object ExpectedNodes:
 
   private val NoText: Text = Text(Seq.empty)
 
-  def Disjunction(nodes: Seq[NodeData]): NodeData.Disjunction = NodeData.Disjunction(nodes)(NoText)
+  def Disjunction(nodes: Seq[NodeData]): NodeData.Disjunction = NodeData.Disjunction(nodes.toIndexedSeq)(NoText)
 
-  def Disjunction(nodes: NodeData*)(using DummyImplicit): NodeData.Disjunction = NodeData.Disjunction(nodes)(NoText)
+  def Disjunction(nodes: NodeData*)(using DummyImplicit): NodeData.Disjunction =
+    NodeData.Disjunction(nodes.toIndexedSeq)(NoText)
 
-  def Sequence(nodes: Seq[NodeData]): NodeData.Sequence = NodeData.Sequence(nodes)(NoText)
+  def Sequence(nodes: Seq[NodeData]): NodeData.Sequence = NodeData.Sequence(nodes.toIndexedSeq)(NoText)
 
-  def Sequence(nodes: NodeData*)(using DummyImplicit): NodeData.Sequence = NodeData.Sequence(nodes)(NoText)
+  def Sequence(nodes: NodeData*)(using DummyImplicit): NodeData.Sequence =
+    NodeData.Sequence(nodes.toIndexedSeq)(NoText)
 
   def Repeat(node: NodeData, quantifier: Quantifier): NodeData.Repeat = NodeData.Repeat(node, quantifier)(NoText)
 
-  def Flagged(node: NodeData, flags: Seq[NodeData]): NodeData.Flagged = NodeData.Flagged(node, flags)(NoText)
+  def Flagged(node: NodeData, flags: Seq[NodeData]): NodeData.Flagged =
+    NodeData.Flagged(node, flags.toIndexedSeq)(NoText)
 
   def Group(kind: GroupKind, node: NodeData): NodeData.Group = NodeData.Group(kind, node)(NoText)
 
@@ -35,14 +38,17 @@ object ExpectedNodes:
 
   def Literal(value: Int): NodeData.Literal = NodeData.Literal(value)(NoText)
 
-  def UnicodeList(nodes: Seq[NodeData]): NodeData.UnicodeList = NodeData.UnicodeList(nodes)(NoText)
+  def ByteLiteral(bytes: Int*): NodeData.ByteLiteral = NodeData.ByteLiteral(bytes.toIndexedSeq)(NoText)
 
-  def Expansion(nodes: Seq[NodeData]): NodeData.Expansion = NodeData.Expansion(nodes)(NoText)
+  def UnicodeList(nodes: Seq[NodeData]): NodeData.UnicodeList = NodeData.UnicodeList(nodes.toIndexedSeq)(NoText)
 
-  def ClassUnion(items: Seq[ClassItemData]): ClassItemData.ClassUnion = ClassItemData.ClassUnion(items)(NoText)
+  def Expansion(nodes: Seq[NodeData]): NodeData.Expansion = NodeData.Expansion(nodes.toIndexedSeq)(NoText)
+
+  def ClassUnion(items: Seq[ClassItemData]): ClassItemData.ClassUnion =
+    ClassItemData.ClassUnion(items.toIndexedSeq)(NoText)
 
   def ClassUnion(items: ClassItemData*)(using DummyImplicit): ClassItemData.ClassUnion =
-    ClassItemData.ClassUnion(items)(NoText)
+    ClassItemData.ClassUnion(items.toIndexedSeq)(NoText)
 
   def ClassIntersection(left: ClassItemData, right: ClassItemData): ClassItemData.ClassIntersection =
     ClassItemData.ClassIntersection(left, right)(NoText)
@@ -80,10 +86,13 @@ object ExpectedNodes:
     ClassItemData.ClassBackslashClass(klass)(NoText)
 
   def ClassUnicodeList(items: Seq[ClassItemData]): ClassItemData.ClassUnicodeList =
-    ClassItemData.ClassUnicodeList(items)(NoText)
+    ClassItemData.ClassUnicodeList(items.toIndexedSeq)(NoText)
 
   def ClassExpansion(items: Seq[ClassItemData]): ClassItemData.ClassExpansion =
-    ClassItemData.ClassExpansion(items)(NoText)
+    ClassItemData.ClassExpansion(items.toIndexedSeq)(NoText)
+
+  def ClassRangeChain(values: ClassItemData.ClassValue*): ClassItemData.ClassRangeChain =
+    ClassItemData.ClassRangeChain(values.toIndexedSeq)(NoText)
 
   def ClassBackslashValue(kind: BackslashKind.BackslashValue): ClassItemData.ClassBackslashValue =
     ClassItemData.ClassBackslashValue(kind)(NoText)

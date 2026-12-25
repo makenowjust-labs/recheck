@@ -10,10 +10,11 @@ trait Green:
   def text: Text
 
   /** The child nodes in the order of the data, which the text refers to by their indices. */
-  def children: Seq[Green]
+  def children: IndexedSeq[Green]
 
   /** The length of the text in the source. */
   lazy val width: Int =
+    val children = this.children
     text.elements.iterator
       .map:
         case TextElement.Piece(piece)   => piece.length

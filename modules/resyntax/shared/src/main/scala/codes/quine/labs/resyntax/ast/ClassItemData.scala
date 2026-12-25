@@ -3,23 +3,24 @@ package codes.quine.labs.resyntax.ast
 /** ClassItemData is an item of a class (see [[Green]]). */
 sealed abstract class ClassItemData extends Green with Product with Serializable:
 
-  def children: Seq[Green] = this match
+  def children: IndexedSeq[Green] = this match
     case ClassItemData.ClassUnion(items)                  => items
-    case ClassItemData.ClassIntersection(left, right)     => Seq(left, right)
-    case ClassItemData.ClassDiff(left, right)             => Seq(left, right)
-    case ClassItemData.ClassNestIntersection(left, right) => Seq(left, right)
-    case ClassItemData.ClassNestDiff(left, right)         => Seq(left, right)
-    case ClassItemData.ClassSymmetricDiff(left, right)    => Seq(left, right)
-    case ClassItemData.ClassExplicitUnion(left, right)    => Seq(left, right)
-    case ClassItemData.ClassNest(_, item)                 => Seq(item)
-    case ClassItemData.ClassRange(begin, end)             => Seq(begin, end)
+    case ClassItemData.ClassIntersection(left, right)     => IndexedSeq(left, right)
+    case ClassItemData.ClassDiff(left, right)             => IndexedSeq(left, right)
+    case ClassItemData.ClassNestIntersection(left, right) => IndexedSeq(left, right)
+    case ClassItemData.ClassNestDiff(left, right)         => IndexedSeq(left, right)
+    case ClassItemData.ClassSymmetricDiff(left, right)    => IndexedSeq(left, right)
+    case ClassItemData.ClassExplicitUnion(left, right)    => IndexedSeq(left, right)
+    case ClassItemData.ClassNest(_, item)                 => IndexedSeq(item)
+    case ClassItemData.ClassRange(begin, end)             => IndexedSeq(begin, end)
+    case ClassItemData.ClassRangeChain(values)            => values
     case ClassItemData.ClassUnicodeList(items)            => items
     case ClassItemData.ClassExpansion(items)              => items
-    case _                                                => Seq.empty
+    case _                                                => IndexedSeq.empty
 
 object ClassItemData:
 
-  final case class ClassUnion(items: Seq[ClassItemData])(val text: Text) extends ClassItemData
+  final case class ClassUnion(items: IndexedSeq[ClassItemData])(val text: Text) extends ClassItemData
 
   final case class ClassIntersection(left: ClassItemData, right: ClassItemData)(val text: Text) extends ClassItemData
 
@@ -58,6 +59,12 @@ object ClassItemData:
 
   final case class ClassRange(begin: ClassValue, end: ClassValue)(val text: Text) extends ClassItemData
 
+  /** ClassRangeChain is ranges in a row of a source read by its bytes, where a character between two hyphens ends a
+    * range with its first byte and begins the next one with its last byte (e.g. `a-é-ÿ` is `a-\xC3`, `\xA9-\xC3` and
+    * `\xBF`).
+    */
+  final case class ClassRangeChain(values: IndexedSeq[ClassValue])(val text: Text) extends ClassItemData
+
   final case class ClassBackslashClass(klass: EscapeClassKind)(val text: Text) extends ClassItemData
 
   /** ClassUnicodeList is Ruby's `\u{...}` of several code points in a class (e.g. `[\u{41 42}]`), which Ruby expands
@@ -69,7 +76,7 @@ object ClassItemData:
     * (e.g. `B-z` of `\u{41 42}-z`, whose text is `42}-z`). A range between two lists joins them into one, where the
     * range is in the middle of the items (e.g. `1-A` of `\u{30 31}-\u{41 42}`, whose text is `31}-\u{41`).
     */
-  final case class ClassUnicodeList(items: Seq[ClassItemData])(val text: Text) extends ClassItemData
+  final case class ClassUnicodeList(items: IndexedSeq[ClassItemData])(val text: Text) extends ClassItemData
 
   /** ClassExpansion is the characters that Perl's case command makes of one character in a class (e.g. `SS` of
     * `[\Uß]`).
@@ -78,7 +85,7 @@ object ClassItemData:
     * text of the expansion. A literal at an end is the end of a range with the value beside it if `-` is between them,
     * as the ones of [[ClassUnicodeList]] (e.g. `S-z` of `[\Uß-z]`, whose text is `-z`).
     */
-  final case class ClassExpansion(items: Seq[ClassItemData])(val text: Text) extends ClassItemData
+  final case class ClassExpansion(items: IndexedSeq[ClassItemData])(val text: Text) extends ClassItemData
 
   sealed abstract class ClassValue extends ClassItemData:
 

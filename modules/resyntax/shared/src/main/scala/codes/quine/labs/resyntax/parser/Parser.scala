@@ -50,6 +50,7 @@ import codes.quine.labs.resyntax.parser.Parser.ICUClassToken
 import codes.quine.labs.resyntax.parser.Parser.Parsed
 import codes.quine.labs.resyntax.parser.Parser.ParsingContext
 import codes.quine.labs.resyntax.parser.Parser.Quote
+import codes.quine.labs.resyntax.parser.Parser.RangeChain
 
 object Parser:
 
@@ -207,14 +208,21 @@ object Parser:
     * A range with the value beside it joins it, so the list becomes a node when it is added to a union.
     */
   private[parser] final case class ClassList(
-      items: Seq[Parsed[ClassItemData]],
+      items: Vector[Parsed[ClassItemData] | RangeChain],
       isUnicodeList: Boolean,
       start: Int,
       end: Int
   )
 
+  /** RangeChain is the ends of a range, or of ranges in a row (see [[ClassItemData.ClassRangeChain]]). */
+  private[parser] final case class RangeChain(values: Vector[Parsed[ClassItemData.ClassValue]]):
+
+    def start: Int = values.head.start
+
+    def end: Int = values.last.end
+
   /** ClassPart is what the parser reads as an item of a class. */
-  private[parser] type ClassPart = Parsed[ClassItemData] | Quote | ClassList
+  private[parser] type ClassPart = Parsed[ClassItemData] | Quote | ClassList | RangeChain
 
   /** ICUClassToken is a token of ICU's class as ICU's scanner reads it. */
   private[parser] enum ICUClassToken:
@@ -303,6 +311,9 @@ private[parser] final class Parser(
 
   /** The inline flags between a repeated node and its quantifier, which python-regex applies after the node. */
   private var skippedInlineFlags: List[Parsed[NodeData]] = Nil
+
+  /** The offset of the character whose bytes have the end of the last comment, and the number of its bytes up to it. */
+  private var commentEnd: Option[(Int, Int)] = None
 
   /** The source of the pattern, which `source` is unless Perl's lexer rewrote it. */
   private val original: String = rewritten.fold(source)(_.source)
@@ -472,18 +483,18 @@ private[parser] final class Parser(
     *
     * The text around the nodes is in the node around them (e.g. the blanks of `( a b )` in the extended mode).
     */
-  private def row[A <: Green](nodes: Seq[Parsed[A]], start: Int)(make: (Seq[A], Text) => A): Parsed[A] =
+  private def row[A <: Green](nodes: IndexedSeq[Parsed[A]], start: Int)(make: (IndexedSeq[A], Text) => A): Parsed[A] =
     nodes match
-      case Seq(node) => node
-      case Seq()     => node(start, start)(make(Seq.empty, _))
-      case nodes     => node(nodes.head.start, nodes.last.end, nodes)(make(nodes.map(_.green), _))
+      case IndexedSeq(node) => node
+      case IndexedSeq()     => node(start, start)(make(IndexedSeq.empty, _))
+      case nodes            => node(nodes.head.start, nodes.last.end, nodes)(make(nodes.map(_.green), _))
 
   private def parseDisjunction(): Parsed[NodeData] =
     val start = offset
     row(parseAlternatives(isBranchReset = false), start)(NodeData.Disjunction(_)(_))
 
-  private def parseAlternatives(isBranchReset: Boolean): Seq[Parsed[NodeData]] =
-    val builder = Seq.newBuilder[Parsed[NodeData]]
+  private def parseAlternatives(isBranchReset: Boolean): IndexedSeq[Parsed[NodeData]] =
+    val builder = IndexedSeq.newBuilder[Parsed[NodeData]]
     val id = disjunctionCount
     disjunctionCount += 1
     val savedAlternativePath = alternativePath
@@ -514,7 +525,7 @@ private[parser] final class Parser(
     while !isSequenceStop do parseSequenceItem(stack)
     sequenceStart = savedSequenceStart
 
-    row(stack.toSeq.reverse, start)(NodeData.Sequence(_)(_))
+    row(stack.reverseIterator.toIndexedSeq, start)(NodeData.Sequence(_)(_))
 
   private def parseSequenceItem(stack: mutable.Stack[Parsed[NodeData]]): Unit =
     if context.skipsComment && parseBlank() then return
@@ -707,7 +718,9 @@ private[parser] final class Parser(
     val flags = skippedInlineFlags
     skippedInlineFlags = Nil
     if flags.isEmpty then node
-    else this.node(node.start, flags.last.end, node +: flags)(NodeData.Flagged(node.green, flags.map(_.green))(_))
+    else
+      val greens = flags.map(_.green).toIndexedSeq
+      this.node(node.start, flags.last.end, node +: flags)(NodeData.Flagged(node.green, greens)(_))
 
   private def parseBacktrackStrategy(exact: Boolean, curly: Boolean = false): BacktrackStrategy =
     if isEnd || exact && !featureSet.quantifier.allowsMeaninglessBacktrackStrategy then return BacktrackStrategy.Greedy
@@ -2054,8 +2067,10 @@ private[parser] final class Parser(
   private def parseBackslash(stack: mutable.Stack[Parsed[NodeData]]): Unit =
     val start = offset
     next()
+    // Perl's `\Q` quotes each byte (e.g. `\Å`, whose backslash comes from the same character).
+    if !rewritten.exists(_.continues(offset)) && parseByteLiteral(stack, start) then return
     parseBackslashKind() match
-      case CaseCommandKind.QuoteCommand => parseQuote(start, parseLiteral(stack))
+      case CaseCommandKind.QuoteCommand => parseQuote(start, parseLiteral(stack, isQuoted = true))
       // PCRE ignores `\E` out of a quote.
       case kind: CaseCommandKind    => addTrivia(start, Trivia.CaseCommand(kind, _))
       case backslash: BackslashKind =>
@@ -2065,7 +2080,7 @@ private[parser] final class Parser(
             val escapes = values.map: (value, valueStart, valueEnd) =>
               val escape = BackslashKind.Escape(EscapeStyle.UnicodeBracket, value)
               node(valueStart, valueEnd)(NodeData.Backslash(escape)(_))
-            stack.push(node(start, children = escapes)(NodeData.UnicodeList(escapes.map(_.green))(_)))
+            stack.push(node(start, children = escapes)(NodeData.UnicodeList(escapes.map(_.green).toIndexedSeq)(_)))
           case None => stack.push(leaf(start)(NodeData.Backslash(backslash)(_)))
 
   /** Parses the characters after `\Q`, whose backslash is at `start`, up to `\E` or the end, which Java and PCRE read
@@ -3364,19 +3379,29 @@ private[parser] final class Parser(
       parseClassItemAtom(seq, start)
       skipClassComment()
 
-    row(seq.toSeq, start)(ClassItemData.ClassUnion(_)(_))
+    row(seq.toIndexedSeq, start)(ClassItemData.ClassUnion(_)(_))
 
   /** Adds the items of the part to the items of a union. */
   private def addClassPart(items: mutable.Growable[Parsed[ClassItemData]], part: ClassPart): Unit =
     part match
       case quote: Quote                => items.addAll(quote.literals)
       case list: ClassList             => items.addOne(classListNode(list))
+      case chain: RangeChain           => items.addOne(rangeChainNode(chain))
       case item: Parsed[ClassItemData] => items.addOne(item)
 
   private def classListNode(list: ClassList): Parsed[ClassItemData] =
-    val items = list.items.map(_.green)
-    node(list.start, list.end, list.items):
-      if list.isUnicodeList then ClassItemData.ClassUnicodeList(items)(_) else ClassItemData.ClassExpansion(items)(_)
+    val items = list.items.map:
+      case chain: RangeChain           => rangeChainNode(chain)
+      case item: Parsed[ClassItemData] => item
+    val greens = items.map(_.green).toIndexedSeq
+    node(list.start, list.end, items):
+      if list.isUnicodeList then ClassItemData.ClassUnicodeList(greens)(_) else ClassItemData.ClassExpansion(greens)(_)
+
+  private def rangeChainNode(chain: RangeChain): Parsed[ClassItemData] =
+    node(chain.start, chain.end, chain.values):
+      chain.values.map(_.green).toIndexedSeq match
+        case IndexedSeq(begin, end) => ClassItemData.ClassRange(begin, end)(_)
+        case values                 => ClassItemData.ClassRangeChain(values)(_)
 
   /** Tests whether the part is an empty quote or a lone `\E`, which a range skips (e.g. `[a\Q\E-z]` is `[a-z]`). */
   private def isEmptyQuote(part: ClassPart): Boolean =
@@ -3434,27 +3459,31 @@ private[parser] final class Parser(
 
     (classRangeEnd(part, last = true), classRangeEnd(endPart, last = false)) match
       case (begin: ClassItemData.ClassValue, end: ClassItemData.ClassValue) =>
-        (part, endPart) match
-          // The last escape of Ruby's `\u{...}` at the end of a range may begin another (e.g. `B-z` of
-          // `[0-\u{41 42}-z]`).
-          case (_, _: ClassList) =>
-            assert(begin.value <= end.value, "Out of order class range", start)
-            parseClassRange(seq, unionStart, start, joinClassLists(part, endPart))
-          case (_: ClassList, _) =>
-            assert(begin.value <= end.value, "Out of order class range", start)
-            addClassPart(seq, joinClassLists(part, endPart))
-          case _ =>
-            val (beforeBegin, begin) = classRangeItems(part, last = true)
-            val (afterEnd, end) = classRangeItems(endPart, last = false)
-            val inOrder = classRangeUnit(begin.green, last = true) <= classRangeUnit(end.green, last = false)
-            assert(inOrder, "Out of order class range", begin.start)
-            seq.addAll(beforeBegin)
-            seq.addOne(node(begin.start, end.end, Seq(begin, end))(ClassItemData.ClassRange(begin.green, end.green)(_)))
-            seq.addAll(afterEnd)
-            // Boost.Regex reads a `-` after a range as a character only before `]` (e.g. `[a-c-]`, but not `[a-c-e]`).
-            if featureSet.charClass.rejectsHyphenAfterClassRange && startWith("-") then
-              assert(!isEnd && currentChar == ']', "Invalid class range")
-              reset(offset - 1)
+        val (beforeBegin, left) = part match
+          case quote: Quote => (quote.literals.init, quote.literals.last)
+          case part         => (Seq.empty, part)
+        val (right, afterEnd) = endPart match
+          case quote: Quote => (quote.literals.head, quote.literals.tail)
+          case endPart      => (endPart, Seq.empty)
+        val beginStart = left match
+          case chain: RangeChain           => chain.values.last.start
+          case item: Parsed[ClassItemData] => item.start
+          case _                           => start
+        assert(classUnits(begin).last <= classUnits(end).head, "Out of order class range", beginStart)
+
+        seq.addAll(beforeBegin)
+        val range = joinClassRange(left, right)
+        // The rest of the end may begin another range (e.g. `x-z` of `[a-\Qbx\E-z]`).
+        if afterEnd.nonEmpty then
+          addClassPart(seq, range)
+          parseClassRange(seq, unionStart, afterEnd.head.start, Quote(afterEnd, afterEnd.head.start, afterEnd.last.end))
+        else if hasUnitAfterRange(range) then parseClassRange(seq, unionStart, start, range)
+        else
+          addClassPart(seq, range)
+          // Boost.Regex reads a `-` after a range as a character only before `]` (e.g. `[a-c-]`, but not `[a-c-e]`).
+          if featureSet.charClass.rejectsHyphenAfterClassRange && startWith("-") then
+            assert(!isEnd && currentChar == ']', "Invalid class range")
+            reset(offset - 1)
       case (begin, end) =>
         // Boost.Regex's range of a collating element (e.g. `[a-[.c.]]`) is kept as its items, which are unsupported.
         val isCollatingRange = Seq(begin, end).exists(_.isInstanceOf[ClassItemData.ClassCollatingElement])
@@ -3487,23 +3516,32 @@ private[parser] final class Parser(
     */
   private def classRangeEnd(part: ClassPart, last: Boolean): ClassItemData =
     val items = part match
-      case list: ClassList             => list.items.map(_.green)
-      case quote: Quote                => quote.literals.map(_.green)
-      case item: Parsed[ClassItemData] => Seq(item.green)
-    if last then items.last else items.head
+      case list: ClassList             => list.items
+      case quote: Quote                => quote.literals
+      case chain: RangeChain           => Seq(chain)
+      case item: Parsed[ClassItemData] => Seq(item)
+    (if last then items.last else items.head) match
+      case chain: RangeChain           => (if last then chain.values.last else chain.values.head).green
+      case item: Parsed[ClassItemData] => item.green
 
-  /** Returns the unit of the value next to the hyphen of a range, which is the last byte at the begin (`last`) and the
-    * first one at the end for a character of a source read by its bytes (e.g. `0xA9` of `é` at the begin).
-    */
-  private def classRangeUnit(value: ClassItemData.ClassValue, last: Boolean): Int =
+  /** Returns the units of a value in a class, which are the bytes of a character of a source read by its bytes. */
+  private def classUnits(value: ClassItemData.ClassValue): Seq[Int] =
     val written = value match
       case ClassItemData.ClassLiteral(v)                               => v
       case ClassItemData.ClassBackslashValue(BackslashKind.Unknown(v)) => v
       case _                                                           => -1
-    if readsBytes && written >= 0x80 then
-      val bytes = UTF8Encoding.encode(written)
-      if last then bytes.last else bytes.head
-    else value.value
+    if readsBytes && written >= 0x80 then UTF8Encoding.encode(written) else Seq(value.value)
+
+  /** Tests whether the range has a unit after its end, which may begin another range: the last escape of Ruby's
+    * `\u{...}` (e.g. `B` of `[0-\u{41 42}-z]`), or the last byte of a character (e.g. `0xA9` of `[a-é-ÿ]`).
+    */
+  private def hasUnitAfterRange(range: ClassList | RangeChain): Boolean =
+    val last = range match
+      case list: ClassList   => list.items.last
+      case chain: RangeChain => chain
+    last match
+      case chain: RangeChain => classUnits(chain.values.last.green).size > 1
+      case _                 => true
 
   /** Returns the value at an end of a range from the part, which is the last literal of a quote at the begin (`last`)
     * and the first one at the end, and the other literals of the quote.
@@ -3512,55 +3550,45 @@ private[parser] final class Parser(
       part: ClassPart,
       last: Boolean
   ): (Seq[Parsed[ClassItemData]], Parsed[ClassItemData.ClassValue]) =
-    val (others, item) = part match
+    part match
       case quote: Quote =>
-        if last then (quote.literals.init, quote.literals.last) else (quote.literals.tail, quote.literals.head)
-      case item: Parsed[ClassItemData] => (Seq.empty, item)
-      // A list in a range joins the range (see `joinClassLists`).
-      // $COVERAGE-OFF$
-      case list: ClassList => throw new IllegalStateException(s"A list at an end of a range: $list")
-      // $COVERAGE-ON$
-    item.green match
-      case value: ClassItemData.ClassValue => (others, Parsed(value, item.start, item.end))
-      // The end of a range is checked to be a value.
-      // $COVERAGE-OFF$
-      case _ => throw new IllegalStateException(s"Not a value: $item")
+        if last then (quote.literals.init, classValue(quote.literals.last))
+        else (quote.literals.tail, classValue(quote.literals.head))
+      case part => (Seq.empty, classValue(part))
+
+  /** Returns the value of a part that is checked to be a value. */
+  private def classValue(part: ClassPart): Parsed[ClassItemData.ClassValue] = part match
+    case Parsed(value: ClassItemData.ClassValue, start, end) => Parsed(value, start, end)
+    // $COVERAGE-OFF$
+    case _ => throw new IllegalStateException(s"Not a value: $part")
     // $COVERAGE-ON$
 
-  /** Returns the list of a range between `left` and `right`, one of which is a list at least, whose items are the ones
-    * of the lists and the range in the middle of them (e.g. `0-A` of `[0-\u{41 42}]`, whose text is `0-\u{41`).
+  /** Returns the range between `left` and `right`, neither of which is a quote.
+    *
+    * A list at an end has the range in it (e.g. `0-A` of `[0-\u{41 42}]`, whose text is `0-\u{41`), and the last range
+    * of `left` goes on to `right` (see [[hasUnitAfterRange]]).
     */
-  private def joinClassLists(left: ClassPart, right: ClassPart): ClassList =
-    def items(part: ClassPart): Seq[Parsed[ClassItemData]] =
-      part match
-        case list: ClassList             => list.items
-        case item: Parsed[ClassItemData] => Seq(item)
-        // A quote is not in a range with a list, since Ruby and Perl have no quote in a class.
-        // $COVERAGE-OFF$
-        case quote: Quote => throw new IllegalStateException(s"A quote in a range with a list: $quote")
-      // $COVERAGE-ON$
-    def start(part: ClassPart): Int = part match
-      case list: ClassList             => list.start
-      case item: Parsed[ClassItemData] => item.start
-      case quote: Quote                => quote.start
-    def end(part: ClassPart): Int = part match
-      case list: ClassList             => list.end
-      case item: Parsed[ClassItemData] => item.end
-      case quote: Quote                => quote.end
+  private def joinClassRange(left: ClassPart, right: ClassPart): ClassList | RangeChain =
+    def items(part: ClassPart): Vector[Parsed[ClassItemData] | RangeChain] = part match
+      case list: ClassList   => list.items
+      case chain: RangeChain => Vector(chain)
+      case part              => Vector(classValue(part))
 
     val (begins, ends) = (items(left), items(right))
-    val (beginItem, endItem) = (begins.last, ends.head)
-    val range = (beginItem.green, endItem.green) match
-      case (beginValue: ClassItemData.ClassValue, endValue: ClassItemData.ClassValue) =>
-        node(beginItem.start, endItem.end, Seq(beginItem, endItem))(ClassItemData.ClassRange(beginValue, endValue)(_))
-      // The ends of a range are checked to be values.
-      // $COVERAGE-OFF$
-      case (beginValue, endValue) => throw new IllegalStateException(s"Not values: $beginValue and $endValue")
-      // $COVERAGE-ON$
-    val isUnicodeList = Seq(left, right).exists:
-      case list: ClassList => list.isUnicodeList
-      case _               => false
-    ClassList(begins.init ++ (range +: ends.tail), isUnicodeList, start(left), end(right))
+    val beginValues = begins.last match
+      case chain: RangeChain           => chain.values
+      case item: Parsed[ClassItemData] => Vector(classValue(item))
+    val chain = RangeChain(beginValues :+ classValue(ends.head))
+    val lists = Seq(left, right).collect { case list: ClassList => list }
+    if lists.isEmpty then chain
+    else
+      val start = left match
+        case list: ClassList => list.start
+        case _               => chain.start
+      val end = right match
+        case list: ClassList => list.end
+        case _               => chain.end
+      ClassList(begins.init ++ (chain +: ends.tail), lists.exists(_.isUnicodeList), start, end)
 
   /** Parses an item of a class but a range, where `rangeEnd` tells whether it is the end of a range. */
   private def parseClassItemNonRange(rangeEnd: Boolean = false): ClassPart =
@@ -3676,7 +3704,7 @@ private[parser] final class Parser(
         val items = values.map: (value, valueStart, valueEnd) =>
           val escape = BackslashKind.Escape(EscapeStyle.UnicodeBracket, value)
           node(valueStart, valueEnd)(ClassItemData.ClassBackslashValue(escape)(_))
-        return ClassList(items, isUnicodeList = true, start, offset)
+        return ClassList(items.toVector, isUnicodeList = true, start, offset)
       case None => ()
     backslash match
       case kind: BackslashKind.BackslashValue => leaf(start)(ClassItemData.ClassBackslashValue(kind)(_))
@@ -3698,7 +3726,7 @@ private[parser] final class Parser(
       case item: Parsed[ClassItemData] => item
       case list: ClassList             => classListNode(list)
       // $COVERAGE-OFF$
-      case quote: Quote => throw new IllegalStateException(s"A quote in a dialect without it: $quote")
+      case _ => throw new IllegalStateException(s"Not an item: $part")
     // $COVERAGE-ON$
 
   /** Parses the items of python-regex's class after `[` and `^`, following `parse_set` of `_regex_core.py`.
@@ -3740,7 +3768,7 @@ private[parser] final class Parser(
     val items = mutable.ListBuffer(parsePythonRegexClassMember())
     while (isEnd || currentChar != ']') && !isPythonRegexClassOperatorAhead do
       items.addOne(parsePythonRegexClassMember())
-    row(items.toSeq, start)(ClassItemData.ClassUnion(_)(_))
+    row(items.toIndexedSeq, start)(ClassItemData.ClassUnion(_)(_))
 
   private def isPythonRegexClassOperatorAhead: Boolean =
     featureSet.charClass.hasClassSetOperator && Seq("||", "~~", "&&", "--").exists(source.startsWith(_, offset))
@@ -3760,7 +3788,7 @@ private[parser] final class Parser(
     val hyphen = leaf(afterBegin)(ClassItemData.ClassLiteral('-')(_))
     if !isEnd && currentChar == ']' then
       return node(begin.start, children = Seq(begin, hyphen)):
-        ClassItemData.ClassUnion(Seq(begin.green, hyphen.green))(_)
+        ClassItemData.ClassUnion(IndexedSeq(begin.green, hyphen.green))(_)
     val end = parsePythonRegexClassAtom()
     pythonRegexRangeEnd(end) match
       case Some(endValue) =>
@@ -3769,7 +3797,7 @@ private[parser] final class Parser(
           ClassItemData.ClassRange(beginValue.green, endValue.green)(_)
       case None =>
         node(begin.start, children = Seq(begin, hyphen, end)):
-          ClassItemData.ClassUnion(Seq(begin.green, hyphen.green, end.green))(_)
+          ClassItemData.ClassUnion(IndexedSeq(begin.green, hyphen.green, end.green))(_)
 
   /** Returns the value of an item of python-regex's class as an end of a range, which a nested class of one character
     * also is (e.g. `[c]` of `[a-[c]]`).
@@ -3915,7 +3943,7 @@ private[parser] final class Parser(
     def addClass(kind: EscapeClassKind, itemStart: Int, after: ICUClassState): Unit =
       add(leaf(itemStart)(ClassItemData.ClassBackslashClass(kind)(_)), after)
 
-    def union: Parsed[ClassItemData] = row(items.toSeq, start)(ClassItemData.ClassUnion(_)(_))
+    def union: Parsed[ClassItemData] = row(items.toIndexedSeq, start)(ClassItemData.ClassUnion(_)(_))
 
     def addNested(
         nestStart: Int,
@@ -4187,7 +4215,7 @@ private[parser] final class Parser(
       case Seq(value) => leaf(start)(ClassItemData.ClassLiteral(value)(_))
       case values     =>
         val items = values.map(value => node(offset, offset)(ClassItemData.ClassLiteral(value)(_)))
-        ClassList(items, isUnicodeList = false, start, offset)
+        ClassList(items.toVector, isUnicodeList = false, start, offset)
 
   private def parseCloseCurly(stack: mutable.Stack[Parsed[NodeData]]): Unit =
     assert(featureSet.quantifier.allowsBrokenCloseCurly, "Incomplete quantifier")
@@ -4201,14 +4229,36 @@ private[parser] final class Parser(
     next()
     stack.push(leaf(start)(NodeData.Literal(']')(_)))
 
-  private def parseLiteral(stack: mutable.Stack[Parsed[NodeData]]): Unit =
+  private def parseLiteral(stack: mutable.Stack[Parsed[NodeData]], isQuoted: Boolean = false): Unit =
     val start = offset
+    if !isQuoted && parseByteLiteral(stack, start) then return
     readLiteral() match
       case Seq(value) => stack.push(leaf(start)(NodeData.Literal(value)(_)))
       // The characters have no source of their own, so they are empty after the character that they come from.
       case values =>
         val literals = values.map(value => node(offset, offset)(NodeData.Literal(value)(_)))
-        stack.push(node(start, children = literals)(NodeData.Expansion(literals.map(_.green))(_)))
+        stack.push(node(start, children = literals)(NodeData.Expansion(literals.map(_.green).toIndexedSeq)(_)))
+
+  /** Parses the character here whose bytes the extended mode skips in part, and returns whether it is one. */
+  private def parseByteLiteral(stack: mutable.Stack[Parsed[NodeData]], start: Int): Boolean =
+    unskippedBytes match
+      case Some(bytes) =>
+        nextCodePoint(currentCodePoint)
+        stack.push(leaf(start)(NodeData.ByteLiteral(bytes)(_)))
+        true
+      case None => false
+
+  /** Returns the bytes of the character here that the extended mode leaves, if it skips some of them.
+    *
+    * It skips `0x85` as a blank (e.g. the last byte of `Å`), and the bytes up to the end of a comment in the character.
+    */
+  private def unskippedBytes: Option[IndexedSeq[Int]] =
+    if isEnd || !readsBytes || currentChar < 0x80 then return None
+    if !(context.skipsComment && featureSet.comment.skipsPatternWhiteSpace) then return None
+    val bytes = UTF8Encoding.encode(currentCodePoint)
+    val inComment = commentEnd.fold(0)((start, count) => if start == offset then count else 0)
+    val rest = bytes.drop(inComment).filter(_ != 0x85)
+    Option.when(rest.size < bytes.size)(rest.toIndexedSeq)
 
   /** Reads a character as a literal, and returns its values, which are the characters that Perl's case command makes of
     * one character (e.g. `SS` of `\Uß`).
@@ -4582,11 +4632,11 @@ private[parser] final class Parser(
     val terminators = if context.unixLines then LineTerminatorSet.LF else commentTerminators
     val hasCRLF = terminators.crlf != LineTerminatorSet.CRLF.Ignored
     def isCRLF: Boolean = hasCRLF && source.startsWith("\r\n", offset)
+    def isByteCharacter: Boolean = readsBytes && currentChar >= 0x80
     // Java's pattern buffer ends with NUL, so a NUL also ends a comment.
     def isTerminator: Boolean =
-      terminators.chars.contains(
-        currentChar.toInt
-      ) || isCRLF || featureSet.comment.endsCommentAtNUL && currentChar == '\u0000'
+      !isByteCharacter && terminators.chars.contains(currentChar.toInt) || isCRLF ||
+        featureSet.comment.endsCommentAtNUL && currentChar == '\u0000'
 
     while !isEnd && !isTerminator do
       if featureSet.comment.processBackslashInLineComment && currentChar == '\\' then
@@ -4594,6 +4644,14 @@ private[parser] final class Parser(
         next()
         assert(!isEnd, "Invalid backslash escape", start)
         next()
+      else if isByteCharacter then
+        val value = currentCodePoint
+        val terminator = UTF8Encoding.encode(value).indexWhere(terminators.chars.contains)
+        if terminator >= 0 then
+          commentEnd = Some((offset, terminator + 1))
+          if unskippedBytes.exists(_.isEmpty) then nextCodePoint(value)
+          return
+        nextCodePoint(value)
       else next()
     if !isEnd && !featureSet.comment.keepsCommentEnd then reset(offset + (if isCRLF then 2 else 1))
 
@@ -4667,8 +4725,7 @@ private[parser] final class Parser(
     *
     * PCRE and Perl skip Pattern_White_Space. python-regex skips the ASCII whitespace in `V0`, and the characters of
     * Python's `str.isspace` in `V1`, which a `bytes` pattern reads as Latin-1. A non-ASCII character of a source read
-    * by its bytes is not whitespace, though PCRE and Perl skip the byte 0x85 of U+0085 in their byte modes, which this
-    * does not reproduce.
+    * by its bytes is not whitespace as a whole (see [[unskippedBytes]]).
     */
   private def isSpace: Boolean =
     !isEnd && !(readsBytes && currentChar >= 0x80) && ((currentChar: @switch) match

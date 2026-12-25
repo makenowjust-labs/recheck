@@ -3,17 +3,17 @@ package codes.quine.labs.resyntax.ast
 /** NodeData is a node of a pattern (see [[Green]]). */
 sealed abstract class NodeData extends Green with Product with Serializable:
 
-  def children: Seq[Green] = this match
+  def children: IndexedSeq[Green] = this match
     case NodeData.Disjunction(nodes)   => nodes
     case NodeData.Sequence(nodes)      => nodes
-    case NodeData.Repeat(node, _)      => Seq(node)
+    case NodeData.Repeat(node, _)      => IndexedSeq(node)
     case NodeData.Flagged(node, flags) => node +: flags
-    case NodeData.Group(_, node)       => Seq(node)
+    case NodeData.Group(_, node)       => IndexedSeq(node)
     case NodeData.Command(kind)        => kind.children
-    case NodeData.Class(_, item)       => Seq(item)
+    case NodeData.Class(_, item)       => IndexedSeq(item)
     case NodeData.UnicodeList(nodes)   => nodes
     case NodeData.Expansion(nodes)     => nodes
-    case _                             => Seq.empty
+    case _                             => IndexedSeq.empty
 
   /** Returns the node with the text, whose elements refer to the same children. */
   def withText(text: Text): NodeData = this match
@@ -29,6 +29,7 @@ sealed abstract class NodeData extends Green with Product with Serializable:
     case node: NodeData.Backslash   => node.copy()(text)
     case node: NodeData.Class       => node.copy()(text)
     case node: NodeData.Literal     => node.copy()(text)
+    case node: NodeData.ByteLiteral => node.copy()(text)
     case node: NodeData.UnicodeList => node.copy()(text)
     case node: NodeData.Expansion   => node.copy()(text)
 
@@ -40,7 +41,7 @@ object NodeData:
     * Disjunction ::= Sequence ("|" Sequence)*
     * }}}
     */
-  final case class Disjunction(nodes: Seq[NodeData])(val text: Text) extends NodeData
+  final case class Disjunction(nodes: IndexedSeq[NodeData])(val text: Text) extends NodeData
 
   /** Sequence is a sequence pattern node.
     *
@@ -48,7 +49,7 @@ object NodeData:
     * Sequence ::= Repeat*
     * }}}
     */
-  final case class Sequence(nodes: Seq[NodeData])(val text: Text) extends NodeData
+  final case class Sequence(nodes: IndexedSeq[NodeData])(val text: Text) extends NodeData
 
   /** Repeat is a repetition pattern node.
     *
@@ -61,7 +62,7 @@ object NodeData:
   /** Flagged is python-regex's node and the inline flags after it, which a quantifier after them repeats the node of
     * (e.g. `a(?i)` of `a(?i)*`), and the flags apply after the repeat.
     */
-  final case class Flagged(node: NodeData, flags: Seq[NodeData])(val text: Text) extends NodeData
+  final case class Flagged(node: NodeData, flags: IndexedSeq[NodeData])(val text: Text) extends NodeData
 
   /** Group is a group pattern node.
     *
@@ -126,12 +127,17 @@ object NodeData:
   /** Literal is a character written as itself. */
   final case class Literal(value: Int)(val text: Text) extends NodeData
 
+  /** ByteLiteral is the bytes that the extended mode leaves of a character in a source read by its bytes (e.g. `0xC3`
+    * of `Å`, whose `0x85` is a blank), so a quantifier after it repeats the last one.
+    */
+  final case class ByteLiteral(bytes: IndexedSeq[Int])(val text: Text) extends NodeData
+
   /** UnicodeList is Ruby's `\u{...}` of several code points (e.g. `\u{41 42}`), which Ruby expands into an escape for
     * each before reading the pattern, so a quantifier after it repeats the last one.
     *
     * The escapes are the children, whose texts are their digits (e.g. `41`).
     */
-  final case class UnicodeList(nodes: Seq[NodeData])(val text: Text) extends NodeData
+  final case class UnicodeList(nodes: IndexedSeq[NodeData])(val text: Text) extends NodeData
 
   /** Expansion is the characters that Perl's case command makes of one character (e.g. `SS` of `\Uß`), so a quantifier
     * after it repeats the last one.
@@ -139,4 +145,4 @@ object NodeData:
     * The literals are the children, whose texts are empty since they have no source of their own, and the character is
     * the text of the expansion.
     */
-  final case class Expansion(nodes: Seq[NodeData])(val text: Text) extends NodeData
+  final case class Expansion(nodes: IndexedSeq[NodeData])(val text: Text) extends NodeData

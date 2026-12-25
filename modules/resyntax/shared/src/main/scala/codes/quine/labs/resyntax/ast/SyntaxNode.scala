@@ -13,13 +13,14 @@ final class SyntaxNode private (val green: Green, val parent: Option[SyntaxNode]
   /** The child nodes and their indices in the data, in the order of the source. */
   private lazy val indexedChildren: Seq[(SyntaxNode, Int)] =
     var position = offset
+    val greens = green.children
     val nodes = Vector.newBuilder[(SyntaxNode, Int)]
     for element <- green.text.elements do
       element match
         case TextElement.Piece(text)    => position += text.length
         case TextElement.Trivia(trivia) => position += trivia.text.length
         case TextElement.Child(index)   =>
-          val child = new SyntaxNode(green.children(index), Some(this), position)
+          val child = new SyntaxNode(greens(index), Some(this), position)
           nodes += ((child, index))
           position += child.green.width
     nodes.result()

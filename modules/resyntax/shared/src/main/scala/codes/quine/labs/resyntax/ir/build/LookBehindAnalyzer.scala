@@ -127,10 +127,14 @@ private[build] final class LookBehindAnalyzer(
         widthOfSequence(nodes.map(width(_, visiting, conditionals)))
       case NodeData.Flagged(_, _) => widthOfSequence(node.dataChildren.map(width(_, visiting, conditionals)))
       // A quantifier repeats the last character of literal characters (e.g. `\u{42}` of `\u{41 42}*`).
-      case NodeData.Repeat(child, quantifier) if chars.isLiteral(child) =>
-        val widths = atoms(node.child(0)).map(atom => charWidth(Seq(atom)))
-        val last = repeatWidth(widths.last, quantifier, zeroWidthIsBounded = true)
-        widthOfSequence(widths.init.map(Some(_)) :+ Some(last))
+      case NodeData.Repeat(_, _) if chars.literalRepeat(node).isDefined =>
+        chars
+          .literalRepeat(node)
+          .flatMap: (literal, repeats) =>
+            val widths = atoms(literal).map(atom => charWidth(Seq(atom)))
+            val last = repeats.foldLeft(widths.last):
+              case (width, (_, quantifier)) => repeatWidth(width, quantifier, zeroWidthIsBounded = true)
+            widthOfSequence(widths.init.map(Some(_)) :+ Some(last))
       case NodeData.Repeat(child, quantifier) =>
         // PCRE takes an unbounded repeat as unbounded even with a zero-width node (e.g. `(?<=(?:)*)`), except a look-ahead.
         val zeroWidthIsBounded = featureSet.lookBehindRule != IRLookBehindRule.PCRE || (child match
@@ -169,7 +173,7 @@ private[build] final class LookBehindAnalyzer(
           case _                            => None
       case NodeData.Caret() | NodeData.Dollar() => Some(Width(0, 0))
       case NodeData.Class(_, _)                 => Some(charWidth(Seq(IRBuilder.Atom(node.data, node))))
-      case NodeData.Literal(_) | NodeData.UnicodeList(_) | NodeData.Expansion(_) =>
+      case NodeData.Literal(_) | NodeData.ByteLiteral(_) | NodeData.UnicodeList(_) | NodeData.Expansion(_) =>
         widthOfSequence(atoms(node).map(atom => Some(charWidth(Seq(atom)))))
       // ICU's `.` with `s` reads `\r\n` as one character.
       case NodeData.Dot() =>
@@ -380,10 +384,14 @@ private[build] final class LookBehindAnalyzer(
       else RubyWidth.Variable
     case NodeData.Sequence(_) => rubySum(rubyChars(node.dataChildren))
     // A quantifier repeats the last character of literal characters (e.g. `\u{42}` of `\u{41 42}*`).
-    case NodeData.Repeat(child, quantifier) if chars.isLiteral(child) =>
-      val widths = atoms(node.child(0)).map(atom => rubyCharWidth(Seq(atom)))
-      rubySum(widths.init :+ rubyRepeat(widths.last, quantifier))
-    case NodeData.Repeat(_, quantifier) => rubyRepeat(rubyWidth(node.child(0)), quantifier)
+    case NodeData.Repeat(_, quantifier) =>
+      chars.literalRepeat(node) match
+        case Some((literal, repeats)) =>
+          val widths = atoms(literal).map(atom => rubyCharWidth(Seq(atom)))
+          val last = repeats.foldLeft(widths.last):
+            case (width, (_, quantifier)) => rubyRepeat(width, quantifier)
+          rubySum(widths.init :+ last)
+        case None => rubyRepeat(rubyWidth(node.child(0)), quantifier)
     case NodeData.Group(_: GroupKind.PositiveLookBehind | _: GroupKind.NegativeLookBehind, _) => RubyWidth.Fixed(0)
     // The other groups and commands are forbidden in a look-behind (see `rubyForbidden`).
     case NodeData.Group(_, _)                            => rubyWidth(node.child(0))

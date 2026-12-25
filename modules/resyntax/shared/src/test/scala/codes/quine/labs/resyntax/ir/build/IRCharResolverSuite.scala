@@ -132,6 +132,40 @@ class IRCharResolverSuite extends munit.FunSuite:
   chars("[𝌆-𝌈a-z]", "", PCRE)(
     CharSet.of(0xf0, 0x9d, 0x8c, 0x88).union(CharSet.range(0x86, 0xf0)).union(CharSet.range('a', 'z'))
   )
+  val PerlBytes: Dialect = Perl(utf8 = false)
+  val RubyBytes: Dialect = Ruby(Ruby.Encoding.ASCII8Bit)
+  // The bytes beside a hyphen are the ends of a range, also between ranges in a row.
+  chars("[a-é-ÿ]", "", PCRE, PerlBytes, RubyBytes, BoostRegex(BoostRegex.Type.Char))(CharSet.range('a', 0xc3))
+  chars("[é-ÿ]", "i", BoostRegex(BoostRegex.Type.Char))(CharSet.range(0xa9, 0xc3))
+  chars("[ÿ-\\x{100}]", "", PerlBytes)(CharSet.range(0xbf, 0xff))
+  // PCRE and Perl skip the byte 0x85 of a character in the extended mode, and a quantifier repeats the last byte left.
+  check("Å+", "x", PCRE, PerlBytes)(
+    Repeat(IRNode(Chars(CharSet.single(0xc3))), IRQuantifier.Unbounded(1, BacktrackStrategy.Greedy))
+  )
+  check("ㅏ+", "x", PCRE, PerlBytes)(
+    Sequence(
+      Chars(CharSet.single(0xe3)),
+      Repeat(IRNode(Chars(CharSet.single(0x8f))), IRQuantifier.Unbounded(1, BacktrackStrategy.Greedy))
+    )
+  )
+  // Ruby's quantifiers in a row repeat the last byte.
+  check("é{2}*", "", RubyBytes)(
+    Sequence(
+      Chars(CharSet.single(0xc3)),
+      Repeat(
+        IRNode(Repeat(IRNode(Chars(CharSet.single(0xa9))), IRQuantifier.Exact(2))),
+        IRQuantifier.Unbounded(0, BacktrackStrategy.Greedy)
+      )
+    )
+  )
+  // Perl folds the bytes of a class to several characters, not the character that they are.
+  chars("(?u:[ß])", "i", PerlBytes)(CharSet.of(0x9f, 0xc3, 0xe3))
+  check("(?u:[\u07c5])", "i", PerlBytes)(
+    Disjunction(
+      Disjunction(Sequence(Chars(of("sS")), Chars(of("sS"))), Chars(CharSet.single(0xdf))),
+      Chars(CharSet.single(0x85))
+    )
+  )
   test("IRBuilder.build: Perl's byte strings"):
     def set(s: String): CharSet = setOf(build(s, "", Perl(utf8 = false)).node.data)
 

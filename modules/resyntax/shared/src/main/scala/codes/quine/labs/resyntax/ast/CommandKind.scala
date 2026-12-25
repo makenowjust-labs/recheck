@@ -27,13 +27,13 @@ package codes.quine.labs.resyntax.ast
 sealed abstract class CommandKind extends Product with Serializable:
 
   /** The nodes in the command, in the order of the data. */
-  def children: Seq[NodeData] = this match
+  def children: IndexedSeq[NodeData] = this match
     case CommandKind.BranchReset(nodes)             => nodes
-    case CommandKind.Conditional(test, yes, no)     => test.nodes ++ (yes +: no.toSeq)
-    case CommandKind.AbsenceExpression(absent, exp) => Seq(absent, exp)
-    case CommandKind.AbsenceStopper(absent)         => Seq(absent)
-    case CommandKind.Fuzzy(node, _)                 => Seq(node)
-    case _                                          => Seq.empty
+    case CommandKind.Conditional(test, yes, no)     => (test.nodes :+ yes) ++ no
+    case CommandKind.AbsenceExpression(absent, exp) => IndexedSeq(absent, exp)
+    case CommandKind.AbsenceStopper(absent)         => IndexedSeq(absent)
+    case CommandKind.Fuzzy(node, _)                 => IndexedSeq(node)
+    case _                                          => IndexedSeq.empty
 
 object CommandKind:
 
@@ -77,11 +77,11 @@ object CommandKind:
   final case class CalloutString(delimStart: Char, delimEnd: Char, value: String) extends CommandKind
 
   /** BranchReset is a branch reset group (e.g. `(?|...)`). */
-  final case class BranchReset(nodes: Seq[NodeData]) extends CommandKind
+  final case class BranchReset(nodes: IndexedSeq[NodeData]) extends CommandKind
 
   object BranchReset:
 
-    def apply(nodes: NodeData*)(using DummyImplicit): BranchReset = BranchReset(nodes)
+    def apply(nodes: NodeData*)(using DummyImplicit): BranchReset = BranchReset(nodes.toIndexedSeq)
 
   /** Conditional is a conditional group (e.g. `(?(x)...|...)`). */
   final case class Conditional(test: ConditionalTest, yes: NodeData, no: Option[NodeData]) extends CommandKind

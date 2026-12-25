@@ -127,7 +127,8 @@ private[build] final class CaptureAnalyzer(root: SyntaxNode, initial: BuildingCo
     case NodeData.Command(kind)  => walkCommand(node, kind)
     case NodeData.Backslash(_: BackslashKind.EscapeBackReference | _: BackslashKind.EscapeCall) =>
       markSite(node)
-    case NodeData.Literal(_) | NodeData.Class(_, _) | NodeData.Dot() | NodeData.UnicodeList(_) | NodeData.Expansion(_) |
+    case NodeData.Literal(_) | NodeData.ByteLiteral(_) | NodeData.Class(_, _) | NodeData.Dot() |
+        NodeData.UnicodeList(_) | NodeData.Expansion(_) |
         NodeData.Backslash(_: BackslashKind.BackslashValue | _: BackslashKind.EscapeClass) if recordsCharFlags =>
       charFlags(node) = context.charFlags
     case _ => ()
