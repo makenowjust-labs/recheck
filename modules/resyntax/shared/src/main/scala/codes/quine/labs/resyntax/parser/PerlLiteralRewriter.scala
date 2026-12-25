@@ -211,7 +211,8 @@ private final class PerlLiteralRewriter(source: String, extended: Boolean, bytes
           if pos >= n then boundary.break()
         if src(pos) == '\\' && pos + 1 < n then
           if isCommand(src(pos + 1)) then boundary.break()
-          if src(pos + 1) == 'N' && pos + 2 < n && src(pos + 2) == '{' && !isCurlyQuantifier(pos + 2) then
+          if src(pos + 1) == 'N' && pos + 2 < n && src(pos + 2) == '{' && !Parser.isCurlyQuantifier(source, pos + 2)
+          then
             // The lexer reads `\N{...}` whole (and converts a name to `\N{U+...}`, which is not done here).
             val end = source.indexOf('}', pos + 3)
             val stop = if end < 0 then n else end + 1
@@ -226,26 +227,6 @@ private final class PerlLiteralRewriter(source: String, extended: Boolean, bytes
     var i = pos - 1
     while i >= chunkStart && src(i) == '\\' do i -= 1
     (pos - 1 - i) % 2 == 1
-
-  /** Checks whether the `{` at the position starts a curly quantifier, as `regcurly` does. */
-  private def isCurlyQuantifier(open: Int): Boolean =
-    var i = open + 1
-    var digits = false
-    def skipBlank(): Unit = while i < n && (src(i) == ' ' || src(i) == '\t') do i += 1
-
-    def skipDigits(): Unit = while i < n && src(i).isDigit do
-      digits = true
-      i += 1
-
-    skipBlank()
-    skipDigits()
-    skipBlank()
-    if i < n && src(i) == ',' then
-      i += 1
-      skipBlank()
-      skipDigits()
-      skipBlank()
-    digits && i < n && src(i) == '}'
 
   private def copyUnit(frame: Frame): Unit =
     frame.add(src(pos), pos, pos + 1)

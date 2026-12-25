@@ -123,6 +123,28 @@ object Parser:
       case ex: SplitCharacterException if rewritten.isDefined =>
         throw new SplitCharacterException(rewritten.get.sourceStart(ex.pos))
 
+  /** Checks whether the `{` at the position starts a curly quantifier, as `regcurly` of Perl and `read_repeat_counts`
+    * of PCRE2 do.
+    */
+  private[parser] def isCurlyQuantifier(source: String, open: Int): Boolean =
+    var i = open + 1
+    var digits = false
+    def skipBlank(): Unit = while i < source.length && (source(i) == ' ' || source(i) == '\t') do i += 1
+
+    def skipDigits(): Unit = while i < source.length && '0' <= source(i) && source(i) <= '9' do
+      digits = true
+      i += 1
+
+    skipBlank()
+    skipDigits()
+    skipBlank()
+    if i < source.length && source(i) == ',' then
+      i += 1
+      skipBlank()
+      skipDigits()
+      skipBlank()
+    digits && i < source.length && source(i) == '}'
+
   /** Determines the unit of the input of the pattern, which reads only PCRE's start options of the source. */
   private def determineUnitMode(source: String, flagSet: FlagSet, dialect: Dialect): UnitMode =
     dialect match
@@ -537,7 +559,7 @@ private[parser] final class Parser(
     // A delimiter and a quantifier do not join the escape before them (e.g. `|` of `\c\Q|`, which is `\c\|`).
     def isJoined: Boolean = isSplitCharacter && !isSequenceStop && (currentChar match
       case '*' | '+' | '?' => false
-      case '{'             => !isCurlyQuantifierAhead
+      case '{'             => !Parser.isCurlyQuantifier(source, offset)
       case _               => true)
 
     val pos = offset
@@ -2966,9 +2988,8 @@ private[parser] final class Parser(
     next()
     skipConstructComment()
 
-    val isCharName =
-      !isEnd && currentChar == '{' && !(featureSet.escape.hasBackslashNonNewline && isCurlyQuantifierAhead)
-    if !isCharName then
+    val isQuantifier = featureSet.escape.hasBackslashNonNewline && Parser.isCurlyQuantifier(source, offset)
+    if isEnd || currentChar != '{' || isQuantifier then
       assert(featureSet.escape.hasBackslashNonNewline, "Invalid backslash escape")
       return BackslashKind.EscapeClass(EscapeClassKind.NonNewline)
 
@@ -3006,13 +3027,6 @@ private[parser] final class Parser(
         return BackslashKind.EscapeClass(EscapeClassKind.CharName(name))
     reset(save)
     BackslashKind.Unknown('N')
-
-  private def isCurlyQuantifierAhead: Boolean =
-    val end = source.indexOf('}', offset)
-    end > 0 && {
-      val body = source.slice(offset + 1, end)
-      body.exists(_.isDigit) && body.forall(c => c.isDigit || c == ',' || c == ' ' || c == '\t')
-    }
 
   private def parseBackslashUpperP(): BackslashKind = parseBackslashProperty(invert = true)
 

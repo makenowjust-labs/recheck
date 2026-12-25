@@ -459,6 +459,9 @@ class ParserBackslashSuite extends munit.FunSuite with ParserHelper:
   check("\\c\\Q\\Q{\\E\\E2}", "", Perl()):
     val backslashes = Expansion(Seq(Backslash(Escape(Control('\\'), 0x1c)), Backslash(Escape(Single('\\'), '\\'))))
     Repeat(backslashes, Exact(2, Greedy))
+  check("\\c\\Q\\Q{\\E\\E1,2,3}", "", Perl()):
+    val backslashes = Seq(Backslash(Escape(Control('\\'), 0x1c)), Backslash(Escape(Single('\\'), '\\')))
+    Sequence(Expansion(backslashes :+ Literal('{')) +: "1,2,3}".map(Literal(_)))
   check("\\c\\Q \\Ea", "x", Perl())(Sequence(Seq(Backslash(Escape(Control('\\'), 0x1c)), Literal('a'))))
   check("\\c\\Q\\E\\Q\\Q \\E\\Ea", "x", Perl()):
     val backslashes = Expansion(Seq(Backslash(Escape(Control('\\'), 0x1c)), Backslash(Escape(Single('\\'), '\\'))))
@@ -500,6 +503,9 @@ class ParserBackslashSuite extends munit.FunSuite with ParserHelper:
   check("\\N", "", PCRE, Perl())(Backslash(EscapeClass(NonNewline)))
   error("\\N", "", Java, Python())("Invalid backslash escape at 2")
   check("\\N{2}", "", PCRE, Perl())(Repeat(Backslash(EscapeClass(NonNewline)), Exact(2, Greedy)))
+  check("\\N{ ,\t2 }", "", PCRE, Perl())(Repeat(Backslash(EscapeClass(NonNewline)), MaxBounded(2, Greedy)))
+  error("\\N{1,2,3}", "", PCRE)("Invalid backslash escape at 3")
+  check("\\N{1,2,3}", "", Perl())(Backslash(EscapeClass(CharName("1,2,3"))))
   check("\\N{U+41}", "", Perl())(Backslash(Escape(NamedHex, 0x41)))
   check("\\N{U+41}", "u", PCRE)(Backslash(Escape(NamedHex, 0x41)))
   error("\\N{U+41}", "", PCRE)("Invalid backslash escape at 3")
