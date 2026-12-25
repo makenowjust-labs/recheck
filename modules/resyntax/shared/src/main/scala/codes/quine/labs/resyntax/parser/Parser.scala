@@ -535,7 +535,10 @@ private[parser] final class Parser(
     val size = stack.size
     parseSequenceNode(stack)
     // A delimiter and a quantifier do not join the escape before them (e.g. `|` of `\c\Q|`, which is `\c\|`).
-    def isJoined: Boolean = isSplitCharacter && !isSequenceStop && !"*+?".contains(currentChar)
+    def isJoined: Boolean = isSplitCharacter && !isSequenceStop && (currentChar match
+      case '*' | '+' | '?' => false
+      case '{'             => !isCurlyQuantifierAhead
+      case _               => true)
 
     val pos = offset
     val parsedSize = stack.size
@@ -3633,18 +3636,20 @@ private[parser] final class Parser(
     val start = offset
     val part = parseClassPart(rangeEnd)
     // A delimiter and a blank do not join the escape before them (e.g. `-` of `[\c\Q-\Ez]`, which is `[\c\-z]`).
-    def isJoined: Boolean = isSplitCharacter && (currentChar match
+    def isJoined(endsRange: Boolean): Boolean = isSplitCharacter && (currentChar match
       case ']'        => false
-      case '-'        => source.lift(offset + 1).contains(']')
+      case '-'        => endsRange || !isClassRangeAhead
       case ' ' | '\t' => !context.verboseMore
       case _          => true)
 
-    if !isJoined then return part
+    if !isJoined(rangeEnd) then return part
 
     val pos = offset
     val values = Vector.newBuilder[ClassItemData.ClassValue]
     values.addAll(splitClassValues(part, pos))
-    while isJoined do values.addAll(splitClassValues(parseClassPart(rangeEnd), pos))
+    values.addAll(splitClassValues(parseClassPart(rangeEnd), pos))
+    // Only the first value ends the range, so a `-` after another one may begin a range.
+    while isJoined(endsRange = false) do values.addAll(splitClassValues(parseClassPart(rangeEnd), pos))
     // The characters have no source of their own, so they are empty after the character that they come from.
     val items = values
       .result()
@@ -3654,6 +3659,17 @@ private[parser] final class Parser(
             case ClassItemData.ClassLiteral(v)           => ClassItemData.ClassLiteral(v)(text)
             case ClassItemData.ClassBackslashValue(kind) => ClassItemData.ClassBackslashValue(kind)(text)
     ClassList(items, isUnicodeList = false, start, offset)
+
+  /** Tests whether the `-` here makes a range with a value after it (e.g. in `[+-z]`, but not in `[+-\d]`). */
+  private def isClassRangeAhead: Boolean =
+    val save = offset
+    next()
+    if context.verboseMore then skipBlank()
+    val isRange =
+      !isEnd && currentChar != ']' &&
+        classRangeEnd(parseClassPart(rangeEnd = true), last = false).isInstanceOf[ClassItemData.ClassValue]
+    reset(save)
+    isRange
 
   /** Returns the values of a part that a character that Perl's lexer makes several of, first split at `pos`, is in. */
   private def splitClassValues(part: ClassPart, pos: Int): Seq[ClassItemData.ClassValue] =

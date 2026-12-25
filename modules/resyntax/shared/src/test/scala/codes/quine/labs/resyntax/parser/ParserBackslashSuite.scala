@@ -456,6 +456,9 @@ class ParserBackslashSuite extends munit.FunSuite with ParserHelper:
   // A delimiter, a quantifier and a blank are not.
   check("\\c\\Q|\\Ea", "", Perl())(Disjunction(Seq(Backslash(Escape(Control('\\'), 0x1c)), Literal('a'))))
   check("\\c\\Q+\\E", "", Perl())(Repeat(Backslash(Escape(Control('\\'), 0x1c)), Plus(Greedy)))
+  check("\\c\\Q\\Q{\\E\\E2}", "", Perl()):
+    val backslashes = Expansion(Seq(Backslash(Escape(Control('\\'), 0x1c)), Backslash(Escape(Single('\\'), '\\'))))
+    Repeat(backslashes, Exact(2, Greedy))
   check("\\c\\Q \\Ea", "x", Perl())(Sequence(Seq(Backslash(Escape(Control('\\'), 0x1c)), Literal('a'))))
   check("\\c\\Q\\E\\Q\\Q \\E\\Ea", "x", Perl()):
     val backslashes = Expansion(Seq(Backslash(Escape(Control('\\'), 0x1c)), Backslash(Escape(Single('\\'), '\\'))))
@@ -465,6 +468,18 @@ class ParserBackslashSuite extends munit.FunSuite with ParserHelper:
     Class(false, ClassRange(ClassBackslashValue(Escape(Control('\\'), 0x1c)), ClassLiteral('z')))
   check("[\\c\\Q-\\E]", "", Perl()):
     Class(false, ClassExpansion(Seq(ClassBackslashValue(Escape(Control('\\'), 0x1c)), ClassLiteral('-'))))
+  check("[\\c\\Q-\\E ]", "xx", Perl()):
+    Class(false, ClassExpansion(Seq(ClassBackslashValue(Escape(Control('\\'), 0x1c)), ClassLiteral('-'))))
+  check("[\\c\\Q-\\E z]", "xx", Perl()):
+    Class(false, ClassRange(ClassBackslashValue(Escape(Control('\\'), 0x1c)), ClassLiteral('z')))
+  check("[\\c\\Q-\\E\\d]", "", Perl()):
+    val hyphen = ClassExpansion(Seq(ClassBackslashValue(Escape(Control('\\'), 0x1c)), ClassLiteral('-')))
+    Class(false, ClassUnion(hyphen, ClassBackslashClass(Digit)))
+  // A `-` after the end of a range is a character, but not after another value.
+  check("[\\x01-\\c\\Q-\\Ez]", "", Perl()):
+    val range = ClassRange(ClassBackslashValue(Escape(Hex2, 1)), ClassBackslashValue(Escape(Control('\\'), 0x1c)))
+    Class(false, ClassUnion(ClassExpansion(Seq(range, ClassLiteral('-'))), ClassLiteral('z')))
+  error("[\\c\\Q-\\E\\c\\Q\\Q-\\E\\E ]", "", Perl())("Out of order class range at 1")
   check("[\\c\\Q \\Ea]", "", Perl()):
     val space = ClassExpansion(Seq(ClassBackslashValue(Escape(Control('\\'), 0x1c)), ClassLiteral(' ')))
     Class(false, ClassUnion(space, ClassLiteral('a')))
