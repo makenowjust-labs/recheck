@@ -123,7 +123,8 @@ private[build] final class CaptureAnalyzer(root: SyntaxNode, initial: BuildingCo
     )
 
   private def walk(node: SyntaxNode): Unit = node.green match
-    case NodeData.Disjunction(_) | NodeData.Sequence(_) | NodeData.Repeat(_, _) | NodeData.Flagged(_, _) =>
+    case NodeData.Disjunction(_) | NodeData.Sequence(_) | NodeData.Repeat(_, _) | NodeData.Flagged(_, _) |
+        NodeData.NamedSequence(_) =>
       node.dataChildren.foreach(walk)
     case NodeData.Group(kind, _) => walkGroup(node, kind, node.child(0))
     case NodeData.Command(kind)  => walkCommand(node, kind)

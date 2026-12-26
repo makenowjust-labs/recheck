@@ -183,6 +183,10 @@ private[build] final class IRCharResolver(
       unitsOf(lit) match
         case Seq() => Seq(lit.copy(value = NoUnit))
         case us    => us.map(u => lit.copy(value = u))
+    resolveUnits(units)
+
+  /** Resolves the units of a part, where the ones in a row under the same flags fold together. */
+  private def resolveUnits(units: IndexedSeq[Lit]): Seq[IRNode] =
     val out = Seq.newBuilder[IRNode]
     var i = 0
     while i < units.length do
@@ -631,16 +635,12 @@ private[build] final class IRCharResolver(
     if invert && flags.unicodeSets && mayContainStrings(item) then
       throw new IRBuildingException("Negated character class may contain strings", loc)
     if invert then output(negate(item, flags), flags)
-    else if perlFolds(flags) then perlClass(item, flags, loc)
+    else if featureSet.multiCharFoldingKind.classFoldingKind == IRClassFoldingKind.Perl then perlClass(item, flags, loc)
     else if rubyFolds(flags) then withRubyFoldings(output(classItem(item, flags), flags), flags, loc)
     else if pythonRegexFolds(flags) then
       val members = classItem(item, flags.copy(ignoreCase = false)).chars
       withPythonRegexFoldings(classItem(item, flags).chars, members, flags, loc)
     else output(classItem(item, flags), flags)
-
-  /** Whether Perl matches a class under the flags with the foldings of its values to several characters. */
-  private def perlFolds(flags: IRCharFlagSet): Boolean =
-    featureSet.multiCharFoldingKind.classFoldingKind == IRClassFoldingKind.Perl && foldsMulti(flags)
 
   /** Whether Ruby matches a class under the flags with the foldings of its characters to several characters. */
   private def rubyFolds(flags: IRCharFlagSet): Boolean =
@@ -666,7 +666,7 @@ private[build] final class IRCharResolver(
     val data = chars(set)
     val keys = multiFoldingChars.intersect(members).iterator.map(fullFolding).distinct.toSeq
     if keys.isEmpty then data
-    else IRNodeData.Disjunction(IRNode(data, loc) +: keys.map(key => IRNode(foldString(key, flags, loc), loc)))
+    else IRNodeData.Disjunction(IRNode(data, loc) +: keys.map(key => IRNode(resolveString(key, flags, loc), loc)))
 
   /** Adds the foldings of the characters of Ruby's class to several characters after the class, as Onigmo tries them
     * (e.g. `[ßx]` is `[ßẞx]|ss|ss`).
@@ -677,7 +677,7 @@ private[build] final class IRCharResolver(
         rubyFoldings(set) match
           case Seq() => data
           case keys  =>
-            val strings = keys.map(key => IRNode(foldString(key, flags, loc), loc))
+            val strings = keys.map(key => IRNode(resolveString(key, flags, loc), loc))
             IRNodeData.Disjunction(IRNode(data, loc) +: strings)
       case _ => data
 
@@ -690,25 +690,27 @@ private[build] final class IRCharResolver(
       _ <- folded.intersect(set).iterator.toSeq
     yield key
 
-  /** Resolves Perl's class under `i`, which matches the characters folded to several characters as their foldings (e.g.
-    * `[ßx]` is `ss|[x]`).
+  /** Resolves Perl's class, which matches a sequence as an alternative (e.g. `[\N{U+41.42}x]` is `AB|[x]`), and under
+    * `i`, the characters folded to several characters as their foldings (e.g. `[ßx]` is `ss|[x]`).
     *
-    * Perl takes a character, an escape or a range of one character, but not a range, a POSIX class or a property, and
-    * tries the foldings first, the longest first and the latest first among the same length.
+    * Perl folds a character, an escape or a range of one character, but not a range, a POSIX class or a property. It
+    * tries the foldings and the sequences first, the longest first and the latest first among the same length, and the
+    * same one as many times as the class has it (e.g. `[\N{U+41.42}\N{U+41.42}x]` is `AB|AB|[x]`).
     */
   private def perlClass(item: ClassItemData, flags: IRCharFlagSet, loc: SourceLocation)(using
       ClassLocations
   ): IRNodeData =
     val parts = perlClassParts(item)
     val keys = parts.map:
-      case (first: Int, last: Int) if first == last => perlMultiFolding(first, flags)
-      case _                                        => None
+      case (first: Int, last: Int) if first == last && foldsMulti(flags) => perlMultiFolding(first, flags)
+      case ClassItemData.ClassNamedSequence(values)                      => Some(UString.from(values.map(_.value)))
+      case _                                                             => None
     if keys.forall(_.isEmpty) then output(classItem(item, flags), flags)
     else
       val strings = keys.zipWithIndex
         .collect { case (Some(key), i) => (key, i) }
         .sortBy((key, i) => (-key.length, -i))
-        .map((key, _) => IRNode(foldString(key, flags, loc), loc))
+        .map((key, _) => IRNode(resolveString(key, flags, loc), loc))
       val rest = parts
         .zip(keys)
         .collect:
@@ -743,9 +745,13 @@ private[build] final class IRCharResolver(
       UTF8Encoding.encode(v)
     case _ => Seq(value.value)
 
-  /** Returns the values that an item of Perl's class has by themselves, which Perl folds to several characters. */
-  def perlClassValues(item: ClassItemData): Seq[Int] =
-    perlClassParts(item).collect { case (first: Int, last: Int) if first == last => first }
+  /** Returns the values that an item of Perl's class has by themselves, which Perl folds to several characters, and its
+    * sequences.
+    */
+  def perlClassStrings(item: ClassItemData): Seq[UString] =
+    perlClassParts(item).collect:
+      case (first: Int, last: Int) if first == last => UString(first)
+      case ClassItemData.ClassNamedSequence(values) => UString.from(values.map(_.value))
 
   /** Returns the folding of a character that Perl matches in a class under the flags (e.g. `ss` of `ß`).
     *
@@ -761,9 +767,9 @@ private[build] final class IRCharResolver(
         case IRCharset.Locale   => key.iterator.forall(_ >= 0x100)
         case _: IRCharset.ASCII => !(flags.caselessRestrict && hasASCII)
 
-  /** Resolves a folding as a part, which is how Ruby and Perl match it. */
-  private def foldString(key: UString, flags: IRCharFlagSet, loc: SourceLocation): IRNodeData =
-    sequenceOf(foldPart(key.iterator.map(c => Lit(c, None, flags, loc)).toIndexedSeq))
+  /** Resolves a folding or a sequence as a part, which is how Ruby and Perl match it. */
+  private def resolveString(string: UString, flags: IRCharFlagSet, loc: SourceLocation): IRNodeData =
+    sequenceOf(resolveUnits(string.iterator.map(c => Lit(c, None, flags, loc)).toIndexedSeq))
 
   private def negate(item: ClassItemData, flags: IRCharFlagSet)(using ClassLocations): ClassSet = item match
     // .NET's `[^a-z-[aeiou]]` negates the base before the subtraction.
@@ -791,7 +797,12 @@ private[build] final class IRCharResolver(
       case ClassItemData.ClassExplicitUnion(left, right) => classUnion(Seq(left, right), flags)
       case ClassItemData.ClassUnicodeList(items)         => classUnion(items, flags)
       case ClassItemData.ClassExpansion(items)           => classUnion(items, flags)
-      case ClassItemData.ClassIntersection(left, right)  => classItem(left, flags).intersect(classItem(right, flags))
+      case ClassItemData.ClassNamedSequence(_)           =>
+        // Perl's class with a sequence is not a set (see `perlClass`).
+        // $COVERAGE-OFF$
+        throw new IllegalArgumentException(s"Not a set: $item")
+      // $COVERAGE-ON$
+      case ClassItemData.ClassIntersection(left, right) => classItem(left, flags).intersect(classItem(right, flags))
       // ICU's `&` and `-` before a nested class are an intersection and a difference.
       case ClassItemData.ClassNestIntersection(left, right) => classItem(left, flags).intersect(classItem(right, flags))
       case ClassItemData.ClassDiff(left, right)             => classItem(left, flags).diff(classItem(right, flags))

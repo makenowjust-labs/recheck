@@ -112,6 +112,8 @@ The following constructs are not supported.
   `recheck` does not reproduce it, and the modifier ends at the end of the conditional as in PCRE.
 - Perl skips the character right after an extended bracketed character class interpolated in another, so it accepts `(?[ (?^:(?[ [a] ]))x+[b] ])` and rejects `(?[ (?^:(?[ [a] ]))+[b] ])`.
   `recheck` does not reproduce it.
+- In a negated class, at the end of a range and before `-`, Perl warns that it uses only the first character of `\N{U+...}` with several code points, but it uses `N` instead (e.g. `[^\N{U+41.42}]` matches `"A"`).
+  `recheck` does not reproduce it, and uses the first character.
 - `l` follows the C locale, where `0x80`–`0xFF` follow the ASCII rules even with `utf8`, whatever locale the environment has.
   Under `i`, no character folds across `U+00FF` and `U+0100` there (e.g. `k` does not match the Kelvin sign `U+212A`, and `ß` matches neither `ẞ` nor `ss`).
 
@@ -120,6 +122,8 @@ The following constructs are not supported.
 `recheck` does not implement the following optimizations specific to Perl, so an attack that `recheck` reports may not work on Perl.
 
 - The caches of the super-linear matching.
+- The merge of alternatives that are the same literal, which Perl does when no other literal is next to them (e.g. `AB|AB|\d`, but not `AB|AB|C`).
+  It also applies to the sequences of code points in a class (e.g. `[\N{U+41.42}\N{U+41.42}]`).
 - The start-of-match optimizations, by which Perl skips the attempts that cannot match.
   For example, Perl fails `[BCEIL]<([^>]*)>` at once on an input without `>`, which every match has, where `recheck` reports the repetitions of `B<` as an attack.
 

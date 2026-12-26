@@ -13,6 +13,7 @@ sealed abstract class NodeData extends Green with Product with Serializable:
     case NodeData.Class(_, item)       => IndexedSeq(item)
     case NodeData.ExtendedClass(item)  => IndexedSeq(item)
     case NodeData.UnicodeList(nodes)   => nodes
+    case NodeData.NamedSequence(nodes) => nodes
     case NodeData.Expansion(nodes)     => nodes
     case _                             => IndexedSeq.empty
 
@@ -33,6 +34,7 @@ sealed abstract class NodeData extends Green with Product with Serializable:
     case node: NodeData.Literal       => node.copy()(text)
     case node: NodeData.ByteLiteral   => node.copy()(text)
     case node: NodeData.UnicodeList   => node.copy()(text)
+    case node: NodeData.NamedSequence => node.copy()(text)
     case node: NodeData.Expansion     => node.copy()(text)
 
 object NodeData:
@@ -148,6 +150,13 @@ object NodeData:
     * The escapes are the children, whose texts are their digits (e.g. `41`).
     */
   final case class UnicodeList(nodes: IndexedSeq[NodeData])(val text: Text) extends NodeData
+
+  /** NamedSequence is Perl's `\N{U+...}` of several code points (e.g. `\N{U+41.42}`), which Perl reads as a
+    * non-capturing group of an escape for each, so a quantifier after it repeats all of them.
+    *
+    * The escapes are the children, whose texts are their digits (e.g. `41`).
+    */
+  final case class NamedSequence(nodes: IndexedSeq[NodeData])(val text: Text) extends NodeData
 
   /** Expansion is the characters that Perl's lexer makes of one character (e.g. `SS` of `\Uß`), so a quantifier after
     * it repeats the last one. An escape that takes the first of them is in it too (e.g. `\cS` and `S` of `\c\Uß`).

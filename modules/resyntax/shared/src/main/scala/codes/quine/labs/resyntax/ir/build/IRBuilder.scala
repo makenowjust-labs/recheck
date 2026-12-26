@@ -119,8 +119,9 @@ object IRBuilder:
     * from one care.
     *
     * Perl counts the folded length of a character under `i` (e.g. `(?<=ß{128})` is too long), and a class counts its
-    * longest character but not its ranges (e.g. `[ßa]` is two, and `[ß-ẞ]` is one). The folding is one for a Latin-1
-    * character under `l`, and for one with ASCII characters under `aa` and `l`, except `ẞ` and, under `aa`, `ß`.
+    * longest character or sequence but not its ranges (e.g. `[ßa]` and `[\N{U+41.42}]` are two, and `[ß-ẞ]` is one).
+    * The folding is one for a Latin-1 character under `l`, and for one with ASCII characters under `aa` and `l`, except
+    * `ẞ` and, under `aa`, `ß`.
     *
     * Ruby (Onigmo) counts a character folded to several characters under `i` by the folding (e.g. `ß` as two), and a
     * class having such a character and another has a variable width (e.g. `[ßa]`, but `[ß]` is two). The nodes are
@@ -149,7 +150,7 @@ object IRBuilder:
           if perlFoldsMulti(value, flags, perlUTF8Pattern) then FullCaseFolding(value).length else 1
 
         def classWidth(item: ClassItemData, flags: IRCharFlagSet): Int =
-          chars.perlClassValues(item).map(fold(_, flags)).maxOption.getOrElse(1)
+          chars.perlClassStrings(item).map(_.iterator.map(fold(_, flags)).sum).maxOption.getOrElse(1)
 
         atoms =>
           val atom = atoms.head
@@ -377,8 +378,8 @@ private[build] class IRBuilder(
 
   def build(node: SyntaxNode): IRNode =
     val result = node.data match
-      case NodeData.Disjunction(_)                       => Left(buildDisjunction(node.dataChildren))
-      case NodeData.Sequence(_) | NodeData.Flagged(_, _) => buildSequence(node.dataChildren)
+      case NodeData.Disjunction(_) => Left(buildDisjunction(node.dataChildren))
+      case NodeData.Sequence(_) | NodeData.Flagged(_, _) | NodeData.NamedSequence(_) => buildSequence(node.dataChildren)
       // A quantifier repeats the last character of literal characters (e.g. `\u{42}` of `\u{41 42}*`).
       case NodeData.Repeat(_, _) if chars.literalRepeat(node).isDefined => buildSequence(Seq(node))
       // python-regex applies the inline flags skipped by a quantifier after it (e.g. `(?i)` of `a(?i)*`).

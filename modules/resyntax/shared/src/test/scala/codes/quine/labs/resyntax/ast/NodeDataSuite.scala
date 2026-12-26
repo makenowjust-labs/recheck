@@ -22,7 +22,8 @@ class NodeDataSuite extends munit.FunSuite:
       a,
       ByteLiteral(0xc2),
       UnicodeList(Seq(a, a)),
-      Expansion(Seq(a, a))
+      Expansion(Seq(a, a)),
+      NamedSequence(a, a)
     )
     val text = Text(Seq(TextElement.Piece("x")))
     for node <- nodes do

@@ -89,7 +89,9 @@ object Parser:
       allowsDuplicatedGroupName: Boolean,
       explicitCapture: Boolean,
       // Perl's `use re 'strict'`, which applies in an extended bracketed character class.
-      strict: Boolean
+      strict: Boolean,
+      // Perl reads only the first code point of `\N{U+41.42}` in a negated class.
+      inNegatedClass: Boolean
   )
 
   private[parser] object ParsingContext:
@@ -101,7 +103,8 @@ object Parser:
       unixLines = featureSet.unixLines,
       allowsDuplicatedGroupName = featureSet.group.allowsDuplicatedGroupName,
       explicitCapture = featureSet.group.explicitCapture,
-      strict = false
+      strict = false,
+      inNegatedClass = false
     )
 
   /** Parses the source in the dialect, and returns its syntax tree, whose root has the source as its text, with how the
@@ -324,10 +327,10 @@ private[parser] final class Parser(
   /** The offset of the first reference by a group number, which Ruby rejects in a pattern with named captures. */
   private var numberedReferenceOffset: Option[Int] = None
 
-  /** The code points of Ruby's `\u{X Y}` just read with the ranges of their digits, whose first one is read as an
-    * escape, until the caller takes them.
+  /** The code points of Ruby's `\u{X Y}` or Perl's `\N{U+X.Y}` just read with the ranges of their digits, whose first
+    * one is read as an escape, until the caller takes them.
     */
-  private var pendingUnicodeList: Option[Seq[(Int, Int, Int)]] = None
+  private var pendingCodePoints: Option[Seq[(Int, Int, Int)]] = None
 
   /** The `(?#...)` ranges that Ruby removes from the source before parsing, as maps from start to end and back. */
   private val removedCommentEnds: Map[Int, Int] =
@@ -2124,14 +2127,21 @@ private[parser] final class Parser(
       // PCRE ignores `\E` out of a quote.
       case kind: CaseCommandKind    => addTrivia(start, Trivia.CaseCommand(kind, _))
       case backslash: BackslashKind =>
-        pendingUnicodeList match
+        pendingCodePoints match
           case Some(values) =>
-            pendingUnicodeList = None
+            pendingCodePoints = None
+            val isNamed = isNamedHex(backslash)
+            val style = if isNamed then EscapeStyle.NamedHex else EscapeStyle.UnicodeBracket
             val escapes = values.map: (value, valueStart, valueEnd) =>
-              val escape = BackslashKind.Escape(EscapeStyle.UnicodeBracket, value)
-              node(valueStart, valueEnd)(NodeData.Backslash(escape)(_))
-            stack.push(node(start, children = escapes)(NodeData.UnicodeList(escapes.map(_.green).toIndexedSeq)(_)))
+              node(valueStart, valueEnd)(NodeData.Backslash(BackslashKind.Escape(style, value))(_))
+            val greens = escapes.map(_.green).toIndexedSeq
+            stack.push(node(start, children = escapes): text =>
+              if isNamed then NodeData.NamedSequence(greens)(text) else NodeData.UnicodeList(greens)(text))
           case None => stack.push(leaf(start)(NodeData.Backslash(backslash)(_)))
+
+  private def isNamedHex(kind: BackslashKind | CaseCommandKind): Boolean = kind match
+    case BackslashKind.Escape(EscapeStyle.NamedHex, _) => true
+    case _                                             => false
 
   /** Parses the characters after `\Q`, whose backslash is at `start`, up to `\E` or the end, which Java and PCRE read
     * as literals by `parseLiteral`, and the commands as trivia.
@@ -2811,7 +2821,7 @@ private[parser] final class Parser(
       case Seq()              => fail("Invalid backslash escape")
       case Seq((value, _, _)) => BackslashKind.Escape(EscapeStyle.UnicodeBracket, value)
       case values             =>
-        pendingUnicodeList = Some(values)
+        pendingCodePoints = Some(values)
         BackslashKind.Escape(EscapeStyle.UnicodeBracket, values.head._1)
 
   private def parseBackslashLowerV(): BackslashKind =
@@ -2996,21 +3006,36 @@ private[parser] final class Parser(
       return BackslashKind.EscapeClass(EscapeClassKind.NonNewline)
 
     next()
-    if featureSet.escape.hasBackslashCharNameHex && startWith("U+") then
-      val start = offset
-      assert(isHexDigit, "Invalid backslash escape")
-      val (digits, _) = parseBracedDigits(16)
-      val value = validateCodePoint(digits, start)
-      expect('}', "Invalid backslash escape")
-      return BackslashKind.Escape(EscapeStyle.NamedHex, value)
+    val start = offset
+    if featureSet.escape.hasBackslashCharNameHex then
+      skipBraceBlank()
+      if startWith("U+") then return parseNamedHex()
+      reset(start)
 
     assert(featureSet.escape.hasBackslashCharName, "Invalid backslash escape")
-    val start = offset
     while !isEnd && currentChar != '}' do next()
     val name = sliceSource(start, offset)
     assert(name.nonEmpty, "Invalid backslash escape")
     expect('}', "Invalid backslash escape")
     BackslashKind.EscapeClass(EscapeClassKind.CharName(name))
+
+  /** Parses the code point of `\N{U+...}` after `U+`, or the code points of Perl's one, which `.` separates. */
+  private def parseNamedHex(): BackslashKind =
+    val values = Seq.newBuilder[(Int, Int, Int)]
+    var continue = true
+    while continue do
+      val start = offset
+      assert(isHexDigit, "Invalid backslash escape")
+      val (digits, _) = parseBracedDigits(16)
+      values.addOne((validateCodePoint(digits, start), start, offset))
+      continue = featureSet.escape.hasBackslashCharNameSequence && startWith(".")
+    skipBraceBlank()
+    expect('}', "Invalid backslash escape")
+    val result = values.result()
+    if result.size > 1 then
+      assert(!context.strict, "\\N{} here is restricted to one character")
+      pendingCodePoints = Some(result)
+    BackslashKind.Escape(EscapeStyle.NamedHex, result.head._1)
 
   /** Parses python-regex's `\\N{name}`, which is the letter `N` unless ASCII letters, digits, spaces and hyphens in
     * braces follow.
@@ -3313,6 +3338,7 @@ private[parser] final class Parser(
       if context.verboseMore then skipBlank()
       val invert = currentChar == '^'
       if invert then next() else reset(save)
+      context = context.copy(inNegatedClass = invert)
 
       val item = nest(start)(parseClassItem(!allowsClassEmpty(invert)))
       expect(']', "Unclosed ']'")
@@ -3722,7 +3748,7 @@ private[parser] final class Parser(
 
     if currentChar == '\\' then
       return if featureSet.charClass.readsClassBackslashByLetter then parseBoostRegexClassBackslash(start, rangeEnd)
-      else parseClassBackslash(start)
+      else parseClassBackslash(start, rangeEnd)
 
     parseClassItemLiteral()
 
@@ -3800,8 +3826,10 @@ private[parser] final class Parser(
         case _   => ClassItemData.ClassEquivalence(name)(_)
       leaf(start)(make)
 
-  /** Parses an escape in a class, whose backslash is at `start`. */
-  private def parseClassBackslash(start: Int): ClassPart =
+  /** Parses an escape in a class, whose backslash is at `start`, where `rangeEnd` tells whether it is the end of a
+    * range.
+    */
+  private def parseClassBackslash(start: Int, rangeEnd: Boolean = false): ClassPart =
     next()
     if isLiteralBackslashInClass then
       assert(!context.strict, "Unrecognized escape")
@@ -3809,9 +3837,17 @@ private[parser] final class Parser(
       next()
       return leaf(start)(ClassItemData.ClassBackslashValue(kind)(_))
     val backslash = parseBackslashKind()
-    pendingUnicodeList match
+    pendingCodePoints match
+      case Some(values) if isNamedHex(backslash) =>
+        pendingCodePoints = None
+        // Perl warns "Using just the first character returned by \N{} in character class" there.
+        if !(context.inNegatedClass || rangeEnd || source.startsWith("-", offset)) then
+          val items = values.map: (value, valueStart, valueEnd) =>
+            val escape = BackslashKind.Escape(EscapeStyle.NamedHex, value)
+            node(valueStart, valueEnd)(ClassItemData.ClassBackslashValue(escape)(_))
+          return node(start, children = items)(ClassItemData.ClassNamedSequence(items.map(_.green).toIndexedSeq)(_))
       case Some(values) =>
-        pendingUnicodeList = None
+        pendingCodePoints = None
         val items = values.map: (value, valueStart, valueEnd) =>
           val escape = BackslashKind.Escape(EscapeStyle.UnicodeBracket, value)
           node(valueStart, valueEnd)(ClassItemData.ClassBackslashValue(escape)(_))

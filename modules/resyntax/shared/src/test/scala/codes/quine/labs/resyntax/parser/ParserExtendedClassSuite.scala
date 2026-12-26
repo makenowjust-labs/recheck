@@ -185,6 +185,8 @@ class ParserExtendedClassSuite extends munit.FunSuite with ParserHelper:
   error("(?[(?:(?[[a]]))])", "", Perl())("Unexpected character at 4")
 
   // Errors
+  error("(?[\\N{U+41.42}])", "", Perl())("\\N{} here is restricted to one character at 14")
+  error("(?[[\\N{U+41.42}]])", "", Perl())("\\N{} here is restricted to one character at 15")
   error("(?[])", "", Perl())("Incomplete expression within '(?[ ])' at 3")
   error("(?[ ])", "", Perl())("Incomplete expression within '(?[ ])' at 4")
   error("(?[()])", "", Perl())("Incomplete expression within '(?[ ])' at 4")

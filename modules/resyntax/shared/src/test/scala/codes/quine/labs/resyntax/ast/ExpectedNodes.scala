@@ -60,6 +60,8 @@ object ExpectedNodes:
 
   def Expansion(nodes: Seq[NodeData]): NodeData.Expansion = NodeData.Expansion(nodes.toIndexedSeq)(NoText)
 
+  def NamedSequence(nodes: NodeData*): NodeData.NamedSequence = NodeData.NamedSequence(nodes.toIndexedSeq)(NoText)
+
   def ClassUnion(items: Seq[ClassItemData]): ClassItemData.ClassUnion =
     ClassItemData.ClassUnion(items.toIndexedSeq)(NoText)
 
@@ -106,6 +108,9 @@ object ExpectedNodes:
 
   def ClassExpansion(items: Seq[ClassItemData]): ClassItemData.ClassExpansion =
     ClassItemData.ClassExpansion(items.toIndexedSeq)(NoText)
+
+  def ClassNamedSequence(values: ClassItemData.ClassValue*): ClassItemData.ClassNamedSequence =
+    ClassItemData.ClassNamedSequence(values.toIndexedSeq)(NoText)
 
   def ClassRangeChain(values: ClassItemData.ClassValue*): ClassItemData.ClassRangeChain =
     ClassItemData.ClassRangeChain(values.toIndexedSeq)(NoText)

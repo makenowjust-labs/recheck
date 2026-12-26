@@ -221,8 +221,16 @@ class IRCharResolverSuite extends munit.FunSuite:
 
     assert(!set("\\w").contains(0xe9))
     assert(set("(?u)\\w").contains(0xe9))
-    for switch <- Seq("\\x{100}?", "\\o{400}?", "\\p{L}?", "\\N{U+41}?", "\\N{LATIN SMALL LETTER A}?", "(?[[a]])?") do
-      assert(set(s"$switch\\w").contains(0xe9), switch)
+    for switch <- Seq(
+        "\\x{100}?",
+        "\\o{400}?",
+        "\\p{L}?",
+        "\\N{U+41}?",
+        "\\N{U+41.42}?",
+        "\\N{LATIN SMALL LETTER A}?",
+        "(?[[a]])?"
+      )
+    do assert(set(s"$switch\\w").contains(0xe9), switch)
     assert(!set("\\xFF?\\w").contains(0xe9))
     assert(!set("(?:(?u)a)?\\w").contains(0xe9))
     assert(!set("\\x{100}?(?a)\\w").contains(0xe9))
@@ -339,6 +347,18 @@ class IRCharResolverSuite extends munit.FunSuite:
   // `\N{U+...}` makes Perl's pattern use Unicode rules, as `\N{...}` does.
   checkSet("[\\w\\N{U+41}]", "", Perl(utf8 = false))(set => set.contains(0xe9))
   checkSet("[\\w\\x{41}]", "", Perl(utf8 = false))(set => !set.contains(0xe9))
+  // Perl's `\N{U+X.Y}` is a group of the code points, and an alternative in a class.
+  val sequenceAB: IRNodeData = Sequence(Chars(of("A")), Chars(of("B")))
+  check("\\N{U+41.42}", "", Perl())(sequenceAB)
+  check("[\\N{U+41.42}]", "", Perl())(sequenceAB)
+  check("[\\N{U+41.42}C]", "", Perl())(Disjunction(sequenceAB, Chars(of("C"))))
+  check("[\\N{U+41.42}C]", "i", Perl())(Disjunction(Sequence(Chars(of("aA")), Chars(of("bB"))), Chars(of("cC"))))
+  check("[\\N{U+73.73}\\xDF]", "", Perl())(Disjunction(Sequence(Chars(of("s")), Chars(of("s"))), Chars(of("ß"))))
+  check("[C\\N{U+41.100}]", "", Perl(utf8 = false))(
+    Disjunction(Sequence(Chars(of("A")), Chars(CharSet.empty)), Chars(of("C")))
+  )
+  // Perl tries the same sequence again (checked with Perl).
+  check("[\\N{U+41.42}\\N{U+41.42}C]", "", Perl())(Disjunction(sequenceAB, sequenceAB, Chars(of("C"))))
   chars("(*TURKISH_CASING)i", "iu", PCRE)(of("i\u0130"))
   // Ruby and Perl fold literals to several characters (e.g. `ß` and `ss`), longest first.
   // Unicode 18 adds a character folded to `ß`, so the sets come from the tables.
@@ -368,6 +388,8 @@ class IRCharResolverSuite extends munit.FunSuite:
   check("\\xDF", "i", Perl())(sharpS)
   check("\\x{DF}", "i", Perl())(sharpS)
   check("\\N{U+DF}", "i", Perl())(sharpS)
+  check("\\N{U+73.73}", "i", Perl())(sharpS)
+  check("[\\N{U+73.73}]", "i", Perl())(sharpS)
   check("\\337", "i", Perl())(sharpS)
   check("\\o{337}", "i", Perl())(sharpS)
   check("\\ß", "i", Perl(), Ruby())(sharpS)
@@ -702,6 +724,10 @@ class IRCharResolverSuite extends munit.FunSuite:
       ("[ß-ß]", "i", 2),
       ("[ß-ẞ]", "i", 1),
       ("[^ß]", "i", 1),
+      ("\\N{U+41.42.43}", "", 3),
+      ("[\\N{U+41.42.43}a]", "", 3),
+      ("[\\N{U+41.DF}]", "i", 3),
+      ("[^\\N{U+41.42}]", "", 1),
       ("ſ", "i", 1),
       ("(?a)ﬃ", "i", 3),
       ("(?aa)ﬃ", "i", 1),

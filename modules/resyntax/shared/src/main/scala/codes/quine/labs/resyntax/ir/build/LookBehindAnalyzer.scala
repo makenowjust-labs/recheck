@@ -120,7 +120,7 @@ private[build] final class LookBehindAnalyzer(
     node.data match
       case NodeData.Disjunction(_) => widthOfAlternatives(node.dataChildren, visiting, conditionals)
       // PCRE's length of a branch ends at `(*ACCEPT)` or `(*FAIL)` (e.g. `(?<=a(*ACCEPT)b)` is one).
-      case NodeData.Sequence(_) | NodeData.Flagged(_, _) =>
+      case NodeData.Sequence(_) | NodeData.Flagged(_, _) | NodeData.NamedSequence(_) =>
         val nodes =
           if featureSet.lookBehindRule == IRLookBehindRule.PCRE then node.dataChildren.takeWhile(!isAcceptOrFail(_))
           else node.dataChildren

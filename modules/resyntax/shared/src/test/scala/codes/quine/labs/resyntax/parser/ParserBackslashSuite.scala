@@ -535,6 +535,36 @@ class ParserBackslashSuite extends munit.FunSuite with ParserHelper:
   error("\\N{U+41_}", "", Perl())("Invalid backslash escape at 7")
   error("\\N{U+4__1}", "", Perl())("Invalid backslash escape at 6")
   error("\\N{U+4_1}", "u", PCRE)("Invalid backslash escape at 6")
+  // PCRE and Perl skip the blanks after `{` and before `}` (checked with PCRE and Perl).
+  for s <- Seq("\\N{ U+41}", "\\N{U+41 }", "\\N{ \tU+41\t }") do
+    checkSameTree(s, "\\N{U+41}", "", Perl())(Backslash(Escape(NamedHex, 0x41)))
+    checkSameTree(s, "\\N{U+41}", "u", PCRE)(Backslash(Escape(NamedHex, 0x41)))
+  error("\\N{U+ 41}", "", Perl())("Invalid backslash escape at 5")
+  error("\\N{U+4 1}", "", Perl())("Invalid backslash escape at 7")
+  check("\\N{ LATIN SMALL LETTER A }", "", Perl())(Backslash(EscapeClass(CharName(" LATIN SMALL LETTER A "))))
+
+  def namedHex(value: Int): NodeData = Backslash(Escape(NamedHex, value))
+  def classNamedHex(value: Int): ClassItemData.ClassValue = ClassBackslashValue(Escape(NamedHex, value))
+  val classAB: ClassItemData = ClassNamedSequence(classNamedHex(0x41), classNamedHex(0x42))
+  check("\\N{U+41.42}", "", Perl())(NamedSequence(namedHex(0x41), namedHex(0x42)))
+  checkSameTree("\\N{ U+4_1.0_42.43 }", "\\N{U+41.42.43}", "", Perl()):
+    NamedSequence(namedHex(0x41), namedHex(0x42), namedHex(0x43))
+  check("\\N{U+41.42}*", "", Perl())(Repeat(NamedSequence(namedHex(0x41), namedHex(0x42)), Star(Greedy)))
+  error("\\N{U+41.42}", "u", PCRE)("Invalid backslash escape at 7")
+  error("\\N{U+41.}", "", Perl())("Invalid backslash escape at 8")
+  error("\\N{U+.41}", "", Perl())("Invalid backslash escape at 5")
+  error("\\N{U+41..42}", "", Perl())("Invalid backslash escape at 8")
+  error("\\N{U+41 .42}", "", Perl())("Invalid backslash escape at 8")
+  error("\\N{U+41. 42}", "", Perl())("Invalid backslash escape at 8")
+  check("[\\N{U+41.42}]", "", Perl())(Class(false, classAB))
+  check("[-\\N{U+41.42}C]", "", Perl())(Class(false, ClassUnion(ClassLiteral('-'), classAB, ClassLiteral('C'))))
+  check("[\\N{U+41.42} - C]", "xx", Perl()):
+    Class(false, ClassUnion(classAB, ClassLiteral('-'), ClassLiteral('C')))
+  // Perl takes only the first code point in a negated class, at an end of a range and before `-`.
+  check("[^\\N{U+41.42}]", "", Perl())(Class(true, classNamedHex(0x41)))
+  check("[\\N{U+41.42}-C]", "", Perl())(Class(false, ClassRange(classNamedHex(0x41), ClassLiteral('C'))))
+  check("[A-\\N{U+43.41}]", "", Perl())(Class(false, ClassRange(ClassLiteral('A'), classNamedHex(0x43))))
+  check("[\\N{U+41.42}-]", "", Perl())(Class(false, ClassUnion(classNamedHex(0x41), ClassLiteral('-'))))
   check("\\N{LATIN SMALL LETTER A}", "", Java(), Perl(), Python())(
     Backslash(EscapeClass(CharName("LATIN SMALL LETTER A")))
   )
