@@ -68,7 +68,7 @@
   "sideEffects": false,
   "types": "index.d.ts",
   "dependencies": {
-    "synckit": "0.12.4"
+    "synckit": "0.12.5"
   },
   "optionalDependencies": {
     "recheck-jar": "workspace:*",
