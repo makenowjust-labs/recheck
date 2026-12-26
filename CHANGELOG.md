@@ -97,6 +97,7 @@ Misc:
 - [#2116](https://github.com/makenowjust-labs/recheck/pull/2116) Fix the flaky test of Interpreter.runWithTimeout ([@makenowjust](https://github.com/makenowjust))
 - [#2121](https://github.com/makenowjust-labs/recheck/pull/2121) Update Ruby to 4.1.0 ([@makenowjust](https://github.com/makenowjust))
 - [#2122](https://github.com/makenowjust-labs/recheck/pull/2122) Fix the unstable coverage and cover the lines missed by the tests ([@makenowjust](https://github.com/makenowjust))
+- [#2129](https://github.com/makenowjust-labs/recheck/pull/2129) Point the Maven Central badge of README.md to recheck_3 ([@makenowjust](https://github.com/makenowjust))
 
 # 4.6.2 (2026-10-26)
 
