@@ -453,6 +453,13 @@ class IRPropertyLookupSuite extends munit.FunSuite with IRHelper:
   chars("\\p{NV=0.33333}", "", PR)(
     PropertyTable.NumericValue.values.find(v => v.numerator == 1 && v.denominator == 3).get.set
   )
+  for name <- Seq("NV=1/320", "NV=0.003125") do
+    chars(s"\\p{$name}", "", PR)(
+      PropertyTable.NumericValue.values.find(v => v.numerator == 1 && v.denominator == 320).get.set
+    )
+  chars("\\p{NV=-0.5}", "", PR)(
+    PropertyTable.NumericValue.values.find(v => v.numerator == -1 && v.denominator == 2).get.set
+  )
   chars("\\p{ccc=230}", "", PR)(value(PropertyTable.CanonicalCombiningClass, "Above"))
   chars("\\p{Word}", "", PR)(
     binary("Alphabetic").union(gc("M")).union(gc("Nd")).union(gc("Pc")).union(binary("Join_Control"))
@@ -485,8 +492,15 @@ class IRPropertyLookupSuite extends munit.FunSuite with IRHelper:
         "\\p{Foo=Bar}",
         "\\p{Jpan}",
         "\\p{Alpha=Maybe}",
-        "\\p{NV=7/3}"
+        "\\p{NV=7/3}",
+        "\\p{NV=1/-2}"
       )
+    do interceptMessage[IRBuildingException]("Unknown Unicode property name at 0")(build(s, "", PR))
+
+  // The continued fraction of 31719.7521 has 18032 terms by the errors of `Double`.
+  // A fraction of more than 14 terms has a denominator of at least 377, but the largest one of Numeric_Value is 320.
+  test("IRBuilder.build: python-regex's numbers with a long continued fraction are unknown properties"):
+    for s <- Seq("\\p{31719.7521}", "\\p{NV=31719.7521}", "\\p{NV=-31719.7521}")
     do interceptMessage[IRBuildingException]("Unknown Unicode property name at 0")(build(s, "", PR))
 
   // ICU's properties are the ones of `UnicodeSet` with ICU's loose names, and the names of `java.util.regex`.
