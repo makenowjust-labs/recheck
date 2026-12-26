@@ -66,7 +66,7 @@ object IRBuilder:
     val perlUTF8Pattern = featureSet.hasNativeString && (featureSet.hasUTF8Source || usesPerlUnicodeSyntax(node) ||
       featureSet.matchesUTF8String && hasNonASCIILiteral(node))
     val readsSourceBytes = result.sourceEncoding == SourceEncoding.UTF8
-    val chars = new IRCharResolver(featureSet, mode, perlUnicodeRules, readsSourceBytes)
+    val chars = new IRCharResolver(featureSet, mode, perlUnicodeRules, readsSourceBytes, table.charFlagsOf)
     val lookBehindAnalyzer =
       new LookBehindAnalyzer(
         table,
@@ -119,8 +119,9 @@ object IRBuilder:
     * from one care.
     *
     * Perl counts the folded length of a character under `i` (e.g. `(?<=ß{128})` is too long), and a class counts its
-    * longest character but not its ranges (e.g. `[ßa]` is two, and `[ß-ẞ]` is one). The folding is one for a Latin-1
-    * character under `l`, and for one with ASCII characters under `aa` and `l`, except `ẞ` and, under `aa`, `ß`.
+    * longest character or sequence but not its ranges (e.g. `[ßa]` and `[\N{U+41.42}]` are two, and `[ß-ẞ]` is one).
+    * The folding is one for a Latin-1 character under `l`, and for one with ASCII characters under `aa` and `l`, except
+    * `ẞ` and, under `aa`, `ß`.
     *
     * Ruby (Onigmo) counts a character folded to several characters under `i` by the folding (e.g. `ß` as two), and a
     * class having such a character and another has a variable width (e.g. `[ßa]`, but `[ß]` is two). The nodes are
@@ -149,7 +150,7 @@ object IRBuilder:
           if perlFoldsMulti(value, flags, perlUTF8Pattern) then FullCaseFolding(value).length else 1
 
         def classWidth(item: ClassItemData, flags: IRCharFlagSet): Int =
-          chars.perlClassValues(item).map(fold(_, flags)).maxOption.getOrElse(1)
+          chars.perlClassStrings(item).map(_.iterator.map(fold(_, flags)).sum).maxOption.getOrElse(1)
 
         atoms =>
           val atom = atoms.head
@@ -282,11 +283,13 @@ object IRBuilder:
     * effect?").
     *
     * `/d` uses Unicode rules when the pattern or the string is UTF-8, so a pattern of byte strings uses them only by a
-    * code point above `U+00FF`, `\p{...}`, `\N{...}` (including `\N{U+...}`) or `\b{...}`.
+    * code point above `U+00FF`, `\p{...}`, `\N{...}` (including `\N{U+...}`), `\b{...}` or an extended bracketed
+    * character class.
     */
   private def usesPerlUnicodeSyntax(node: SyntaxNode): Boolean =
     deepExists(node.green):
       case AssertKind.Boundary(Some(_)) | AssertKind.NonBoundary(Some(_)) => true
+      case NodeData.ExtendedClass(_)                                      => true
       case BackslashKind.Escape(EscapeStyle.NamedHex, _)                  => true
       case BackslashKind.Escape(_, value)                                 => value > 0xff
       case _: EscapeClassKind.CharName                                    => true
@@ -375,8 +378,8 @@ private[build] class IRBuilder(
 
   def build(node: SyntaxNode): IRNode =
     val result = node.data match
-      case NodeData.Disjunction(_)                       => Left(buildDisjunction(node.dataChildren))
-      case NodeData.Sequence(_) | NodeData.Flagged(_, _) => buildSequence(node.dataChildren)
+      case NodeData.Disjunction(_) => Left(buildDisjunction(node.dataChildren))
+      case NodeData.Sequence(_) | NodeData.Flagged(_, _) | NodeData.NamedSequence(_) => buildSequence(node.dataChildren)
       // A quantifier repeats the last character of literal characters (e.g. `\u{42}` of `\u{41 42}*`).
       case NodeData.Repeat(_, _) if chars.literalRepeat(node).isDefined => buildSequence(Seq(node))
       // python-regex applies the inline flags skipped by a quantifier after it (e.g. `(?i)` of `a(?i)*`).
@@ -392,8 +395,8 @@ private[build] class IRBuilder(
       case NodeData.Caret()                                   => Left(buildCaret())
       case NodeData.Dollar()                                  => Left(buildDollar())
       case NodeData.Backslash(kind)                           => Left(buildBackslash(node, kind))
-      case NodeData.Dot() | NodeData.Class(_, _) | NodeData.Literal(_) | NodeData.ByteLiteral(_) |
-          NodeData.UnicodeList(_) | NodeData.Expansion(_) =>
+      case NodeData.Dot() | NodeData.Class(_, _) | NodeData.ExtendedClass(_) | NodeData.Literal(_) |
+          NodeData.ByteLiteral(_) | NodeData.UnicodeList(_) | NodeData.Expansion(_) =>
         Left(buildCharacter(node))
     result match
       case Left(data) => IRNode(data, node.loc)

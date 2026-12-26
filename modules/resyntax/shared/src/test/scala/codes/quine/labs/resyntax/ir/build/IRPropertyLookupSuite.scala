@@ -7,7 +7,9 @@ import codes.quine.labs.resyntax.ast.ExpectedNodes
 import codes.quine.labs.resyntax.charset.CharSet
 import codes.quine.labs.resyntax.charset.CompatibilityPropertyTable
 import codes.quine.labs.resyntax.charset.EnumeratedProperty
+import codes.quine.labs.resyntax.charset.FullCaseFolding
 import codes.quine.labs.resyntax.charset.PropertyTable
+import codes.quine.labs.resyntax.charset.UString
 import codes.quine.labs.resyntax.charset.UTF16Encoding
 import codes.quine.labs.resyntax.charset.UnitMode
 import codes.quine.labs.resyntax.dialect.Dialect
@@ -309,6 +311,86 @@ class IRPropertyLookupSuite extends munit.FunSuite with IRHelper:
       "PosixXDigit" -> ascii(Digits + "ABCDEFabcdef")
     )
   do chars(s"\\p{$name}", "", Perl())(expected)
+
+  // Perl's internal properties, whose names match ignoring only cases
+  val perlWord: CharSet = CompatibilityPropertyTable.Word
+  val perlIDStart: CharSet = binary("XID_Start").union(ascii("_")).intersect(perlWord)
+  val perlIDContinue: CharSet = binary("XID_Continue").intersect(perlWord)
+  val multiFoldings: Map[UString, CharSet] = FullCaseFolding.multiCodePointFoldings
+  for (name, expected) <- Seq(
+      "_Perl_IDStart" -> perlIDStart,
+      "_perl_idcont" -> perlIDContinue,
+      "_PERL_CHARNAME_BEGIN" -> gc("L").intersect(binary("Alphabetic")).intersect(perlIDStart),
+      "_Perl_Charname_Continue" -> perlIDContinue.union(ascii(" ()-")),
+      "_Perl_Word_But_NonCont" -> perlWord.diff(binary("XID_Continue")),
+      "_Perl_PatWS" -> binary("Pattern_White_Space"),
+      "_Perl_Nchar" -> binary("Noncharacter_Code_Point"),
+      "_Perl_Surrogate" -> gc("Cs"),
+      "_Perl_Folds_To_Multi_Char" -> CharSet.union(multiFoldings.values.toSeq),
+      "_Perl_Is_In_Multi_Char_Fold" -> CharSet.of(multiFoldings.keys.flatMap(_.iterator).toSeq*)
+    )
+  do chars(s"\\p{$name}", "", Perl())(expected)
+  checkPattern("\\p{_Perl_Quotemeta}", "", Perl()): pattern =>
+    val Chars(set) = pattern.node.data: @unchecked
+    assert(ascii("$ \u0000").union(CharSet.of(0x2028, 0x180b)).subsetOf(set))
+    assert(!set.contains('a') && !set.contains('_') && !set.contains(0xe9))
+  checkPattern("\\p{_Perl_Any_Folds}", "", Perl()): pattern =>
+    val Chars(set) = pattern.node.data: @unchecked
+    assert(ascii("Aaks").union(CharSet.of(0x212a, 0x17f, 0xdf, 0x1e9e, 0x2be)).subsetOf(set))
+    assert(!set.contains('1') && !set.contains(0x2c0))
+  for name <- Seq("_Perl_Problematic_Locale_Folds", "_Perl_Problematic_Locale_Foldeds_Start") do
+    checkPattern(s"\\p{$name}", "", Perl())(pattern => assert(pattern.node.data.isInstanceOf[Unsupported]))
+  for name <- Seq("_PerlIDStart", "Perl_IDStart", "_Perl_ID_Start", "_Perl-IDStart", "_X_Begin") do
+    error(s"\\p{$name}", "", Perl())("Unknown Unicode property name at 0")
+
+  // `utf8` is the package of Perl's own properties.
+  for (name, expected) <- Seq(
+      "utf8::Alpha" -> binary("Alphabetic"),
+      "utf8::IsAlpha" -> binary("Alphabetic"),
+      "utf8:: Alpha" -> binary("Alphabetic"),
+      "utf8::Lu" -> gc("Lu"),
+      "utf8::gc=Lu" -> gc("Lu"),
+      "utf8::gc: Lu" -> gc("Lu"),
+      "utf8::In=6.0" -> PropertyTable.presentIn(PropertyTable.Age.value("6.0").get),
+      "utf8::_Perl_IDStart" -> perlIDStart
+    )
+  do chars(s"\\p{$name}", "", Perl())(expected)
+  chars("(?[ \\p{utf8::IsAlpha} ])", "", Perl())(binary("Alphabetic"))
+  chars("(?[ \\p{utf8::_Perl_IDStart} ])", "", Perl())(perlIDStart)
+  for name <- Seq("utf8::IsFoo", "utf8::main::IsFoo", "::IsAlpha", "Foo::::IsBar", "gc=:Lu:", "utf8::gc=/^L/") do
+    checkPattern(s"\\p{$name}", "", Perl())(pattern => assert(pattern.node.data.isInstanceOf[Unsupported]))
+  for name <- Seq(
+      "::",
+      "utf8::",
+      "utf8::::",
+      "utf8::Foo",
+      "utf8::^Alpha",
+      "utf8::utf8::Alpha",
+      "utf8:Alpha",
+      "utf8=:Alpha",
+      "utf8: :Alpha",
+      "utf8 ::Alpha",
+      "utf8:::Alpha",
+      "utf8:: _Perl_IDStart",
+      "utf8:: IsFoo",
+      "utf8::gc::Lu",
+      "UTF8::Alpha",
+      "main::Alpha",
+      "main::Is",
+      "Foo::IsBar=Y",
+      "Is-Foo"
+    )
+  do
+    error(s"\\p{$name}", "", Perl())("Unknown Unicode property name at 0")
+    error(s"(?[ \\p{$name} ])", "", Perl())("Unknown Unicode property name at 4")
+
+  error("\\p{gc::Lu}", "", PCRE)("Unknown Unicode property name at 0")
+
+  test("IRPropertyLookup.isPerlUserDefinedName"):
+    for name <- Seq("IsVowel", "InKana", "Is_", "main::IsVowel", "Foo::Bar::In_X", "::IsFoo", "Foo::::IsBar") do
+      assert(IRPropertyLookup.isPerlUserDefinedName(name), name)
+    for name <- Seq("Is", "isVowel", "IS_X", "Is-Vowel", "Is Vowel", "Is\u00c9", "1::IsFoo", "Foo ::IsBar", "::") do
+      assert(!IRPropertyLookup.isPerlUserDefinedName(name), name)
 
   // Perl's `Age`, `Present_In` and the binary properties with a value
   chars("\\p{Age=6.0}", "", Perl())(value(PropertyTable.Age, "6.0"))

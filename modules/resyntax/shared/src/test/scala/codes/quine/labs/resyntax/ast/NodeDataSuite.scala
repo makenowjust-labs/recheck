@@ -18,10 +18,12 @@ class NodeDataSuite extends munit.FunSuite:
       Dot(),
       Backslash(BackslashKind.Unknown('a')),
       Class(false, ClassLiteral('a')),
+      ExtendedClass(Operand(ClassNest(false, ClassLiteral('a')))),
       a,
       ByteLiteral(0xc2),
       UnicodeList(Seq(a, a)),
-      Expansion(Seq(a, a))
+      Expansion(Seq(a, a)),
+      NamedSequence(a, a)
     )
     val text = Text(Seq(TextElement.Piece("x")))
     for node <- nodes do

@@ -240,6 +240,12 @@ class ParserBackslashSuite extends munit.FunSuite with ParserHelper:
   checkSameTree("\\p{ L& }", "\\p{L&}", "", PCRE, Perl())(Backslash(EscapeClass(UnicodeProperty("L&"))))
   checkSameTree("\\p{Bc:EN}", "\\p{Bc=EN}", "", PCRE, Perl()):
     Backslash(EscapeClass(UnicodePropertyValue("Bc", "EN")))
+  // `::` follows a package name in Perl.
+  check("\\p{Foo::IsBar}", "", Perl())(Backslash(EscapeClass(UnicodeProperty("Foo::IsBar"))))
+  check("\\p{utf8 ::Alpha}", "", Perl())(Backslash(EscapeClass(UnicodeProperty("utf8 ::Alpha"))))
+  check("\\P{utf8::gc=Lu}", "", Perl())(Backslash(EscapeClass(NonUnicodePropertyValue("utf8::gc", "Lu"))))
+  check("\\p{utf8: :Alpha}", "", Perl())(Backslash(EscapeClass(UnicodePropertyValue("utf8", ":Alpha"))))
+  check("\\p{utf8:::Alpha}", "", Perl())(Backslash(EscapeClass(UnicodePropertyValue("utf8::", "Alpha"))))
   // Ruby reads a property name as it is, which only `=` separates, and IR rejects an unknown one.
   check("\\p{ L& }", "", Ruby())(Backslash(EscapeClass(UnicodeProperty(" L& "))))
   check("\\p{ ^L}", "", Ruby())(Backslash(EscapeClass(UnicodeProperty(" ^L"))))
@@ -344,6 +350,12 @@ class ParserBackslashSuite extends munit.FunSuite with ParserHelper:
   checkSameTree("\\x{ 41 }", "\\x{41}", "", PCRE, Perl())(Backslash(Escape(HexBracket, 0x41)))
   checkSameTree("\\x{4G}", "\\x{4}", "", Perl())(Backslash(Escape(HexBracket, 0x04)))
   error("\\x{4G}", "", Java(), PCRE)("Invalid backslash escape at 4")
+  // Perl skips an underscore before a digit (checked with Perl).
+  checkSameTree("\\x{4_1}", "\\x{41}", "", Perl())(Backslash(Escape(HexBracket, 0x41)))
+  checkSameTree("\\x{_41_}", "\\x{41}", "", Perl())(Backslash(Escape(HexBracket, 0x41)))
+  checkSameTree("\\x{4__1}", "\\x{4}", "", Perl())(Backslash(Escape(HexBracket, 0x04)))
+  checkSameTree("\\o{1_01}", "\\o{101}", "", Perl())(Backslash(Escape(Octal, 0x41)))
+  error("\\x{4_1}", "", PCRE)("Invalid backslash escape at 4")
   error("\\x{100}", "", PCRE)("Code point too large at 3")
   check("\\x{10FFFF}", "u", PCRE)(Backslash(Escape(HexBracket, 0x10ffff)))
   // PCRE2 disallows a surrogate in UTF mode.
@@ -517,6 +529,42 @@ class ParserBackslashSuite extends munit.FunSuite with ParserHelper:
   check("\\N{U+41}", "u", PCRE)(Backslash(Escape(NamedHex, 0x41)))
   error("\\N{U+41}", "", PCRE)("Invalid backslash escape at 3")
   error("\\N{U+}", "", Perl())("Invalid backslash escape at 5")
+  // Perl skips an underscore only between digits here (checked with Perl).
+  checkSameTree("\\N{U+0_0_4_1}", "\\N{U+41}", "", Perl())(Backslash(Escape(NamedHex, 0x41)))
+  error("\\N{U+_41}", "", Perl())("Invalid backslash escape at 5")
+  error("\\N{U+41_}", "", Perl())("Invalid backslash escape at 7")
+  error("\\N{U+4__1}", "", Perl())("Invalid backslash escape at 6")
+  error("\\N{U+4_1}", "u", PCRE)("Invalid backslash escape at 6")
+  // PCRE and Perl skip the blanks after `{` and before `}` (checked with PCRE and Perl).
+  for s <- Seq("\\N{ U+41}", "\\N{U+41 }", "\\N{ \tU+41\t }") do
+    checkSameTree(s, "\\N{U+41}", "", Perl())(Backslash(Escape(NamedHex, 0x41)))
+    checkSameTree(s, "\\N{U+41}", "u", PCRE)(Backslash(Escape(NamedHex, 0x41)))
+  error("\\N{U+ 41}", "", Perl())("Invalid backslash escape at 5")
+  error("\\N{U+4 1}", "", Perl())("Invalid backslash escape at 7")
+  check("\\N{ LATIN SMALL LETTER A }", "", Perl())(Backslash(EscapeClass(CharName(" LATIN SMALL LETTER A "))))
+
+  def namedHex(value: Int): NodeData = Backslash(Escape(NamedHex, value))
+  def classNamedHex(value: Int): ClassItemData.ClassValue = ClassBackslashValue(Escape(NamedHex, value))
+  val classAB: ClassItemData = ClassNamedSequence(classNamedHex(0x41), classNamedHex(0x42))
+  check("\\N{U+41.42}", "", Perl())(NamedSequence(namedHex(0x41), namedHex(0x42)))
+  checkSameTree("\\N{ U+4_1.0_42.43 }", "\\N{U+41.42.43}", "", Perl()):
+    NamedSequence(namedHex(0x41), namedHex(0x42), namedHex(0x43))
+  check("\\N{U+41.42}*", "", Perl())(Repeat(NamedSequence(namedHex(0x41), namedHex(0x42)), Star(Greedy)))
+  error("\\N{U+41.42}", "u", PCRE)("Invalid backslash escape at 7")
+  error("\\N{U+41.}", "", Perl())("Invalid backslash escape at 8")
+  error("\\N{U+.41}", "", Perl())("Invalid backslash escape at 5")
+  error("\\N{U+41..42}", "", Perl())("Invalid backslash escape at 8")
+  error("\\N{U+41 .42}", "", Perl())("Invalid backslash escape at 8")
+  error("\\N{U+41. 42}", "", Perl())("Invalid backslash escape at 8")
+  check("[\\N{U+41.42}]", "", Perl())(Class(false, classAB))
+  check("[-\\N{U+41.42}C]", "", Perl())(Class(false, ClassUnion(ClassLiteral('-'), classAB, ClassLiteral('C'))))
+  check("[\\N{U+41.42} - C]", "xx", Perl()):
+    Class(false, ClassUnion(classAB, ClassLiteral('-'), ClassLiteral('C')))
+  // Perl takes only the first code point in a negated class, at an end of a range and before `-`.
+  check("[^\\N{U+41.42}]", "", Perl())(Class(true, classNamedHex(0x41)))
+  check("[\\N{U+41.42}-C]", "", Perl())(Class(false, ClassRange(classNamedHex(0x41), ClassLiteral('C'))))
+  check("[A-\\N{U+43.41}]", "", Perl())(Class(false, ClassRange(ClassLiteral('A'), classNamedHex(0x43))))
+  check("[\\N{U+41.42}-]", "", Perl())(Class(false, ClassUnion(classNamedHex(0x41), ClassLiteral('-'))))
   check("\\N{LATIN SMALL LETTER A}", "", Java(), Perl(), Python())(
     Backslash(EscapeClass(CharName("LATIN SMALL LETTER A")))
   )

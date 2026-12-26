@@ -16,6 +16,7 @@ sealed abstract class ClassItemData extends Green with Product with Serializable
     case ClassItemData.ClassRangeChain(values)            => values
     case ClassItemData.ClassUnicodeList(items)            => items
     case ClassItemData.ClassExpansion(items)              => items
+    case ClassItemData.ClassNamedSequence(values)         => values
     case _                                                => IndexedSeq.empty
 
 object ClassItemData:
@@ -86,6 +87,13 @@ object ClassItemData:
     * as the ones of [[ClassUnicodeList]] (e.g. `S-z` of `[\Uß-z]`, whose text is `-z`).
     */
   final case class ClassExpansion(items: IndexedSeq[ClassItemData])(val text: Text) extends ClassItemData
+
+  /** ClassNamedSequence is Perl's `\N{U+...}` of several code points in a class (e.g. `[\N{U+41.42}]`), which matches
+    * the string of them.
+    *
+    * The values are the escapes, whose texts are their digits (e.g. `41`).
+    */
+  final case class ClassNamedSequence(values: IndexedSeq[ClassValue])(val text: Text) extends ClassItemData
 
   sealed abstract class ClassValue extends ClassItemData:
 

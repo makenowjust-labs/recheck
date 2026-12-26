@@ -37,7 +37,9 @@ private[build] final class CaptureTable(
     val groups: Map[Int, Seq[SyntaxNode]],
     /** The indices of the groups in a branch reset. */
     val inBranchReset: Set[Int],
-    /** The flags at each character-level node of a Perl or Ruby pattern, whose look-behind width depends on them. */
+    /** The flags at each character-level node of a Perl or Ruby pattern, which its look-behind widths and Perl's
+      * interpolated extended classes depend on.
+      */
     charFlags: Map[SyntaxNode, IRCharFlagSet]
 ):
 
@@ -121,7 +123,8 @@ private[build] final class CaptureAnalyzer(root: SyntaxNode, initial: BuildingCo
     )
 
   private def walk(node: SyntaxNode): Unit = node.green match
-    case NodeData.Disjunction(_) | NodeData.Sequence(_) | NodeData.Repeat(_, _) | NodeData.Flagged(_, _) =>
+    case NodeData.Disjunction(_) | NodeData.Sequence(_) | NodeData.Repeat(_, _) | NodeData.Flagged(_, _) |
+        NodeData.NamedSequence(_) =>
       node.dataChildren.foreach(walk)
     case NodeData.Group(kind, _) => walkGroup(node, kind, node.child(0))
     case NodeData.Command(kind)  => walkCommand(node, kind)
@@ -131,6 +134,9 @@ private[build] final class CaptureAnalyzer(root: SyntaxNode, initial: BuildingCo
         NodeData.UnicodeList(_) | NodeData.Expansion(_) |
         NodeData.Backslash(_: BackslashKind.BackslashValue | _: BackslashKind.EscapeClass) if recordsCharFlags =>
       charFlags(node) = context.charFlags
+    case NodeData.ExtendedClass(_) =>
+      charFlags(node) = context.charFlags
+      node.patternChildren.foreach(walk)
     case _ => ()
 
   private def walkGroup(node: SyntaxNode, kind: GroupKind, child: SyntaxNode): Unit = kind match

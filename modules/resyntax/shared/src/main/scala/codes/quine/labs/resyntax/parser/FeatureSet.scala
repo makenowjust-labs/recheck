@@ -139,6 +139,8 @@ object FeatureSet:
       hasBackslashCharName: Boolean,
       // PCRE (with `u`), Perl
       hasBackslashCharNameHex: Boolean,
+      // Perl
+      hasBackslashCharNameSequence: Boolean,
       // Boost.Regex, PCRE (without `u`)
       hasBackslashCodeUnit: Boolean,
       // .NET, Boost.Regex, ICU, Java, JavaScript, PCRE, Perl, Ruby
@@ -272,6 +274,7 @@ object FeatureSet:
         hasBackslashBlank = isPythonRegex,
         hasBackslashCharName = isBoostRegex || isICU || isJava || isPerl || (isPython && !isByte) || isPythonRegex,
         hasBackslashCharNameHex = (isPCRE && isUnicode) || isPerl,
+        hasBackslashCharNameSequence = isPerl,
         // PHP rejects `\C` with `u`, but not with `(*UTF)`.
         hasBackslashCodeUnit = isBoostRegex || isPCRE && !flagSet.unicode,
         hasBackslashControl = isDotNet || isBoostRegex || isICU || isJava || isJavaScript || isPCRE || isPerl || isRuby,
@@ -365,6 +368,8 @@ object FeatureSet:
       hasClassPOSIXWordBoundary: Boolean,
       // .NET
       hasClassSubtraction: Boolean,
+      // Perl
+      hasExtendedClass: Boolean,
       // python-regex
       hasPythonRegexClass: Boolean,
       // python-regex (with `V1`)
@@ -413,6 +418,7 @@ object FeatureSet:
         hasBackslashQuoteSet = isJavaScript && flagSet.unicodeSets,
         hasClassPOSIXWordBoundary = isBoostRegex || isPCRE,
         hasClassSubtraction = isDotNet,
+        hasExtendedClass = isPerl,
         hasPythonRegexClass = isPythonRegex,
         hasClassSetOperator = isPythonRegex && flagSet.version1,
         treatsBackReferenceBackslashInClassAsLiteral = isPCRE || isPerl || isRuby,

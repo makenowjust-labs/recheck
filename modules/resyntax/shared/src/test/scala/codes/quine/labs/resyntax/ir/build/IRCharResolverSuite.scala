@@ -38,6 +38,8 @@ class IRCharResolverSuite extends munit.FunSuite:
 
   def gc(name: String): CharSet = PropertyTable.GeneralCategory.value(name).get.set
 
+  val CompatibilityWord: CharSet = CompatibilityPropertyTable.Word
+
   /** Drops the empty nodes of inline flags, start options and case commands (e.g. `(?i)`). */
   def strip(data: IRNodeData): IRNodeData = data match
     case Sequence(nodes) =>
@@ -219,8 +221,16 @@ class IRCharResolverSuite extends munit.FunSuite:
 
     assert(!set("\\w").contains(0xe9))
     assert(set("(?u)\\w").contains(0xe9))
-    for switch <- Seq("\\x{100}?", "\\o{400}?", "\\p{L}?", "\\N{U+41}?", "\\N{LATIN SMALL LETTER A}?") do
-      assert(set(s"$switch\\w").contains(0xe9), switch)
+    for switch <- Seq(
+        "\\x{100}?",
+        "\\o{400}?",
+        "\\p{L}?",
+        "\\N{U+41}?",
+        "\\N{U+41.42}?",
+        "\\N{LATIN SMALL LETTER A}?",
+        "(?[[a]])?"
+      )
+    do assert(set(s"$switch\\w").contains(0xe9), switch)
     assert(!set("\\xFF?\\w").contains(0xe9))
     assert(!set("(?:(?u)a)?\\w").contains(0xe9))
     assert(!set("\\x{100}?(?a)\\w").contains(0xe9))
@@ -337,6 +347,18 @@ class IRCharResolverSuite extends munit.FunSuite:
   // `\N{U+...}` makes Perl's pattern use Unicode rules, as `\N{...}` does.
   checkSet("[\\w\\N{U+41}]", "", Perl(utf8 = false))(set => set.contains(0xe9))
   checkSet("[\\w\\x{41}]", "", Perl(utf8 = false))(set => !set.contains(0xe9))
+  // Perl's `\N{U+X.Y}` is a group of the code points, and an alternative in a class.
+  val sequenceAB: IRNodeData = Sequence(Chars(of("A")), Chars(of("B")))
+  check("\\N{U+41.42}", "", Perl())(sequenceAB)
+  check("[\\N{U+41.42}]", "", Perl())(sequenceAB)
+  check("[\\N{U+41.42}C]", "", Perl())(Disjunction(sequenceAB, Chars(of("C"))))
+  check("[\\N{U+41.42}C]", "i", Perl())(Disjunction(Sequence(Chars(of("aA")), Chars(of("bB"))), Chars(of("cC"))))
+  check("[\\N{U+73.73}\\xDF]", "", Perl())(Disjunction(Sequence(Chars(of("s")), Chars(of("s"))), Chars(of("ß"))))
+  check("[C\\N{U+41.100}]", "", Perl(utf8 = false))(
+    Disjunction(Sequence(Chars(of("A")), Chars(CharSet.empty)), Chars(of("C")))
+  )
+  // Perl tries the same sequence again (checked with Perl).
+  check("[\\N{U+41.42}\\N{U+41.42}C]", "", Perl())(Disjunction(sequenceAB, sequenceAB, Chars(of("C"))))
   chars("(*TURKISH_CASING)i", "iu", PCRE)(of("i\u0130"))
   // Ruby and Perl fold literals to several characters (e.g. `ß` and `ss`), longest first.
   // Unicode 18 adds a character folded to `ß`, so the sets come from the tables.
@@ -366,6 +388,8 @@ class IRCharResolverSuite extends munit.FunSuite:
   check("\\xDF", "i", Perl())(sharpS)
   check("\\x{DF}", "i", Perl())(sharpS)
   check("\\N{U+DF}", "i", Perl())(sharpS)
+  check("\\N{U+73.73}", "i", Perl())(sharpS)
+  check("[\\N{U+73.73}]", "i", Perl())(sharpS)
   check("\\337", "i", Perl())(sharpS)
   check("\\o{337}", "i", Perl())(sharpS)
   check("\\ß", "i", Perl(), Ruby())(sharpS)
@@ -692,12 +716,18 @@ class IRCharResolverSuite extends munit.FunSuite:
       ("(?-i:ß)", "i", 1),
       ("\\xDF", "i", 1),
       ("\\xDF|\\x{100}", "i", 2),
+      ("\\xDF|(?[[a]])", "i", 2),
+      ("(?[[\\xDF]])", "i", 1),
       ("\\N{U+DF}", "i", 2),
       ("[aß]", "i", 2),
       ("[ﬃa]", "i", 3),
       ("[ß-ß]", "i", 2),
       ("[ß-ẞ]", "i", 1),
       ("[^ß]", "i", 1),
+      ("\\N{U+41.42.43}", "", 3),
+      ("[\\N{U+41.42.43}a]", "", 3),
+      ("[\\N{U+41.DF}]", "i", 3),
+      ("[^\\N{U+41.42}]", "", 1),
       ("ſ", "i", 1),
       ("(?a)ﬃ", "i", 3),
       ("(?aa)ﬃ", "i", 1),
@@ -875,6 +905,44 @@ class IRCharResolverSuite extends munit.FunSuite:
   test("IRBuilder.build: \\X does not depend on case-insensitivity"):
     for dialect <- Seq(Java(), Perl(), Ruby()) do
       assert(build("\\X", "i", dialect).node.equalsWithoutLoc(build("\\X", "", dialect).node))
+
+  // Perl's extended classes
+  chars("(?[ [a-z] - [aeiou] ])", "", Perl())(CharSet.range('a', 'z').diff(of("aeiou")))
+  chars("(?[ [a-c] ^ [b-d] ])", "", Perl())(of("ad"))
+  chars("(?[ [a] + [b] | [c] & [b-c] ])", "", Perl())(of("abc"))
+  chars("(?[ ! [a] & [ab] ])", "", Perl())(of("b"))
+  chars("(?[ ( [a-c] - [b] ) ])", "", Perl())(of("ac"))
+  chars("(?[ ! [^a] ])", "", Perl())(of("a"))
+  chars("(?[ ! [a] ])", "", Perl(utf8 = false))(CharSet.range(0, 0xff).diff(of("a")))
+  chars("(?[ [ a b ] ])", "", Perl())(of("ab"))
+  chars("(?[ [ a\t- c ] ])", "", Perl())(of("abc"))
+  // A source read by its bytes has the bytes of a non-ASCII character in a bracketed class.
+  chars("(?[ [é] ])", "", Perl(utf8 = false))(CharSet.of(0xc3, 0xa9))
+  chars("(?[ [aé-ü] ])", "", Perl(utf8 = false))(of("a").union(CharSet.range(0xa9, 0xc3)))
+  // The operands fold before the operations, and no operand matches a folding to several characters.
+  chars("(?[ [a] & [A] ])", "i", Perl())(of("aA"))
+  checkSet("(?[ [\\xDF] ])", "i", Perl())(set => set.contains(0xdf) && set.contains(0x1e9e) && !set.contains('s'))
+  chars("(?[ [k] ])", "iaa", Perl())(of("kK"))
+  chars("(?[ \\p{Lu} & [a-c] ])", "i", Perl())(of("abcABC"))
+  // The operands use Unicode rules under `d` and `l`, but keep the ASCII rules of `a`.
+  chars("(?[ \\w & [\\x80-\\xFF] ])", "", Perl(utf8 = false))(CompatibilityWord.intersect(CharSet.range(0x80, 0xff)))
+  chars("(?[ \\w & [\\x80-\\xFF] ])", "l", Perl())(CompatibilityWord.intersect(CharSet.range(0x80, 0xff)))
+  chars("(?[ \\w & [\\x80-\\xFF] ])", "a", Perl())(CharSet.empty)
+  chars("(?[ [\\xE0] ])", "il", Perl())(of("\u00c0\u00e0"))
+  // An interpolated extended class has the flags of its group.
+  chars("(?[ (?^i:(?[ [a] ])) & [A] ])", "", Perl())(of("A"))
+  chars("(?[ (?^:(?[ [a] ])) & [A] ])", "i", Perl())(of("a"))
+  chars("(?[ (?^:(?i)(?[ [a] ])) ])", "", Perl())(of("aA"))
+  // A name that may be a user-defined property is looked up on compiling, which IR does not know.
+  unsupported("(?[ \\p{IsAlpha} ])", "", Perl())
+  unsupported("(?[ [\\P{main::InFoo}] ])", "", Perl())
+  unsupported("(?[ \\P{IsAlpha} ])", "", Perl())
+  unsupported("(?[ \\p{main::IsFoo} ])", "", Perl())
+  unsupported("(?[ \\N{DIGIT ONE} ])", "", Perl())
+  chars("(?[ \\p{isalpha} & [a1] ])", "", Perl())(of("a"))
+  chars("(?[ \\p{Script=Latin} & [a1] ])", "", Perl())(of("a"))
+  chars("(?[ \\pL & [a1] ])", "", Perl())(of("a"))
+  chars("(?[ [\\p{Alpha}] & [a1] ])", "", Perl())(of("a"))
 
   test("IRCharResolver.prune"):
     val a = IRNode(Chars(CharSet.single('a')))

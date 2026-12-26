@@ -120,7 +120,7 @@ private[build] final class LookBehindAnalyzer(
     node.data match
       case NodeData.Disjunction(_) => widthOfAlternatives(node.dataChildren, visiting, conditionals)
       // PCRE's length of a branch ends at `(*ACCEPT)` or `(*FAIL)` (e.g. `(?<=a(*ACCEPT)b)` is one).
-      case NodeData.Sequence(_) | NodeData.Flagged(_, _) =>
+      case NodeData.Sequence(_) | NodeData.Flagged(_, _) | NodeData.NamedSequence(_) =>
         val nodes =
           if featureSet.lookBehindRule == IRLookBehindRule.PCRE then node.dataChildren.takeWhile(!isAcceptOrFail(_))
           else node.dataChildren
@@ -172,6 +172,7 @@ private[build] final class LookBehindAnalyzer(
           case _                            => None
       case NodeData.Caret() | NodeData.Dollar() => Some(Width(0, 0))
       case NodeData.Class(_, _)                 => Some(charWidth(Seq(IRBuilder.Atom(node.data, node))))
+      case NodeData.ExtendedClass(_)            => Some(Width(1, 1))
       case NodeData.Literal(_) | NodeData.ByteLiteral(_) | NodeData.UnicodeList(_) | NodeData.Expansion(_) =>
         widthOfSequence(atoms(node).map(atom => Some(charWidth(Seq(atom)))))
       // ICU's `.` with `s` reads `\r\n` as one character.

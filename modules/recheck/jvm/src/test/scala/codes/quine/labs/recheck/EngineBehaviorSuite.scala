@@ -179,6 +179,129 @@ class EngineBehaviorSuite extends munit.FunSuite with RuntimeHelper:
       perlSource <- Seq(PerlSource.Literal, PerlSource.String)
     do check(source, Dialect.Perl(utf8, perlSource))
 
+  /** Returns the code points of the set up to the maximum as ranges (e.g. `41-5a,61`). */
+  def ranges(set: CharSet, max: Int): String =
+    set
+      .intersect(CharSet.range(0, max))
+      .intervals
+      .map((start, end) => if start == end - 1 then f"$start%x" else f"$start%x-${end - 1}%x")
+      .mkString(",")
+
+  /** Returns a Perl program printing the code points up to the maximum that each pattern matches as ranges, where
+    * `upgrade` makes the strings UTF-8, or `error` for a pattern that Perl rejects.
+    */
+  def perlRanges(sources: Seq[String], max: Int, upgrade: Boolean): String =
+    val patterns = sources.map(s => AttackPatternStyle.Perl.literal(UnitMode.CodePoint.decode(s)))
+    s"""|no warnings;
+        |for my $$source (${patterns.mkString(", ")}) {
+        |  my $$p = $$source;
+        |  utf8::upgrade($$p) if ${if upgrade then 1 else 0};
+        |  my $$r = eval { qr/\\A(?:$$p)\\z/ };
+        |  if (!$$r) { print "case:error\\n"; next }
+        |  my @rs; my $$start;
+        |  for my $$c (0..$max) {
+        |    my $$s = chr($$c);
+        |    utf8::upgrade($$s) if ${
+         if upgrade then 1 else 0
+       };
+        |    if ($$s =~ $$r) { $$start //= $$c }
+        |    elsif (defined $$start) { push @rs, [$$start, $$c - 1]; undef $$start }
+        |  }
+        |  push @rs, [$$start, $max] if defined $$start;
+        |  print 'case:' . join(',', map { $$_->[0] == $$_->[1] ? sprintf('%x', $$_->[0]) : sprintf('%x-%x', @$$_) } @rs) . "\\n";
+        |}
+        |""".stripMargin
+
+  // Checked with Perl.
+  runtimeTest("Perl: extended bracketed character classes", "perl"):
+    val sources = Seq(
+      "(?[ [a-z] - [aeiou] ])",
+      "(?[ [a-c] ^ [b-d] & [c] ])",
+      "(?[ [a] + [b] | [c] - [b] ])",
+      "(?[ ! [a] & [\\x00-\\x7F] ])",
+      "(?[ !! [a] ])",
+      "(?[ ( [a-c] - [b] ) + [x] ])",
+      "(?[ [:word:] - [:^lower:] ])",
+      "(?[ [:foo:] ])",
+      "(?[ [ ^ a ] & [ab] ])",
+      "(?[ [a] # c\n + [b] (?#d) ])",
+      "(?[ \\x61 - \\x63 ])",
+      "(?[ \\p{Lu} & [A-Ca-c] ])",
+      "(?[ \\h + \\v ])",
+      "(?[ [\\x00-\\xFF] & [:^print:] ])",
+      "(?i)(?[ [a] & [A] ])",
+      "(?i)(?[ [\\xDF] ])",
+      "(?i)(?[ [k] + [s] ])",
+      "(?iaa)(?[ [k] + [s] ])",
+      "(?i)(?[ \\p{Lu} & [a-c] ])",
+      "(?i)(?[ [:upper:] & [a-c] ])",
+      "(?a)(?[ \\w ])",
+      "(?l)(?[ \\w ])",
+      "(?il)(?[ [\\xE0] ])",
+      "(?[ \\w ])",
+      "(?[ [a] ])?\\w",
+      "(?[ (?^i:(?[ [a] ])) & [A] ])",
+      "(?i)(?[ (?^:(?[ [a] ])) ])",
+      "(?[ (?^a:(?[ \\w ])) ])",
+      "(?[ (?^:(?i)(?[ [a] ])) ])",
+      "(?[ (?^x: (?[ [a] ]) ) ])",
+      "(?[ a ])",
+      "(?[ [a] [b] ])",
+      "(?[ ([a] ])",
+      "(?[ [a] ] )",
+      "(?[ \\q ])",
+      "(?[ \\0 ])",
+      "(?[ \\x4 ])",
+      "(?[ [\\w-z] ])",
+      "(?[ \\N{U+0_0_4_1} ])",
+      "(?[ \\N{U+_41} ])",
+      "(?[ \\N{U+41_} ])",
+      "(?[ \\N{U+4__1} ])",
+      "(?[ (?^:[a]) ])",
+      "(?[ (?^:(?[ [a] ])(?^i)) ])",
+      "(?[ (?^:(*FAIL)(?[ [a] ])) ])",
+      "(?[ (?^:(?[ [a] ])(*FAIL)) ])",
+      "(?[ \\p{utf8:: Alpha} ])",
+      "(?[ \\p{utf8:: gc = Lu} ])",
+      "(?[ \\p{utf8 ::Alpha} ])",
+      "(?[ \\p{utf8: :Alpha} ])",
+      "(?[ \\p{utf8=:Alpha} ])",
+      "(?[ \\p{utf8:: _Perl_IDStart} ])",
+      "(?[ \\p{utf8::::} ])",
+      "(?[ \\p{Is-Foo} ])"
+    )
+    for (utf8, max) <- Seq((true, 0x2ff), (false, 0xff)) do
+      val dialect = Dialect.Perl(utf8, PerlSource.String)
+      val model = sources.map: source =>
+        try ranges(chars(source, "", dialect), max)
+        catch case _: InvalidRegExpException => "error"
+      assertEquals(cases(PerlExecutor, perlRanges(sources, max, upgrade = utf8)), model, s"utf8: $utf8")
+
+  // Checked with Perl.
+  runtimeTest("Perl: the internal properties", "perl"):
+    // recheck's Unicode data is newer than Perl's, so the sets are compared on the characters of Unicode 17.0.
+    // `_Perl_Any_Folds` is not compared, since Unicode 18.0 adds foldings to older characters (e.g. U+0277).
+    val names = Seq(
+      "_Perl_IDStart",
+      "_perl_idcont",
+      "_PERL_CHARNAME_BEGIN",
+      "_Perl_Charname_Continue",
+      "_Perl_Word_But_NonCont",
+      "_Perl_Quotemeta",
+      "_Perl_PatWS",
+      "_Perl_Nchar",
+      "_Perl_Surrogate",
+      "_Perl_Folds_To_Multi_Char",
+      "_Perl_Is_In_Multi_Char_Fold",
+      "utf8::_Perl_IDStart",
+      "utf8::IsAlpha",
+      "utf8::gc=Lu"
+    )
+    val sources = names.map(name => s"(?[ \\p{$name} & \\p{In=17.0} ])")
+    val dialect = Dialect.Perl(utf8 = true, PerlSource.String)
+    val model = sources.map(source => ranges(chars(source, "", dialect), 0x10ffff))
+    assertEquals(cases(PerlExecutor, perlRanges(sources, 0x10ffff, upgrade = true)), model)
+
   def php(regexes: Seq[String], subjects: UString): String =
     val style = AttackPatternStyle.PHP(bytes = false)
     def literal(s: String): String = style.literal(UnitMode.CodePoint.decode(s))
@@ -368,25 +491,64 @@ class EngineBehaviorSuite extends munit.FunSuite with RuntimeHelper:
           |""".stripMargin
     assertEquals(cases(JavaExecutor(SourceFile("Main.java", program))), extendedModel(all, "x", Dialect.Java()))
 
-  // Checked with Perl.
-  runtimeTest("Perl: the extended mode", "perl"):
+  /** Returns a Perl program printing whether each pattern under `x` matches each subject, as [[extendedModel]]. */
+  def perlExtendedScript(patterns: Seq[(String, Seq[String])]): String =
     val style = AttackPatternStyle.Perl
-    val all = extendedCases ++ verboseMoreCases
-    val runs = all.map: (source, subjects) =>
+    val runs = patterns.map: (source, subjects) =>
       val pattern = style.literal(UnitMode.CodePoint.decode(wholePattern(source)))
       s"run($pattern, ${literals(style, UnitMode.CodePoint, subjects)});"
-    val script =
-      s"""|sub run {
-          |  my ($$p, @ss) = @_;
-          |  utf8::upgrade($$p);
-          |  my $$r = eval { qr/$$p/x };
-          |  if (!$$r) { print "case:error\\n"; return }
-          |  print 'case:' . join(' ', map { my $$s = $$_; utf8::upgrade($$s); $$s =~ $$r ? '1' : '0' } @ss) . "\\n";
-          |}
-          |${runs.mkString("\n")}
-          |""".stripMargin
+    s"""|sub run {
+        |  my ($$p, @ss) = @_;
+        |  utf8::upgrade($$p);
+        |  my $$r = eval { qr/$$p/x };
+        |  if (!$$r) { print "case:error\\n"; return }
+        |  print 'case:' . join(' ', map { my $$s = $$_; utf8::upgrade($$s); $$s =~ $$r ? '1' : '0' } @ss) . "\\n";
+        |}
+        |${runs.mkString("\n")}
+        |""".stripMargin
+
+  // Checked with Perl.
+  runtimeTest("Perl: the extended mode", "perl"):
+    val all = extendedCases ++ verboseMoreCases
     val dialect = Dialect.Perl(utf8 = true, PerlSource.String)
-    assertEquals(cases(PerlExecutor, script), extendedModel(all, "x", dialect))
+    assertEquals(cases(PerlExecutor, perlExtendedScript(all)), extendedModel(all, "x", dialect))
+
+  // Checked with Perl.
+  runtimeTest("Perl: the code points by name", "perl"):
+    val all = Seq(
+      "\\N{ U+41 }" -> Seq("A"),
+      "\\N{\tU+41\t}" -> Seq("A"),
+      "[\\N{ U+41 }]" -> Seq("A"),
+      "\\N{U+ 41}" -> Seq("A"),
+      "\\N{U+4 1}" -> Seq("A"),
+      "\\N{U+41.42}" -> Seq("AB", "A", "B"),
+      "\\N{ U+4_1.0_42.43 }" -> Seq("ABC", "AB"),
+      "\\N{U+41.42}*" -> Seq("", "ABAB", "ABB"),
+      "\\N{U+41.42}{2}" -> Seq("ABAB", "ABB"),
+      "\\N{U+41.}" -> Seq("A"),
+      "\\N{U+.41}" -> Seq("A"),
+      "\\N{U+41..42}" -> Seq("AB"),
+      "\\N{U+41 .42}" -> Seq("AB"),
+      "\\N{U+41. 42}" -> Seq("AB"),
+      "\\N{U+41_.42}" -> Seq("AB"),
+      "\\N{U+41._42}" -> Seq("AB"),
+      "(?i)\\N{U+73.73}" -> Seq("ss", "sS", "\u00df", "\u017fs", "s"),
+      "[\\N{U+41.42}C]" -> Seq("AB", "C", "A", "B"),
+      "[\\N{U+41.42}C]*" -> Seq("ABCAB", "CA"),
+      "(?>[A\\N{U+41.42}])B" -> Seq("AB", "ABB"),
+      "(?>[\\N{U+41.42}\\N{U+41.42.43}])D" -> Seq("ABCD", "ABD"),
+      "(?i)[\\N{U+73.73}]" -> Seq("ss", "sS", "\u00df", "s"),
+      "(?i)[\\N{U+41.42}c]" -> Seq("ab", "C", "a"),
+      "[-\\N{U+41.42}]" -> Seq("-", "AB", "A"),
+      "[\\N{U+41.42}\\-C]" -> Seq("-", "AB", "C", "B"),
+      "(?xx)[\\N{U+41.42} - C]" -> Seq("-", "AB", "C", "B", " "),
+      "AB(?<=[\\N{U+41.42}D])C" -> Seq("ABC"),
+      "[AB]*(?<=\\N{U+41.42})C" -> Seq("ABC", "BC"),
+      "(?[ \\N{U+41.42} ])" -> Seq("AB"),
+      "(?[ [\\N{U+41.42}] ])" -> Seq("AB")
+    )
+    val dialect = Dialect.Perl(utf8 = true, PerlSource.String)
+    assertEquals(cases(PerlExecutor, perlExtendedScript(all)), extendedModel(all, "x", dialect))
 
   // Checked with PHP and PCRE2.
   runtimeTest("PCRE: the extended mode", "php"):
