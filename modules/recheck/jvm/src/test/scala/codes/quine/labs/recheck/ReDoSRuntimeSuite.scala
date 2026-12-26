@@ -17,7 +17,7 @@ class ReDoSRuntimeSuite extends munit.FunSuite with RuntimeHelper with SnapshotH
     * check gives the same diagnostics on every run.
     */
   val params: Parameters = Parameters(
-    runtimeAttackTimeout = 1.second,
+    runtimeAttack = true,
     randomSeed = 0,
     maxGeneStringSize = 1000,
     maxAttackStringSize = 1000,
@@ -60,7 +60,7 @@ class ReDoSRuntimeSuite extends munit.FunSuite with RuntimeHelper with SnapshotH
       ReDoS.check("^(?:a|a)*$", "", auto),
       // The fuzz checker does not run when the automaton checker finds no attack, or when its attack is not refuted.
       ReDoS.check("^a*$", "", auto),
-      ReDoS.check("^(?:a|a)*$", "", auto.copy(runtimeAttackTimeout = Duration.Zero)),
+      ReDoS.check("^(?:a|a)*$", "", auto.copy(runtimeAttack = false)),
       // The fuzz checker finds another attack on the repetitions of `formr`, which do not read `edit_profile`.
       ReDoS.check(source, "", auto),
       // When the fuzz checker reaches the limit of the refuted attacks, the result is the one of the automaton checker.

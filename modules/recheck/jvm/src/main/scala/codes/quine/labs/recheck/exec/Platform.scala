@@ -202,7 +202,10 @@ private[exec] object Platform:
 
       val deadline = (timeout.map(_.fromNow) ++ limit).minOption
       ctx.log(s"exec: wait for ${timeout.map(_.toString).getOrElse("exit")}")
-      var finished = process.waitFor(PollMillis, TimeUnit.MILLISECONDS)
+      var finished =
+        if deadline.forall(_.hasTimeLeft()) then process.waitFor(PollMillis, TimeUnit.MILLISECONDS)
+        // A process exiting without the marker is not a timeout (e.g. a missing command).
+        else !process.isAlive && await(outReader, limit) && started.getCount > 0
       while !finished && deadline.forall(_.hasTimeLeft()) do
         ctx.interrupt(())
         val wait = deadline.map(d => math.min(d.timeLeft.toMillis, PollMillis)).getOrElse(PollMillis)

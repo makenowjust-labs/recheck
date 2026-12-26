@@ -611,6 +611,21 @@ properties:
     x-cli: "random-seed"
     x-since: "4.0.0"
 
+  runtimeAttack:
+    title: "Runtime Attack"
+    description: |-
+      Whether to verify the attack strings by the runtime attack.
+
+      The runtime attack runs the attack string on the real engine of the dialect (see [Runtime-Attack Verification](/docs/usage/runtime-attack-verification)).
+      An attack string that the engine matches within `runtimeAttackTimeout` is refuted: it is recorded in `refutedAttacks` of the diagnostics, and the checking goes on.
+      The runtime attack is skipped where commands cannot run (e.g. in the browser).
+    type: boolean
+    default: false
+    x-scala-type: "Boolean"
+    x-cli: "runtime-attack"
+    x-exclude: ["playground"]
+    x-since: "5.0.0"
+
   runtimeAttackCommand:
     title: "Runtime Attack Command"
     description: |-
@@ -674,12 +689,13 @@ properties:
     description: |-
       The upper limit of matching time on the runtime attack.
 
-      The runtime attack runs the attack string on the real engine of the dialect (see [Runtime-Attack Verification](/docs/usage/runtime-attack-verification)).
-      An attack string that the engine matches within this time is refuted: it is recorded in `refutedAttacks` of the diagnostics, and the checking goes on.
+      The default is only a guide, so set it for the environment that runs the checks (see [Runtime-Attack Verification](/docs/usage/runtime-attack-verification#timeout)).
+      With a time that is too long, an effective attack finishes within it and is refuted.
+      With one that is too short, an attack that the engine handles fast is confirmed.
       The time is also bounded by the time left of `timeout`.
-      The runtime attack is skipped if this value is not positive, or where commands cannot run (e.g. in the browser).
+      It has no limit of its own if it is infinite in Scala or `null` in TypeScript.
     type: [integer, "null"]
-    default: -1000
+    default: 1000
     x-unit: "milliseconds"
     x-scala-type: "Duration"
     x-cli: "runtime-attack-timeout"

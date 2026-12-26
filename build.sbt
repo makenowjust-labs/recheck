@@ -186,7 +186,7 @@ lazy val recheck = crossProject(JVMPlatform, JSPlatform)
       |    dialect: Dialect = Dialect.JavaScript,
       |    runtimeAttackCommand: Map[String, String] = Parameters.DefaultRuntimeAttackCommand,
       |    runtimeAttackCompileTimeout: Duration = Parameters.DefaultRuntimeAttackCompileTimeout,
-      |    runtimeAttackTimeout: Duration = Duration(1, SECONDS)
+      |    runtimeAttackTimeout: Duration = Parameters.DefaultRuntimeAttackTimeout
       |)(using ctx: Context): Option[RuntimeAttack] =
       |  val ir = parse(source, flags, dialect)
       |  time("execute")(

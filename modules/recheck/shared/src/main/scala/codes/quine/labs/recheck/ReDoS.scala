@@ -78,16 +78,18 @@ object ReDoS:
       state: DiagnosticsState
   )(using ctx: Context): RuntimeAttacker =
     val execute = (attack: AttackPattern) =>
-      RuntimeAttackExecutor.execute(
-        source,
-        flags,
-        params.dialect,
-        ir.mode,
-        attack,
-        runtimeAttackCommand = params.runtimeAttackCommand,
-        runtimeAttackCompileTimeout = params.runtimeAttackCompileTimeout,
-        runtimeAttackTimeout = params.runtimeAttackTimeout
-      )
+      if params.runtimeAttack then
+        RuntimeAttackExecutor.execute(
+          source,
+          flags,
+          params.dialect,
+          ir.mode,
+          attack,
+          runtimeAttackCommand = params.runtimeAttackCommand,
+          runtimeAttackCompileTimeout = params.runtimeAttackCompileTimeout,
+          runtimeAttackTimeout = params.runtimeAttackTimeout
+        )
+      else None
     new RuntimeAttacker(
       state,
       execute,

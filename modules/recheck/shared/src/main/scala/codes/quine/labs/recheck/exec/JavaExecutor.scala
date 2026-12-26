@@ -17,6 +17,3 @@ final case class JavaExecutor(program: SourceFile) extends Executor.Compiled("ja
     Some(Seq("-cp", output, Executor.outputName(program.name)))
 
   override protected def entry(output: String): String = s"$output/${Executor.outputName(program.name)}.class"
-
-  /** Returns the command line running a program file of the name as a single-file source-code program. */
-  override def scriptCommandLine(name: String): String = s"$command --source 17 $name"

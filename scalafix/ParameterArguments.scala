@@ -25,7 +25,7 @@ class ParameterArguments extends SyntacticRule("ParameterArguments") {
   private val generics = Seq("limit" -> "Limit", "timeout" -> "Timeout", "maxSize" -> "StringSize")
 
   /** The names of the parameters that an argument before the comment may have for another value. */
-  private val ambiguous = Set("checker", "dialect", "logger", "timeout")
+  private val ambiguous = Set("checker", "dialect", "logger", "runtimeAttack", "timeout")
 
   private lazy val names: Seq[String] = {
     val name = """  ([A-Za-z]\w*):\s*""".r

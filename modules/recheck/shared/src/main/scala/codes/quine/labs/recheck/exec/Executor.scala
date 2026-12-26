@@ -16,9 +16,6 @@ sealed abstract class Executor:
   /** The command of the runtime. */
   def command: String
 
-  /** The options of the command, which precede the program. */
-  def options: Seq[String]
-
   /** The arguments of the command running the input. */
   protected def args: Seq[String]
 
@@ -30,9 +27,6 @@ sealed abstract class Executor:
 
   /** Returns the command line running the input. */
   def commandLine(replacement: Option[String]): String = (runtime(replacement) +: args).mkString(" ")
-
-  /** Returns the command line running a program file of the name, which has the input in itself. */
-  def scriptCommandLine(name: String): String = (command +: options :+ name).mkString(" ")
 
   /** Runs the input on the runtime, whose command is replaced by the replacement, if any.
     *
@@ -57,7 +51,7 @@ object Executor:
   /** Stdin is an executor whose input is the program, which the command reads from the standard input. */
   abstract class Stdin private[exec] (
       val command: String,
-      val options: Seq[String] = Seq.empty,
+      options: Seq[String] = Seq.empty,
       stdin: Seq[String] = Seq("-")
   ) extends Executor:
 
@@ -76,8 +70,6 @@ object Executor:
       program: SourceFile,
       override protected val variables: Map[String, String] = Map.empty
   ) extends Executor:
-
-    val options: Seq[String] = Seq.empty
 
     protected val args: Seq[String] = Seq.empty
 
@@ -102,10 +94,10 @@ object Executor:
 
     /** Returns the command line compiling the program and running it. */
     override def commandLine(replacement: Option[String]): String =
-      compileRunCommandLine(runtime(replacement), program.name)
-
-    /** Returns the command line compiling a program file of the name and running it. */
-    override def scriptCommandLine(name: String): String = compileRunCommandLine(command, name)
+      val commandLine = runtime(replacement)
+      val output = outputName(program.name)
+      val run = runArgs(output).fold(s"./$output")(args => (commandLine +: args).mkString(" "))
+      s"${(commandLine +: compileArgs(program.name, output)).mkString(" ")} && $run"
 
     override def exec(
         input: String,
@@ -128,11 +120,6 @@ object Executor:
       runArgs(output) match
         case Some(args) => Platform.run(command, args, replacement, variables, input, marker, timeout)
         case None       => Platform.run(output, Seq.empty, None, variables, input, marker, timeout)
-
-    private def compileRunCommandLine(runtime: String, name: String): String =
-      val output = outputName(name)
-      val run = runArgs(output).fold(s"./$output")(args => (runtime +: args).mkString(" "))
-      s"${(runtime +: compileArgs(name, output)).mkString(" ")} && $run"
 
   /** Returns the name of the output compiled from a source file, which is the name without the extension. */
   private[exec] def outputName(name: String): String =

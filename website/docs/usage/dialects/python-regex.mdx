@@ -138,7 +138,7 @@ The following constructs are not supported, and they are reported as `unsupporte
 ```console
 $ python3 -m venv .venv
 $ .venv/bin/pip install regex
-$ recheck --dialect=python-regex --runtime-attack-command="python-regex:$PWD/.venv/bin/python" '/^(a|a)*$/'
+$ recheck --dialect=python-regex --runtime-attack --runtime-attack-command="python-regex:$PWD/.venv/bin/python" '/^(a|a)*$/'
 ```
 
 A Python without the package makes the runtime-attack verification fail with an `unexpected` error telling it.

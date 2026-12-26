@@ -91,7 +91,7 @@ For example, with `--alphabet-representative=smallest`, the attack of the automa
 Then the fuzz checker finds an attack with `∆`, and V8 confirms it.
 
 ```console
-$ recheck --alphabet-representative=smallest --runtime-attack-timeout=1s '/«(\w+|[^∆]*∆\w+∆[^»]*)»/'
+$ recheck --alphabet-representative=smallest --runtime-attack '/«(\w+|[^∆]*∆\w+∆[^»]*)»/'
 Input         : /«(\w+|[^∆]*∆\w+∆[^»]*)»/
 Dialect       : javascript
 Status        : vulnerable

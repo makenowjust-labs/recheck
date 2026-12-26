@@ -20,9 +20,9 @@ object RuntimeAttackExecutor:
   /** Runs the attack string on the runtime of the dialect, where the pattern matches strings of the mode, and returns
     * the runtime attack.
     *
-    * It returns `None` without running when the timeout is not positive, this platform cannot run programs, or the
-    * dialect or the pattern is not supported. It throws [[UnexpectedException]] when the runtime fails to run the
-    * program. `runtimeAttackCompileTimeout` limits the compilation of the program, which some runtimes need.
+    * It returns `None` without running when this platform cannot run programs, or the dialect or the pattern is not
+    * supported. It throws [[UnexpectedException]] when the runtime fails to run the program.
+    * `runtimeAttackCompileTimeout` limits the compilation of the program, which some runtimes need.
     *
     * The command line of the dialect in `runtimeAttackCommand` replaces the command of the runtime, if any.
     */
@@ -37,7 +37,7 @@ object RuntimeAttackExecutor:
       runtimeAttackCompileTimeout: Duration,
       runtimeAttackTimeout: Duration
   )(using ctx: Context): Option[RuntimeAttack] = ctx.interrupt:
-    if runtimeAttackTimeout <= Duration.Zero || !Executor.isAvailable then None
+    if !Executor.isAvailable then None
     else
       RuntimeAttackProgram.generate(source, flags, dialect, mode, attack) match
         case Left(reason) =>
@@ -48,10 +48,11 @@ object RuntimeAttackExecutor:
           val command = runtimeAttackCommand.get(dialect.name)
           val commandLine = executor.commandLine(command)
           ctx.log(s"runtime attack: command: $commandLine\n${program.script}")
-          val timeout = boundTimeout(runtimeAttackTimeout)
+          // The diagnostics show an infinite duration as no timeout.
+          val timeout = if runtimeAttackTimeout == Duration.MinusInf then Duration.Zero else runtimeAttackTimeout
           val start = RuntimeAttackProgram.StartLine
-          val output = executor.exec(program.script, start, timeout, runtimeAttackCompileTimeout, command)
-          Some(parseOutput(executor.runtime(command), commandLine, output, runtimeAttackTimeout))
+          val output = executor.exec(program.script, start, boundTimeout(timeout), runtimeAttackCompileTimeout, command)
+          Some(parseOutput(executor.runtime(command), commandLine, output, timeout))
 
   /** Returns the time limit of a matching for the timeout, which is bounded by the deadline of the context. */
   private[verification] def boundTimeout( /* Parameters: */ timeout: Duration)(using

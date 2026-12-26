@@ -24,25 +24,22 @@ class RuntimeAttackExecutorSuite extends munit.FunSuite:
     )
 
   test("RuntimeAttackExecutor.execute"):
-    def execute(source: String, dialect: Dialect, timeout: Duration): Option[RuntimeAttack] =
-      RuntimeAttackExecutor.execute(
-        source,
-        "",
-        dialect,
-        UnitMode.CodePoint,
-        attack,
-        runtimeAttackCommand = Map.empty,
-        runtimeAttackCompileTimeout = Duration.Inf,
-        runtimeAttackTimeout = timeout
-      )
-
-    assertEquals(execute("foo", Dialect.Python(), Duration.MinusInf), None)
-    assertEquals(execute("foo", Dialect.Python(), Duration.Zero), None)
     // A Perl pattern interpolating a variable is not run.
-    assertEquals(execute("a$x", Dialect.Perl(), 1.second), None)
+    val runtimeAttack = RuntimeAttackExecutor.execute(
+      "a$x",
+      "",
+      Dialect.Perl(),
+      UnitMode.CodePoint,
+      attack,
+      runtimeAttackCommand = Map.empty,
+      runtimeAttackCompileTimeout = Duration.Inf,
+      runtimeAttackTimeout = 1.second
+    )
+    assertEquals(runtimeAttack, None)
 
   test("RuntimeAttackExecutor.boundTimeout"):
     assertEquals(RuntimeAttackExecutor.boundTimeout(Duration.Inf), None)
+    assertEquals(RuntimeAttackExecutor.boundTimeout(Duration(-1, SECONDS)), Some(Duration(-1, SECONDS)))
     assertEquals(RuntimeAttackExecutor.boundTimeout(100.seconds), Some(100.seconds))
     val ctx50s = Context(timeout = 50.seconds)
     assert(RuntimeAttackExecutor.boundTimeout(100.seconds)(using ctx50s).exists(_ <= 50.seconds))

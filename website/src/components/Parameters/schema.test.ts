@@ -10,8 +10,8 @@ describe("sections", () => {
       typescriptType: "number | null",
       scalaType: "Duration",
       unit: "milliseconds",
-      typescriptDefault: "-1000",
-      scalaDefault: "Duration(-1, SECONDS)",
+      typescriptDefault: "1000",
+      scalaDefault: "Duration(1, SECONDS)",
       cli: "runtime-attack-timeout",
     });
     expect(toc).toContainEqual({
@@ -39,6 +39,15 @@ describe("sections", () => {
       scalaDefault: "Checker.Auto",
       cli: "checker",
     });
+    expect(sections.find(({ name }) => name === "runtimeAttack")).toMatchObject(
+      {
+        typescriptType: "boolean",
+        scalaType: "Boolean",
+        typescriptDefault: "false",
+        scalaDefault: "false",
+        cli: "runtime-attack",
+      },
+    );
     expect(sections.find(({ name }) => name === "logger")).toMatchObject({
       typescriptType: "(message: string) => void",
       typescriptDefault: "null",

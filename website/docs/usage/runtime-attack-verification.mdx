@@ -20,13 +20,13 @@ When the matching finishes, the runtime attack refutes the attack, and `recheck`
 
 ## Usage
 
-The runtime-attack verification runs when [`runtimeAttackTimeout`](parameters.mdx#runtimeattacktimeout) is positive.
+The runtime-attack verification runs when [`runtimeAttack`](parameters.mdx#runtimeattack) is `true`.
 
 <Tabs>
 <TabItem value="cli" label="CLI">
 
 ```console
-$ recheck --dialect=ruby --runtime-attack-timeout=1s '/^(a|a)*$/'
+$ recheck --dialect=ruby --runtime-attack '/^(a|a)*$/'
 ```
 
 </TabItem>
@@ -35,20 +35,18 @@ $ recheck --dialect=ruby --runtime-attack-timeout=1s '/^(a|a)*$/'
 ```tsx
 import { check } from "recheck";
 
-await check("^(a|a)*$", "", { dialect: "ruby", runtimeAttackTimeout: 1000 });
+await check("^(a|a)*$", "", { dialect: "ruby", runtimeAttack: true });
 ```
 
 </TabItem>
 <TabItem value="scala" label="Scala">
 
 ```scala
-import scala.concurrent.duration.*
-
 import codes.quine.labs.recheck.ReDoS
 import codes.quine.labs.recheck.parameters.Parameters
 import codes.quine.labs.resyntax.dialect.Dialect
 
-ReDoS.check("^(a|a)*$", "", Parameters(dialect = Dialect.Ruby(), runtimeAttackTimeout = 1.second))
+ReDoS.check("^(a|a)*$", "", Parameters(dialect = Dialect.Ruby(), runtimeAttack = true))
 ```
 
 </TabItem>
@@ -63,7 +61,7 @@ The runtime-attack verification is off by default, so enable it explicitly as ab
 On Ruby, the runtime attack refutes the attack of `^(a|a)*$`, so the result is `safe`, and the CLI shows the refuted attack after the result.
 
 ```console
-$ recheck --dialect=ruby --runtime-attack-timeout=1s '/^(a|a)*$/'
+$ recheck --dialect=ruby --runtime-attack '/^(a|a)*$/'
 Input     : /^(a|a)*$/
 Dialect   : ruby (encoding: UTF-8)
 Status    : safe
@@ -91,59 +89,61 @@ It does not run in the browser or with the Scala.js build (the `worker` and `pur
 
 ## Timeout
 
-The timeout decides which attacks are confirmed, so choose it for the runtime and the machine that run the checks.
-The attack string that the runtime attack runs is sized by [`runtimeAttackLimit`](parameters.mdx#runtimeattacklimit), and the time that the matching of such a string takes differs between runtimes and machines.
+The timeout decides which attacks are confirmed.
+The default is 1 second, which is only a guide, so set [`runtimeAttackTimeout`](parameters.mdx#runtimeattacktimeout) for the runtime and the machine that run the checks.
 With a timeout that is too long, an effective attack finishes within it and is refuted.
 With one that is too short, an attack that the engine handles fast is confirmed.
 
-The CLI's `calibrate-runtime-attack` subcommand measures the runtime of the dialect, and recommends a timeout.
+These parameters decide the attack string that the runtime attack runs and the time that it may take.
+
+- [`runtimeAttackLimit`](parameters.mdx#runtimeattacklimit) is the work that the attack is sized for, as the number of the steps of a backtracking engine.
+- [`maxRuntimeAttackStringSize`](parameters.mdx#maxruntimeattackstringsize) is the length of the longest input that your application accepts, which the attack string does not exceed even if it needs more for the work.
+- `runtimeAttackTimeout` is the time of a matching that is too long for your application.
+
+For example, the following is for an application that accepts inputs of up to 10,000 characters, where a matching of 500 ms is too long.
+
+<Tabs>
+<TabItem value="cli" label="CLI">
 
 ```console
-$ recheck calibrate-runtime-attack
-Dialect: javascript
-Runtime: node v26.15.1
-References:
-- Pattern: /^a*a*!\?/
-  String : 'a'.repeat(10000) + '!!?'
-  Time   : 144 ms (the median of 20 runs)
-- Pattern: /^[ab]*[ac]*!\?/
-  String : 'a'.repeat(10000) + '!!?'
-  Time   : 159 ms (the median of 20 runs)
-- Pattern: /^(?:a|b)*a(?:a|b)*!\?/
-  String : 'a'.repeat(10000) + '!!?'
-  Time   : 191 ms (the median of 20 runs)
-- Pattern: /^([^!]*),([^!]*)!\?/
-  String : ','.repeat(10000) + '!!?'
-  Time   : 143 ms (the median of 20 runs)
-- Pattern: /[ab]+!\?/
-  String : 'a'.repeat(10000) + '!!?'
-  Time   : 143 ms (the median of 20 runs)
-- Pattern: /^(a?)[ab]*[ac]*\1!\?/
-  String : 'a'.repeat(10000) + '!!?'
-  Time   : 459 ms (the median of 19 runs)
-Attack time           : 4320 ms (estimated for 54773 repeats from the median of the references, 144 ms)
-Runtime attack timeout: 100 ms (the least timeout, as 0.02 of the attack time is 86 ms)
-
-Run the check with these options to enable the runtime-attack verification:
-
-  recheck --runtime-attack-timeout=100ms <pattern>
+$ recheck --dialect=ruby --runtime-attack --max-runtime-attack-string-size=10000 --runtime-attack-timeout=500ms '/^(a|a)*$/'
 ```
 
-It runs the matchings of the references, which take quadratic time on a backtracking engine, on the runtime in turn for 30 seconds.
-From the median of their times, it estimates the time of the matching of a string sized by `runtimeAttackLimit`, and recommends 0.02 of this time, or 100 ms if it is shorter.
-A reference that the engine optimizes or stops is left out, as Ruby matches most of them in 1 ms by its memoization.
-The subcommand fails when no reference is left.
+</TabItem>
+<TabItem value="js" label="JavaScript">
 
-The subcommand takes the options of the checking (e.g. `--dialect` and `--runtime-attack-limit`) and the following ones.
+```tsx
+import { check } from "recheck";
 
-| Option    | Description                                                              | Default |
-| --------- | ------------------------------------------------------------------------ | ------- |
-| `--time`  | The time of the measurement.                                             | `30s`   |
-| `--ratio` | The ratio of the recommended timeout to the estimated time of an attack. | `0.02`  |
+await check("^(a|a)*$", "", {
+  dialect: "ruby",
+  runtimeAttack: true,
+  maxRuntimeAttackStringSize: 10000,
+  runtimeAttackTimeout: 500,
+});
+```
 
-The last line of the output is the command line of the checking with the recommended timeout.
-With the JavaScript library or the Scala library, give the timeout as `runtimeAttackTimeout` (e.g. `runtimeAttackTimeout: 100` in JavaScript).
-Run the subcommand again when the runtime, the machine or `runtimeAttackLimit` changes.
+</TabItem>
+<TabItem value="scala" label="Scala">
+
+```scala
+import scala.concurrent.duration.*
+
+import codes.quine.labs.recheck.ReDoS
+import codes.quine.labs.recheck.parameters.Parameters
+import codes.quine.labs.resyntax.dialect.Dialect
+
+val params = Parameters(
+  dialect = Dialect.Ruby(),
+  runtimeAttack = true,
+  maxRuntimeAttackStringSize = 10000,
+  runtimeAttackTimeout = 500.millis
+)
+ReDoS.check("^(a|a)*$", "", params)
+```
+
+</TabItem>
+</Tabs>
 
 ## Refuted Attacks
 
@@ -184,7 +184,7 @@ The CLI takes the name of the dialect, `:` and the command line, and the option 
 <TabItem value="cli" label="CLI">
 
 ```console
-$ recheck --dialect=ruby --runtime-attack-timeout=1s --runtime-attack-command='ruby:/opt/ruby/bin/ruby --yjit' '/^(a|a)*$/'
+$ recheck --dialect=ruby --runtime-attack --runtime-attack-command='ruby:/opt/ruby/bin/ruby --yjit' '/^(a|a)*$/'
 ```
 
 </TabItem>
@@ -195,7 +195,7 @@ import { check } from "recheck";
 
 await check("^(a|a)*$", "", {
   dialect: "ruby",
-  runtimeAttackTimeout: 1000,
+  runtimeAttack: true,
   runtimeAttackCommand: { ruby: "/opt/ruby/bin/ruby --yjit" },
 });
 ```
@@ -204,15 +204,13 @@ await check("^(a|a)*$", "", {
 <TabItem value="scala" label="Scala">
 
 ```scala
-import scala.concurrent.duration.*
-
 import codes.quine.labs.recheck.ReDoS
 import codes.quine.labs.recheck.parameters.Parameters
 import codes.quine.labs.resyntax.dialect.Dialect
 
 val params = Parameters(
   dialect = Dialect.Ruby(),
-  runtimeAttackTimeout = 1.second,
+  runtimeAttack = true,
   runtimeAttackCommand = Map("ruby" -> "/opt/ruby/bin/ruby --yjit")
 )
 ReDoS.check("^(a|a)*$", "", params)
@@ -230,17 +228,3 @@ The shell runs the command line, so do not take it from an untrusted source.
 Some dialects compile the program before running it (e.g. `java` and `dotnet`).
 `recheck` compiles it once for each command line and version of the runtime, and keeps the compiled program for the next runs, even of another process.
 The compilation does not count toward the [`timeout`](parameters.mdx#timeout) of the check, and [`runtimeAttackCompileTimeout`](parameters.mdx#runtimeattackcompiletimeout) limits it instead.
-
-## Runtime-Attack Script
-
-The CLI's `generate-runtime-attack-script` subcommand writes the program that the runtime-attack verification runs as a standalone script, so that you can run the attack on the engine yourself.
-It takes a file of `vulnerable` diagnostics in JSON (`-` reads the standard input), which is the output of the CLI with `--json`, or the result of the JavaScript library.
-
-```console
-$ recheck --json --dialect=python '/^(a|a)*$/' > diagnostics.json
-$ recheck generate-runtime-attack-script diagnostics.json > runtime-attack.py
-$ python3 -I runtime-attack.py
-```
-
-The script prints the lines that the runtime-attack verification reads: `recheck:runtime` with the runtime, `recheck:start` before the matching, and `recheck:time` with the matching time in milliseconds (or `recheck:engine-limit` or `recheck:engine-error` with the message).
-It has no timeout, so an effective attack does not end soon.

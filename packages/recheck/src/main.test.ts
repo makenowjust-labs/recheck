@@ -181,8 +181,8 @@ test("check: java with refuted attacks", async () => {
 
   const diagnostics = await main.check("^(a|a)*$", "", {
     checker: "automaton",
+    runtimeAttack: true,
     runtimeAttackCommand: { javascript: finishing },
-    runtimeAttackTimeout: 1000,
   });
   expect(diagnostics).toMatchObject({
     status: "safe",
