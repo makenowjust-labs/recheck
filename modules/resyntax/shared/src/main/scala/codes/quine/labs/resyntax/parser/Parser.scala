@@ -3728,6 +3728,7 @@ private[parser] final class Parser(
       case _ => throw new SplitCharacterException(pos)
 
   private def parseClassPart(rangeEnd: Boolean): ClassPart =
+    assert(!isEnd, "Unclosed ']'")
     val start = offset
 
     if featureSet.charClass.allowsClassPOSIX && currentChar == '[' then

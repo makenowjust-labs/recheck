@@ -272,6 +272,15 @@ class ParserClassSuite extends munit.FunSuite with ParserHelper:
   check("[ ]]", "x", Java())(Class(false, ClassLiteral(']')))
   error("[ ]", "x", Java())("Unclosed ']' at 3")
   error("[a- ]", "x", Java())("Out of order class range at 1")
+  error("[a#]", "x", Java())("Unclosed ']' at 4")
+  error("[a- ", "x", Java())("Unclosed ']' at 4")
+  error("[a-#]", "x", Java())("Unclosed ']' at 5")
+  error("[\\a-#]", "x", Java())("Unclosed ']' at 6")
+  error("[\\w-#]", "x", Java())("Unclosed ']' at 6")
+  error("[[a-#]]", "x", Java())("Unclosed ']' at 7")
+  error("[a&&b-#]", "x", Java())("Unclosed ']' at 8")
+  error("[a-\\Q\\E#]", "x", Java())("Unclosed ']' at 9")
+  checkSameTree("[a-#]\nz]", "[a-z]", "x", Java())(Class(false, ClassRange(ClassLiteral('a'), ClassLiteral('z'))))
   // Java reads `^` only right after `[`, and skips whitespace and comments in `&&` (checked with Java).
   check("[ ^a]", "x", Java())(Class(false, ClassUnion(ClassLiteral('^'), ClassLiteral('a'))))
   checkSameTree("[a& #c\n&b]", "[a&&b]", "x", Java()):
