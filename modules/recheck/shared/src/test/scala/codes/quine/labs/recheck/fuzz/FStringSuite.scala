@@ -96,9 +96,6 @@ class FStringSuite extends munit.FunSuite:
       FString(2, IndexedSeq(Wrap('a'), Repeat(1, 2), Wrap('b'), Wrap('c'), Wrap('d'))).toUString,
       UnitMode.UTF16.decode("abcbcbcd")
     )
-    intercept[IllegalArgumentException] {
-      FString(1, IndexedSeq(Repeat(0, 2), Wrap('a'), Repeat(0, 1))).toUString
-    }
 
   test("FString#normalize"):
     def normalize(n: Int, seq: FChar*): FString = FString(n, seq.toIndexedSeq).normalize
@@ -177,8 +174,6 @@ class FStringSuite extends munit.FunSuite:
         IndexedSeq(Repeat(0, 2), high, Wrap('a'), low)
       )
     do assert(FString(1, seq).admitsAnyRepeatCount(UnitMode.UTF16CodePoint), seq)
-    intercept[IllegalArgumentException]:
-      FString(1, IndexedSeq(Repeat(0, 2), Wrap('a'), Repeat(0, 1))).admitsAnyRepeatCount(UnitMode.UTF16CodePoint)
 
   test("FString#toAttackPattern"):
     assertEquals(
@@ -189,9 +184,6 @@ class FStringSuite extends munit.FunSuite:
       FString(0, IndexedSeq(Wrap('a'), Repeat(1, 2), Wrap('b'), Wrap('c'), Wrap('d'))).toAttackPattern(UnitMode.UTF16),
       AttackPattern(Seq.empty, UnitMode.UTF16.decode("abcd"), 0)
     )
-    intercept[IllegalArgumentException] {
-      FString(1, IndexedSeq(Repeat(1, 2), Wrap('a'), Repeat(1, 1))).toAttackPattern(UnitMode.UTF16)
-    }
     intercept[UnexpectedException]:
       FString(2, IndexedSeq(Wrap(0xd800), Repeat(0, 1), Wrap(0xdc00))).toAttackPattern(UnitMode.UTF16CodePoint)
 
@@ -209,9 +201,6 @@ class FStringSuite extends munit.FunSuite:
       ).toString(AttackPatternStyle.JavaScript(unicode = false)),
       "'a'.repeat(3) + 'b'.repeat(3) + 'c'.repeat(2)"
     )
-    intercept[IllegalArgumentException] {
-      FString(1, IndexedSeq(Repeat(1, 2), Wrap('a'), Repeat(0, 1))).toString
-    }
 
     // The default style is `JavaScript`.
     assertEquals(

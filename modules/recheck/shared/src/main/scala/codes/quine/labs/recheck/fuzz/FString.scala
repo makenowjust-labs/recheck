@@ -71,8 +71,11 @@ final case class FString(n: Int, seq: IndexedSeq[FChar]):
           val part = seq
             .slice(pos, pos + size)
             .map:
-              case Wrap(u)      => u
-              case Repeat(_, _) => throw new IllegalArgumentException
+              case Wrap(u) => u
+              // `fix` removes a repeat specifier in a repetition.
+              // $COVERAGE-OFF$
+              case Repeat(_, _) => sys.error("unreachable")
+              // $COVERAGE-ON$
           val repeat = n + m
           for _ <- 1 to repeat do str.addAll(part)
           pos += size
@@ -170,8 +173,10 @@ final case class FString(n: Int, seq: IndexedSeq[FChar]):
 
   /** Returns the unit of the `pos`-th character, which must not be a repeat specifier. */
   private def unitAt(pos: Int): UChar = seq(pos) match
-    case Wrap(u)      => u
-    case Repeat(_, _) => throw new IllegalArgumentException
+    case Wrap(u) => u
+    // $COVERAGE-OFF$
+    case Repeat(_, _) => sys.error("unreachable")
+    // $COVERAGE-ON$
 
   /** Builds an attack pattern string of the units of the mode from this.
     *
@@ -211,8 +216,10 @@ final case class FString(n: Int, seq: IndexedSeq[FChar]):
             val pump = seq
               .slice(pos, pos + size)
               .map:
-                case Wrap(u)      => u
-                case Repeat(_, _) => throw new IllegalArgumentException
+                case Wrap(u) => u
+                // $COVERAGE-OFF$
+                case Repeat(_, _) => sys.error("unreachable")
+                // $COVERAGE-ON$
             val t = UString.from(pump)
             pumps.addOne((s, t, m))
             pos += size

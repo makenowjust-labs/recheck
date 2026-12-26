@@ -49,14 +49,14 @@ private[build] sealed abstract class IRClassLookup:
   // The parsers of the dialects without POSIX classes reject them.
   // $COVERAGE-OFF$
   def posix(name: String, flags: IRCharFlagSet): Option[CharSet] =
-    throw new IllegalArgumentException(s"No POSIX class in $this")
+    sys.error("unreachable")
   // $COVERAGE-ON$
 
   /** Returns the characters of `\h` as a blank (python-regex) under the flags. */
   // The parsers of the other dialects read `\h` otherwise.
   // $COVERAGE-OFF$
   def blank(flags: IRCharFlagSet): CharSet =
-    throw new IllegalArgumentException(s"No blank class in $this")
+    sys.error("unreachable")
   // $COVERAGE-ON$
 
 object IRClassLookup:
