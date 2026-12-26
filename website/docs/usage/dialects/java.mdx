@@ -88,6 +88,9 @@ The `Pattern` flag `LITERAL` has no flag letter, so it cannot be given (`Pattern
 
 - `\G` in a `usage` other than the loops matches only at the start of the input, since `recheck` models a search from there, not one from a later position (e.g. `Matcher#find` after `Matcher#region`).
 - In `prefix-match-loop`, `^` and `\A` match only at the start of the input, and the look-behinds and the boundaries see the text before the position, as with `useAnchoringBounds(false)` and `useTransparentBounds(true)`.
+- In `match-loop`, the search after an empty match starts from the next `char` in Java, which may be the low surrogate of a surrogate pair, and `recheck` starts it from the next code point.
+  For example, `(?=😀)|\uDE00` matches the low surrogate of `"😀"` after the empty match in Java, but not in `recheck`.
+  So `recheck` may report a lower complexity for a pattern that matches the empty string before a surrogate pair and goes on from its low surrogate (e.g. `(?=😀)|.😀*y` takes quadratic time in Java, but `recheck` reports it as `safe`).
 - Java compiles a repetition into a node that depends on its body (`Curly`, `GroupCurly` or `Loop`), and the nodes differ in captures, `\R` and empty iterations.
   `recheck` does not reproduce the differences, and it repeats any node as `Loop` does.
   For example, `^(?:(.)b)*cb\1$` does not match `"abcba"` in Java, since `GroupCurly` does not restore the capture on backtracking, and `^\R*\n$` does not match `"\r\n"`, since `Curly` does not backtrack into `\R`.
