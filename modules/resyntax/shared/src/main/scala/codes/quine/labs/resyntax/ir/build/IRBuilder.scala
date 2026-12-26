@@ -703,7 +703,7 @@ private[build] class IRBuilder(
     case GroupKind.Absence             => Left(IRNodeData.Unsupported(node.data))
 
   def buildNamedCapture(node: SyntaxNode, name: String, child: SyntaxNode): IRNodeData =
-    val index = table.indexOf(node).getOrElse(throw new IllegalStateException(s"No capture index: $node"))
+    val index = table.indexOf(node).getOrElse(sys.error("unreachable"))
     val captureName = if CaptureAnalyzer.isNumericName(featureSet, name) then None else Some(name)
     IRNodeData.Capture(index, captureName, scoped(build(child)))
 

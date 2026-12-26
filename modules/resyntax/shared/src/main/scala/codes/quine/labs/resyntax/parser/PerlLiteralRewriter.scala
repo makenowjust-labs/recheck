@@ -59,7 +59,7 @@ private[parser] object PerlLiteralRewriter:
     case 'l' => CaseCommandKind.LowerFirstCommand
     // A command is one of the letters above.
     // $COVERAGE-OFF$
-    case _ => throw new IllegalStateException(s"Unknown command: $c")
+    case _ => sys.error("unreachable")
     // $COVERAGE-ON$
 
 private final class PerlLiteralRewriter(source: String, extended: Boolean, bytes: Boolean):
@@ -187,7 +187,7 @@ private final class PerlLiteralRewriter(source: String, extended: Boolean, bytes
         case 'l' => out.addCodePoints(if i == 0 then FullCaseMapping.lower(c) else UString(c), start, end)
         // A frame has one of the commands above.
         // $COVERAGE-OFF$
-        case _ => throw new IllegalStateException(s"Unknown command: ${frame.command}")
+        case _ => sys.error("unreachable")
       // $COVERAGE-ON$
       i += len
     frame.command

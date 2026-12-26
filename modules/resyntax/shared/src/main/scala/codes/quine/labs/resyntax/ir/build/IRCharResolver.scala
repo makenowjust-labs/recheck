@@ -1011,7 +1011,7 @@ private[build] final class IRCharResolver(
         val inner = interpolatedClass(node.child(0))
         // The capture analysis records the flags at every extended class.
         // $COVERAGE-OFF$
-        val innerFlags = charFlagsOf(inner).getOrElse(throw new IllegalStateException(s"No flags: $inner"))
+        val innerFlags = charFlagsOf(inner).getOrElse(sys.error("unreachable"))
         // $COVERAGE-ON$
         extendedClass(inner.child(0), innerFlags)
       case ExtendedClassItem.Operation(kind, _, _) =>

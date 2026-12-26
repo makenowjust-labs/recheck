@@ -201,8 +201,8 @@ private[vm] class ProgramBuilder(
   /** Starts a block of the label. */
   def enterBlock(label: Label): Unit =
     // $COVERAGE-OFF$
-    if (currentLabel ne null) || instsBuffer.nonEmpty then throw IllegalStateException("unterminated block is found")
-    if label.block ne null then throw IllegalStateException("a block cannot be re-entered")
+    if (currentLabel ne null) || instsBuffer.nonEmpty then sys.error("unreachable")
+    if label.block ne null then sys.error("unreachable")
     // $COVERAGE-ON$
 
     currentLabel = label
@@ -210,7 +210,7 @@ private[vm] class ProgramBuilder(
   /** Adds an instruction to a block. */
   def emitInst(inst: Inst.NonTerminator): Unit =
     // $COVERAGE-OFF$
-    if currentLabel eq null then throw IllegalStateException("block is not entered")
+    if currentLabel eq null then sys.error("unreachable")
     // $COVERAGE-ON$
 
     // Updates a meta information.
@@ -229,7 +229,7 @@ private[vm] class ProgramBuilder(
   /** Adds a terminator instruction to a block, and finishes the block. */
   def emitTerminator(inst: Inst.Terminator): Unit =
     // $COVERAGE-OFF$
-    if currentLabel eq null then throw IllegalStateException("block is not entered")
+    if currentLabel eq null then sys.error("unreachable")
     // $COVERAGE-ON$
 
     // Updates a predecessor information.
@@ -901,7 +901,7 @@ private[vm] class ProgramBuilder(
         val (alternatives, alternativeStarts) = (nodes.toIndexedSeq, starts.toIndexedSeq)
         buildDisjunction(alternatives, i => attempt(alternatives(i), alternativeStarts(i)))
       // $COVERAGE-OFF$
-      case _ => throw new IllegalStateException("look-behind starts do not match the alternatives")
+      case _ => sys.error("unreachable")
       // $COVERAGE-ON$
 
   /** Sets the matching direction for a look-behind assertion. */

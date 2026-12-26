@@ -462,7 +462,7 @@ private[parser] final class Parser(
     val green = make(Text(ArraySeq.unsafeWrapArray(elements.result())))
     val sameChildren = green.children.corresponds(children)(_ eq _.green)
     // $COVERAGE-OFF$
-    if !sameChildren then throw new IllegalStateException(s"The children do not match the node: $green")
+    if !sameChildren then sys.error("unreachable")
     // $COVERAGE-ON$
     Parsed(green, start, end)
 
@@ -480,7 +480,7 @@ private[parser] final class Parser(
         else
           // A trivia is read between nodes.
           // $COVERAGE-OFF$
-          if triviaEnd > to then throw new IllegalStateException(s"A trivia across a node: $t")
+          if triviaEnd > to then sys.error("unreachable")
           // $COVERAGE-ON$
           if triviaStart > pos then elements += TextElement.Piece(original.substring(pos, triviaStart))
           elements += TextElement.Trivia(t)
@@ -3648,7 +3648,7 @@ private[parser] final class Parser(
   private def classValue(part: ClassPart): Parsed[ClassItemData.ClassValue] = part match
     case Parsed(value: ClassItemData.ClassValue, start, end) => Parsed(value, start, end)
     // $COVERAGE-OFF$
-    case _ => throw new IllegalStateException(s"Not a value: $part")
+    case _ => sys.error("unreachable")
     // $COVERAGE-ON$
 
   /** Returns the range between `left` and `right`, neither of which is a quote.
@@ -3779,7 +3779,7 @@ private[parser] final class Parser(
           case BackslashKind.EscapeClass(kind)    => leaf(start)(ClassItemData.ClassBackslashClass(kind)(_))
           // The escapes of the characters above are values or `\\N{...}`.
           // $COVERAGE-OFF$
-          case kind => throw new IllegalStateException(s"Unexpected escape in a class: $kind")
+          case _ => sys.error("unreachable")
         // $COVERAGE-ON$
 
   /** The escape classes of Boost.Regex's class, which are the escapes whose letters are the names of classes. */
@@ -3873,7 +3873,7 @@ private[parser] final class Parser(
     part match
       case item: Parsed[ClassItemData] => item
       // $COVERAGE-OFF$
-      case _ => throw new IllegalStateException(s"Not an item: $part")
+      case _ => sys.error("unreachable")
     // $COVERAGE-ON$
 
   /** Parses the items of python-regex's class after `[` and `^`, following `parse_set` of `_regex_core.py`.
