@@ -131,6 +131,7 @@ class InstSuite extends munit.FunSuite:
     assertEquals(AssertKind.LineEnd(LineTerminatorSet.JavaScript).toString, "line_end")
     assertEquals(AssertKind.InputBegin.toString, "input_begin")
     assertEquals(AssertKind.InputEnd.toString, "input_end")
+    assertEquals(AssertKind.SearchBegin.toString, "search_begin")
     assertEquals(AssertKind.ChompInputEnd(LineTerminatorSet.LF).toString, "chomp_input_end")
     val marks = IRWordMarkSet(CharSet.single(0x300), CharSet.single(0x300), Word)
     assertEquals(AssertKind.MarkWordBoundary(Word, marks).toString, "mark_word_boundary")

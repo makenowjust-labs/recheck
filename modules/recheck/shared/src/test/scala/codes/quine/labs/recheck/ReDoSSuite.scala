@@ -134,6 +134,8 @@ class ReDoSSuite extends munit.FunSuite with SnapshotHelper:
       // The loop of a prefix match ends at a failure.
       check("[^;=]*=[^;]*;", BoostRegex(usage = BoostRegex.Usage.MatchLoop)),
       check("[^;=]*=[^;]*;", BoostRegex(usage = BoostRegex.Usage.PrefixMatchLoop)),
+      // The capture of the last match is unset, so `\1` fails without reading `a*`.
+      check("\\1a*b|(a)", PCRE(PCRE.Usage.MatchLoop)),
       // The fuzz checker takes the longest match.
       check("a*b|a", PythonRegex(usage = Python.Usage.MatchLoop), "p"),
       check("a+", PythonRegex(usage = Python.Usage.MatchLoop), "p")

@@ -88,6 +88,12 @@ Status    : safe
 Complexity: linear
 Checker   : automaton
 ---
+Input     : /\1a*b|(a)/
+Dialect   : pcre (usage: match-loop)
+Status    : safe
+Complexity: linear
+Checker   : automaton
+---
 Input         : /a*b|a/p
 Dialect       : python-regex (type: str, usage: match-loop)
 Status        : vulnerable

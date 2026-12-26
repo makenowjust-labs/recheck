@@ -267,6 +267,15 @@ class EpsNFABuilderSuite extends munit.FunSuite:
     )
     assertEquals(countMarks("^(?:(a)|b)*$", Set(1), Dialect.Perl()), Map(Begin(1) -> 1, End(1) -> 1))
     assertEquals(countMarks("a\\Kb", Set(0), Dialect.PCRE()), Map(Begin(0) -> 2, End(0) -> 1))
+    // Each search of a loop begins with the captures unset, where `Retry` has another one after an empty match.
+    assertEquals(
+      countMarks("^(a)(b)$", Set(1, 2), Dialect.PythonRegex(usage = Dialect.Python.Usage.PrefixMatchLoop)),
+      Map(Unset(1) -> 1, Unset(2) -> 1, Begin(1) -> 1, End(1) -> 1, Begin(2) -> 1, End(2) -> 1)
+    )
+    assertEquals(
+      countMarks("^(a)$", Set(1), Dialect.PythonRegex(usage = Dialect.Python.Usage.MatchLoop)),
+      Map(Unset(1) -> 2, Begin(1) -> 1, End(1) -> 1)
+    )
     // The copies for `(*NOTEMPTY)` have the marks too, but the tests of an atomic group do not.
     assertEquals(countMarks("(*NOTEMPTY)(a)", Set(1), Dialect.PCRE()), Map(Begin(1) -> 2, End(1) -> 2))
     assertEquals(countMarks("(?>(a))", Set(1), Dialect.PCRE()), Map(Begin(1) -> 1, End(1) -> 1))
