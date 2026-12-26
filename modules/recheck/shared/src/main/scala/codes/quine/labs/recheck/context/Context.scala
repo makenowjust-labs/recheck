@@ -102,6 +102,8 @@ object Context:
 
   private inline def source(): String = ${ locationImpl() }
 
+  // A macro runs only in the compiler, where the coverage is not measured.
+  // $COVERAGE-OFF$
   private def locationImpl()(using Quotes): Expr[String] =
     import quotes.reflect.*
 
@@ -110,3 +112,4 @@ object Context:
     val source = s"$path:${pos.startLine + 1}"
 
     Expr(source)
+  // $COVERAGE-ON$
