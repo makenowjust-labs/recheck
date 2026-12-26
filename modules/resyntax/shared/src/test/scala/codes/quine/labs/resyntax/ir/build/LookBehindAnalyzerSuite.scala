@@ -98,9 +98,19 @@ class LookBehindAnalyzerSuite extends munit.FunSuite with IRHelper:
   error("(?<x>(?<!a\\k<x>))", "", PCRE)("Look-behind is not limited at 5")
   error("(?|(a))(?<!\\1)", "", PCRE)("Look-behind is not limited at 7")
   error("(?|(a)|(b))(?<!\\1)", "", PCRE)("Look-behind is not limited at 11")
+  // PCRE takes every back-reference as unbounded in a pattern with a branch reset, but not a call.
+  error("(a)(?|b)(?<=\\1)", "", PCRE)("Look-behind is not limited at 8")
+  error("(a)(?<=\\1)(?|b)", "", PCRE)("Look-behind is not limited at 3")
+  error("(?<n>a)(?|b)(?<=\\k<n>)", "", PCRE)("Look-behind is not limited at 12")
+  valid("(a)(?|b)(?<=(?1))", PCRE)
   valid("(a)(?<!(?1))", PCRE)
   valid("(?<!(?1))(a)", PCRE)
   valid("(?<=(?(1)a{300}))(a)", PCRE)
+  error("(?<=(?(1)a{1,300}))(a)", "", PCRE)("Look-behind branch is too long at 0")
+  error("(?<=(?(1)a*))(a)", "", PCRE)("Look-behind is not limited at 0")
+  error("((?(?=a)a*|b))(?<=\\1)", "", PCRE)("Look-behind is not limited at 14")
+  valid("(?<=(?(DEFINE)a*)b)", PCRE, Perl())
+  error("(?<=(?(DEFINE)a)b)", "", BoostRegex())("Look-behind requires fixed-length pattern at 0")
   error("(a+)(?<!(?1))", "", PCRE)("Look-behind is not limited at 4")
   error("(?<=a+)", "", PCRE)("Look-behind is not limited at 0")
   error("(a+)(?<=\\1)", "", PCRE)("Look-behind is not limited at 4")
@@ -111,6 +121,13 @@ class LookBehindAnalyzerSuite extends munit.FunSuite with IRHelper:
   error("(?<=a|b{0,256})", "", PCRE)("Look-behind branch is too long at 0")
   error("(?<=a{0,200}a{0,56})", "", PCRE)("Look-behind branch is too long at 0")
   error("(?<=a{65535}b)", "", PCRE)("Look-behind is too long at 0")
+  // PCRE limits every branch to 255 if the length of any branch varies.
+  valid("(?<=a{300}|b|cc)", PCRE)
+  valid("(?<=a{255}|b?)", PCRE)
+  error("(?<=a{300}|b?)", "", PCRE)("Look-behind branch is too long at 0")
+  error("(?<=b?|a{300})", "", PCRE)("Look-behind branch is too long at 0")
+  error("(?<=a{300}|(?:b|cc))", "", PCRE)("Look-behind branch is too long at 0")
+  error("(?<=a{0,300}|b{65535}c)", "", PCRE)("Look-behind is too long at 0")
   error("(?<*a+)", "", PCRE)("Look-behind is not limited at 0")
   // PCRE takes an unbounded repeat of a zero-width node as unbounded, except a look-ahead.
   valid("(?<=(?=a)*)", PCRE)
@@ -248,6 +265,16 @@ class LookBehindAnalyzerSuite extends munit.FunSuite with IRHelper:
 
   /** Checks how the engine matches the first look-behind of the pattern. */
   def matching(s: String, dialects: Dialect*)(expected: IRLookBehindStartRange*)(using loc: munit.Location): Unit =
+    checkMatching(s, dialects):
+      if expected.isEmpty then IRLookBehindMatch.Backward else IRLookBehindMatch.Forward(expected)
+
+  /** Checks the starts of the first look-behind of the pattern, whose body may be shorter than they tell. */
+  def matchingShorter(s: String, dialects: Dialect*)(expected: IRLookBehindStartRange*)(using
+      loc: munit.Location
+  ): Unit =
+    checkMatching(s, dialects)(IRLookBehindMatch.Forward(expected, mayBeShorter = true))
+
+  def checkMatching(s: String, dialects: Seq[Dialect])(expected: IRLookBehindMatch)(using loc: munit.Location): Unit =
     for dialect <- dialects do
       test(s"IRBuilder.build: the look-behind of /$s/ in $dialect"):
         def find(node: IRNode): Option[IRLookBehindMatch] = node.data match
@@ -258,17 +285,25 @@ class LookBehindAnalyzerSuite extends munit.FunSuite with IRHelper:
           case _                          => None
 
         val pattern = build(s, "", dialect)
-        val expectedMatching =
-          if expected.isEmpty then IRLookBehindMatch.Backward else IRLookBehindMatch.Forward(expected)
-        assertEquals(find(pattern.node), Some(expectedMatching))
+        assertEquals(find(pattern.node), Some(expected))
 
   // .NET, JavaScript and Ruby match a look-behind backward, and the others forward from the starts before the position.
   matching("(?<=a|bc)", DotNet, JavaScript, Ruby())()
   matching("(?<=a|bc)", Perl())(IRLookBehindStartRange(1, 2))
   matching("(?<=a|bc)", PCRE)(IRLookBehindStartRange(1, 1), IRLookBehindStartRange(2, 2))
   matching("(?<=(?:a|bc))", PCRE)(IRLookBehindStartRange(1, 2))
+  matching("(?<=ab|c?)", PCRE)(IRLookBehindStartRange(0, 2), IRLookBehindStartRange(0, 1))
   matching("(?<=ab|cd)", Python())(IRLookBehindStartRange(2, 2))
   matching("(?<=(?(1)a|bc))(a)", PCRE, Perl())(IRLookBehindStartRange(1, 2))
+  matchingShorter("(?<=(?(1)a{2}))(a)", PCRE)(IRLookBehindStartRange(2, 2))
+  matchingShorter("(?<=(?:(?(1)a{2})b|c))(a)", PCRE)(IRLookBehindStartRange(1, 3))
+  matchingShorter("(?<=(?(1)a{2}){2}|b)(a)", PCRE)(IRLookBehindStartRange(4, 4), IRLookBehindStartRange(1, 1))
+  matching("(?<=(?(1)a?))(a)", PCRE)(IRLookBehindStartRange(0, 1))
+  matching("(?<=(?(1)a{2}){0}b)(a)", PCRE)(IRLookBehindStartRange(1, 1))
+  matching("(?<=(?(1)a{2}))(a)", Perl())(IRLookBehindStartRange(0, 2))
+  matching("(?<=(?(DEFINE)a*)b)", PCRE, Perl())(IRLookBehindStartRange(1, 1))
+  matching("((?(?=a)a|bc))(?<=\\1)", PCRE)(IRLookBehindStartRange(1, 2))
+  matching("((?(?=a)a|bc))(?<=(?1))", PCRE)(IRLookBehindStartRange(1, 2))
   matching("(?(?<=a|bc)x)", PCRE)(IRLookBehindStartRange(1, 1), IRLookBehindStartRange(2, 2))
   matching("(?<*a|bc)", PCRE)(IRLookBehindStartRange(1, 1), IRLookBehindStartRange(2, 2))
   // A character of a source read by its bytes is as long as its bytes, also in an escape.

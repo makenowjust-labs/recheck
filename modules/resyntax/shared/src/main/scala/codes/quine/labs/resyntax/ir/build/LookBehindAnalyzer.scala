@@ -8,6 +8,7 @@ import codes.quine.labs.resyntax.ast.BackslashKind
 import codes.quine.labs.resyntax.ast.BacktrackControlKind
 import codes.quine.labs.resyntax.ast.BacktrackStrategy
 import codes.quine.labs.resyntax.ast.CommandKind
+import codes.quine.labs.resyntax.ast.ConditionalTest
 import codes.quine.labs.resyntax.ast.EscapeClassKind
 import codes.quine.labs.resyntax.ast.GroupKind
 import codes.quine.labs.resyntax.ast.NodeData
@@ -55,10 +56,13 @@ private[build] final class LookBehindAnalyzer(
         val branches = body.data match
           case NodeData.Disjunction(_) => body.dataChildren
           case _                       => Seq(body)
-        for branch <- branches; w <- width(branch, Set.empty) do
+        val widths = branches.flatMap(width(_, Set.empty))
+        for w <- widths do
           if w.max == Inf then fail("Look-behind is not limited", lookBehind)
-          if w.min != w.max && w.max > 255 then fail("Look-behind branch is too long", lookBehind)
           if w.max > 65535 then fail("Look-behind is too long", lookBehind)
+        // A branch of a varying length limits the other branches too (e.g. `(?<=a{300}|b?)`).
+        if widths.exists(w => w.min != w.max) && widths.exists(_.max > 255) then
+          fail("Look-behind branch is too long", lookBehind)
       case IRLookBehindRule.Perl =>
         for w <- width(body, Set.empty) do if w.max > 255 then fail("Look-behind longer than 255", lookBehind)
       case IRLookBehindRule.Python =>
@@ -78,19 +82,26 @@ private[build] final class LookBehindAnalyzer(
     * A length above `Int.MaxValue`, which no input reaches, is `Int.MaxValue`.
     */
   def determineLookBehindMatch(body: SyntaxNode): IRLookBehindMatch =
-    def startRange(node: SyntaxNode): IRLookBehindStartRange =
-      val w = width(node, Set.empty, conditionals = true).getOrElse:
-        throw new IllegalStateException("The width of a valid look-behind is unknown")
-      IRLookBehindStartRange(toLength(w.min), toLength(w.max))
+    def knownWidth(node: SyntaxNode): Width = width(node, Set.empty).getOrElse(sys.error("unreachable"))
+
+    def toStartRange(w: Width): IRLookBehindStartRange = IRLookBehindStartRange(toLength(w.min), toLength(w.max))
+
+    def startRange(node: SyntaxNode): IRLookBehindStartRange = toStartRange(knownWidth(node))
 
     featureSet.lookBehindRule match
       case IRLookBehindRule.Unrestricted => IRLookBehindMatch.Backward
       case IRLookBehindRule.Java         => IRLookBehindMatch.Forward(Seq(startRange(body)))
       // PCRE matches each alternative of the body from its own lengths.
       case IRLookBehindRule.PCRE =>
-        body.data match
-          case NodeData.Disjunction(_) => IRLookBehindMatch.Forward(body.dataChildren.map(startRange))
-          case _                       => IRLookBehindMatch.Forward(Seq(startRange(body)))
+        val widths = body.data match
+          case NodeData.Disjunction(_) => body.dataChildren.map(knownWidth)
+          case _                       => Seq(knownWidth(body))
+        // If the length of an alternative varies, all of them share the minimum (e.g. the starts of `ab` in
+        // `(?<=ab|c?)` are from 2 characters before to 0).
+        val isFixed = widths.forall(w => w.min == w.max)
+        val min = widths.map(_.min).min
+        val starts = if isFixed then widths else widths.map(_.copy(min = min))
+        IRLookBehindMatch.Forward(starts.map(toStartRange), widths.exists(_.mayBeShorter))
       // Perl tries the starts from the minimum length to `(*ACCEPT)` too.
       case IRLookBehindRule.Perl =>
         val starts = startRange(body)
@@ -112,19 +123,18 @@ private[build] final class LookBehindAnalyzer(
           case Some(bytes) => bytes.map(b => IRBuilder.Atom(atom, node, Some(b)))
           case None        => Seq(IRBuilder.Atom(atom, node))
 
-  /** Returns the width of the node for PCRE, Perl and Python, or `None` if it is unknown (e.g. a conditional).
-    *
-    * With `conditionals`, PCRE's conditional is the union of its branches, which its look-behind tries.
+  /** Returns the width of the node for the dialects other than .NET, JavaScript, python-regex and Ruby, or `None` if
+    * Boost.Regex rejects the node in a look-behind.
     */
-  private def width(node: SyntaxNode, visiting: Set[Int], conditionals: Boolean = false): Option[Width] =
+  private def width(node: SyntaxNode, visiting: Set[Int]): Option[Width] =
     node.data match
-      case NodeData.Disjunction(_) => widthOfAlternatives(node.dataChildren, visiting, conditionals)
+      case NodeData.Disjunction(_) => widthOfAlternatives(node.dataChildren, visiting)
       // PCRE's length of a branch ends at `(*ACCEPT)` or `(*FAIL)` (e.g. `(?<=a(*ACCEPT)b)` is one).
       case NodeData.Sequence(_) | NodeData.Flagged(_, _) | NodeData.NamedSequence(_) =>
         val nodes =
           if featureSet.lookBehindRule == IRLookBehindRule.PCRE then node.dataChildren.takeWhile(!isAcceptOrFail(_))
           else node.dataChildren
-        widthOfSequence(nodes.map(width(_, visiting, conditionals)))
+        widthOfSequence(nodes.map(width(_, visiting)))
       // A quantifier repeats the last character of literal characters (e.g. `\u{42}` of `\u{41 42}*`).
       case NodeData.Repeat(_, _) if chars.literalRepeat(node).isDefined =>
         chars
@@ -139,13 +149,13 @@ private[build] final class LookBehindAnalyzer(
         val zeroWidthIsBounded = featureSet.lookBehindRule != IRLookBehindRule.PCRE || (child match
           case NodeData.Group(_: GroupKind.PositiveLookAhead | _: GroupKind.NegativeLookAhead, _) => true
           case _                                                                                  => false)
-        width(node.child(0), visiting, conditionals).map(repeatWidth(_, quantifier, zeroWidthIsBounded))
+        width(node.child(0), visiting).map(repeatWidth(_, quantifier, zeroWidthIsBounded))
       case NodeData.Group(kind, _) =>
         kind match
           case _: GroupKind.LookAround | _: GroupKind.NonAtomicPositiveLookAhead |
               _: GroupKind.NonAtomicPositiveLookBehind =>
             Some(Width(0, 0))
-          case _ => width(node.child(0), visiting, conditionals)
+          case _ => width(node.child(0), visiting)
       case NodeData.Command(kind) =>
         kind match
           case _: CommandKind.InlineFlag | _: CommandKind.ResetFlag | _: CommandKind.StartOption | CommandKind.Callout |
@@ -154,22 +164,29 @@ private[build] final class LookBehindAnalyzer(
             Some(Width(0, 0))
           // Perl takes the pattern of `(??{...})` as unbounded (e.g. `(?<=(??{"a"}))` is too long in Perl).
           case _: CommandKind.EmbedCode         => Some(Width(0, Inf))
-          case CommandKind.BranchReset(_)       => widthOfAlternatives(node.dataChildren, visiting, conditionals)
+          case CommandKind.BranchReset(_)       => widthOfAlternatives(node.dataChildren, visiting)
           case CommandKind.PBackReference(name) =>
             backReferenceWidth(node, Reference.NamedReference(name), visiting)
-          // PCRE accepts `(?<=(?(1)a{300}))(a)`, so its rule for a conditional is unknown here.
-          case CommandKind.Conditional(test, _, no)
-              if conditionals || featureSet.lookBehindRule != IRLookBehindRule.PCRE =>
-            widthOfAlternatives(node.dataChildren.drop(test.nodes.size), visiting, conditionals).map(w =>
-              if no.isEmpty then w.copy(min = 0) else w
-            )
+          // Boost.Regex rejects `(DEFINE)` in a look-behind.
+          case CommandKind.Conditional(ConditionalTest.Define, _, _) =>
+            Option.when(featureSet.lookBehindRule != IRLookBehindRule.BoostRegex)(Width(0, 0))
+          case CommandKind.Conditional(test, _, no) =>
+            widthOfAlternatives(node.dataChildren.drop(test.nodes.size), visiting).map: w =>
+              if no.isDefined then w
+              // PCRE does not count the omitted branch (e.g. the width of `(?(1)a{300})` is 300).
+              else if featureSet.lookBehindRule == IRLookBehindRule.PCRE then
+                w.copy(mayBeShorter = w.mayBeShorter || w.min > 0)
+              else w.copy(min = 0)
           case CommandKind.RCall            => Some(Width(0, Inf))
           case CommandKind.IndexedCall(0)   => Some(Width(0, Inf))
           case CommandKind.IndexedCall(n)   => callWidth(node, Reference.IndexedReference(n), visiting)
           case CommandKind.RelativeCall(n)  => callWidth(node, Reference.RelativeReference(n), visiting)
           case CommandKind.NamedCall(name)  => callWidth(node, Reference.NamedReference(name), visiting)
           case CommandKind.PNamedCall(name) => callWidth(node, Reference.NamedReference(name), visiting)
-          case _                            => None
+          // Only Ruby has absence operators, and only python-regex has fuzzy constraints.
+          // $COVERAGE-OFF$
+          case _ => sys.error("unreachable")
+          // $COVERAGE-ON$
       case NodeData.Caret() | NodeData.Dollar() => Some(Width(0, 0))
       case NodeData.Class(_, _)                 => Some(charWidth(Seq(IRBuilder.Atom(node.data, node))))
       case NodeData.ExtendedClass(_)            => Some(Width(1, 1))
@@ -193,7 +210,8 @@ private[build] final class LookBehindAnalyzer(
 
   private def widthOfSequence(widths: Seq[Option[Width]]): Option[Width] =
     widths.foldLeft(Option(Width(0, 0))): (acc, w) =>
-      for w1 <- acc; w2 <- w yield Width(add(w1.min, w2.min), add(w1.max, w2.max))
+      for w1 <- acc; w2 <- w
+      yield Width(add(w1.min, w2.min), add(w1.max, w2.max), w1.mayBeShorter || w2.mayBeShorter)
 
   /** Returns the width of a repeat of a node of the width, where `zeroWidthIsBounded` tells whether an unbounded repeat
     * of a zero-width node is bounded.
@@ -204,7 +222,7 @@ private[build] final class LookBehindAnalyzer(
       if w.max != 0 then mul(w.max, max)
       else if max == Inf && !zeroWidthIsBounded then Inf
       else 0
-    Width(mul(w.min, min), maxWidth)
+    Width(mul(w.min, min), maxWidth, w.mayBeShorter && min > 0)
 
   private def isAcceptOrFail(node: SyntaxNode): Boolean = node.data match
     case NodeData.Command(CommandKind.BacktrackControl(Some(kind), _)) =>
@@ -229,8 +247,8 @@ private[build] final class LookBehindAnalyzer(
       node.dataChildren.drop(test.nodes.size).flatMap(perlAcceptMin).minOption
     case _ => None
 
-  private def widthOfAlternatives(nodes: Seq[SyntaxNode], visiting: Set[Int], conditionals: Boolean): Option[Width] =
-    val widths = nodes.map(width(_, visiting, conditionals))
+  private def widthOfAlternatives(nodes: Seq[SyntaxNode], visiting: Set[Int]): Option[Width] =
+    val widths = nodes.map(width(_, visiting))
     if widths.exists(_.isEmpty) then None
     else Some(widths.flatten.reduceOption(union).getOrElse(Width(0, 0)))
 
@@ -241,8 +259,8 @@ private[build] final class LookBehindAnalyzer(
     if featureSet.lookBehindRule == IRLookBehindRule.Perl then return Some(Width(0, Inf))
     val site = table.siteOf(node)
     val indices = resolver.backReference(ref, site, node.loc)
-    // A reference to a group enclosing it, to more than one group, or to a group in a branch reset is unbounded in PCRE (e.g. `(a(?<=\1))` and `(?|(a))(?<!\1)`).
-    if indices.isEmpty || indices.size > 1 || indices.exists(i => site.open.contains(i) || table.inBranchReset(i))
+    // A reference to a group enclosing it, to more than one group, or in a pattern with a branch reset is unbounded in PCRE (e.g. `(a(?<=\1))` and `(a)(?<=\1)(?|b)`).
+    if table.hasBranchReset || indices.isEmpty || indices.size > 1 || indices.exists(site.open.contains)
     then Some(Width(0, Inf))
     else groupWidth(indices, visiting)
 
@@ -550,7 +568,10 @@ private[build] object LookBehindAnalyzer:
   /** JavaMaxReps is `Pattern.MAX_REPS`. */
   private val JavaMaxReps: Int = Int.MaxValue
 
-  final case class Width(min: Long, max: Long)
+  /** Width is the minimum and maximum lengths as the engine counts them, where a match may be shorter than `min` with
+    * `mayBeShorter`.
+    */
+  final case class Width(min: Long, max: Long, mayBeShorter: Boolean = false)
 
   /** RubyWidth is a length in Onigmo's look-behind check. */
   sealed abstract class RubyWidth extends Product with Serializable
@@ -571,7 +592,8 @@ private[build] object LookBehindAnalyzer:
   /** Returns the length as `Int`, where a length above `Int.MaxValue` is `Int.MaxValue`. */
   private def toLength(n: Long): Int = n.min(Int.MaxValue).toInt
 
-  private def union(l: Width, r: Width): Width = Width(l.min.min(r.min), l.max.max(r.max))
+  private def union(l: Width, r: Width): Width =
+    Width(l.min.min(r.min), l.max.max(r.max), l.mayBeShorter || r.mayBeShorter)
 
   private def add(l: Long, r: Long): Long =
     if l == Inf || r == Inf || l + r > Cap then Inf else l + r

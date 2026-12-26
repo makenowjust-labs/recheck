@@ -54,11 +54,12 @@ private[build] final class SemanticAnalyzer(
         kind match
           case CommandKind.PBackReference(name) =>
             backReferences(node) = resolver.namedBackReference(name, table.siteOf(node), node.loc)
-          case CommandKind.IndexedCall(n)          => resolver.resolveIndex(n, node.loc)
-          case CommandKind.RelativeCall(n)         => resolver.resolveRelativeReference(n, table.siteOf(node), node.loc)
-          case CommandKind.NamedCall(name)         => resolver.calledName(name, node.loc)
-          case CommandKind.PNamedCall(name)        => resolver.calledName(name, node.loc)
-          case CommandKind.Conditional(test, _, _) =>
+          case CommandKind.IndexedCall(n)   => resolver.resolveIndex(n, node.loc)
+          case CommandKind.RelativeCall(n)  => resolver.resolveRelativeReference(n, table.siteOf(node), node.loc)
+          case CommandKind.NamedCall(name)  => resolver.calledName(name, node.loc)
+          case CommandKind.PNamedCall(name) => resolver.calledName(name, node.loc)
+          case kind: CommandKind.Conditional if SemanticAnalyzer.ignoresConditional(featureSet, kind) => ()
+          case CommandKind.Conditional(test, _, _)                                                    =>
             walkTest(node, test)
             for child <- node.dataChildren.drop(test.nodes.size) do walk(child, inLookAround)
           case _ => for child <- node.patternChildren do walk(child, inLookAround)
@@ -98,3 +99,33 @@ private[build] final class SemanticAnalyzer(
       walk(body, inLookAround = true)
     case ConditionalTest.CalloutLookAround(_, test) => walkTest(node, test)
     case _                                          => ()
+
+private[build] object SemanticAnalyzer:
+
+  /** Checks whether the dialect ignores the conditional on a group with its test, since its branches are empty (e.g.
+    * `(?(1))` in python-regex, even without the group 1).
+    */
+  def ignoresConditional(featureSet: IRFeatureSet, conditional: CommandKind.Conditional): Boolean =
+    featureSet.ignoresEmptyConditional && conditional.test.nodes.isEmpty && isEmpty(conditional)
+
+  /** Checks whether python-regex takes the node as empty when it parses the node. */
+  private def isEmpty(node: NodeData): Boolean = node match
+    case NodeData.Disjunction(nodes)                                          => nodes.forall(isEmpty)
+    case NodeData.Sequence(nodes)                                             => nodes.forall(isEmpty)
+    case NodeData.Repeat(node, _)                                             => isEmpty(node)
+    case NodeData.Flagged(node, _)                                            => isEmpty(node)
+    case NodeData.Group(GroupKind.NonCapture | _: GroupKind.InlineFlag, node) => isEmpty(node)
+    case NodeData.Group(
+          _: GroupKind.Atomic | _: GroupKind.PositiveLookAhead | _: GroupKind.PositiveLookBehind,
+          node
+        ) =>
+      isEmpty(node)
+    case NodeData.Command(kind) => isEmpty(kind)
+    case _                      => false
+
+  private def isEmpty(kind: CommandKind): Boolean = kind match
+    case _: CommandKind.InlineFlag              => true
+    case CommandKind.BranchReset(nodes)         => nodes.forall(isEmpty)
+    case CommandKind.Fuzzy(node, _)             => isEmpty(node)
+    case CommandKind.Conditional(test, yes, no) => (test.nodes :+ yes).forall(isEmpty) && no.forall(isEmpty)
+    case _                                      => false

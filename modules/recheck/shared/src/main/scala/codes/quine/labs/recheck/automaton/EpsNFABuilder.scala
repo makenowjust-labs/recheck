@@ -726,19 +726,22 @@ private class EpsNFABuilder(
   /** Throws [[UnsupportedException]] unless the automaton checker supports the inner expression of a look-behind that
     * the engine matches as `matching`.
     *
-    * An inner expression matched forward with an unbounded repetition (e.g. Java's `(?<=a*b)`) or an atomic group is
-    * unsupported, except in the simplified ε-NFA.
+    * An inner expression matched forward with an unbounded repetition (e.g. Java's `(?<=a*b)`) or an atomic group, or
+    * one that may match fewer characters than its starts tell, is unsupported, except in the simplified ε-NFA.
     */
   private def validateLookBehindInner(n: IRNode, matching: IRLookBehindMatch): Unit =
     // The engine tries it from each start in turn, which no backward path of the reversed one counts.
     // Its cost at a position is bounded if the inner expression is.
     // An atomic group finds a different first success forward than backward.
     // For example, `(?<=(?>a|ab)c)` succeeds backward after `abc`, but not forward.
-    val unsupported = n.exists:
+    def hasUnsupported: Boolean = n.exists:
       case IRNodeData.Repeat(_, _: IRQuantifier.Unbounded) => true
       case IRNodeData.Atomic(_)                            => true
       case _                                               => false
-    if unsupported && matching != IRLookBehindMatch.Backward then
+    val unsupported = matching match
+      case IRLookBehindMatch.Backward                 => false
+      case IRLookBehindMatch.Forward(_, mayBeShorter) => mayBeShorter || hasUnsupported
+    if unsupported then
       if isSimplified then isUpperBound = false
       else throw new UnsupportedException("look-behind assertion matched forward")
 

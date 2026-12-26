@@ -641,6 +641,54 @@ class IRBuilderSuite extends munit.FunSuite with IRHelper:
       Chars(CharSet.of('B', 'b'))
     )
   error("a(?a){e}(?u)", "", PythonRegex())("ASCII, LOCALE and UNICODE flags are incompatible")
+  // The groups and the references in a fuzzy constraint are the ones of the whole pattern.
+  checkPattern("(?:(a)\\1){e}(b)\\2", "", PythonRegex()): pattern =>
+    val Sequence(Seq(_, IRNode(Capture(index, _, _), _), IRNode(BackReference(indices, _, _), _))) =
+      pattern.node.data: @unchecked
+    assertEquals(index, 2)
+    assertEquals(indices, Seq(2))
+  checkPattern("(a)(?:\\1(?<x>b))(?i){e}(?P=x)", "", PythonRegex()): pattern =>
+    val Sequence(Seq(_, _, IRNode(BackReference(indices, _, _), _))) = pattern.node.data: @unchecked
+    assertEquals(indices, Seq(2))
+  error("(?:\\1){e}", "", PythonRegex())("Reference to non-existent group at 3")
+  for s <- Seq(
+      "(?<n>a)(?:(?P=n)){e}",
+      "((?-1)){e}",
+      "(?|(a)\\1){e}",
+      "(a)(?:(?(1)b)){e}",
+      "(?<é>a)(?:(?(é)b)){e}"
+    )
+  do checkPattern(s, "", PythonRegex())(pattern => assertEquals(pattern.captureCount, 1))
+  error("((?P=n)){e}", "", PythonRegex())("Reference to non-existent named group at 1")
+  error("(?:(?-1)){e}", "", PythonRegex())("Reference to non-existent group at 3")
+  error("(?|a\\1){e}", "", PythonRegex())("Reference to non-existent group at 4")
+  error("(?(1)a){e}", "", PythonRegex())("Reference to non-existent group at 0")
+  error("(?(é)a){e}", "", PythonRegex())("Reference to non-existent named group at 0")
+
+  // python-regex ignores a conditional with empty branches, even on a group that does not exist (checked against regex).
+  for
+    s <- Seq(
+      "(?(1))",
+      "(?(1)|)",
+      "(?(x))",
+      "(?(1)(?i))",
+      "(?(1)(?:|))",
+      "(?(1)(?i:)(?>)*|(?|))",
+      "(?(1)(?=)(?<=))",
+      "(?(1)(?:){e})",
+      "(?(1)(?:)(?i)*)",
+      "(?(1)(?(x))(?(?!)))"
+    )
+    flags <- Seq("", "V1")
+  do check(s, flags, PythonRegex())(Empty)
+  check("(a)(?(1))", "", PythonRegex())(Sequence(Capture(1, None, char('a')), Empty))
+  for s <- Seq("(?(1)){e}", "(?:x(?(x))y){e}") do
+    checkPattern(s, "", PythonRegex())(pattern => assertEquals(pattern.captureCount, 0))
+  for s <- Seq("(?(1)a)", "(?(1)a|b)", "(?(1)|a)", "(?(1)(?!))", "(?(1)a{0})", "(?(1)(?(?!)|a))", "(?(1)(?R))") do
+    error(s, "", PythonRegex())("Reference to non-existent group at 0")
+    error(s, "V1", PythonRegex())("Reference to non-existent group at 0")
+  error("(?(x)a)", "", PythonRegex())("Reference to non-existent named group at 0")
+  error("(?(1))", "", PCRE, Python())("Reference to non-existent group at 0")
 
   // ICU's `\b` skips the characters of `Grapheme_Extend` and `Cf`, and `(?w)` makes it UAX #29's.
   locally:

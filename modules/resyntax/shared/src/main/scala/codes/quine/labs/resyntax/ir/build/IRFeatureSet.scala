@@ -132,6 +132,8 @@ final case class IRFeatureSet(
     buildsBacktrackControlAsUnsupported: Boolean,
     // Boost.Regex, python-regex
     buildsConditionalAsUnsupported: Boolean,
+    // python-regex
+    ignoresEmptyConditional: Boolean,
     // Boost.Regex (with `p`)
     rejectsBacktrackControlInLongestMatch: Boolean,
     // .NET, JavaScript, python-regex: Unrestricted, Boost.Regex: BoostRegex, ICU: ICU, Java: Java, PCRE: PCRE, Perl: Perl, Python: Python, Ruby: Ruby
@@ -594,6 +596,7 @@ object IRFeatureSet:
       acceptEndsAtomic = isPerl,
       buildsBacktrackControlAsUnsupported = isBoostRegex || isPythonRegex,
       buildsConditionalAsUnsupported = isBoostRegex || isPythonRegex,
+      ignoresEmptyConditional = isPythonRegex,
       rejectsBacktrackControlInLongestMatch = isBoostRegex && flagSet.preserve,
       lookBehindRule = dialect match
         case Dialect.DotNet | Dialect.JavaScript | _: Dialect.PythonRegex => IRLookBehindRule.Unrestricted

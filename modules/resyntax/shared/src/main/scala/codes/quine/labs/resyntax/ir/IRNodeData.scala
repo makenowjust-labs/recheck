@@ -135,8 +135,15 @@ object IRLookBehindMatch:
     *
     * It has the starts of the whole body, or of each alternative when the body is a disjunction that the engine splits
     * (PCRE), which are tried in turn.
+    *
+    * With `mayBeShorter`, the body may match fewer characters than the starts tell (e.g. `(?<=(?(1)a{4}))` in PCRE,
+    * whose start is always 4 characters before). The match from an only start need not end at the position then.
     */
-  final case class Forward(starts: Seq[IRLookBehindStartRange]) extends IRLookBehindMatch
+  final case class Forward(starts: Seq[IRLookBehindStartRange], mayBeShorter: Boolean = false)
+      extends IRLookBehindMatch:
+
+    /** Tests whether a match from the starts must end at the position. */
+    def checksEnd(starts: IRLookBehindStartRange): Boolean = !mayBeShorter || starts.min != starts.max
 
 /** IRLookBehindStartRange is the starts of a look-behind matched forward, which the engine tries from `max` characters
   * before the position down to `min` ones, skipping the ones before the input (Java, PCRE, Perl and Python).
