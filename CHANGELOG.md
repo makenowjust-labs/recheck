@@ -12,7 +12,6 @@ New Features:
 - [#1983](https://github.com/makenowjust-labs/recheck/pull/1983) Support atomic groups in the automaton checker ([@makenowjust](https://github.com/makenowjust))
 - [#1987](https://github.com/makenowjust-labs/recheck/pull/1987) Add an upper-bound analysis to the fuzz checker ([@makenowjust](https://github.com/makenowjust))
 - [#1988](https://github.com/makenowjust-labs/recheck/pull/1988) Expand the back-references in the automaton checker ([@makenowjust](https://github.com/makenowjust))
-- [#2005](https://github.com/makenowjust-labs/recheck/pull/2005) Add the calibrate-runtime-attack subcommand, which recommends the runtime-attack timeout ([@makenowjust](https://github.com/makenowjust))
 - [#2007](https://github.com/makenowjust-labs/recheck/pull/2007) Add the parameters of the constants of the fuzz checker and of the memoization ([@makenowjust](https://github.com/makenowjust))
 - [#2008](https://github.com/makenowjust-labs/recheck/pull/2008) Add the alphabetRepresentative and attackStringCharacteristics parameters ([@makenowjust](https://github.com/makenowjust))
 - [#2009](https://github.com/makenowjust-labs/recheck/pull/2009) Look for another attack with the fuzz checker when every attack of the automaton checker is refuted ([@makenowjust](https://github.com/makenowjust))
@@ -28,6 +27,7 @@ Changes:
 - [#2041](https://github.com/makenowjust-labs/recheck/pull/2041) Split the checker of the diagnostics from the one of the parameters ([@makenowjust](https://github.com/makenowjust))
 - [#2042](https://github.com/makenowjust-labs/recheck/pull/2042) Split the common package by role ([@makenowjust](https://github.com/makenowjust))
 - [#2111](https://github.com/makenowjust-labs/recheck/pull/2111) Make the AST a red-green tree that keeps the source ([@makenowjust](https://github.com/makenowjust))
+- [#2005](https://github.com/makenowjust-labs/recheck/pull/2005) Add the calibrate-runtime-attack subcommand, which recommends the runtime-attack timeout; removed in [#2117](https://github.com/makenowjust-labs/recheck/pull/2117) ([@makenowjust](https://github.com/makenowjust))
 
 Fixes:
 
