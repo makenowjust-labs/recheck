@@ -641,6 +641,16 @@ class IRBuilderSuite extends munit.FunSuite with IRHelper:
       Chars(CharSet.of('B', 'b'))
     )
   error("a(?a){e}(?u)", "", PythonRegex())("ASCII, LOCALE and UNICODE flags are incompatible")
+  // The groups and the references in a fuzzy constraint are the ones of the whole pattern.
+  checkPattern("(?:(a)\\1){e}(b)\\2", "", PythonRegex()): pattern =>
+    val Sequence(Seq(_, IRNode(Capture(index, _, _), _), IRNode(BackReference(indices, _, _), _))) =
+      pattern.node.data: @unchecked
+    assertEquals(index, 2)
+    assertEquals(indices, Seq(2))
+  checkPattern("(a)(?:\\1(?<x>b))(?i){e}(?P=x)", "", PythonRegex()): pattern =>
+    val Sequence(Seq(_, _, IRNode(BackReference(indices, _, _), _))) = pattern.node.data: @unchecked
+    assertEquals(indices, Seq(2))
+  error("(?:\\1){e}", "", PythonRegex())("Reference to non-existent group at 3")
 
   // ICU's `\b` skips the characters of `Grapheme_Extend` and `Cf`, and `(?w)` makes it UAX #29's.
   locally:

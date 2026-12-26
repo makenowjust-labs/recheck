@@ -48,7 +48,7 @@ private[build] final class CaptureTable(
   def charFlagsOf(node: SyntaxNode): Option[IRCharFlagSet] = charFlags.get(node)
 
   def siteOf(node: SyntaxNode): ReferenceSite =
-    sites.getOrElse(node, throw new IllegalArgumentException(s"No reference site: $node"))
+    sites.getOrElse(node, sys.error("unreachable"))
 
 /** CaptureAnalyzer numbers the capture groups of a whole pattern, including the groups in unsupported nodes. */
 private[build] final class CaptureAnalyzer(root: SyntaxNode, initial: BuildingContext):
@@ -202,8 +202,7 @@ private[build] final class CaptureAnalyzer(root: SyntaxNode, initial: BuildingCo
       if no.isDefined then scoped(walk(node.child(testNodes + 1)))
     case CommandKind.AbsenceExpression(_, _) | CommandKind.AbsenceStopper(_) =>
       for child <- node.dataChildren do scoped(walk(child))
-    // python-regex applies the inline flags skipped by a fuzzy constraint after it (e.g. `(?i)` of `a(?i){e}`).
-    case CommandKind.Fuzzy(NodeData.Flagged(_, _), _) => node.child(0).dataChildren.tail.foreach(walk)
+    case CommandKind.Fuzzy(_, _) => walk(node.child(0))
     case _: CommandKind.PBackReference | _: CommandKind.IndexedCall | _: CommandKind.RelativeCall |
         _: CommandKind.NamedCall | _: CommandKind.PNamedCall =>
       markSite(node)
