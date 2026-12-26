@@ -172,7 +172,7 @@ private[build] final class IRCharResolver(
           lits += Lit(escapeValue(style, value, flags), Some(style), flags, loc)
         // A part has only the atoms of the nodes that `isLiteral` accepts.
         // $COVERAGE-OFF$
-        case data => throw new IllegalArgumentException(s"Not a literal: $data")
+        case _ => sys.error("unreachable")
       // $COVERAGE-ON$
     val merged =
       if readsByteEscapesAsUTF8 then mergeRubyBytes(lits.toIndexedSeq)
@@ -388,7 +388,7 @@ private[build] final class IRCharResolver(
       else if featureSet.hasNativeString || featureSet.allowsWideEscapeInByteMode then Seq.empty
       // The parsers of the other dialects reject a code point above `0xFF` in byte mode.
       // $COVERAGE-OFF$
-      else throw new IllegalArgumentException(s"Character value is too large in byte mode: ${lit.value}")
+      else sys.error("unreachable")
     // $COVERAGE-ON$
 
   // ---------------------------------------------------------------------------------------------------------------
@@ -594,7 +594,7 @@ private[build] final class IRCharResolver(
   ): ClassSet =
     // Python's parser rejects `\p`.
     // $COVERAGE-OFF$
-    val kind = featureSet.propertyLookupKind.getOrElse(throw new IllegalArgumentException("No Unicode property"))
+    val kind = featureSet.propertyLookupKind.getOrElse(sys.error("unreachable"))
     // $COVERAGE-ON$
     IRPropertyLookup.lookup(kind, name, value, flags, mode) match
       case PropertyResult.Unknown              => throw new IRBuildingException("Unknown Unicode property name", loc)
@@ -926,8 +926,7 @@ private[build] final class IRCharResolver(
       Lit(escapeValue(style, v, flags), Some(style), flags, loc)
     // Only Boost.Regex has it, whose values are read by `valueUnits`.
     // $COVERAGE-OFF$
-    case ClassItemData.ClassBackslashValue(kind: BackslashKind.ControlBytes) =>
-      throw new IllegalArgumentException(s"Not a character: $kind")
+    case ClassItemData.ClassBackslashValue(_: BackslashKind.ControlBytes) => sys.error("unreachable")
     // $COVERAGE-ON$
 
   private def valueUnits(value: ClassItemData.ClassValue, flags: IRCharFlagSet, loc: SourceLocation): Seq[UChar] =

@@ -12,21 +12,21 @@ extension (node: SyntaxNode)
   private[build] def data: NodeData = node.green match
     case data: NodeData => data
     // $COVERAGE-OFF$
-    case green => throw new IllegalArgumentException(s"Not a pattern node: $green")
+    case _ => sys.error("unreachable")
     // $COVERAGE-ON$
 
   /** The class item of the node. */
   private[build] def item: ClassItemData = node.green match
     case item: ClassItemData => item
     // $COVERAGE-OFF$
-    case green => throw new IllegalArgumentException(s"Not a class item: $green")
+    case _ => sys.error("unreachable")
     // $COVERAGE-ON$
 
   /** The item of Perl's extended class of the node. */
   private[build] def extendedItem: ExtendedClassItem = node.green match
     case item: ExtendedClassItem => item
     // $COVERAGE-OFF$
-    case green => throw new IllegalArgumentException(s"Not an item of an extended class: $green")
+    case _ => sys.error("unreachable")
     // $COVERAGE-ON$
 
   /** The child pattern nodes of the node, including the ones in commands and the ones interpolated in Perl's extended
