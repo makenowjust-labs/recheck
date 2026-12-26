@@ -234,8 +234,8 @@ private[vm] class Interpreter(program: Program, input: UString, options: Options
       val c = currentCode
       c >= 0 && f(c)
 
-    /** Opens a capture of the index at the current position. */
-    def capOpen(index: Int): Unit =
+    /** Opens a capture of the index at the position. */
+    def capOpen(index: Int, pos: Int): Unit =
       opens = opens.updated(index, pos)
 
     /** Closes a capture of the index, which spans from the current position to the position where it opens. */
@@ -377,6 +377,9 @@ private[vm] class Interpreter(program: Program, input: UString, options: Options
   /** The position that `\G` matches at. */
   private var searchBegin: Int = 0
 
+  /** The position where the current match is tried, which `match_reset` takes. */
+  private var attemptBegin: Int = 0
+
   /** The position where a match must not end, since a match ending there is empty after an empty match, or `-1`. */
   private var rejectedEnd: Int = -1
 
@@ -445,8 +448,8 @@ private[vm] class Interpreter(program: Program, input: UString, options: Options
         matches.addOne((captures(0), end))
         searchBegin = end
         rejectedEnd = -1
-        // A match with `\K` in a look-behind is not empty, but it does not advance. A match emptied by `\K` advances, and
-        // `Stop` goes on after it.
+        // A match with `\K` in a look-behind may be not empty without advancing (Boost.Regex and python-regex). A match
+        // emptied by `\K` advances, and `Stop` goes on after it.
         val isEmpty = pos == end || captures(0) == end && matchLoop != IRMatchLoop.Stop
         if !isEmpty then runMatchLoop(matchLoop, main, end, Some(captures))
         else
@@ -836,7 +839,11 @@ private[vm] class Interpreter(program: Program, input: UString, options: Options
         countReads(frame, read, read.kind, n, n == read.n)
         n == read.n
       case Inst.CapOpen(index) =>
-        frame.capOpen(index)
+        if index == 0 then attemptBegin = frame.pos
+        frame.capOpen(index, frame.pos)
+        true
+      case Inst.MatchReset =>
+        frame.capOpen(0, Math.max(frame.pos, attemptBegin))
         true
       case Inst.CapBegin(index) =>
         frame.capBegin(index)

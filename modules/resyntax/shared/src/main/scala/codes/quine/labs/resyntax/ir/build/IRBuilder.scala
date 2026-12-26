@@ -93,7 +93,8 @@ object IRBuilder:
         keptOnBacktracking = featureSet.keepsCapturesOnBacktracking,
         heldAfterAtomicMatch = featureSet.holdsCapturesAfterAtomicMatch,
         restoredByNegativeCondition = featureSet.restoresCapturesByNegativeCondition,
-        unsetWhileOpen = featureSet.unsetsCapturesWhileOpen
+        unsetWhileOpen = featureSet.unsetsCapturesWhileOpen,
+        startsFromAttempt = featureSet.startsMatchFromAttempt
       ),
       IREmptyIterationSemantics(
         featureSet.unboundedEmptyIteration,

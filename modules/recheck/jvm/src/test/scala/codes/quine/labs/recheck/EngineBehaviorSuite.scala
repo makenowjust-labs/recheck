@@ -2317,7 +2317,17 @@ class EngineBehaviorSuite extends munit.FunSuite with RuntimeHelper:
 
   // Checked with Ruby.
   runtimeTest("Ruby: the usages", "ruby"):
-    val all = usageCases ++ searchBeginCases ++ resetMatchStartCases
+    // `\K` in a look-behind does not start the match before the position where it is tried.
+    val lookAroundCases = Seq(
+      ("(?<=\\Ka)", "aab"),
+      ("(?<=\\Ka)b?", "aab"),
+      ("(?<=\\Ka)|b", "abab"),
+      ("(?<=\\Ka)a|a", "aaaa"),
+      ("b(?<=\\Kab)|a", "abab"),
+      ("ab\\K(?<=\\Kb)", "abab"),
+      ("(?=a\\K)", "aab")
+    )
+    val all = usageCases ++ searchBeginCases ++ resetMatchStartCases ++ lookAroundCases
     val pairs = usageLiterals(AttackPatternStyle.Ruby(bytes = false), all)
     val script =
       s"""|require 'strscan'

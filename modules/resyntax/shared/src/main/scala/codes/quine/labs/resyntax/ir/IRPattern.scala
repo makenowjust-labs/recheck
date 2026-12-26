@@ -473,7 +473,11 @@ final case class IRCaptureSemantics(
       *
       * Otherwise, they see the value of the capture before it opens.
       */
-    unsetWhileOpen: Boolean
+    unsetWhileOpen: Boolean,
+    /** Whether `\K` in a look-behind before the position where the match is tried sets the start of the match to that
+      * position (Ruby).
+      */
+    startsFromAttempt: Boolean
 )
 
 /** IREmptyIterationSemantics is how repetitions handle an iteration matching the empty string, which differs among

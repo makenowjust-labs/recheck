@@ -273,6 +273,13 @@ object Inst:
 
     override def toString: String = s"cap_open $index"
 
+  /** `match_reset`: Saves current position as the position where the capture `0` opens, or the one where the match is
+    * tried if current position is before it.
+    */
+  case object MatchReset extends NonTerminator:
+
+    override def toString: String = "match_reset"
+
   /** `cap_begin`: Closes a capture `index` matched backward, which spans from current position to the position where it
     * opens.
     */

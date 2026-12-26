@@ -364,7 +364,8 @@ private[vm] class ProgramBuilder(
       case IRNodeData.NonAtomicLookBehind(child, m) => buildLookBehind(m)(buildNonAtomicLookAround(child, _))
       case IRNodeData.Conditional(cond, yes, no)    => buildConditional(cond, yes, no)
       // `\K` sets the start of the whole match, which is the capture `0`.
-      case IRNodeData.ResetMatchStart        => emitInst(Inst.CapOpen(0))
+      case IRNodeData.ResetMatchStart =>
+        emitInst(if pattern.captures.startsFromAttempt then Inst.MatchReset else Inst.CapOpen(0))
       case IRNodeData.BacktrackControl(verb) => buildBacktrackControl(verb)
       case IRNodeData.Chars(set)             => emitRead(readKind(set), node.loc.toOption)
       case IRNodeData.Strings(set)           =>

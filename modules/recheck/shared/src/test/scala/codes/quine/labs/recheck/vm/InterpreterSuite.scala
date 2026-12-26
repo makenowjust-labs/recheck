@@ -729,6 +729,11 @@ class InterpreterSuite extends munit.FunSuite:
     check("a(?=b\\K)", "ab", Ruby())(Seq(g(1, 1)))
     check("(?=abc\\K)ab", "abc", Ruby())(Seq(g(2, 2)))
     check("(?:a(?=b\\K)|x)b", "abc", Ruby())(Seq(g(2, 2)))
+    // Ruby does not start the match before the position where it is tried.
+    check("(?<=\\Ka)b", "ab", Ruby())(Seq(g(1, 2)))
+    check("b(?<=\\Kab)", "ab", Ruby())(Seq(g(1, 2)))
+    check("ab\\K(?<=\\Kb)", "ab", Ruby())(Seq(g(1, 2)))
+    check("(?<=\\Ka)b", "ab", PythonRegex(), BoostRegex())(Seq(g(0, 2)))
 
   test("Interpreter.run: \\G"):
     // `\G` matches only at the start of the search, not at a later starting position.
@@ -1081,8 +1086,10 @@ class InterpreterSuite extends munit.FunSuite:
     checkMatches("(?=a\\K)", "aab", ruby)((0, 0), (1, 1))
     checkMatches("(?=a\\K)a", "aab", ruby)((1, 1))
     checkMatches("a(?<=\\Ka)", "aab", ruby)((0, 1), (1, 2))
-    // The match does not advance, though it is not empty, where Ruby repeats the same match forever.
-    checkMatches("(?<=\\Ka)", "aab", ruby)((0, 1), (0, 1), (1, 2))
+    checkMatches("(?<=\\Ka)", "aab", ruby)((1, 1), (2, 2))
+    checkMatches("(?<=\\Ka)a", "aaaa", ruby)((1, 2), (2, 3), (3, 4))
+    // The match does not advance, though it is not empty, where python-regex repeats the same match forever.
+    checkMatches("(?<=\\Ka)", "aab", PythonRegex(usage = Python.Usage.MatchLoop))((0, 1), (0, 1), (1, 2), (1, 2))
     // The longest match of each search.
     checkMatches("a|ab", "abab", PythonRegex(usage = Python.Usage.MatchLoop), "p")((0, 2), (2, 4))
     // A longest match rejects the empty one, too.

@@ -118,6 +118,8 @@ final case class IRFeatureSet(
     restoresCapturesByNegativeCondition: Boolean,
     // Ruby
     unsetsCapturesWhileOpen: Boolean,
+    // Ruby
+    startsMatchFromAttempt: Boolean,
     // JavaScript: Reject, Boost.Regex, Java, python-regex: ExitAll, Python, Ruby: ExitOptional, the others: ExitFromMin
     unboundedEmptyIteration: IREmptyIteration,
     // JavaScript: Reject, Boost.Regex, Java, python-regex: ExitAll, ICU, PCRE: Ignore, Python, Ruby: ExitOptional, .NET, Perl: ExitFromMin
@@ -584,6 +586,7 @@ object IRFeatureSet:
       holdsCapturesAfterAtomicMatch = isJava,
       restoresCapturesByNegativeCondition = isDotNet,
       unsetsCapturesWhileOpen = isRuby,
+      startsMatchFromAttempt = isRuby,
       unboundedEmptyIteration =
         if isJavaScript then IREmptyIteration.Reject
         // Boost.Regex ends a repetition after an empty iteration, as `check_null_repeat` sets the count to the maximum.
