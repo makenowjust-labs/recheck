@@ -90,6 +90,7 @@ Misc:
 - [#2047](https://github.com/makenowjust-labs/recheck/pull/2047) Put the arguments carrying the parameters last in the order of the schema ([@makenowjust](https://github.com/makenowjust))
 - [#2110](https://github.com/makenowjust-labs/recheck/pull/2110) Fix the stalls of sbt and the test timeout on CI ([@makenowjust](https://github.com/makenowjust))
 - [#2116](https://github.com/makenowjust-labs/recheck/pull/2116) Fix the flaky test of Interpreter.runWithTimeout ([@makenowjust](https://github.com/makenowjust))
+- [#2121](https://github.com/makenowjust-labs/recheck/pull/2121) Update Ruby to 4.1.0 ([@makenowjust](https://github.com/makenowjust))
 
 # 4.6.2 (2026-10-26)
 
