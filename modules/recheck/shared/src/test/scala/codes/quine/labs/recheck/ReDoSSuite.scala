@@ -376,7 +376,10 @@ class ReDoSSuite extends munit.FunSuite with SnapshotHelper:
       check("^(a|a)*(?R)?$", PCRE()),
       // Perl starts the next search before the last match, and takes quadratic time.
       check("a|.\\G(?:b*c|b)", Perl(), "g"),
-      check("a|.\\Gb", Perl(), "g")
+      check("a|.\\Gb", Perl(), "g"),
+      // python-regex and Boost.Regex repeat the same match forever.
+      check("(?<=\\Ka)", PythonRegex(usage = Python.Usage.MatchLoop)),
+      check("(?=a\\K)", BoostRegex(usage = BoostRegex.Usage.MatchLoop))
     )
 
   testDiagnostics("ReDoS.check: invalid patterns"):

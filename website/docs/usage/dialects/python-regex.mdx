@@ -103,6 +103,7 @@ The following constructs are not supported, and they are reported as `unsupporte
 - The backtracking control verbs `(*PRUNE)` and `(*SKIP)`.
 - The flag `r` (`REVERSE`), and `w` (`WORD`) with `\b`, `\B`, `\m`, `\M`, `.`, `^` or `$`.
 - `\N{...}` (e.g. `\N{EM DASH}`), as in the other dialects having it.
+- `\K` in a look-around (e.g. `(?<=\Ka)`) with the usage `match-loop`, since `regex` may repeat the same match forever for it.
 
 ## Approximations
 

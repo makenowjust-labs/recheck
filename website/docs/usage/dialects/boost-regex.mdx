@@ -111,6 +111,7 @@ The following constructs are not supported, and they are reported as `unsupporte
 - The backtracking control verbs other than `(*FAIL)` and `(*F)` (e.g. `(*PRUNE)` and `(*ACCEPT)`).
 - The constructs depending on the collation of the locale: a range of a class with `c`, the collating elements (e.g. `[[.space.]]`) and the equivalence classes (e.g. `[[=a=]]`).
 - `\N{...}` (e.g. `\N{newline}`), which is a collating element.
+- `\K` in a look-around (e.g. `(?<=\Ka)`) with the usage `match-loop`, since Boost.Regex may repeat the same match forever for it.
 
 ## Approximations
 

@@ -428,6 +428,23 @@ class IRBuilderSuite extends munit.FunSuite with IRHelper:
     Repeat(Disjunction(Assert(IRAssertKind.SearchBegin), char('a')), Unbounded(1, Greedy))
   )
   check("\\K", "", PCRE(), Perl(), Ruby())(ResetMatchStart)
+  // Boost.Regex and python-regex repeat the same match forever for `\K` in a look-around.
+  for source <- Seq("(?<=\\Ka)", "(?=a\\K)", "(?<!\\Ka)b", "(?!a\\K)b", "a|(?:(?=(?>a\\K))b)*", "(?(?=a\\K)a|b)") do
+    check(source, "", BoostRegex(usage = BoostRegex.Usage.MatchLoop), PythonRegex(usage = Python.Usage.MatchLoop))(
+      Unsupported(ExpectedNodes.Backslash(BackslashKind.Assert(AssertKind.Cut)))
+    )
+  check("a\\K", "", BoostRegex(usage = BoostRegex.Usage.MatchLoop), PythonRegex(usage = Python.Usage.MatchLoop))(
+    Sequence(char('a'), ResetMatchStart)
+  )
+  check(
+    "(?=a\\K)",
+    "",
+    BoostRegex(),
+    BoostRegex(usage = BoostRegex.Usage.PrefixMatchLoop),
+    PythonRegex(),
+    PythonRegex(usage = Python.Usage.PrefixMatchLoop),
+    Ruby(usage = Ruby.Usage.MatchLoop)
+  )(LookAhead(false, Sequence(char('a'), ResetMatchStart)))
 
   // Back-reference
   /** Returns a back-reference to the capture `1` at the flags, where Perl's `/d` is `/u` under Unicode rules. */

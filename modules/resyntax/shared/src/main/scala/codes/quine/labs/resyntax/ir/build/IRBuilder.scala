@@ -76,11 +76,16 @@ object IRBuilder:
         charWidth(table, chars, featureSet.lookBehindRule, mode, perlUTF8Pattern),
         node => table.charFlagsOf(node).flatMap(chars.rubyClassWidths(node, _))
       )
-    val backReferences = new SemanticAnalyzer(table, resolver, lookBehindAnalyzer, featureSet).analyze(node)
+    val semanticAnalyzer = new SemanticAnalyzer(table, resolver, lookBehindAnalyzer, featureSet)
+    val backReferences = semanticAnalyzer.analyze(node)
     val builder = new IRBuilder(context, table, backReferences, chars, lookBehindAnalyzer, hasCall(node))
     val root = unsupportedGlobalFlag(node, globalFlagSet, featureSet).getOrElse:
       val ir = builder.build(node)
-      if featureSet.startsBeforeSticky then unsupportedSticky(node, ir).getOrElse(ir) else ir
+      if featureSet.startsBeforeSticky then unsupportedSticky(node, ir).getOrElse(ir)
+      // The engines may repeat the same match forever, since `\K` makes it not empty without advancing.
+      else if featureSet.repeatsMatchByCutInLookAround then
+        semanticAnalyzer.cutInLookAround.fold(ir)(cut => IRNode(IRNodeData.Unsupported(cut.data), cut.loc))
+      else ir
     IRPattern(
       // A full match is the match of `\A(?:P)\z`, whose `\A` is `anchored`.
       if featureSet.endAnchored then

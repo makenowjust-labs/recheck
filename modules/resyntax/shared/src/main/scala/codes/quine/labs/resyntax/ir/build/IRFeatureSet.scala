@@ -213,6 +213,8 @@ final case class IRFeatureSet(
     matchLoop: Option[IRMatchLoop],
     // Perl (with `g`)
     startsBeforeSticky: Boolean,
+    // Boost.Regex, python-regex (with the usage `MatchLoop`)
+    repeatsMatchByCutInLookAround: Boolean,
     // Boost.Regex (with `p`), python-regex (with `p`)
     longestMatch: Boolean,
     // Boost.Regex (with `E`): Anywhere, Boost.Regex (with `I`): AtStart, PCRE (with `(*NOTEMPTY)`): Anywhere, PCRE (with `(*NOTEMPTY_ATSTART)`): AtStart, the others: Never
@@ -705,6 +707,7 @@ object IRFeatureSet:
           else Some(IRMatchLoop.Advance(movesSearchStart = isJavaScript || isRuby))
         case UsageKind.Match | UsageKind.PrefixMatch | UsageKind.FullMatch => None,
       startsBeforeSticky = isPerl && flagSet.global,
+      repeatsMatchByCutInLookAround = (isBoostRegex || isPythonRegex) && usageKind == UsageKind.MatchLoop,
       longestMatch = (isBoostRegex || isPythonRegex) && flagSet.preserve,
       notEmpty =
         if isBoostRegex && flagSet.notEmpty || isPCRE && startOptions.contains("NOTEMPTY") then IRNotEmpty.Anywhere

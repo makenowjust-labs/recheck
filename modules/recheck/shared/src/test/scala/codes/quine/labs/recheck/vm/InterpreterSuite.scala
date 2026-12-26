@@ -1088,8 +1088,6 @@ class InterpreterSuite extends munit.FunSuite:
     checkMatches("a(?<=\\Ka)", "aab", ruby)((0, 1), (1, 2))
     checkMatches("(?<=\\Ka)", "aab", ruby)((1, 1), (2, 2))
     checkMatches("(?<=\\Ka)a", "aaaa", ruby)((1, 2), (2, 3), (3, 4))
-    // The match does not advance, though it is not empty, where python-regex repeats the same match forever.
-    checkMatches("(?<=\\Ka)", "aab", PythonRegex(usage = Python.Usage.MatchLoop))((0, 1), (0, 1), (1, 2), (1, 2))
     // The longest match of each search.
     checkMatches("a|ab", "abab", PythonRegex(usage = Python.Usage.MatchLoop), "p")((0, 2), (2, 4))
     // A longest match rejects the empty one, too.

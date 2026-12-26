@@ -448,8 +448,7 @@ private[vm] class Interpreter(program: Program, input: UString, options: Options
         matches.addOne((captures(0), end))
         searchBegin = end
         rejectedEnd = -1
-        // A match with `\K` in a look-behind may be not empty without advancing (Boost.Regex and python-regex). A match
-        // emptied by `\K` advances, and `Stop` goes on after it.
+        // A match emptied by `\K` advances, and `Stop` goes on after it.
         val isEmpty = pos == end || captures(0) == end && matchLoop != IRMatchLoop.Stop
         if !isEmpty then runMatchLoop(matchLoop, main, end, Some(captures))
         else
