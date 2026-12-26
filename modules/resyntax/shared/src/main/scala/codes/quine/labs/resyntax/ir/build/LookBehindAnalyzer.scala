@@ -99,7 +99,8 @@ private[build] final class LookBehindAnalyzer(
         // If the length of an alternative varies, all of them share the minimum (e.g. the starts of `ab` in
         // `(?<=ab|c?)` are from 2 characters before to 0).
         val isFixed = widths.forall(w => w.min == w.max)
-        val starts = if isFixed then widths else widths.map(_.copy(min = widths.map(_.min).min))
+        val min = widths.map(_.min).min
+        val starts = if isFixed then widths else widths.map(_.copy(min = min))
         IRLookBehindMatch.Forward(starts.map(toStartRange), widths.exists(_.mayBeShorter))
       // Perl tries the starts from the minimum length to `(*ACCEPT)` too.
       case IRLookBehindRule.Perl =>
