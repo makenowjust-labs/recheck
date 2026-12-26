@@ -14,13 +14,20 @@ Describes how `recheck` checks a regular expression of the `java` dialect.
 
 ## Settings
 
-The `java` dialect has no settings.
+- `usage` is how the program uses the pattern (see [Usage of the Pattern](../dialects.mdx#usage-of-the-pattern)), one of the following.
+
+| `usage`           | API                                                    |
+| ----------------- | ------------------------------------------------------ |
+| `match` (default) | `Matcher#find`                                         |
+| `prefix-match`    | `Matcher#lookingAt`                                    |
+| `full-match`      | `Matcher#matches`, `String#matches`, `Pattern.matches` |
 
 <Tabs>
 <TabItem value="cli" label="CLI">
 
 ```console
 $ recheck --dialect=java '/^(a|a)*$/'
+$ recheck --dialect=java --usage=full-match '/(a|a)*/'
 ```
 
 </TabItem>
@@ -30,6 +37,7 @@ $ recheck --dialect=java '/^(a|a)*$/'
 import { check } from "recheck";
 
 await check("^(a|a)*$", "", { dialect: "java" });
+await check("(a|a)*", "", { dialect: { name: "java", usage: "full-match" } });
 ```
 
 </TabItem>
@@ -40,7 +48,8 @@ import codes.quine.labs.recheck.ReDoS
 import codes.quine.labs.recheck.parameters.Parameters
 import codes.quine.labs.resyntax.dialect.Dialect
 
-ReDoS.check("^(a|a)*$", "", Parameters(dialect = Dialect.Java))
+ReDoS.check("^(a|a)*$", "", Parameters(dialect = Dialect.Java()))
+ReDoS.check("(a|a)*", "", Parameters(dialect = Dialect.Java(Dialect.Java.Usage.FullMatch)))
 ```
 
 </TabItem>
@@ -94,7 +103,7 @@ The `Pattern` flag `LITERAL` has no flag letter, so it cannot be given (`Pattern
 ## Runtime-Attack Verification
 
 - Command: `java -m jdk.compiler/com.sun.tools.javac.Main --release 17 -d <dir> <file>.java` once, and then `java -cp <dir> <class>`.
-- Matching: `Matcher#find`.
+- Matching: `Matcher#find`, `Matcher#lookingAt` or `Matcher#matches`, as `usage` tells.
 - Engine limits: none.
 - Engine errors: `StackOverflowError`, `OutOfMemoryError`.
 

@@ -95,7 +95,7 @@ class IRPatternSuite extends munit.FunSuite:
     "." -> false
   )
 
-  check("IRPattern#existsLineAssertionInMiddle", dialect = Dialect.Java)(_.existsLineAssertionInMiddle)(
+  check("IRPattern#existsLineAssertionInMiddle", dialect = Dialect.Java())(_.existsLineAssertionInMiddle)(
     "(?>^a)" -> false,
     "a(?>^)" -> true,
     "a\\Z" -> false,
@@ -153,7 +153,7 @@ class IRPatternSuite extends munit.FunSuite:
     "." -> false
   )
 
-  check("IRPattern#everyEndPointIsLineEnd", dialect = Dialect.Java)(_.everyEndPointIsLineEnd)(
+  check("IRPattern#everyEndPointIsLineEnd", dialect = Dialect.Java())(_.everyEndPointIsLineEnd)(
     "(?>a$)" -> true,
     "(?>a)" -> false
   )
@@ -235,7 +235,7 @@ class IRPatternSuite extends munit.FunSuite:
     "(?<*.)" -> 2
   )
 
-  check("IRPattern#size", dialect = Dialect.Java)(_.size)(
+  check("IRPattern#size", dialect = Dialect.Java())(_.size)(
     "(?>..)" -> 2,
     ".*+" -> 2,
     ".{1,}+" -> 2,
@@ -405,7 +405,7 @@ class IRPatternSuite extends munit.FunSuite:
   test("IRPattern#assertionLineTerminators"):
     assertEquals(parse("^a$|\\b", "m").assertionLineTerminators, Seq(LineTerminatorSet.JavaScript))
     assertEquals(parse("^a$", "").assertionLineTerminators, Seq.empty)
-    assertEquals(parse("(?m:^)a$", "", Dialect.Java).assertionLineTerminators, Seq(LineTerminatorSet.Java))
+    assertEquals(parse("(?m:^)a$", "", Dialect.Java()).assertionLineTerminators, Seq(LineTerminatorSet.Java))
 
   check("IRPattern#parts")(_.parts)(
     "xyz.0" -> Set(UnitMode.UTF16.decode("xyz")),
@@ -454,7 +454,7 @@ class IRPatternSuite extends munit.FunSuite:
   )
 
   // A look-behind of Java is matched forward.
-  check("IRPattern#readStartLocations", "", Dialect.Java)(_.readStartLocations(1))(
+  check("IRPattern#readStartLocations", "", Dialect.Java())(_.readStartLocations(1))(
     "(?<=xyz)" -> Set(SourceLocation(4, 5))
   )
 

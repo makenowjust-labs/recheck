@@ -15,6 +15,13 @@ Describes how `recheck` checks a regular expression of the `python-regex` dialec
 ## Settings
 
 - `type` is the string type of the pattern and its input, `str` (default) or `bytes`.
+- `usage` is how the program uses the pattern (see [Usage of the Pattern](../dialects.mdx#usage-of-the-pattern)), one of the following.
+
+| `usage`           | API         |
+| ----------------- | ----------- |
+| `match` (default) | `search`    |
+| `prefix-match`    | `match`     |
+| `full-match`      | `fullmatch` |
 
 <Tabs>
 <TabItem value="cli" label="CLI">
@@ -22,6 +29,7 @@ Describes how `recheck` checks a regular expression of the `python-regex` dialec
 ```console
 $ recheck --dialect=python-regex '/^(a|a)*$/'
 $ recheck --dialect=python-regex --python-regex-type=bytes '/^(a|a)*$/'
+$ recheck --dialect=python-regex --usage=full-match '/(a|a)*/'
 ```
 
 </TabItem>
@@ -33,6 +41,9 @@ import { check } from "recheck";
 await check("^(a|a)*$", "", { dialect: "python-regex" });
 await check("^(a|a)*$", "", {
   dialect: { name: "python-regex", type: "bytes" },
+});
+await check("(a|a)*", "", {
+  dialect: { name: "python-regex", usage: "full-match" },
 });
 ```
 
@@ -46,6 +57,7 @@ import codes.quine.labs.resyntax.dialect.Dialect
 
 ReDoS.check("^(a|a)*$", "", Parameters(dialect = Dialect.PythonRegex()))
 ReDoS.check("^(a|a)*$", "", Parameters(dialect = Dialect.PythonRegex(Dialect.Python.Type.Bytes)))
+ReDoS.check("(a|a)*", "", Parameters(dialect = Dialect.PythonRegex(usage = Dialect.Python.Usage.FullMatch)))
 ```
 
 </TabItem>
@@ -117,7 +129,7 @@ The following constructs are not supported, and they are reported as `unsupporte
 ## Runtime-Attack Verification
 
 - Command: `python3 -I -`, with the `regex` package installed.
-- Matching: `search` of a compiled pattern.
+- Matching: `search`, `match` or `fullmatch` of a compiled pattern, as `usage` tells.
 - Engine limits: none.
 - Engine errors: `RecursionError`, `MemoryError`.
 

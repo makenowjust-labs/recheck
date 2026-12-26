@@ -5,7 +5,7 @@ Complexity: linear
 Checker   : automaton
 ---
 Input     : /^(?:[\uD800-\uDBFF][\uDC00-\uDFFF]|[\uD800-\uDBFF]|[\uDC00-\uDFFF])*$/
-Dialect   : java
+Dialect   : java (usage: match)
 Status    : safe
 Complexity: linear
 Checker   : automaton
@@ -20,7 +20,7 @@ Upper bound:
 - Complexity: linear
 ---
 Input     : /^(?:[\uD800-\uDBFF][\uDC00-\uDFFF]|[\uD800-\uDBFF]|[\uDC00-\uDFFF])*$/
-Dialect   : java
+Dialect   : java (usage: match)
 Status    : safe
 Complexity: safe
 Checker   : fuzz
@@ -37,7 +37,7 @@ Hotspot       : /^(?:<hot>[\uD800-\uDBFF][\uDC00-\uDFFF]</>|<hot>[\uD800-\uDBFF]
 Checker       : automaton
 ---
 Input         : /^(?:[\uD800-\uDBFF][\uDC00-\uDFFF]|[\uD800-\uDBFF]|[\uDC00-\uDFFF])*$/
-Dialect       : python (type: str)
+Dialect       : python (type: str, usage: match)
 Status        : vulnerable
 Complexity    : exponential
 Attack string : '\ud800' + '\udc00\ud800\udc00\ud800' * 29 + 'あ'
@@ -51,7 +51,7 @@ Complexity: linear
 Checker   : automaton
 ---
 Input     : /^(?:\uD800|\uD800)*(?:[^\uDC00-\uDFFF]|$)/
-Dialect   : java
+Dialect   : java (usage: match)
 Status    : safe
 Complexity: linear
 Checker   : automaton
@@ -63,7 +63,7 @@ Complexity: constant
 Checker   : automaton
 ---
 Input         : /^(?:\uD800[\uD800-\uDFFF]\uDFFF|\uD800[\uD800-\uDFFF]\uDFFF)*$/
-Dialect       : python (type: str)
+Dialect       : python (type: str, usage: match)
 Status        : vulnerable
 Complexity    : exponential
 Attack string : '\ud800\udfff' + '\udfff\ud800\ud801\udfff\ud800\ud801' * 28 + 'あ'
@@ -79,7 +79,7 @@ Hotspot       : /^(?:<hot>[\uD800-\uFFFF]</>|<hot>[\uD800-\uFFFF]</>)*$/u
 Checker       : automaton
 ---
 Input         : /^(?:[\uD800-\uFFFF]|[\uD800-\uFFFF])*$/
-Dialect       : java
+Dialect       : java (usage: match)
 Status        : vulnerable
 Complexity    : exponential
 Attack string : "０".repeat(31) + "あ"
@@ -87,7 +87,7 @@ Hotspot       : /^(?:<hot>[\uD800-\uFFFF]</>|<hot>[\uD800-\uFFFF]</>)*$/
 Checker       : automaton
 ---
 Input         : /\A(?:[^\u0000-\u{D7FF}]|[^\u0000-\u{D7FF}])*\z/
-Dialect       : ruby (encoding: UTF-8)
+Dialect       : ruby (encoding: UTF-8, usage: match)
 Status        : vulnerable
 Complexity    : exponential
 Attack string : "０" * 31 + "あ"
@@ -103,7 +103,7 @@ Hotspot       : /^(?:<hot>[^\x00-\x{D7FF}]</>|<hot>[^\x00-\x{D7FF}]</>)*$/u
 Checker       : automaton
 ---
 Input     : /\A(?:\p{Cs}|\p{Cs})*\z/
-Dialect   : ruby (encoding: UTF-8)
+Dialect   : ruby (encoding: UTF-8, usage: match)
 Status    : safe
 Complexity: safe
 Checker   : automaton

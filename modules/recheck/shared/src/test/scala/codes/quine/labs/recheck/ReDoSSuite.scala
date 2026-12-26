@@ -64,24 +64,55 @@ class ReDoSSuite extends munit.FunSuite with SnapshotHelper:
       // Python doubles its time for each `a` of `'a'.repeat(N) + '!'`.
       check("^(a|a)*$", Python()),
       // Java and Ruby (memoization) are fast on these patterns.
-      check("^(?:a|a)*$", Java),
+      check("^(?:a|a)*$", Java()),
       check("\\A(?:a|a)*\\z", Ruby()),
       // Ruby's `^` and `$` are line assertions, which the automaton handles with text assertions together.
       check("^(a|a)*$", Ruby()),
       check("\\A(?:a|a)*$", Ruby()),
       // `$` in the middle, different line terminators and different word sets are also of the automaton.
       check("^(?:a|a)*$\\n", Python()),
-      check("(?m)^(?:a|a)*(?d:$)", Java),
+      check("(?m)^(?:a|a)*(?d:$)", Java()),
       check("\\b(?:a|a)*(?a:\\b)", Python()),
       // Java's `\B` holds between `a` and a non-spacing mark, which is a word character after a letter, and `\b` does
       // not.
-      check("^a(?:\u0301|\\B\u0301)*$", Java),
-      check("^a(?:\u0301|\\b\u0301)*$", Java),
+      check("^a(?:\u0301|\\B\u0301)*$", Java()),
+      check("^a(?:\u0301|\\b\u0301)*$", Java()),
       // PCRE without `u` reads bytes; PCRE2 without JIT doubles its time for each `é`.
       check("^(?:é|é)*$", PCRE),
       check("^(?:é|é)*$", PCRE, "u"),
       // PCRE2's `.` with `(*CRLF)` fails only at `\r` before `\n`, as on `'a'.repeat(n) + '\r\nx'`.
       check("(*CRLF)^(?:a|.)*$", PCRE)
+    )
+
+  testDiagnostics("ReDoS.check: usages"):
+    Seq(
+      // A full match backtracks every split of the `a`s to reach the end, but a search and a prefix match do not.
+      check("(a|a)*", Python()),
+      check("(a|a)*", Python(usage = Python.Usage.PrefixMatch)),
+      check("(a|a)*", BoostRegex()),
+      check("(a|a)*", Java(Java.Usage.FullMatch)),
+      check("(a|a)*", Python(usage = Python.Usage.FullMatch)),
+      check("(a|a)*", PythonRegex(usage = Python.Usage.FullMatch)),
+      check("(a|a)*", ICU(ICU.Usage.FullMatch)),
+      check("(a|a)*", BoostRegex(usage = BoostRegex.Usage.FullMatch)),
+      // A prefix match tries only the start of the input, which a search retries from each position.
+      check("a*b", Python()),
+      check("a*b", Ruby()),
+      check("a*b", BoostRegex()),
+      check("a*b", Java(Java.Usage.PrefixMatch)),
+      check("a*b", Python(usage = Python.Usage.PrefixMatch)),
+      check("a*b", PythonRegex(usage = Python.Usage.PrefixMatch)),
+      check("a*b", Ruby(usage = Ruby.Usage.PrefixMatch)),
+      check("a*b", ICU(ICU.Usage.PrefixMatch)),
+      check("a*b", BoostRegex(usage = BoostRegex.Usage.PrefixMatch)),
+      check("a*b", Java(Java.Usage.FullMatch)),
+      // `p` tries every path at the start of a prefix match too, and of a full match.
+      check("a*a*", PythonRegex(usage = Python.Usage.PrefixMatch), "p"),
+      check("a*a*", PythonRegex(usage = Python.Usage.PrefixMatch)),
+      check("a*a*", BoostRegex(usage = BoostRegex.Usage.PrefixMatch), "p"),
+      check("a*a*", BoostRegex(usage = BoostRegex.Usage.PrefixMatch)),
+      check("(a|a)*", PythonRegex(usage = Python.Usage.FullMatch), "p"),
+      check("(a|a)*", BoostRegex(usage = BoostRegex.Usage.FullMatch), "p")
     )
 
   testDiagnostics("ReDoS.check: surrogates"):
@@ -93,7 +124,7 @@ class ReDoSSuite extends munit.FunSuite with SnapshotHelper:
     val onePair =
       for
         checker <- Seq(Checker.Automaton, Checker.Fuzz)
-        (dialect, flags) <- Seq(JavaScript -> "u", Java -> "")
+        (dialect, flags) <- Seq(JavaScript -> "u", Java() -> "")
       yield ReDoS.check(pairs, flags, params.copy(dialect = dialect, checker = checker, maxIteration = 2))
     // A failing suffix is never a high surrogate followed by a low surrogate, which is one character that `[^…]` matches.
     val lead = "^(?:\\uD800|\\uD800)*(?:[^\\uDC00-\\uDFFF]|$)"
@@ -103,13 +134,13 @@ class ReDoSSuite extends munit.FunSuite with SnapshotHelper:
       check(pairs, JavaScript),
       check(pairs, Python()),
       check(lead, JavaScript, "u"),
-      check(lead, Java),
+      check(lead, Java()),
       check(triple, JavaScript, "u"),
       check(triple, Python()),
       // An attack takes a character other than a surrogate from a set having one, which Ruby's and PCRE's input cannot
       // have.
       check("^(?:[\\uD800-\\uFFFF]|[\\uD800-\\uFFFF])*$", JavaScript, "u"),
-      check("^(?:[\\uD800-\\uFFFF]|[\\uD800-\\uFFFF])*$", Java),
+      check("^(?:[\\uD800-\\uFFFF]|[\\uD800-\\uFFFF])*$", Java()),
       check("\\A(?:[^\\u0000-\\u{D7FF}]|[^\\u0000-\\u{D7FF}])*\\z", Ruby()),
       check("^(?:[^\\x00-\\x{D7FF}]|[^\\x00-\\x{D7FF}])*$", PCRE, "u"),
       check("\\A(?:\\p{Cs}|\\p{Cs})*\\z", Ruby()),
@@ -132,9 +163,9 @@ class ReDoSSuite extends munit.FunSuite with SnapshotHelper:
     Seq(
       // Java is linear on the first two (and Python and PCRE2 on the second).
       // Python and PCRE2 (without JIT) are exponential on the third, and Java is fast on it.
-      check("^(?>a|a)*$", Java),
-      check("^(?:a++)+$", Java),
-      check("^(?:(?>a|a)|a)*$", Java)
+      check("^(?>a|a)*$", Java()),
+      check("^(?:a++)+$", Java()),
+      check("^(?:(?>a|a)|a)*$", Java())
     )
 
   // The following PCRE behaviors are of PHP (PCRE2) without JIT, with a large `pcre.backtrack_limit`, and with
@@ -334,7 +365,7 @@ class ReDoSSuite extends munit.FunSuite with SnapshotHelper:
       check("^(?:a|a)*$", Python(), checker = Checker.Automaton),
       check("^(?:a|a)*$", Python(Python.Type.Bytes), checker = Checker.Automaton),
       check("^(?:a|a)*$", Ruby(), "n", Checker.Automaton),
-      check("^(?:a|a)*$", Java, checker = Checker.Automaton),
+      check("^(?:a|a)*$", Java(), checker = Checker.Automaton),
       check("^(?:a|a)*$", DotNet, checker = Checker.Automaton),
       check("^(?:a|a)*$", Perl(), checker = Checker.Automaton),
       check("^(?:a|a)*$", PCRE, checker = Checker.Automaton),
@@ -371,10 +402,10 @@ class ReDoSSuite extends munit.FunSuite with SnapshotHelper:
     ("alternatives", Dialect.JavaScript, n => "(?:a|" * n + "a*" + ")" * n),
     ("repeated groups", Dialect.JavaScript, n => "(?:" * n + "a" + ")*" * n),
     ("look-aheads", Dialect.JavaScript, n => "(?=" * n + "a" + ")" * n + "a*"),
-    ("look-behinds", Dialect.Java, n => "(?<=" * n + "a" + ")" * n + "a*"),
+    ("look-behinds", Dialect.Java(), n => "(?<=" * n + "a" + ")" * n + "a*"),
     ("conditionals", Dialect.PCRE, n => "(a)" + "(?(1)" * n + "a*" + ")" * n),
     ("Perl groups", Dialect.Perl(), n => "(?:" * n + "a*" + ")" * n),
-    ("classes", Dialect.Java, n => "[" * n + "a" + "]" * n + "*"),
+    ("classes", Dialect.Java(), n => "[" * n + "a" + "]" * n + "*"),
     ("repeats", Dialect.Ruby(), n => "a" + "*" * (n + 1))
   )
 

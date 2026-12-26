@@ -7,7 +7,7 @@ Hotspot       : /^(?:<hot>a</>|<hot>a</>)*$/
 Checker       : automaton
 ---
 Input         : /^(?:a|a)*$/
-Dialect       : python (type: str)
+Dialect       : python (type: str, usage: match)
 Status        : vulnerable
 Complexity    : exponential
 Attack string : 'a' * 31 + 'あ'
@@ -15,7 +15,7 @@ Hotspot       : /^(?:<hot>a</>|<hot>a</>)*$/
 Checker       : automaton
 ---
 Input         : /^(?:a|a)*$/
-Dialect       : python (type: bytes)
+Dialect       : python (type: bytes, usage: match)
 Status        : vulnerable
 Complexity    : exponential
 Attack string : b'a' * 31 + b'!'
@@ -23,7 +23,7 @@ Hotspot       : /^(?:<hot>a</>|<hot>a</>)*$/
 Checker       : automaton
 ---
 Input         : /^(?:a|a)*$/n
-Dialect       : ruby (encoding: UTF-8)
+Dialect       : ruby (encoding: UTF-8, usage: match)
 Status        : vulnerable
 Complexity    : exponential
 Attack string : "a".b + "a".b * 31 + "!".b
@@ -31,7 +31,7 @@ Hotspot       : /^(?:<hot>a</>|<hot>a</>)*$/n
 Checker       : automaton
 ---
 Input         : /^(?:a|a)*$/
-Dialect       : java
+Dialect       : java (usage: match)
 Status        : vulnerable
 Complexity    : exponential
 Attack string : "a".repeat(31) + "あ"
@@ -63,7 +63,7 @@ Hotspot       : /^(?:<hot>a</>|<hot>a</>)*$/
 Checker       : automaton
 ---
 Input         : /^(?:a|a)*$/
-Dialect       : python (type: str)
+Dialect       : python (type: str, usage: match)
 Status        : vulnerable
 Complexity    : exponential (fuzz)
 Attack string : 'a' * 31 + 'あ'

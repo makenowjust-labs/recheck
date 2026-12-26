@@ -64,17 +64,20 @@ object ParametersGen:
   final case class Variant(name: String, scalaType: String, settings: Seq[Setting])
 
   /** Setting is a setting of a variant, which the CLI takes by an option. */
-  final case class Setting(key: String, default: Any, scalaType: String, cliHelp: String):
+  final case class Setting(key: String, default: Any, scalaType: String, cli: Option[String], cliHelp: String):
 
     def isBoolean: Boolean = scalaType == "Boolean"
 
-    /** The long option name, which is `no-…` for a boolean setting whose default is `true`. */
-    def cliOption(variant: Variant): String =
+    /** The long option name, which is `cli` if the setting has it (e.g. `usage`, which the variants share), or else
+      * `<variant>-<key>` (e.g. `python-type`), which is `no-…` for a boolean setting whose default is `true`.
+      */
+    def cliOption(variant: Variant): String = cli.getOrElse:
       val name = s"${variant.name}-${key.flatMap(c => if c.isUpper then s"-${c.toLower}" else c.toString)}"
       if isBoolean && default == true then s"no-$name" else name
 
     /** The name of the local value of the option. */
-    def valueName(variant: Variant): String = s"${camelCase(variant.name)}${key.capitalize}"
+    def valueName(variant: Variant): String =
+      cli.fold(s"${camelCase(variant.name)}${key.capitalize}")(cli => identifier(camelCase(cli)))
 
   private val typeImports: Map[String, String] = Map(
     "AccelerationMode" -> "codes.quine.labs.recheck.parameters.AccelerationMode",
@@ -152,7 +155,10 @@ object ParametersGen:
             def string(field: String): String =
               Option(setting.get(field)).map(_.toString).getOrElse(sys.error(s"$key of $name has no $field"))
 
-            Setting(key, setting.get("default"), string("x-scala-type"), string("x-cli-help"))
+            val cli = Option(setting.get("x-cli")).map(_.toString)
+            val scalaType = string("x-scala-type")
+            require(cli.isEmpty || scalaType != "Boolean", s"$key of $name is boolean and cannot have x-cli")
+            Setting(key, setting.get("default"), scalaType, cli, string("x-cli-help"))
       Variant(name, scalaType.toString, settings)
 
   def read(schema: File): Seq[Param] =
@@ -400,12 +406,15 @@ object ParametersGen:
         |
         |${variantParams.map(variantSettings).mkString("\n\n")}
         |
-        |  /** Returns the value of the option, or the default if the option is not given. */
-        |  private def readSetting[A](option: String, value: Option[String], default: A)(
+        |  /** Returns the value of the option, or the default if the option is not given.
+        |    *
+        |    * The error of an unknown value names the option as `subject` (e.g. `--ruby-encoding`, or `--usage for ruby`).
+        |    */
+        |  private def readSetting[A](subject: String, value: Option[String], default: A)(
         |      of: String => Option[A]
         |  ): ValidatedNel[String, A] =
         |    value.fold(Validated.validNel(default)): name =>
-        |      Validated.fromOption(of(name), s"unknown value of --$$option: $$name").toValidatedNel
+        |      Validated.fromOption(of(name), s"unknown value of $$subject: $$name").toValidatedNel
         |
         |  /** Returns the map of the entries of the option, each of which is one of the keys, `:` and the value. */
         |  private def readEntries(option: String, keys: Seq[String])(
@@ -433,26 +442,38 @@ object ParametersGen:
   private def variantSettings(p: Param): String =
     val pairs = for variant <- p.variants; setting <- variant.settings yield (variant, setting)
     require(pairs.nonEmpty, s"${p.name} has no settings")
-    val optionValues = pairs.map: (variant, setting) =>
-      val option = literal(setting.cliOption(variant))
-      val help = literal(s"${setting.cliHelp.stripSuffix(".")} (${variant.name}).")
+    // Each option with its value name, its first setting and the names of the variants having it.
+    val options = pairs
+      .map((variant, setting) => setting.cliOption(variant))
+      .distinct
+      .map: option =>
+        val sharers = pairs.filter((variant, setting) => setting.cliOption(variant) == option)
+        val (variant, setting) = sharers.head
+        require(sharers.forall(_._2.cliHelp == setting.cliHelp), s"the settings of --$option have different x-cli-help")
+        (option, setting.valueName(variant), setting, sharers.map(_._1.name))
+    val optionValues = options.map: (option, valueName, setting, names) =>
+      val help = literal(s"${setting.cliHelp.stripSuffix(".")} (${names.mkString(", ")}).")
       val opts =
-        if setting.isBoolean then s"Opts.flag(long = $option, help = $help).map(_ => ${setting.default != true})"
-        else s"Opts.option[String](long = $option, help = $help, metavar = ${literal(setting.key)})"
-      s"    val ${setting.valueName(variant)} = $opts.orNone"
-    val valueNames = pairs.map((variant, setting) => setting.valueName(variant))
+        if setting.isBoolean then
+          s"Opts.flag(long = ${literal(option)}, help = $help).map(_ => ${setting.default != true})"
+        else s"Opts.option[String](long = ${literal(option)}, help = $help, metavar = ${literal(setting.key)})"
+      s"    val $valueName = $opts.orNone"
+    val valueNames = options.map(_._2)
     val combined =
       if valueNames.size == 1 then s"${valueNames.head}.map: ${valueNames.head} =>"
       else s"(${valueNames.mkString(", ")}).mapN: (${valueNames.mkString(", ")}) =>"
-    val misplaced = pairs.map: (variant, setting) =>
-      s"          (${literal(setting.cliOption(variant))}, ${setting.valueName(variant)}.isDefined, ${literal(variant.name)})"
+    val misplaced = options.map: (option, valueName, _, names) =>
+      s"          (${literal(option)}, $valueName.isDefined, Seq(${names.map(literal).mkString(", ")}))"
     val cases = p.variants.map: variant =>
       val bound = identifier(camelCase(variant.name))
       val values = variant.settings.map: setting =>
         val name = setting.valueName(variant)
         val default = s"$bound.${identifier(setting.key)}"
+        val option = s"--${setting.cliOption(variant)}"
+        // The variants sharing an option may take different values, so its error names the variant.
+        val subject = if setting.cli.isDefined then s"$option for ${variant.name}" else option
         if setting.isBoolean then s"Validated.validNel[String, Boolean]($name.getOrElse($default))"
-        else s"readSetting(${literal(setting.cliOption(variant))}, $name, $default)(${setting.scalaType}.of)"
+        else s"readSetting(${literal(subject)}, $name, $default)(${setting.scalaType}.of)"
       val keys = variant.settings.map(setting => identifier(setting.key))
       val copy = s"$bound.copy(${keys.map(k => s"$k = $k").mkString(", ")})"
       val update =
@@ -468,7 +489,7 @@ object ParametersGen:
         |        val misplaced = Seq(
         |${misplaced.mkString(",\n")}
         |        ).collectFirst:
-        |          case (option, true, name) if name != ${p.name}.name => option
+        |          case (option, true, names) if !names.contains(${p.name}.name) => option
         |        misplaced match
         |          case Some(option) => Validated.invalidNel(s"--$$option is not an option of $${${p.name}.name}")
         |          case None         =>

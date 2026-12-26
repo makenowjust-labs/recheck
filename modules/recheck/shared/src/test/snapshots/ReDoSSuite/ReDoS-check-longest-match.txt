@@ -1,5 +1,5 @@
 Input         : /(a|a)*/p
-Dialect       : python-regex (type: str)
+Dialect       : python-regex (type: str, usage: match)
 Status        : vulnerable
 Complexity    : exponential (fuzz)
 Attack string : 'a' * 32 + 'あ'
@@ -11,7 +11,7 @@ Upper bound:
   Hotspot   : /(<hot>a</>|<hot>a</>)*/p
 ---
 Input     : /(a|a)*/
-Dialect   : python-regex (type: str)
+Dialect   : python-regex (type: str, usage: match)
 Status    : safe
 Complexity: safe (fuzz)
 Checker   : fuzz
@@ -21,7 +21,7 @@ Upper bound:
   Hotspot   : /(<hot>a</>|<hot>a</>)*/
 ---
 Input         : /x(?:a|b)*.*/sp
-Dialect       : python-regex (type: str)
+Dialect       : python-regex (type: str, usage: match)
 Status        : vulnerable
 Complexity    : 2nd degree polynomial (fuzz)
 Attack string : 'x' + 'a' * 54773
@@ -33,7 +33,7 @@ Upper bound:
   Hotspot   : /<cold>x</>(?:<hot>a</>|b)*<hot>.</>*/sp
 ---
 Input         : /(a|a)*/p
-Dialect       : python-regex (type: str)
+Dialect       : python-regex (type: str, usage: match)
 Status        : vulnerable
 Complexity    : exponential
 Attack string : 'a' + 'a' * 31
@@ -41,13 +41,13 @@ Hotspot       : /(<hot>a</>|<hot>a</>)*/p
 Checker       : automaton
 ---
 Input     : /(a|a)*/
-Dialect   : python-regex (type: str)
+Dialect   : python-regex (type: str, usage: match)
 Status    : safe
 Complexity: linear
 Checker   : automaton
 ---
 Input         : /a*a*/p
-Dialect       : python-regex (type: str)
+Dialect       : python-regex (type: str, usage: match)
 Status        : vulnerable
 Complexity    : 2nd degree polynomial
 Attack string : 'a' + 'a' * 54773
@@ -55,13 +55,13 @@ Hotspot       : /<hot>a</>*<hot>a</>*/p
 Checker       : automaton
 ---
 Input     : /a*a*/
-Dialect   : python-regex (type: str)
+Dialect   : python-regex (type: str, usage: match)
 Status    : safe
 Complexity: linear
 Checker   : automaton
 ---
 Input         : /(a|a)*/p
-Dialect       : boost-regex
+Dialect       : boost-regex (type: char, usage: match)
 Status        : vulnerable
 Complexity    : exponential (fuzz)
 Attack string : b'a' * 32 + b'!'
@@ -73,7 +73,7 @@ Upper bound:
   Hotspot   : /(<hot>a</>|<hot>a</>)*/p
 ---
 Input         : /(a|a)*/p
-Dialect       : boost-regex
+Dialect       : boost-regex (type: char, usage: match)
 Status        : vulnerable
 Complexity    : exponential
 Attack string : b'a' + b'a' * 31

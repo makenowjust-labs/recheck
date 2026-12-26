@@ -112,8 +112,25 @@ class MainSuite extends munit.FunSuite:
     )
     assertEquals(
       Main.command.parse(Seq("/foo/", "--dialect=icu")),
-      Right(Main.CheckAction(InputPattern("foo", ""), Parameters(dialect = Dialect.ICU), json = false))
+      Right(Main.CheckAction(InputPattern("foo", ""), Parameters(dialect = Dialect.ICU()), json = false))
     )
+    for (args, dialect) <- Seq(
+        Seq("--dialect=java", "--usage=full-match") -> Dialect.Java(Dialect.Java.Usage.FullMatch),
+        Seq("--dialect=python", "--python-type=bytes", "--usage=prefix-match") ->
+          Dialect.Python(Dialect.Python.Type.Bytes, Dialect.Python.Usage.PrefixMatch),
+        Seq("--dialect=python-regex", "--usage=full-match") ->
+          Dialect.PythonRegex(usage = Dialect.Python.Usage.FullMatch),
+        Seq("--dialect=ruby", "--usage=prefix-match") ->
+          Dialect.Ruby(usage = Dialect.Ruby.Usage.PrefixMatch),
+        Seq("--dialect=icu", "--usage=prefix-match") -> Dialect.ICU(Dialect.ICU.Usage.PrefixMatch),
+        Seq("--dialect=boost-regex", "--boost-regex-type=u32regex", "--usage=full-match") ->
+          Dialect.BoostRegex(Dialect.BoostRegex.Type.U32Regex, Dialect.BoostRegex.Usage.FullMatch)
+      )
+    do
+      assertEquals(
+        Main.command.parse("/foo/" +: args),
+        Right(Main.CheckAction(InputPattern("foo", ""), Parameters(dialect = dialect), json = false))
+      )
     assertEquals(
       Main.command.parse(Seq("/foo/", "--dialect=boost-regex", "--boost-regex-type=u32regex")),
       Right(
@@ -138,6 +155,10 @@ class MainSuite extends munit.FunSuite:
         Seq("--dialect=ruby", "--ruby-encoding=str") -> "unknown value of --ruby-encoding: str",
         Seq("--dialect=python", "--python-type=bytez") -> "unknown value of --python-type: bytez",
         Seq("--dialect=python", "--python-regex-type=str") -> "--python-regex-type is not an option of python",
+        Seq("--dialect=ruby", "--usage=full-match") -> "unknown value of --usage for ruby: full-match",
+        Seq("--dialect=java", "--usage=search") -> "unknown value of --usage for java: search",
+        Seq("--usage=match") -> "--usage is not an option of javascript",
+        Seq("--dialect=perl", "--usage=match") -> "--usage is not an option of perl",
         Seq("--runtime-attack-command=rb:ruby") -> "unknown key of --runtime-attack-command: rb",
         Seq("--runtime-attack-command=ruby") -> "invalid value of --runtime-attack-command: ruby"
       )
@@ -311,6 +332,8 @@ class MainSuite extends munit.FunSuite:
     assert(clue(python).contains("string = b'a' * "))
     val (java, _, _) = generate(diagnostics("--dialect=java", "/^(a|a)*$/").noSpaces)
     assert(clue(java).startsWith("// Run: java --source 17 runtime-attack.java\n"))
+    val (javaFull, _, _) = generate(diagnostics("--dialect=java", "--usage=full-match", "/(a|a)*/").noSpaces)
+    assert(clue(javaFull).contains("String[] lines = \"full-match\\n"))
     val perlArgs = Seq("--dialect=perl", "--perl-source=string", "--no-perl-utf8", "/^(a|a)*$x/")
     val (perl, _, _) = generate(diagnostics(perlArgs*).noSpaces)
     assert(clue(perl).startsWith("# Run: perl runtime-attack.pl\n"))

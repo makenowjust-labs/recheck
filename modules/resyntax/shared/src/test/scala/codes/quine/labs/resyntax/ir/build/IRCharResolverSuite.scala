@@ -25,7 +25,7 @@ import codes.quine.labs.resyntax.parser.Parser
 
 class IRCharResolverSuite extends munit.FunSuite:
 
-  val All: Seq[Dialect] = Seq(DotNet, Java, JavaScript, PCRE, Perl(), Python(), Ruby())
+  val All: Seq[Dialect] = Seq(DotNet, Java(), JavaScript, PCRE, Perl(), Python(), Ruby())
 
   /** The characters of the input without surrogates (Ruby and PCRE with `u`). */
   val Scalars: CharSet = UnitMode.ScalarValue.universe
@@ -90,7 +90,7 @@ class IRCharResolverSuite extends munit.FunSuite:
       (JavaScript, "u", UnitMode.UTF16CodePoint),
       (JavaScript, "v", UnitMode.UTF16CodePoint),
       (DotNet, "", UnitMode.UTF16),
-      (Java, "", UnitMode.UTF16CodePoint),
+      (Java(), "", UnitMode.UTF16CodePoint),
       (PCRE, "", UnitMode.Byte),
       (PCRE, "u", UnitMode.ScalarValue),
       (Python(), "", UnitMode.CodePoint),
@@ -112,7 +112,7 @@ class IRCharResolverSuite extends munit.FunSuite:
   check("ab", "", All*)(Sequence(Chars(of("a")), Chars(of("b"))))
   check("😀", "", JavaScript, DotNet)(Sequence(Chars(CharSet.single(0xd83d)), Chars(CharSet.single(0xde00))))
   chars("😀", "u", JavaScript)(CharSet.single(0x1f600))
-  chars("😀", "", Java, Perl(), Python(), Ruby())(CharSet.single(0x1f600))
+  chars("😀", "", Java(), Perl(), Python(), Ruby())(CharSet.single(0x1f600))
   chars("\\u{1F600}", "u", JavaScript)(CharSet.single(0x1f600))
   // Without `u`, PCRE (as PHP) reads bytes, so a non-ASCII literal is its UTF-8 bytes.
   check("é", "", PCRE)(Sequence(Chars(CharSet.single(0xc3)), Chars(CharSet.single(0xa9))))
@@ -297,18 +297,18 @@ class IRCharResolverSuite extends munit.FunSuite:
   checkPerlString("[A-\\LZ]", "")(Chars(CharSet.range('A', 'L').union(of("Z"))))
 
   // Case-insensitive literals
-  chars("k", "i", JavaScript, Java, PCRE)(of("kK"))
+  chars("k", "i", JavaScript, Java(), PCRE)(of("kK"))
   chars("k", "i", DotNet, Perl(), Python(), Ruby())(of("kK\u212a"))
-  chars("k", "iu", JavaScript, Java, PCRE)(of("kK\u212a"))
+  chars("k", "iu", JavaScript, Java(), PCRE)(of("kK\u212a"))
   chars("s", "i", Perl(), Python(), Ruby())(of("sS\u017f"))
   chars("s", "i", DotNet)(of("sS"))
   chars("ſ", "i", DotNet)(of("\u017f"))
   chars("Σ", "i", DotNet)(of("Σσ"))
   chars("Σ", "i", JavaScript, Python(), Ruby())(of("Σσς"))
   chars("İ", "i", Python())(of("Ii\u0130\u0131"))
-  chars("İ", "iu", Java)(of("Ii\u0130\u0131"))
+  chars("İ", "iu", Java())(of("Ii\u0130\u0131"))
   chars("İ", "i", DotNet, JavaScript)(of("\u0130"))
-  chars("µ", "i", DotNet, Java)(of("\u00b5"))
+  chars("µ", "i", DotNet, Java())(of("\u00b5"))
   chars("µ", "i", Perl(), Python(), Ruby())(of("\u00b5\u039c\u03bc"))
   chars("k", "ia", Python())(of("kK"))
   chars("\\xe9", "i", Perl(utf8 = false))(of("é"))
@@ -422,18 +422,18 @@ class IRCharResolverSuite extends munit.FunSuite:
   chars("(?aa)[ßx]", "i", Perl())(sharpSs.union(of("xX")))
   chars("ß", "i", Python(), DotNet)(of("\u00df\u1e9e"))
   chars("ß", "i", JavaScript)(of("\u00df"))
-  chars("ß", "iu", Java)(of("\u00df\u1e9e"))
-  chars("\u1e9e", "iu", Java)(of("\u00df\u1e9e"))
+  chars("ß", "iu", Java())(of("\u00df\u1e9e"))
+  chars("\u1e9e", "iu", Java())(of("\u00df\u1e9e"))
 
   // Case-insensitive classes
-  chars("[j-l]", "iu", Java)(of("jklJKL\u212a"))
-  chars("[\\u212a-\\u212b]", "iu", Java)(of("kK\u212a\u00e5\u00c5\u212b"))
-  chars("[\\u0130-\\u0130]", "iu", Java)(of("Ii\u0130\u0131"))
-  chars("[A-Z]", "iu", Java)(CharSet.range('A', 'Z').union(CharSet.range('a', 'z')).union(of("\u0131\u017f")))
-  chars("[a-z]", "iu", Java)(
+  chars("[j-l]", "iu", Java())(of("jklJKL\u212a"))
+  chars("[\\u212a-\\u212b]", "iu", Java())(of("kK\u212a\u00e5\u00c5\u212b"))
+  chars("[\\u0130-\\u0130]", "iu", Java())(of("Ii\u0130\u0131"))
+  chars("[A-Z]", "iu", Java())(CharSet.range('A', 'Z').union(CharSet.range('a', 'z')).union(of("\u0131\u017f")))
+  chars("[a-z]", "iu", Java())(
     CharSet.range('A', 'Z').union(CharSet.range('a', 'z')).union(of("\u0130\u0131\u017f\u212a"))
   )
-  chars("[\\u0131-\\u0131]", "iu", Java)(of("Ii\u0131"))
+  chars("[\\u0131-\\u0131]", "iu", Java())(of("Ii\u0131"))
   chars("[j-l]", "i", Python())(of("jklJKL\u212a"))
   chars("[^k]", "i", JavaScript)(of("kK").complement(UnitMode.UTF16))
   chars("[^k]", "iu", JavaScript)(of("kK\u212a").complement(UnitMode.CodePoint))
@@ -442,8 +442,8 @@ class IRCharResolverSuite extends munit.FunSuite:
   chars(".", "", JavaScript)(of("\n\r\u2028\u2029").complement(UnitMode.UTF16))
   chars(".", "s", JavaScript)(UnitMode.UTF16.universe)
   chars(".", "", DotNet)(of("\n").complement(UnitMode.UTF16))
-  chars(".", "", Java)(of("\n\r\u0085\u2028\u2029").complement(UnitMode.CodePoint))
-  chars(".", "d", Java)(of("\n").complement(UnitMode.CodePoint))
+  chars(".", "", Java())(of("\n\r\u0085\u2028\u2029").complement(UnitMode.CodePoint))
+  chars(".", "d", Java())(of("\n").complement(UnitMode.CodePoint))
   chars(".", "", PCRE)(of("\n").complement(UnitMode.Byte))
   chars(".", "", Python(), Perl())(of("\n").complement(UnitMode.CodePoint))
   // The input of Ruby and PCRE with `u` has no surrogate.
@@ -465,17 +465,17 @@ class IRCharResolverSuite extends munit.FunSuite:
   check("(*CRLF).", "", PCRE)(Sequence(Chars(UnitMode.Byte.universe), Assert(IRAssertKind.NotBetweenCRLF)))
 
   // Escape classes
-  chars("\\d", "", JavaScript, Java, PCRE, Ruby())(of("0123456789"))
+  chars("\\d", "", JavaScript, Java(), PCRE, Ruby())(of("0123456789"))
   checkSet("\\d", "", DotNet)(s => s.contains(0x0660) && s.last <= 0xffff)
   checkSet("\\d", "", Perl(), Python())(s => s.contains(0x0660) && s.contains(0x104a0))
   chars("\\d", "a", Perl(), Python())(of("0123456789"))
-  chars("\\s", "", Java, PCRE, Ruby())(of(" \t\n\u000b\f\r"))
+  chars("\\s", "", Java(), PCRE, Ruby())(of(" \t\n\u000b\f\r"))
   checkSet("\\s", "", Python())(s => s.contains(0x1c) && s.contains(0x85) && !s.contains(0xfeff))
   checkSet("\\s", "", JavaScript)(s => s.contains(0xfeff) && !s.contains(0x85))
   checkSet("\\s", "", Perl())(s => s.contains(0x2028) && s.contains(0x85) && s.contains(0xa0))
   checkSet("\\s", "", Perl(utf8 = false))(s => !s.contains(0x85) && !s.contains(0xa0))
   checkSet("\\s", "u", Perl())(s => s.contains(0x85) && s.contains(0xa0))
-  chars("\\w", "", JavaScript, Java, PCRE, Ruby())(IRClassLookup.ASCIIWord)
+  chars("\\w", "", JavaScript, Java(), PCRE, Ruby())(IRClassLookup.ASCIIWord)
   chars("\\w", "iu", JavaScript)(IRClassLookup.ASCIIWord.union(of("\u017f\u212a")))
   checkSet("\\w", "", Perl())(s => s.contains(0x100) && s.contains(0xe9))
   checkSet("\\w", "", Perl(utf8 = false))(s => !s.contains(0xe9))
@@ -492,15 +492,15 @@ class IRCharResolverSuite extends munit.FunSuite:
     assert(!lastSet("\u00e9\\w", Perl(utf8 = false)).contains(0xe9))
     assert(lastSet("\\x{100}\\w", Perl(utf8 = false)).contains(0xe9))
   checkSet("\\w", "", Python())(s => s.contains(0xe9) && s.contains(0xb2) && s.contains(0x2155) && !s.contains(0x300))
-  checkSet("\\w", "U", Java)(s => s.contains(0xe9) && s.contains(0x200c))
+  checkSet("\\w", "U", Java())(s => s.contains(0xe9) && s.contains(0x200c))
   checkSet("(?u)\\w", "", Ruby())(s => s.contains(0xe9))
   checkSet("\\w", "", DotNet)(s => s.contains(0xe9) && !s.contains(0x0903) && s.last <= 0xffff)
   chars("\\W", "", JavaScript)(IRClassLookup.ASCIIWord.complement(UnitMode.UTF16))
   chars("\\w", "", Python(Python.Type.Bytes))(IRClassLookup.ASCIIWord)
   chars("\\h", "", Ruby())(of("0123456789abcdefABCDEF"))
   chars("\\h", "", Perl())(IRClassLookup.pcreHorizontal.diff(of("\u180E")))
-  chars("\\v", "", Java, Perl())(IRClassLookup.Vertical)
-  chars("\\h", "", Java)(IRClassLookup.pcreHorizontal)
+  chars("\\v", "", Java(), Perl())(IRClassLookup.Vertical)
+  chars("\\h", "", Java())(IRClassLookup.pcreHorizontal)
   chars("\\S", "", PCRE)(of(" \t\n\u000b\f\r").complement(UnitMode.Byte))
   chars("\\H", "", PCRE)(of("\t \u00a0").complement(UnitMode.Byte))
   chars("\\V", "", PCRE)(IRClassLookup.Vertical.complement(UnitMode.Byte))
@@ -522,21 +522,21 @@ class IRCharResolverSuite extends munit.FunSuite:
   check("\\R", "", Perl(), Ruby())(
     Atomic(Disjunction(Sequence(Chars(of("\r")), Chars(of("\n"))), Chars(IRClassLookup.Vertical)))
   )
-  check("\\R", "", Java)(Disjunction(Sequence(Chars(of("\r")), Chars(of("\n"))), Chars(IRClassLookup.Vertical)))
-  check("\\R*", "", Java)(
+  check("\\R", "", Java())(Disjunction(Sequence(Chars(of("\r")), Chars(of("\n"))), Chars(IRClassLookup.Vertical)))
+  check("\\R*", "", Java())(
     Repeat(
       IRNode(Disjunction(Sequence(Chars(of("\r")), Chars(of("\n"))), Chars(IRClassLookup.Vertical))),
       IRQuantifier.Unbounded(0, BacktrackStrategy.Greedy)
     )
   )
-  check("(?:\\R)?", "", Java)(
+  check("(?:\\R)?", "", Java())(
     Repeat(
       IRNode(Disjunction(Sequence(Chars(of("\r")), Chars(of("\n"))), Chars(IRClassLookup.Vertical))),
       IRQuantifier.Bounded(0, 1, BacktrackStrategy.Greedy)
     )
   )
   unsupported("\\N{LATIN SMALL LETTER A}", "", Perl(), Python())
-  error("\\N{U+41}", "", Java, Python())("Unknown character name at 0")
+  error("\\N{U+41}", "", Java(), Python())("Unknown character name at 0")
   error("\\p{RGI_Emoji}", "", Perl())("Unknown Unicode property name at 0")
   error("[\\xB1\\xB4-\\xB6]", "", Ruby())("Invalid multibyte escape at 1")
   error("\\C-\\M-a", "", Ruby())("Invalid multibyte escape at 0")
@@ -598,10 +598,10 @@ class IRCharResolverSuite extends munit.FunSuite:
 
   // Properties
   chars("\\p{Lu}", "u", JavaScript, PCRE)(gc("Lu"))
-  chars("\\p{Lu}", "", Java, Perl(), Ruby())(gc("Lu"))
+  chars("\\p{Lu}", "", Java(), Perl(), Ruby())(gc("Lu"))
   chars("\\p{Lu}", "", DotNet)(gc("Lu").restrict(UnitMode.UTF16))
   chars("\\P{Lu}", "u", JavaScript)(gc("Lu").complement(UnitMode.CodePoint))
-  chars("\\p{Lu}", "i", Java)(gc("LC"))
+  chars("\\p{Lu}", "i", Java())(gc("LC"))
   chars("\\p{Lu}", "i", DotNet)(gc("LC").restrict(UnitMode.UTF16))
   chars("\\p{Lu}", "i", Perl())(gc("LC"))
   chars("\\p{Lower}", "i", Perl())(PropertyTable.binary("Cased").get.set)
@@ -613,19 +613,19 @@ class IRCharResolverSuite extends munit.FunSuite:
   chars("\\PL", "", PCRE)(gc("L").complement(UnitMode.Byte))
   chars("\\p{Latin}", "u", PCRE)(PropertyTable.ScriptExtensions.value("Latin").get.set)
   chars("\\p{sc=Latin}", "u", JavaScript)(PropertyTable.Script.value("Latin").get.set)
-  chars("\\p{IsLatin}", "", Java)(PropertyTable.Script.value("Latin").get.set)
-  chars("\\p{InGreek}", "", Java, Perl())(PropertyTable.Block.value("Greek_And_Coptic").get.set)
+  chars("\\p{IsLatin}", "", Java())(PropertyTable.Script.value("Latin").get.set)
+  chars("\\p{InGreek}", "", Java(), Perl())(PropertyTable.Block.value("Greek_And_Coptic").get.set)
   chars("\\p{IsGreek}", "", DotNet)(CharSet.range(0x370, 0x3ff))
   chars("\\p{IsCoptic}", "", DotNet)(CharSet.range(0x2c80, 0x2cff))
-  chars("\\p{Lower}", "", Java)(of("abcdefghijklmnopqrstuvwxyz"))
-  chars("\\p{Lower}", "U", Java)(PropertyTable.binary("Lowercase").get.set)
+  chars("\\p{Lower}", "", Java())(of("abcdefghijklmnopqrstuvwxyz"))
+  chars("\\p{Lower}", "U", Java())(PropertyTable.binary("Lowercase").get.set)
   chars("\\p{Age=6.0}", "", Ruby())(
     PropertyTable.presentIn(PropertyTable.Age.value("6.0").get).diff(UTF16Encoding.Surrogates)
   )
   chars("\\p{Xwd}", "u", PCRE)(IRClassLookup.pcreWord)
   chars("\\p{Lu}", "", PCRE)(gc("Lu").restrict(UnitMode.Byte))
   error("\\p{Foo}", "u", JavaScript, PCRE)("Unknown Unicode property name at 0")
-  error("\\p{Foo}", "", Java, DotNet, Perl(), Ruby())("Unknown Unicode property name at 0")
+  error("\\p{Foo}", "", Java(), DotNet, Perl(), Ruby())("Unknown Unicode property name at 0")
   error("\\p{Alnum}", "u", JavaScript)("Unknown Unicode property name at 0")
   error("\\p{InGreek}", "u", PCRE)("Unknown Unicode property name at 0")
   error("\\p{Hiragana}", "", DotNet)("Unknown Unicode property name at 0")
@@ -656,8 +656,8 @@ class IRCharResolverSuite extends munit.FunSuite:
   chars("[^\\q{a}]", "v", JavaScript)(of("a").complement(UnitMode.CodePoint))
 
   // Class set operations
-  chars("[a-z&&[def]]", "", Java, Ruby())(of("def"))
-  chars("[a-c[x-z]]", "", Java, Ruby())(of("abcxyz"))
+  chars("[a-z&&[def]]", "", Java(), Ruby())(of("def"))
+  chars("[a-c[x-z]]", "", Java(), Ruby())(of("abcxyz"))
   chars("[a-z-[aeiou]]", "", DotNet)(CharSet.range('a', 'z').diff(of("aeiou")))
   chars("[[a-z]--[aeiou]]", "v", JavaScript)(CharSet.range('a', 'z').diff(of("aeiou")))
   chars("[\\p{L}&&\\p{ASCII}]", "v", JavaScript)(of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"))
@@ -674,7 +674,7 @@ class IRCharResolverSuite extends munit.FunSuite:
   check("[\u00df]", "iu", Perl())(Disjunction(Sequence(Chars(of("sS\u017f")), Chars(of("sS\u017f"))), Chars(sharpSs)))
 
   // Java's CANON_EQ is not supported.
-  unsupported("(?c)a", "", Java)
+  unsupported("(?c)a", "", Java())
 
   // Look-behind widths in the engines' units
   error("(?<=(?:é|a){100,128})b", "", PCRE)("Look-behind branch is too long at 0")
@@ -816,10 +816,10 @@ class IRCharResolverSuite extends munit.FunSuite:
       assertEquals(cluster(input), Some(expected))
 
   test("IRBuilder.build: \\X is atomic"):
-    for (dialect, flags) <- Seq((Java, ""), (Perl(), ""), (Ruby(), ""), (PCRE, "u")) do
+    for (dialect, flags) <- Seq((Java(), ""), (Perl(), ""), (Ruby(), ""), (PCRE, "u")) do
       val node = build("\\X", flags, dialect).node
       assert(node.data.isInstanceOf[IRNodeData.Atomic], node)
-    assertEquals(build("\\X", "", Java).node, build("\\X", "", Perl()).node)
+    assertEquals(build("\\X", "", Java()).node, build("\\X", "", Perl()).node)
 
   // PCRE2 has its own rules (`pcre2_extuni.c`), checked with PHP.
   val PCREProbes: Seq[(String, String, Int, Int)] = Seq(
@@ -858,7 +858,7 @@ class IRCharResolverSuite extends munit.FunSuite:
 
   // Java accepts `\X` in a look-behind, whose starts are all the ones before the position.
   test("IRBuilder.build: Java's look-behind with \\X"):
-    val IRNodeData.Sequence(nodes) = build("(?<=\\X)a", "", Java).node.data: @unchecked
+    val IRNodeData.Sequence(nodes) = build("(?<=\\X)a", "", Java()).node.data: @unchecked
     nodes.head.data match
       case IRNodeData.LookBehind(false, _, matching) =>
         assertEquals(matching, IRLookBehindMatch.Forward(Seq(IRLookBehindStartRange(1, Int.MaxValue))))
@@ -873,7 +873,7 @@ class IRCharResolverSuite extends munit.FunSuite:
     do interceptMessage[IRBuildingException](message)(build("(?<=\\X)a", flags, dialect))
 
   test("IRBuilder.build: \\X does not depend on case-insensitivity"):
-    for dialect <- Seq(Java, Perl(), Ruby()) do
+    for dialect <- Seq(Java(), Perl(), Ruby()) do
       assert(build("\\X", "i", dialect).node.equalsWithoutLoc(build("\\X", "", dialect).node))
 
   test("IRCharResolver.prune"):
@@ -911,8 +911,8 @@ class IRCharResolverSuite extends munit.FunSuite:
   chars("\\X", "a", PR)(UnitMode.CodePoint.universe)
   chars("\\X", "", PRBytes)(UnitMode.Byte.universe)
   test("IRBuilder.build: python-regex's \\X is a grapheme cluster in Unicode"):
-    assert(build("\\X", "", PR).node.equalsWithoutLoc(build("\\X", "", Java).node))
-    assert(build("\\X", "u", PR).node.equalsWithoutLoc(build("\\X", "", Java).node))
+    assert(build("\\X", "", PR).node.equalsWithoutLoc(build("\\X", "", Java()).node))
+    assert(build("\\X", "u", PR).node.equalsWithoutLoc(build("\\X", "", Java()).node))
   // python-regex's classes are its properties by the encoding.
   chars("\\h", "", PR)(gc("Zs").union(of("\t")))
   chars("\\h", "a", PR)(of(" \t"))
@@ -967,39 +967,39 @@ class IRCharResolverSuite extends munit.FunSuite:
   check("\\L<x>", "", PR)(Unsupported(ExpectedNodes.Backslash(EscapeClass(NamedList("x")))))
 
   // ICU folds literals and back-references to several characters, but not classes.
-  check("ß", "i", ICU)(sharpS)
-  check("\\x73s", "i", ICU)(sharpS)
-  check("s\\Qs\\E", "i", ICU)(sharpS)
-  chars("[ß]", "i", ICU)(sharpSs)
-  chars("İ", "", ICU)(of("İ"))
-  check("İ", "i", ICU)(Disjunction(Sequence(Chars(of("iI")), Chars(of("\u0307"))), Chars(of("İ"))))
-  chars("k", "i", ICU)(of("kK\u212a"))
-  chars("i", "i", ICU)(of("iI"))
-  chars("\\p{Ll}", "i", ICU)(CaseMapping.SimpleFold.closure(gc("Ll")))
-  chars("\\P{Lu}", "i", ICU)(CaseMapping.SimpleFold.closure(gc("Lu")).complement(UnitMode.CodePoint))
-  chars("[:Lu:]", "", ICU)(gc("Lu"))
-  chars("[[:^Lu:]a]", "", ICU)(gc("Lu").complement(UnitMode.CodePoint))
-  chars("[[a-c]-[b]]", "", ICU)(of("ac"))
-  chars("[[a-c]&[bx]]", "", ICU)(of("b"))
-  chars("[[a-c]-[b]&[ab]]", "", ICU)(of("a"))
+  check("ß", "i", ICU())(sharpS)
+  check("\\x73s", "i", ICU())(sharpS)
+  check("s\\Qs\\E", "i", ICU())(sharpS)
+  chars("[ß]", "i", ICU())(sharpSs)
+  chars("İ", "", ICU())(of("İ"))
+  check("İ", "i", ICU())(Disjunction(Sequence(Chars(of("iI")), Chars(of("\u0307"))), Chars(of("İ"))))
+  chars("k", "i", ICU())(of("kK\u212a"))
+  chars("i", "i", ICU())(of("iI"))
+  chars("\\p{Ll}", "i", ICU())(CaseMapping.SimpleFold.closure(gc("Ll")))
+  chars("\\P{Lu}", "i", ICU())(CaseMapping.SimpleFold.closure(gc("Lu")).complement(UnitMode.CodePoint))
+  chars("[:Lu:]", "", ICU())(gc("Lu"))
+  chars("[[:^Lu:]a]", "", ICU())(gc("Lu").complement(UnitMode.CodePoint))
+  chars("[[a-c]-[b]]", "", ICU())(of("ac"))
+  chars("[[a-c]&[bx]]", "", ICU())(of("b"))
+  chars("[[a-c]-[b]&[ab]]", "", ICU())(of("a"))
   // ICU's literals in a row are a UTF-16 string, where a high and a low surrogate make a pair.
-  chars("\\x{D83D}\\x{DE00}", "", ICU)(CharSet.single(0x1f600))
-  check("\\x{D83D}a", "", ICU)(Sequence(Chars(CharSet.single(0xd83d)), Chars(of("a"))))
-  check("\\Q\\E", "", ICU)(Empty)
+  chars("\\x{D83D}\\x{DE00}", "", ICU())(CharSet.single(0x1f600))
+  check("\\x{D83D}a", "", ICU())(Sequence(Chars(CharSet.single(0xd83d)), Chars(of("a"))))
+  check("\\Q\\E", "", ICU())(Empty)
   // ICU's `.` with `s` reads `\r\n` as one character.
-  check(".", "s", ICU)(
+  check(".", "s", ICU())(
     Disjunction(
       Sequence(Chars(of("\r")), Chars(of("\n"))),
       Sequence(Chars(UnitMode.CodePoint.universe), Assert(IRAssertKind.NotBetweenCRLF))
     )
   )
-  chars(".", "", ICU)(of("\n\u000b\u000c\r\u0085\u2028\u2029").complement(UnitMode.CodePoint))
-  chars(".", "d", ICU)(of("\n").complement(UnitMode.CodePoint))
+  chars(".", "", ICU())(of("\n\u000b\u000c\r\u0085\u2028\u2029").complement(UnitMode.CodePoint))
+  chars(".", "d", ICU())(of("\n").complement(UnitMode.CodePoint))
   // ICU's classes are of Unicode, and `\h` is `[\t\p{Zs}]`.
-  chars("\\w", "", ICU)(CompatibilityPropertyTable.Word)
-  chars("\\d", "", ICU)(gc("Nd"))
-  chars("\\s", "", ICU)(PropertyTable.binary("White_Space").get.set)
-  chars("\\h", "", ICU)(gc("Zs").union(of("\t")))
+  chars("\\w", "", ICU())(CompatibilityPropertyTable.Word)
+  chars("\\d", "", ICU())(gc("Nd"))
+  chars("\\s", "", ICU())(PropertyTable.binary("White_Space").get.set)
+  chars("\\h", "", ICU())(gc("Zs").union(of("\t")))
 
   // Boost.Regex's classes are of the C locale over `char`, and of ICU in `u32regex`.
   val BoostU32: Dialect = BoostRegex(BoostRegex.Type.U32Regex)

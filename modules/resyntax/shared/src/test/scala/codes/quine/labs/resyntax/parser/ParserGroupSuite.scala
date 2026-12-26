@@ -22,20 +22,20 @@ class ParserGroupSuite extends munit.FunSuite with ParserHelper:
   check("(?<=a)", "", All*)(Group(PositiveLookBehind(Symbolic), Literal('a')))
   check("(?<!a)", "", All*)(Group(NegativeLookBehind(Symbolic), Literal('a')))
   check("(?<*a)", "", PCRE)(Group(NonAtomicPositiveLookBehind(Symbolic), Literal('a')))
-  check("(?<x>a)", "", DotNet, Java, JavaScript, PCRE, Perl(), Ruby())(Group(NamedCapture(Angle, "x"), Literal('a')))
+  check("(?<x>a)", "", DotNet, Java(), JavaScript, PCRE, Perl(), Ruby())(Group(NamedCapture(Angle, "x"), Literal('a')))
   check("(?<a_1>a)", "", DotNet, JavaScript, PCRE, Perl(), Ruby())(Group(NamedCapture(Angle, "a_1"), Literal('a')))
-  error("(?<a_1>a)", "", Java)("Invalid identifier at 4")
+  error("(?<a_1>a)", "", Java())("Invalid identifier at 4")
   check("(?<_>a)", "", DotNet, JavaScript, PCRE, Perl(), Ruby())(Group(NamedCapture(Angle, "_"), Literal('a')))
-  error("(?<_>a)", "", Java)("Invalid identifier at 3")
+  error("(?<_>a)", "", Java())("Invalid identifier at 3")
   check("(?<$>a)", "", JavaScript, Ruby())(Group(NamedCapture(Angle, "$"), Literal('a')))
-  error("(?<$>a)", "", DotNet, Java, PCRE, Perl())("Invalid identifier at 3")
-  error("(?<1a>a)", "", Java, JavaScript, PCRE, Perl(), Ruby())("Invalid identifier at 3")
+  error("(?<$>a)", "", DotNet, Java(), PCRE, Perl())("Invalid identifier at 3")
+  error("(?<1a>a)", "", Java(), JavaScript, PCRE, Perl(), Ruby())("Invalid identifier at 3")
   error("(?<1a>a)", "", DotNet)("Invalid identifier at 4")
   check("(?<1>a)", "", DotNet)(Group(NamedCapture(Angle, "1"), Literal('a')))
   error("(?<0>a)", "", DotNet)("Invalid identifier at 3")
   check("(?<é>a)", "", DotNet, JavaScript, Perl(), Ruby())(Group(NamedCapture(Angle, "é"), Literal('a')))
   check("(?<é>a)", "u", PCRE)(Group(NamedCapture(Angle, "é"), Literal('a')))
-  error("(?<é>a)", "", Java, PCRE)("Invalid identifier at 3")
+  error("(?<é>a)", "", Java(), PCRE)("Invalid identifier at 3")
   check("(?<\u2170>a)", "", Perl())(Group(NamedCapture(Angle, "\u2170"), Literal('a')))
   error("(?<\u2170>a)", "", DotNet)("Invalid identifier at 3")
   check("(?<\u203f>a)", "", DotNet)(Group(NamedCapture(Angle, "\u203f"), Literal('a')))
@@ -78,7 +78,7 @@ class ParserGroupSuite extends munit.FunSuite with ParserHelper:
     Sequence(Group(NamedCapture(Angle, "x"), Literal('a')), Group(NamedCapture(Angle, "x"), Literal('b')))
   check("(?<x>a)(?<x>b)", "J", PCRE):
     Sequence(Group(NamedCapture(Angle, "x"), Literal('a')), Group(NamedCapture(Angle, "x"), Literal('b')))
-  error("(?<x>a)(?<x>b)", "", Java, JavaScript, PCRE)("Duplicated group name at 7")
+  error("(?<x>a)(?<x>b)", "", Java(), JavaScript, PCRE)("Duplicated group name at 7")
   error("(?P<x>a)(?P<x>b)", "", PCRE, Python())("Duplicated group name at 8")
   check("(?<x>a)(?J)(?<x>b)", "", PCRE):
     Sequence(
@@ -89,7 +89,7 @@ class ParserGroupSuite extends munit.FunSuite with ParserHelper:
   error("(?J:(?<x>a))(?<x>b)", "", PCRE)("Duplicated group name at 12")
   check("(?<x>a)|(?<x>b)", "", JavaScript):
     Disjunction(Group(NamedCapture(Angle, "x"), Literal('a')), Group(NamedCapture(Angle, "x"), Literal('b')))
-  error("(?<x>a)|(?<x>b)", "", Java, PCRE)("Duplicated group name at 8")
+  error("(?<x>a)|(?<x>b)", "", Java(), PCRE)("Duplicated group name at 8")
   error("(?:(?<x>a)|(?<x>b))(?<x>c)", "", JavaScript)("Duplicated group name at 19")
   check("(?|(?<x>a)|(?<x>b))", "", PCRE, Perl()):
     Command(BranchReset(Group(NamedCapture(Angle, "x"), Literal('a')), Group(NamedCapture(Angle, "x"), Literal('b'))))
@@ -97,35 +97,35 @@ class ParserGroupSuite extends munit.FunSuite with ParserHelper:
   check("(?<x-y>a)", "", DotNet)(Group(Balance(Angle, Some("x"), "y"), Literal('a')))
   check("(?<x-1>a)", "", DotNet)(Group(Balance(Angle, Some("x"), "1"), Literal('a')))
   check("(?<-y>a)", "", DotNet)(Group(Balance(Angle, None, "y"), Literal('a')))
-  check("(?>a)", "", DotNet, Java, PCRE, Perl(), Python(), Ruby())(Group(Atomic(Symbolic), Literal('a')))
+  check("(?>a)", "", DotNet, Java(), PCRE, Perl(), Python(), Ruby())(Group(Atomic(Symbolic), Literal('a')))
   check("(?*a)", "", PCRE)(Group(NonAtomicPositiveLookAhead(Symbolic), Literal('a')))
   check("(?~a)", "", Ruby())(Group(Absence, Literal('a')))
   check("(?~|a|b|c)", "", Ruby())(Command(AbsenceExpression(Literal('a'), Disjunction(Literal('b'), Literal('c')))))
   check("(?~|a)", "", Ruby())(Command(AbsenceStopper(Literal('a'))))
   check("(?~|)", "", Ruby())(Command(AbsenceRangeClear))
-  error("(?~|a)", "", DotNet, Java, JavaScript, PCRE, Perl(), Python())("Invalid group at 2")
+  error("(?~|a)", "", DotNet, Java(), JavaScript, PCRE, Perl(), Python())("Invalid group at 2")
 
   check("(a)", "", All*)(Group(IndexedCapture, Literal('a')))
 
   // Java skips whitespace and comments in a group's opening except right after `(?` (checked with Java).
-  checkSameTree("( a)", "(a)", "x", Java)(Group(IndexedCapture, Literal('a')))
-  checkSameTree("( |^)", "(|^)", "x", Java)(Group(IndexedCapture, Disjunction(Sequence(), Caret())))
-  checkSameTree("(#c\n)", "()", "x", Java)(Group(IndexedCapture, Sequence()))
-  checkSameTree("( ?:a)", "(?:a)", "x", Java)(Group(NonCapture, Literal('a')))
-  check("(? :a)", "x", Java)(Group(GroupKind.InlineFlag(FlagSetDiff(FlagSet(), None)), Literal('a')))
-  checkSameTree("(?#c\n:a)", "(? :a)", "x", Java)(
+  checkSameTree("( a)", "(a)", "x", Java())(Group(IndexedCapture, Literal('a')))
+  checkSameTree("( |^)", "(|^)", "x", Java())(Group(IndexedCapture, Disjunction(Sequence(), Caret())))
+  checkSameTree("(#c\n)", "()", "x", Java())(Group(IndexedCapture, Sequence()))
+  checkSameTree("( ?:a)", "(?:a)", "x", Java())(Group(NonCapture, Literal('a')))
+  check("(? :a)", "x", Java())(Group(GroupKind.InlineFlag(FlagSetDiff(FlagSet(), None)), Literal('a')))
+  checkSameTree("(?#c\n:a)", "(? :a)", "x", Java())(
     Group(GroupKind.InlineFlag(FlagSetDiff(FlagSet(), None)), Literal('a'))
   )
-  error("(? =a)", "x", Java)("Invalid flag at 3")
-  error("(?#x)", "", Java)("Invalid flag at 2")
-  checkSameTree("(?< =a)", "(?<=a)", "x", Java)(Group(PositiveLookBehind(Symbolic), Literal('a')))
-  checkSameTree("(?<n #c\na >a)", "(?<na>a)", "x", Java)(Group(NamedCapture(Angle, "na"), Literal('a')))
+  error("(? =a)", "x", Java())("Invalid flag at 3")
+  error("(?#x)", "", Java())("Invalid flag at 2")
+  checkSameTree("(?< =a)", "(?<=a)", "x", Java())(Group(PositiveLookBehind(Symbolic), Literal('a')))
+  checkSameTree("(?<n #c\na >a)", "(?<na>a)", "x", Java())(Group(NamedCapture(Angle, "na"), Literal('a')))
   error("(", "", All*)("Unclosed group at 1")
 
   error("(?Px)", "", PCRE, Python())("Invalid group at 3")
   // PCRE in UTF mode takes letters and digits in a group name, and Java only ASCII ones.
   check("(?<a\u00e9>x)", "u", PCRE)(Group(NamedCapture(Angle, "a\u00e9"), Literal('x')))
-  error("(?<a\u00e9>x)", "", Java)("Invalid identifier at 4")
+  error("(?<a\u00e9>x)", "", Java())("Invalid identifier at 4")
 
   // python-regex's groups, whose names may repeat, and whose references may be numbers.
   check("(?<x>a)(?<x>b)", "", PythonRegex()):

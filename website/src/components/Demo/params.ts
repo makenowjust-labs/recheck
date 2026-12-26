@@ -85,7 +85,7 @@ const settingParams = (property: Property): Param[] => {
         title: first.title ?? key,
         defaultValue: String(first.default),
         type,
-        since: property["x-since"] ?? null,
+        since: first["x-since"] ?? property["x-since"] ?? null,
         dialects: entries.map(([dialect]) => dialect),
         setting: key,
         titleByDialect: Object.fromEntries(

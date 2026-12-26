@@ -15,6 +15,12 @@ Describes how `recheck` checks a regular expression of the `ruby` dialect.
 ## Settings
 
 - `encoding` is the encoding of the regexp, `UTF-8` (default) or `ASCII-8BIT` (as the `n` flag makes).
+- `usage` is how the program uses the regexp (see [Usage of the Pattern](../dialects.mdx#usage-of-the-pattern)), one of the following.
+
+| `usage`           | API                                   |
+| ----------------- | ------------------------------------- |
+| `match` (default) | `Regexp#match`, `Regexp#match?`, `=~` |
+| `prefix-match`    | `String#start_with?`                  |
 
 <Tabs>
 <TabItem value="cli" label="CLI">
@@ -22,6 +28,7 @@ Describes how `recheck` checks a regular expression of the `ruby` dialect.
 ```console
 $ recheck --dialect=ruby '/^(a|a)*$/'
 $ recheck --dialect=ruby --ruby-encoding=ASCII-8BIT '/^(a|a)*$/'
+$ recheck --dialect=ruby --usage=prefix-match '/a*b/'
 ```
 
 </TabItem>
@@ -34,6 +41,7 @@ await check("^(a|a)*$", "", { dialect: "ruby" });
 await check("^(a|a)*$", "", {
   dialect: { name: "ruby", encoding: "ASCII-8BIT" },
 });
+await check("a*b", "", { dialect: { name: "ruby", usage: "prefix-match" } });
 ```
 
 </TabItem>
@@ -46,6 +54,7 @@ import codes.quine.labs.resyntax.dialect.Dialect
 
 ReDoS.check("^(a|a)*$", "", Parameters(dialect = Dialect.Ruby()))
 ReDoS.check("^(a|a)*$", "", Parameters(dialect = Dialect.Ruby(Dialect.Ruby.Encoding.ASCII8Bit)))
+ReDoS.check("a*b", "", Parameters(dialect = Dialect.Ruby(usage = Dialect.Ruby.Usage.PrefixMatch)))
 ```
 
 </TabItem>
@@ -104,6 +113,6 @@ Enable the [runtime-attack verification](../runtime-attack-verification.mdx) to 
 ## Runtime-Attack Verification
 
 - Command: `ruby --disable-gems -`.
-- Matching: `Regexp#match?` (no `Regexp.timeout`).
+- Matching: `Regexp#match?`, or `String#start_with?` for `prefix-match` (no `Regexp.timeout`).
 - Engine limits: none.
 - Engine errors: `RegexpError`, `NoMemoryError`, `SystemStackError`.

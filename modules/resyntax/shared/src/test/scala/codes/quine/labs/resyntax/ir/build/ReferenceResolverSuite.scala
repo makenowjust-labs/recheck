@@ -35,11 +35,11 @@ class ReferenceResolverSuite extends munit.FunSuite with IRHelper:
   resolve("(a)\\1", "", All*)(1)
   resolve("(a)(b)\\2", "", All*)(2)
   // A reference before the group or in it never matches in the engines but is valid, except in Python.
-  resolve("\\2(a)(b)", "", DotNet, Java, JavaScript, PCRE, Perl(), Ruby())(2)
-  resolve("(a\\1)", "", DotNet, Java, JavaScript, PCRE, Perl(), Ruby())(1)
+  resolve("\\2(a)(b)", "", DotNet, Java(), JavaScript, PCRE, Perl(), Ruby())(2)
+  resolve("(a\\1)", "", DotNet, Java(), JavaScript, PCRE, Perl(), Ruby())(1)
   // Java accepts a reference to a missing group up to `\9`, which never matches (e.g. `(a)\2` on `a`).
-  resolve("(a)\\2", "", Java)()
-  resolve("\\1", "", Java)()
+  resolve("(a)\\2", "", Java())()
+  resolve("\\1", "", Java())()
   resolve("(a)\\g1", "", PCRE, Perl())(1)
   resolve("(a)\\g{1}", "", PCRE, Perl())(1)
   resolve("(a)\\k<1>", "", DotNet, Ruby())(1)
@@ -83,19 +83,19 @@ class ReferenceResolverSuite extends munit.FunSuite with IRHelper:
   error("(a)\\k<-2>", "", Ruby())("Reference to non-existent group at 3")
 
   // Named references
-  resolve("(?<x>a)\\k<x>", "", DotNet, Java, JavaScript, PCRE, Perl(), Ruby())(1)
+  resolve("(?<x>a)\\k<x>", "", DotNet, Java(), JavaScript, PCRE, Perl(), Ruby())(1)
   resolve("(?<x>a)\\k'x'", "", DotNet, PCRE, Perl(), Ruby())(1)
   resolve("(?<x>a)\\k{x}", "", PCRE, Perl())(1)
   resolve("(?<x>a)\\g{x}", "", PCRE, Perl())(1)
   resolve("(?P<x>a)(?P=x)", "", PCRE, Perl(), Python())(1)
-  resolve("(?<x>a\\k<x>)", "", DotNet, Java, JavaScript, PCRE, Perl(), Ruby())(1)
+  resolve("(?<x>a\\k<x>)", "", DotNet, Java(), JavaScript, PCRE, Perl(), Ruby())(1)
   // A name defined later is valid in .NET, JavaScript, Perl and PCRE, but not in Java, Python and Ruby.
   resolve("\\k<x>(?<x>a)", "", DotNet, JavaScript, PCRE, Perl())(1)
   resolve("(?P=x)(?P<x>a)", "", PCRE, Perl())(1)
-  error("\\k<x>(?<x>a)", "", Java, Ruby())("Reference to non-existent named group at 0")
+  error("\\k<x>(?<x>a)", "", Java(), Ruby())("Reference to non-existent named group at 0")
   error("(?P=x)(?P<x>a)", "", Python())("Reference to non-existent named group at 0")
   error("(?P<x>a(?P=x))", "", Python())("Reference to an open group at 7")
-  error("(?<x>a)\\k<y>", "", DotNet, Java, JavaScript, PCRE, Perl(), Ruby())(
+  error("(?<x>a)\\k<y>", "", DotNet, Java(), JavaScript, PCRE, Perl(), Ruby())(
     "Reference to non-existent named group at 7"
   )
   error("(?P<x>a)(?P=y)", "", PCRE, Perl(), Python())("Reference to non-existent named group at 8")

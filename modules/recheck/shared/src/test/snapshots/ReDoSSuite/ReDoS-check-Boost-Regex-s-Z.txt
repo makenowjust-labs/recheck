@@ -1,5 +1,5 @@
 Input         : /\A(?:.|\x00)*b/
-Dialect       : boost-regex
+Dialect       : boost-regex (type: char, usage: match)
 Status        : vulnerable
 Complexity    : exponential
 Attack string : b'\x00' * 31
@@ -7,7 +7,7 @@ Hotspot       : /\A(?:<hot>.</>|<hot>\x00</>)*b/
 Checker       : automaton
 ---
 Input     : /\A(?:.|\x00)*b/Z
-Dialect   : boost-regex
+Dialect   : boost-regex (type: char, usage: match)
 Status    : safe
 Complexity: linear
 Checker   : automaton

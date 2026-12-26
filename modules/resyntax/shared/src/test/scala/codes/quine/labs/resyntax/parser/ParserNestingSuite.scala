@@ -30,9 +30,9 @@ class ParserNestingSuite extends munit.FunSuite with ParserHelper:
   nesting("non-capture groups", "", All*)(groups("(?:"), Max * 3)
   nesting("look-ahead groups", "", All*)(groups("(?="), Max * 3)
   nesting("look-behind groups", "", All*)(groups("(?<!"), Max * 4)
-  nesting("atomic groups", "", DotNet, Java, PCRE, Perl(), Python(), Ruby())(groups("(?>"), Max * 3)
+  nesting("atomic groups", "", DotNet, Java(), PCRE, Perl(), Python(), Ruby())(groups("(?>"), Max * 3)
   nesting("inline flag groups", "", All*)(groups("(?i:"), Max * 4)
-  nesting("named groups", "", DotNet, Java, JavaScript, PCRE, Perl(), Ruby())(
+  nesting("named groups", "", DotNet, Java(), JavaScript, PCRE, Perl(), Ruby())(
     n => (0 until n).map(i => s"(?<n$i>").mkString + "a" + ")" * n,
     (0 until Max).map(i => s"(?<n$i>".length).sum
   )
@@ -47,10 +47,10 @@ class ParserNestingSuite extends munit.FunSuite with ParserHelper:
   nesting("absence operators", "", Ruby())(groups("(?~"), Max * 3)
   nesting("absence expressions", "", Ruby())(groups("(?~|a|"), Max * 6)
   nesting("inline flags", "", Ruby())(n => "(?i)" * n + "a", Max * 4)
-  nesting("classes", "", Java, Ruby())(n => "[" * n + "a" + "]" * n, Max)
+  nesting("classes", "", Java(), Ruby())(n => "[" * n + "a" + "]" * n, Max)
   nesting("classes", "v", JavaScript)(n => "[" * n + "a" + "]" * n, Max)
   nesting("class subtractions", "", DotNet)(n => "[a" + "-[a" * (n - 1) + "]" * n, Max * 3)
-  nesting("class intersections", "", Java, Ruby())(n => "[a" + "&&a" * (n - 1) + "]", 2 + (Max - 1) * 3)
+  nesting("class intersections", "", Java(), Ruby())(n => "[a" + "&&a" * (n - 1) + "]", 2 + (Max - 1) * 3)
   nesting("class intersections", "v", JavaScript)(n => "[a" + "&&a" * (n - 1) + "]", 2 + (Max - 1) * 3)
   nesting("class differences", "v", JavaScript)(n => "[a" + "--a" * (n - 1) + "]", 2 + (Max - 1) * 3)
   nesting("repeats", "", Ruby())(n => "a" + "*" * (n + 1), Max + 2)

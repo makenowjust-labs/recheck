@@ -232,9 +232,9 @@ class EpsNFABuilderSuite extends munit.FunSuite:
     assertEquals(ends("^(?:a|)*$", Dialect.Python()), Seq(true))
     // A mandatory one ends it in Java, and only the last one in PCRE.
     assertEquals(ends("^(?:a|){2,}$", Dialect.JavaScript), Seq.empty)
-    assertEquals(ends("^(?:a|){2,}$", Dialect.Java), Seq(true, true, true))
+    assertEquals(ends("^(?:a|){2,}$", Dialect.Java()), Seq(true, true, true))
     assertEquals(ends("^(?:a|){2,}$", Dialect.PCRE), Seq(true, true))
-    assertEquals(ends("^(?:a|){2}$", Dialect.Java), Seq(true, true))
+    assertEquals(ends("^(?:a|){2}$", Dialect.Java()), Seq(true, true))
     assertEquals(ends("^(?:a|){2}$", Dialect.Perl()), Seq.empty)
     // An optional one fails in JavaScript, ends it in Python, and counts as the others in PCRE.
     assertEquals(ends("^(?:a|){1,2}$", Dialect.JavaScript), Seq(false))
@@ -349,8 +349,8 @@ class EpsNFABuilderSuite extends munit.FunSuite:
     assert(!build("^a", isSimplified = true).tau.values.toSeq.contains(Accept()))
     assert(build("^a").tau.values.toSeq.contains(Accept()))
     // Java's `\2` without the group refers to no group, so it reads nothing.
-    val missing = build("^(a)\\2$", "", Dialect.Java, isSimplified = true)
-    assertEquals(consumes(missing), consumes(build("^(a)$", "", Dialect.Java)))
+    val missing = build("^(a)\\2$", "", Dialect.Java(), isSimplified = true)
+    assertEquals(consumes(missing), consumes(build("^(a)$", "", Dialect.Java())))
     // The IR drops the group in PCRE's skipped `(?(DEFINE)...)`, which is always unset.
     val defined = build("^(?(DEFINE)(a))\\1$", "", PCRE, isSimplified = true)
     assertEquals(consumes(defined), consumes(build("^$", "", PCRE)))
@@ -374,7 +374,7 @@ class EpsNFABuilderSuite extends munit.FunSuite:
       build("(?<=a(?:))", "", Dialect.DotNet).lookBehind
     )
     // A look-behind matched forward with an unbounded repetition reads the input backward.
-    assertEquals(build("(?<=a*b)", "", Dialect.Java, isSimplified = true).lookBehind, build("(?<=a*b)").lookBehind)
+    assertEquals(build("(?<=a*b)", "", Dialect.Java(), isSimplified = true).lookBehind, build("(?<=a*b)").lookBehind)
     // With `lookBehindsAsLookAheads`, a look-behind is a look-ahead of its inner expression, even if they nest.
     def asLookAheads(source: String): EpsNFA[Int] =
       build(source, isSimplified = true, lookBehindsAsLookAheads = true)
@@ -403,7 +403,7 @@ class EpsNFABuilderSuite extends munit.FunSuite:
     assert(!isUpperBound("(a)\\1", "i"))
     assert(!isUpperBound("(a\\1)"))
     assert(!isUpperBound("(?<=(?=a)b)"))
-    assert(!isUpperBound("(?<=a*b)", "", Dialect.Java))
+    assert(!isUpperBound("(?<=a*b)", "", Dialect.Java()))
     assert(isUpperBound("(?<=a)b"))
     assert(
       !EpsNFABuilder.buildSimplified(ReDoS.parse("(?<=a)b", "", Dialect.JavaScript), true, Int.MaxValue).isUpperBound
@@ -429,7 +429,7 @@ class EpsNFABuilderSuite extends munit.FunSuite:
       build("(*ANYCRLF)^a(?:|[\\n\\r]|\\r\\n)\\z", "", Dialect.PCRE)
     )
     // Java's `$` before a final line terminator is guarded against the position between `\r` and `\n`.
-    val java = build("^a$", "", Dialect.Java)
+    val java = build("^a$", "", Dialect.Java())
     assert(java.tau.values.exists { case Assert(k, _) => k == AssertKind.NotBetweenCRLF; case _ => false })
     // Each line, text and word boundary assertion has its kind.
     def kinds(source: String, flags: String, dialect: Dialect): Set[AssertKind] =
@@ -445,7 +445,7 @@ class EpsNFABuilderSuite extends munit.FunSuite:
       Set[AssertKind](AssertKind.LineBegin(0, InputBegin, false, false), AssertKind.LineEnd(0, false, false))
     )
     assertEquals(
-      kinds("^a(?d:^)", "m", Dialect.Java),
+      kinds("^a(?d:^)", "m", Dialect.Java()),
       Set[AssertKind](AssertKind.LineBegin(0, Never, false, true), AssertKind.LineBegin(1, Never, false, false))
     )
     assertEquals(
@@ -458,7 +458,7 @@ class EpsNFABuilderSuite extends munit.FunSuite:
     )
     assertEquals(kinds("a\\z|b", "", Dialect.Ruby()), Set[AssertKind](AssertKind.TextEnd))
     assertEquals(kinds("a$\\n", "", Dialect.Python()), Set[AssertKind](AssertKind.ChompTextEnd(0, false, false)))
-    assertEquals(kinds("a$\\n", "", Dialect.Java), Set[AssertKind](AssertKind.ChompTextEnd(0, true, true)))
+    assertEquals(kinds("a$\\n", "", Dialect.Java()), Set[AssertKind](AssertKind.ChompTextEnd(0, true, true)))
     assertEquals(
       kinds("\\b(?a:\\B)", "", Dialect.Python()),
       Set[AssertKind](AssertKind.WordBoundary(0), AssertKind.NotWordBoundary(1))
@@ -517,9 +517,9 @@ class EpsNFABuilderSuite extends munit.FunSuite:
 
   test("EpsNFABuilder.build: LookBehind matched forward"):
     // The engine matches the inner expression forward from the starts of its widths, which succeeds as matching it backward.
-    assert(matches("(?<=ab|b)c", "", Dialect.Java, "abc"))
-    assert(matches("(?<=ab|b)c", "", Dialect.Java, "xbc"))
-    assert(!matches("(?<=ab|b)c", "", Dialect.Java, "xc"))
+    assert(matches("(?<=ab|b)c", "", Dialect.Java(), "abc"))
+    assert(matches("(?<=ab|b)c", "", Dialect.Java(), "xbc"))
+    assert(!matches("(?<=ab|b)c", "", Dialect.Java(), "xc"))
     assert(matches("(?<=a|bc)d", "", Dialect.PCRE, "bcd"))
     assert(matches("(?<=a|bc)d", "", Dialect.PCRE, "ad"))
     assert(!matches("(?<=a|bc)d", "", Dialect.PCRE, "cd"))
@@ -529,7 +529,7 @@ class EpsNFABuilderSuite extends munit.FunSuite:
     assert(!matches("(?<=ab)c", "", Dialect.Python(), "bc"))
     // Java allows an unbounded inner expression, which the engine tries from each start in turn.
     interceptMessage[UnsupportedException]("look-behind assertion matched forward")(
-      build("(?<=a*b)c", "", Dialect.Java)
+      build("(?<=a*b)c", "", Dialect.Java())
     )
 
   test("EpsNFABuilder.build: LookBehind after assertions guessing what follows"):
@@ -541,17 +541,17 @@ class EpsNFABuilderSuite extends munit.FunSuite:
 
   test("EpsNFABuilder.build: Atomic"):
     // An atomic group matches up to its first success, and backtracking does not enter it again.
-    assert(!matches("(?>a|ab)c", "", Dialect.Java, "abc"))
-    assert(matches("(?>a|ab)c", "", Dialect.Java, "ac"))
-    assert(!matches("a*+a", "", Dialect.Java, "aaa"))
-    assert(matches("(?>a*)b", "", Dialect.Java, "aab"))
-    assert(matches("(?>(?:ab|a)+)c", "", Dialect.Java, "abac"))
+    assert(!matches("(?>a|ab)c", "", Dialect.Java(), "abc"))
+    assert(matches("(?>a|ab)c", "", Dialect.Java(), "ac"))
+    assert(!matches("a*+a", "", Dialect.Java(), "aaa"))
+    assert(matches("(?>a*)b", "", Dialect.Java(), "aab"))
+    assert(matches("(?>(?:ab|a)+)c", "", Dialect.Java(), "abac"))
     // The tests have the assertions, the look-arounds and the nested atomic groups too.
-    assert(!matches("(?>^a|ab)c", "", Dialect.Java, "abc"))
-    assert(!matches("(?>(?=a)a|ab)c", "", Dialect.Java, "abc"))
-    assert(!matches("x(?>(?<=x)a|ab)c", "", Dialect.Java, "xabc"))
-    assert(!matches("(?>(?>a|ab)|abc)c", "", Dialect.Java, "abcc"))
-    assert(matches("(?>(?>a|ab)|abc)c", "", Dialect.Java, "ac"))
+    assert(!matches("(?>^a|ab)c", "", Dialect.Java(), "abc"))
+    assert(!matches("(?>(?=a)a|ab)c", "", Dialect.Java(), "abc"))
+    assert(!matches("x(?>(?<=x)a|ab)c", "", Dialect.Java(), "xabc"))
+    assert(!matches("(?>(?>a|ab)|abc)c", "", Dialect.Java(), "abcc"))
+    assert(matches("(?>(?>a|ab)|abc)c", "", Dialect.Java(), "ac"))
     // .NET matches the inner expression of a look-behind backward, where an atomic group finds its first success.
     assert(matches("(?<=(?>a|ab)c)d", "", Dialect.DotNet, "abcd"))
     // An atomic group in the inner expression of a look-behind matched forward finds its first success forward.

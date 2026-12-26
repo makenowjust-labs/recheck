@@ -8,7 +8,8 @@ enum Dialect:
   /** JavaScript specifies JavaScript (ECMA-262) dialect. */
   case JavaScript
 
-  case Java
+  /** Java specifies Java dialect, whose `usage` is how the program uses the pattern. */
+  case Java(usage: Java.Usage = Java.Usage.Match)
 
   case DotNet
 
@@ -18,16 +19,20 @@ enum Dialect:
     */
   case PCRE
 
-  /** Python specifies Python dialect, whose `type` is the string type of the pattern and its input. */
-  case Python(`type`: Python.Type = Python.Type.Str)
+  /** Python specifies Python dialect, whose `type` is the string type of the pattern and its input, and `usage` is how
+    * the program uses the pattern.
+    */
+  case Python(`type`: Python.Type = Python.Type.Str, usage: Python.Usage = Python.Usage.Match)
 
   /** PythonRegex specifies the dialect of Python's third-party `regex` package, whose `type` is the string type of the
-    * pattern and its input.
+    * pattern and its input, and `usage` is how the program uses the pattern.
     */
-  case PythonRegex(`type`: Python.Type = Python.Type.Str)
+  case PythonRegex(`type`: Python.Type = Python.Type.Str, usage: Python.Usage = Python.Usage.Match)
 
-  /** Ruby specifies Ruby dialect, whose `encoding` is the encoding of the regexp. */
-  case Ruby(encoding: Ruby.Encoding = Ruby.Encoding.UTF8)
+  /** Ruby specifies Ruby dialect, whose `encoding` is the encoding of the regexp, and `usage` is how the program uses
+    * the regexp.
+    */
+  case Ruby(encoding: Ruby.Encoding = Ruby.Encoding.UTF8, usage: Ruby.Usage = Ruby.Usage.Match)
 
   /** Perl specifies Perl dialect, where `source` is how the pattern is given.
     *
@@ -37,30 +42,42 @@ enum Dialect:
   case Perl(utf8: Boolean = true, source: PerlSource = PerlSource.Literal)
 
   /** ICU specifies the dialect of ICU4C's regular expressions (`uregex` and `icu::RegexPattern`), which match UTF-16
-    * strings.
+    * strings, and `usage` is how the program uses the pattern.
     */
-  case ICU
+  case ICU(usage: ICU.Usage = ICU.Usage.Match)
 
   /** BoostRegex specifies the dialect of Boost.Regex's perl syntax (`boost::regex_constants::perl`), whose `type` is
-    * the character type of the pattern and its input.
+    * the character type of the pattern and its input, and `usage` is how the program uses the pattern.
     */
-  case BoostRegex(`type`: BoostRegex.Type = BoostRegex.Type.Char)
+  case BoostRegex(`type`: BoostRegex.Type = BoostRegex.Type.Char, usage: BoostRegex.Usage = BoostRegex.Usage.Match)
 
   def name: String = this match
     case JavaScript     => "javascript"
-    case Java           => "java"
+    case _: Java        => "java"
     case DotNet         => "dotnet"
     case PCRE           => "pcre"
     case _: Python      => "python"
     case _: PythonRegex => "python-regex"
     case _: Ruby        => "ruby"
     case _: Perl        => "perl"
-    case ICU            => "icu"
+    case _: ICU         => "icu"
     case _: BoostRegex  => "boost-regex"
+
+  /** Returns the kind of the `usage` setting, or `Match` for a dialect without the setting. */
+  def usageKind: UsageKind = this match
+    case Java(usage)                          => usage.kind
+    case Python(_, usage)                     => usage.kind
+    case PythonRegex(_, usage)                => usage.kind
+    case Ruby(_, usage)                       => usage.kind
+    case ICU(usage)                           => usage.kind
+    case BoostRegex(_, usage)                 => usage.kind
+    case JavaScript | DotNet | PCRE | _: Perl => UsageKind.Match
 
   def isJavaScript: Boolean = this == JavaScript
 
-  def isJava: Boolean = this == Java
+  def isJava: Boolean = this match
+    case _: Java => true
+    case _       => false
 
   def isDotNet: Boolean = this == DotNet
 
@@ -82,7 +99,9 @@ enum Dialect:
     case _: Perl => true
     case _       => false
 
-  def isICU: Boolean = this == ICU
+  def isICU: Boolean = this match
+    case _: ICU => true
+    case _      => false
 
   def isBoostRegex: Boolean = this match
     case _: BoostRegex => true
@@ -93,16 +112,41 @@ object Dialect:
   /** Returns the dialect with its default settings. */
   def of(name: String): Option[Dialect] = name match
     case "javascript"   => Some(JavaScript)
-    case "java"         => Some(Java)
+    case "java"         => Some(Java())
     case "dotnet"       => Some(DotNet)
     case "pcre"         => Some(PCRE)
     case "python"       => Some(Python())
     case "python-regex" => Some(PythonRegex())
     case "ruby"         => Some(Ruby())
     case "perl"         => Some(Perl())
-    case "icu"          => Some(ICU)
+    case "icu"          => Some(ICU())
     case "boost-regex"  => Some(BoostRegex())
     case _              => None
+
+  object Java:
+
+    /** Usage is how a Java program uses the pattern. */
+    enum Usage:
+
+      /** Match is `Matcher#find`. */
+      case Match
+
+      /** PrefixMatch is `Matcher#lookingAt`. */
+      case PrefixMatch
+
+      /** FullMatch is `Matcher#matches` (and `String#matches`). */
+      case FullMatch
+
+      def kind: UsageKind = this match
+        case Match       => UsageKind.Match
+        case PrefixMatch => UsageKind.PrefixMatch
+        case FullMatch   => UsageKind.FullMatch
+
+      def name: String = kind.name
+
+    object Usage:
+
+      def of(name: String): Option[Usage] = values.find(_.name == name)
 
   object Python:
 
@@ -123,6 +167,29 @@ object Dialect:
 
       def of(name: String): Option[Type] = values.find(_.name == name)
 
+    /** Usage is how a Python program uses the pattern. */
+    enum Usage:
+
+      /** Match is `search`. */
+      case Match
+
+      /** PrefixMatch is `match` (and `prefixmatch`). */
+      case PrefixMatch
+
+      /** FullMatch is `fullmatch`. */
+      case FullMatch
+
+      def kind: UsageKind = this match
+        case Match       => UsageKind.Match
+        case PrefixMatch => UsageKind.PrefixMatch
+        case FullMatch   => UsageKind.FullMatch
+
+      def name: String = kind.name
+
+    object Usage:
+
+      def of(name: String): Option[Usage] = values.find(_.name == name)
+
   object Ruby:
 
     /** Encoding is the encoding of a Ruby regexp. */
@@ -142,6 +209,50 @@ object Dialect:
 
       def of(name: String): Option[Encoding] = values.find(_.name == name)
 
+    /** Usage is how a Ruby program uses the pattern. */
+    enum Usage:
+
+      /** Match is `Regexp#match` (and `=~` and `match?`). */
+      case Match
+
+      /** PrefixMatch is `String#start_with?`. */
+      case PrefixMatch
+
+      def kind: UsageKind = this match
+        case Match       => UsageKind.Match
+        case PrefixMatch => UsageKind.PrefixMatch
+
+      def name: String = kind.name
+
+    object Usage:
+
+      def of(name: String): Option[Usage] = values.find(_.name == name)
+
+  object ICU:
+
+    /** Usage is how an ICU program uses the pattern. */
+    enum Usage:
+
+      /** Match is `uregex_find`. */
+      case Match
+
+      /** PrefixMatch is `uregex_lookingAt`. */
+      case PrefixMatch
+
+      /** FullMatch is `uregex_matches`. */
+      case FullMatch
+
+      def kind: UsageKind = this match
+        case Match       => UsageKind.Match
+        case PrefixMatch => UsageKind.PrefixMatch
+        case FullMatch   => UsageKind.FullMatch
+
+      def name: String = kind.name
+
+    object Usage:
+
+      def of(name: String): Option[Usage] = values.find(_.name == name)
+
   object BoostRegex:
 
     /** Type is the character type of a Boost.Regex pattern and its input. */
@@ -160,3 +271,26 @@ object Dialect:
     object Type:
 
       def of(name: String): Option[Type] = values.find(_.name == name)
+
+    /** Usage is how a Boost.Regex program uses the pattern. */
+    enum Usage:
+
+      /** Match is `regex_search` (and `u32regex_search`). */
+      case Match
+
+      /** PrefixMatch is `regex_search` (and `u32regex_search`) with `match_continuous`. */
+      case PrefixMatch
+
+      /** FullMatch is `regex_match` (and `u32regex_match`). */
+      case FullMatch
+
+      def kind: UsageKind = this match
+        case Match       => UsageKind.Match
+        case PrefixMatch => UsageKind.PrefixMatch
+        case FullMatch   => UsageKind.FullMatch
+
+      def name: String = kind.name
+
+    object Usage:
+
+      def of(name: String): Option[Usage] = values.find(_.name == name)

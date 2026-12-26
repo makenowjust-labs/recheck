@@ -611,14 +611,14 @@ class CodecSuite extends munit.FunSuite:
     assertEquals(decodeDialect.decodeJson("python-regex".asJson), Right(Dialect.PythonRegex()))
     assertEquals(decodeDialect.decodeJson("ruby".asJson), Right(Dialect.Ruby()))
     assertEquals(decodeDialect.decodeJson("perl".asJson), Right(Dialect.Perl()))
-    assertEquals(decodeDialect.decodeJson("icu".asJson), Right(Dialect.ICU))
+    assertEquals(decodeDialect.decodeJson("icu".asJson), Right(Dialect.ICU()))
     assertEquals(decodeDialect.decodeJson("boost-regex".asJson), Right(Dialect.BoostRegex()))
     assertEquals(
       decodeDialect.decodeJson(Json.obj("name" := "boost-regex", "type" := "u32regex")),
       Right(Dialect.BoostRegex(Dialect.BoostRegex.Type.U32Regex))
     )
     assertEquals(decodeDialect.decodeJson("xxx".asJson), Left(DecodingFailure("Unknown dialect: xxx", List.empty)))
-    assertEquals(decodeDialect.decodeJson(Json.obj("name" := "java")), Right(Dialect.Java))
+    assertEquals(decodeDialect.decodeJson(Json.obj("name" := "java")), Right(Dialect.Java()))
     assertEquals(
       decodeDialect.decodeJson(Json.obj("name" := "python", "type" := "bytes")),
       Right(Dialect.Python(Dialect.Python.Type.Bytes))
@@ -630,6 +630,30 @@ class CodecSuite extends munit.FunSuite:
     assertEquals(
       decodeDialect.decodeJson(Json.obj("name" := "ruby", "encoding" := "ASCII-8BIT")),
       Right(Dialect.Ruby(Dialect.Ruby.Encoding.ASCII8Bit))
+    )
+    assertEquals(
+      decodeDialect.decodeJson(Json.obj("name" := "java", "usage" := "full-match")),
+      Right(Dialect.Java(Dialect.Java.Usage.FullMatch))
+    )
+    assertEquals(
+      decodeDialect.decodeJson(Json.obj("name" := "python", "type" := "bytes", "usage" := "prefix-match")),
+      Right(Dialect.Python(Dialect.Python.Type.Bytes, Dialect.Python.Usage.PrefixMatch))
+    )
+    assertEquals(
+      decodeDialect.decodeJson(Json.obj("name" := "python-regex", "usage" := "full-match")),
+      Right(Dialect.PythonRegex(usage = Dialect.Python.Usage.FullMatch))
+    )
+    assertEquals(
+      decodeDialect.decodeJson(Json.obj("name" := "ruby", "usage" := "prefix-match")),
+      Right(Dialect.Ruby(usage = Dialect.Ruby.Usage.PrefixMatch))
+    )
+    assertEquals(
+      decodeDialect.decodeJson(Json.obj("name" := "icu", "usage" := "prefix-match")),
+      Right(Dialect.ICU(Dialect.ICU.Usage.PrefixMatch))
+    )
+    assertEquals(
+      decodeDialect.decodeJson(Json.obj("name" := "boost-regex", "type" := "u32regex", "usage" := "full-match")),
+      Right(Dialect.BoostRegex(Dialect.BoostRegex.Type.U32Regex, Dialect.BoostRegex.Usage.FullMatch))
     )
     assertEquals(
       decodeDialect.decodeJson(Json.obj("name" := "perl", "source" := "string", "utf8" := false)),
@@ -651,6 +675,19 @@ class CodecSuite extends munit.FunSuite:
       decodeDialect.decodeJson(Json.obj("name" := "perl", "source" := "xxx")),
       Left(DecodingFailure("Unknown source of perl: xxx", List.empty))
     )
+    // Ruby has no full match.
+    assertEquals(
+      decodeDialect.decodeJson(Json.obj("name" := "ruby", "usage" := "full-match")),
+      Left(DecodingFailure("Unknown usage of ruby: full-match", List.empty))
+    )
+    assertEquals(
+      decodeDialect.decodeJson(Json.obj("name" := "javascript", "usage" := "match")),
+      Left(DecodingFailure("Unknown setting of javascript: usage", List.empty))
+    )
+    assertEquals(
+      decodeDialect.decodeJson(Json.obj("name" := "perl", "usage" := "match")),
+      Left(DecodingFailure("Unknown setting of perl: usage", List.empty))
+    )
     assertEquals(
       decodeDialect.decodeJson(Json.obj("name" := "javascript", "encoding" := "str")),
       Left(DecodingFailure("Unknown setting of javascript: encoding", List.empty))
@@ -669,13 +706,26 @@ class CodecSuite extends munit.FunSuite:
   test("codec.encodeDialect"):
     assertEquals(encodeDialect(Dialect.JavaScript), Json.obj("name" := "javascript"))
     assertEquals(encodeDialect(Dialect.DotNet), Json.obj("name" := "dotnet"))
-    assertEquals(encodeDialect(Dialect.Python()), Json.obj("name" := "python", "type" := "str"))
-    assertEquals(encodeDialect(Dialect.PythonRegex()), Json.obj("name" := "python-regex", "type" := "str"))
-    assertEquals(encodeDialect(Dialect.ICU), Json.obj("name" := "icu"))
-    assertEquals(encodeDialect(Dialect.BoostRegex()), Json.obj("name" := "boost-regex", "type" := "char"))
+    assertEquals(encodeDialect(Dialect.Java()), Json.obj("name" := "java", "usage" := "match"))
+    assertEquals(
+      encodeDialect(Dialect.Python()),
+      Json.obj("name" := "python", "type" := "str", "usage" := "match")
+    )
+    assertEquals(
+      encodeDialect(Dialect.PythonRegex(usage = Dialect.Python.Usage.FullMatch)),
+      Json.obj("name" := "python-regex", "type" := "str", "usage" := "full-match")
+    )
+    assertEquals(
+      encodeDialect(Dialect.ICU(Dialect.ICU.Usage.PrefixMatch)),
+      Json.obj("name" := "icu", "usage" := "prefix-match")
+    )
+    assertEquals(
+      encodeDialect(Dialect.BoostRegex()),
+      Json.obj("name" := "boost-regex", "type" := "char", "usage" := "match")
+    )
     assertEquals(
       encodeDialect(Dialect.Ruby(Dialect.Ruby.Encoding.ASCII8Bit)),
-      Json.obj("name" := "ruby", "encoding" := "ASCII-8BIT")
+      Json.obj("name" := "ruby", "encoding" := "ASCII-8BIT", "usage" := "match")
     )
     assertEquals(
       encodeDialect(Dialect.Perl(utf8 = false)),

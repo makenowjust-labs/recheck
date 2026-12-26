@@ -1,0 +1,21 @@
+package codes.quine.labs.resyntax.dialect
+
+/** UsageKind is how a program uses a pattern, which changes the cost of the matching.
+  *
+  * The `usage` setting of a dialect (e.g. `Dialect.Python.Usage`) has the kinds that the dialect's API has.
+  */
+enum UsageKind:
+
+  /** Match searches for the first match from each position of the input (e.g. Python's `search`). */
+  case Match
+
+  /** PrefixMatch tries a match only at the start of the input (e.g. Python's `match`), as `\A(?:P)` does. */
+  case PrefixMatch
+
+  /** FullMatch takes only a match of the whole input (e.g. Python's `fullmatch`), as `\A(?:P)\z` does. */
+  case FullMatch
+
+  def name: String = this match
+    case Match       => "match"
+    case PrefixMatch => "prefix-match"
+    case FullMatch   => "full-match"

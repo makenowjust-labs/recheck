@@ -24,12 +24,12 @@ class CaptureAnalyzerSuite extends munit.FunSuite with IRHelper:
     Sequence(Capture(1, None, char('a')), Sequence(Capture(2, None, char('b')), Capture(3, None, char('c'))))
   )
   check("((a)(b))", "", All*)(Capture(1, None, Sequence(Capture(2, None, char('a')), Capture(3, None, char('b')))))
-  check("(a)(?<x>b)", "", Java, JavaScript, PCRE, Perl())(
+  check("(a)(?<x>b)", "", Java(), JavaScript, PCRE, Perl())(
     Sequence(Capture(1, None, char('a')), Capture(2, Some("x"), char('b')))
   )
   check("(a)(?P<x>b)", "", Python())(Sequence(Capture(1, None, char('a')), Capture(2, Some("x"), char('b'))))
-  captures("(a)(?<x>b)", "", Java, JavaScript, PCRE, Perl())(2, Map("x" -> Seq(2)))
-  captures("(?=(a))(?<=(b))(?>(c))", "", Java, PCRE, Perl(), Python())(3)
+  captures("(a)(?<x>b)", "", Java(), JavaScript, PCRE, Perl())(2, Map("x" -> Seq(2)))
+  captures("(?=(a))(?<=(b))(?>(c))", "", Java(), PCRE, Perl(), Python())(3)
   captures("(?=(a))(?<=(b))", "", JavaScript)(2)
   captures("", "", All*)(0)
 

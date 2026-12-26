@@ -31,7 +31,10 @@ export type Setting = {
   enum?: string[];
   default?: unknown;
   "x-scala-type"?: string;
+  "x-typescript-type"?: string;
+  "x-cli"?: string;
   "x-cli-help"?: string;
+  "x-since"?: string;
 };
 
 export type Property = {

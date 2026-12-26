@@ -23,11 +23,16 @@
 # Annotations of the variants of `dialect` with settings, and of their settings:
 #
 # - `title`: the name of the dialect in the Playground (e.g. `.NET` for `dotnet`).
-# - `x-since`: the first release having the dialect, if it is later than the `dialect` parameter, as `x-since` above.
+# - `x-since`: the first release having the dialect, if it is later than the `dialect` parameter, or having the setting,
+#   if it is later than the dialect, as `x-since` above.
 # - `x-scala-type`: the Scala type of the variant (e.g. `Dialect.Python`), or of the setting, which is `Boolean` or an enum
 #   whose companion has `of(name)` (e.g. `Dialect.Python.Type`).
-# - `x-cli-help`: the help of the CLI option of the setting, which is `--<dialect>-<setting>`.
+# - `x-cli-help`: the help of the CLI option of the setting, which is `--<dialect>-<setting>` without `x-cli`.
 #   A boolean setting whose default is `true` is `--no-<dialect>-<setting>`, and the help tells the `false` case.
+# - `x-cli`: the long option name that the dialects having the setting share (e.g. `usage` for `--usage`).
+#   The option sets the setting of the dialect that `--dialect` gives, and the other dialects reject it.
+#   The settings sharing an option are not boolean, and they have the same `x-cli-help`.
+# - `x-typescript-type`: the name of the TypeScript type of the setting, which is the union of its `enum` values.
 
 $schema: "https://json-schema.org/draft/2020-12/schema"
 $id: "https://makenowjust-labs.github.io/recheck/parameters.schema.json"
@@ -200,8 +205,18 @@ properties:
         title: "Java"
         properties:
           name: { const: "java" }
+          usage:
+            title: "Usage"
+            enum: ["match", "prefix-match", "full-match"]
+            default: "match"
+            x-scala-type: "Dialect.Java.Usage"
+            x-typescript-type: "JavaUsage"
+            x-cli: "usage"
+            x-cli-help: "How the program uses the pattern."
+            x-since: "5.0.0-beta.3"
         required: ["name"]
         additionalProperties: false
+        x-scala-type: "Dialect.Java"
       - type: object
         title: ".NET"
         properties:
@@ -224,6 +239,15 @@ properties:
             default: "str"
             x-scala-type: "Dialect.Python.Type"
             x-cli-help: "The string type."
+          usage:
+            title: "Usage"
+            enum: ["match", "prefix-match", "full-match"]
+            default: "match"
+            x-scala-type: "Dialect.Python.Usage"
+            x-typescript-type: "PythonUsage"
+            x-cli: "usage"
+            x-cli-help: "How the program uses the pattern."
+            x-since: "5.0.0-beta.3"
         required: ["name"]
         additionalProperties: false
         x-scala-type: "Dialect.Python"
@@ -237,6 +261,15 @@ properties:
             default: "str"
             x-scala-type: "Dialect.Python.Type"
             x-cli-help: "The string type."
+          usage:
+            title: "Usage"
+            enum: ["match", "prefix-match", "full-match"]
+            default: "match"
+            x-scala-type: "Dialect.Python.Usage"
+            x-typescript-type: "PythonUsage"
+            x-cli: "usage"
+            x-cli-help: "How the program uses the pattern."
+            x-since: "5.0.0-beta.3"
         required: ["name"]
         additionalProperties: false
         x-scala-type: "Dialect.PythonRegex"
@@ -251,6 +284,15 @@ properties:
             default: "UTF-8"
             x-scala-type: "Dialect.Ruby.Encoding"
             x-cli-help: "The encoding."
+          usage:
+            title: "Usage"
+            enum: ["match", "prefix-match"]
+            default: "match"
+            x-scala-type: "Dialect.Ruby.Usage"
+            x-typescript-type: "RubyUsage"
+            x-cli: "usage"
+            x-cli-help: "How the program uses the pattern."
+            x-since: "5.0.0-beta.3"
         required: ["name"]
         additionalProperties: false
         x-scala-type: "Dialect.Ruby"
@@ -277,8 +319,18 @@ properties:
         title: "ICU"
         properties:
           name: { const: "icu" }
+          usage:
+            title: "Usage"
+            enum: ["match", "prefix-match", "full-match"]
+            default: "match"
+            x-scala-type: "Dialect.ICU.Usage"
+            x-typescript-type: "ICUUsage"
+            x-cli: "usage"
+            x-cli-help: "How the program uses the pattern."
+            x-since: "5.0.0-beta.3"
         required: ["name"]
         additionalProperties: false
+        x-scala-type: "Dialect.ICU"
         x-since: "5.0.0-beta.2"
       - type: object
         title: "Boost.Regex"
@@ -290,6 +342,15 @@ properties:
             default: "char"
             x-scala-type: "Dialect.BoostRegex.Type"
             x-cli-help: "The character type."
+          usage:
+            title: "Usage"
+            enum: ["match", "prefix-match", "full-match"]
+            default: "match"
+            x-scala-type: "Dialect.BoostRegex.Usage"
+            x-typescript-type: "BoostRegexUsage"
+            x-cli: "usage"
+            x-cli-help: "How the program uses the pattern."
+            x-since: "5.0.0-beta.3"
         required: ["name"]
         additionalProperties: false
         x-scala-type: "Dialect.BoostRegex"

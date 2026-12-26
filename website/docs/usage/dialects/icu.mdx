@@ -14,13 +14,20 @@ Describes how `recheck` checks a regular expression of the `icu` dialect.
 
 ## Settings
 
-The `icu` dialect has no settings.
+- `usage` is how the program uses the pattern (see [Usage of the Pattern](../dialects.mdx#usage-of-the-pattern)), one of the following.
+
+| `usage`           | API                                            |
+| ----------------- | ---------------------------------------------- |
+| `match` (default) | `uregex_find` (`RegexMatcher::find`)           |
+| `prefix-match`    | `uregex_lookingAt` (`RegexMatcher::lookingAt`) |
+| `full-match`      | `uregex_matches` (`RegexMatcher::matches`)     |
 
 <Tabs>
 <TabItem value="cli" label="CLI">
 
 ```console
 $ recheck --dialect=icu '/^(a|a)*$/'
+$ recheck --dialect=icu --usage=full-match '/(a|a)*/'
 ```
 
 </TabItem>
@@ -30,6 +37,7 @@ $ recheck --dialect=icu '/^(a|a)*$/'
 import { check } from "recheck";
 
 await check("^(a|a)*$", "", { dialect: "icu" });
+await check("(a|a)*", "", { dialect: { name: "icu", usage: "full-match" } });
 ```
 
 </TabItem>
@@ -40,7 +48,8 @@ import codes.quine.labs.recheck.ReDoS
 import codes.quine.labs.recheck.parameters.Parameters
 import codes.quine.labs.resyntax.dialect.Dialect
 
-ReDoS.check("^(a|a)*$", "", Parameters(dialect = Dialect.ICU))
+ReDoS.check("^(a|a)*$", "", Parameters(dialect = Dialect.ICU()))
+ReDoS.check("(a|a)*", "", Parameters(dialect = Dialect.ICU(Dialect.ICU.Usage.FullMatch)))
 ```
 
 </TabItem>
@@ -93,7 +102,7 @@ The following constructs are not supported, and they are reported as `unsupporte
 ## Runtime-Attack Verification
 
 - Command: `c++ <file>.cpp -o <file> -licui18n -licuuc -licudata` once, and then the compiled program.
-- Matching: `uregex_find` from the start, with ICU's default limits (no time limit, and a backtrack stack of 8,000,000 bytes).
+- Matching: `uregex_find`, `uregex_lookingAt` or `uregex_matches` from the start, as `usage` tells, with ICU's default limits (no time limit, and a backtrack stack of 8,000,000 bytes).
 - Engine limits: `U_REGEX_TIME_OUT`.
 - Engine errors: `U_REGEX_STACK_OVERFLOW`, `U_MEMORY_ALLOCATION_ERROR`.
 

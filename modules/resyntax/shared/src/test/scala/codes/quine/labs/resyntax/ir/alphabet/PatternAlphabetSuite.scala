@@ -204,7 +204,7 @@ class PatternAlphabetSuite extends munit.FunSuite:
     assert(alphabetOf("a$", "", Dialect.Python()).pairs.exists(_._1 == CharSet.single(0x0a)))
     // The kinds tell the high surrogates and the low ones where a high one followed by a low one is one character.
     val surrogates = "[\\uD800-\\uDBFF][\\uDC00-\\uDFFF]"
-    for (flags, dialect) <- Seq(("u", Dialect.JavaScript), ("", Dialect.Java)) do
+    for (flags, dialect) <- Seq(("u", Dialect.JavaScript), ("", Dialect.Java())) do
       assertEquals(alphabetOf(surrogates, flags, dialect).pairs.count((_, k) => k.high || k.low), 2)
     for (flags, dialect) <- Seq(("", Dialect.JavaScript), ("", Dialect.Python())) do
       assertEquals(alphabetOf(surrogates, flags, dialect).pairs.count((_, k) => k.high || k.low), 0)
