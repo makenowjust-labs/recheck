@@ -123,7 +123,9 @@ private[build] final class LookBehindAnalyzer(
           case Some(bytes) => bytes.map(b => IRBuilder.Atom(atom, node, Some(b)))
           case None        => Seq(IRBuilder.Atom(atom, node))
 
-  /** Returns the width of the node for PCRE, Perl and Python, or `None` if it is unknown (e.g. an absence operator). */
+  /** Returns the width of the node for the dialects other than .NET, JavaScript, python-regex and Ruby, or `None` if
+    * Boost.Regex rejects the node in a look-behind.
+    */
   private def width(node: SyntaxNode, visiting: Set[Int]): Option[Width] =
     node.data match
       case NodeData.Disjunction(_) => widthOfAlternatives(node.dataChildren, visiting)
@@ -181,7 +183,10 @@ private[build] final class LookBehindAnalyzer(
           case CommandKind.RelativeCall(n)  => callWidth(node, Reference.RelativeReference(n), visiting)
           case CommandKind.NamedCall(name)  => callWidth(node, Reference.NamedReference(name), visiting)
           case CommandKind.PNamedCall(name) => callWidth(node, Reference.NamedReference(name), visiting)
-          case _                            => None
+          // Only Ruby has absence operators, and only python-regex has fuzzy constraints.
+          // $COVERAGE-OFF$
+          case _ => sys.error("unreachable")
+          // $COVERAGE-ON$
       case NodeData.Caret() | NodeData.Dollar() => Some(Width(0, 0))
       case NodeData.Class(_, _)                 => Some(charWidth(Seq(IRBuilder.Atom(node.data, node))))
       case NodeData.ExtendedClass(_)            => Some(Width(1, 1))

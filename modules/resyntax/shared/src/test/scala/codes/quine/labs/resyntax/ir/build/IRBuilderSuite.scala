@@ -684,7 +684,7 @@ class IRBuilderSuite extends munit.FunSuite with IRHelper:
   check("(a)(?(1))", "", PythonRegex())(Sequence(Capture(1, None, char('a')), Empty))
   for s <- Seq("(?(1)){e}", "(?:x(?(x))y){e}") do
     checkPattern(s, "", PythonRegex())(pattern => assertEquals(pattern.captureCount, 0))
-  for s <- Seq("(?(1)a)", "(?(1)a|b)", "(?(1)|a)", "(?(1)(?!))", "(?(1)a{0})", "(?(1)(?(?!)|a))") do
+  for s <- Seq("(?(1)a)", "(?(1)a|b)", "(?(1)|a)", "(?(1)(?!))", "(?(1)a{0})", "(?(1)(?(?!)|a))", "(?(1)(?R))") do
     error(s, "", PythonRegex())("Reference to non-existent group at 0")
     error(s, "V1", PythonRegex())("Reference to non-existent group at 0")
   error("(?(x)a)", "", PythonRegex())("Reference to non-existent named group at 0")
