@@ -258,11 +258,16 @@ private[build] final class IRCharResolver(
     def char(i: Int, loc: SourceLocation): IRNode =
       IRNode(IRNodeData.Chars(eq.closure(CharSet.single(folded(i)._1))), loc)
 
-    val occurrences = for
+    val found = for
       i <- folded.indices
       (key, set) <- multiFoldings
       if key.iterator.forall(_ >= minFoldedValue)
       if i + key.length <= folded.length && (0 until key.length).forall(k => folded(i + k)._1 == key(k))
+      folding = set.diff(unfoldedChars)
+      if folding.nonEmpty
+    yield (i, key, folding)
+    val occurrences = for
+      (i, key, set) <- found
       // A key must start and end at literal boundaries.
       if (i == 0 || folded(i - 1)._2 != folded(i)._2) &&
         (i + key.length == folded.length || folded(i + key.length)._2 != folded(i + key.length - 1)._2)
@@ -270,13 +275,20 @@ private[build] final class IRCharResolver(
         folded(i)._2 == folded(i + key.length - 1)._2 ||
         folded(i + key.length - 1)._2 - folded(i)._2 + 1 == key.length
       // A native string under Perl's `/d` has no character to match a Latin-1 character's folding (e.g. `\xDF`).
-      chars = (if native then set.diff(IRClassLookup.Latin1) else set).diff(unfoldedChars).intersect(universe)
+      chars = (if native then set.diff(IRClassLookup.Latin1) else set).intersect(universe)
       if chars.nonEmpty
     yield (i, key.length, chars)
     if occurrences.size > MaxMultiFoldings then
       throw new MultiFoldingLimitException(MaxMultiFoldings, units.head.loc.start)
     if occurrences.isEmpty then units.map(closed)
     else
+      val last = units.length - 1
+      val lastStart = folded.indexWhere(_._2 == last)
+      // python-regex slices the literals by the positions of the foldings in the folded literals.
+      val isLastTwice = featureSet.multiCharFoldingKind.matchesLastLiteralTwice &&
+        folded.length - lastStart > 1 &&
+        found.exists((i, _, _) => i == last) &&
+        !found.exists((i, key, _) => i < last && last <= i + key.length)
       val cuts = (0 to folded.length).filter(p => !occurrences.exists((s, len, _) => s < p && p < s + len))
       val out = Seq.newBuilder[IRNode]
       for Seq(from, until) <- cuts.sliding(2) do
@@ -291,8 +303,11 @@ private[build] final class IRCharResolver(
               val multi = inside.collect:
                 case (s, len, set) if s == i =>
                   IRNode(IRNodeData.Chars(set), loc) +: alternatives(i + len)
+              val simple = Option.when(isLastTwice && i == lastStart)(Seq(closed(units(last))))
               if multi.isEmpty then single
-              else Seq(IRNode(IRNodeData.Disjunction((single +: multi).map(seq => IRNode(sequenceOf(seq), loc))), loc))
+              else
+                val nodes = (simple ++: single +: multi).map(seq => IRNode(sequenceOf(seq), loc))
+                Seq(IRNode(IRNodeData.Disjunction(nodes), loc))
 
           out ++= alternatives(from)
       out.result()

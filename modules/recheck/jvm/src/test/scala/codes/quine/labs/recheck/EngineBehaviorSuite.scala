@@ -887,6 +887,8 @@ class EngineBehaviorSuite extends munit.FunSuite with RuntimeHelper:
     ("\u00df", "iV0f", "ss"),
     ("\u00df", "iaV1", "ss"),
     ("[\u00df]", "iV1", "ss"),
+    ("(a\u00df)+", "iV1", "a\u00dfassA\u1e9e"),
+    ("(\u00dfa)+", "iV1", "\u00dfassa\u1e9eA"),
     ("\ufb00i", "iV1", "\ufb03"),
     ("\\x73s", "iV1", "\u00df"),
     ("\\p{Ll}", "iV1", "ss"),
