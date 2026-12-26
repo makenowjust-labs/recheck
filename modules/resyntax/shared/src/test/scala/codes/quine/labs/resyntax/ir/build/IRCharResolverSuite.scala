@@ -975,6 +975,9 @@ class IRCharResolverSuite extends munit.FunSuite:
   check("ßa", "iV1", PR)(Sequence(sharpS, Chars(of("aA"))))
   check("sß", "iV1", PR)(Sequence(Chars(of("sSſ")), sharpS))
   check("ßaß", "iV1", PR)(Sequence(sharpS, Chars(of("aA")), sharpS))
+  // `İ` is two characters there, though it does not match `i` and U+0307.
+  check("İß", "iV1", PR)(Sequence(Chars(of("iİ")), sharpS))
+  check("İsß", "iV1", PR)(Sequence(Chars(of("iİ")), Chars(of("sSſ")), sharpSTwice))
   // python-regex's `\N{...}` and `\L<...>` need the tables that recheck does not have.
   check("\\N{LATIN SMALL LETTER A}", "", PR)(
     Unsupported(ExpectedNodes.Backslash(EscapeClass(CharName("LATIN SMALL LETTER A"))))

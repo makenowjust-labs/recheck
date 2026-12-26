@@ -25,3 +25,17 @@ Dialect   : python-regex (type: str, usage: match)
 Status    : safe
 Complexity: linear
 Checker   : automaton
+---
+Input     : /^(?:İß)*$/iV1
+Dialect   : python-regex (type: str, usage: match)
+Status    : safe
+Complexity: linear
+Checker   : automaton
+---
+Input         : /^(?:İsß)*$/iV1
+Dialect       : python-regex (type: str, usage: match)
+Status        : vulnerable
+Complexity    : exponential
+Attack string : 'İſ' + 'ẞİſ' * 29 + 'İ'
+Hotspot       : /^(?:<hot>İsß</>)*$/iV1
+Checker       : automaton

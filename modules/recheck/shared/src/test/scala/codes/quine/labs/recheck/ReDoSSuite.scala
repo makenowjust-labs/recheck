@@ -341,7 +341,10 @@ class ReDoSSuite extends munit.FunSuite with SnapshotHelper:
       check("^(?:ß)*$", PythonRegex(), "iV1"),
       check("^(?:ßa)*$", PythonRegex(), "iV1"),
       check("^[ß]*$", PythonRegex(), "iV1"),
-      check("^(?:ß)*$", PythonRegex(), "i")
+      check("^(?:ß)*$", PythonRegex(), "i"),
+      // `İ` shifts the position of the literals after it.
+      check("^(?:İß)*$", PythonRegex(), "iV1"),
+      check("^(?:İsß)*$", PythonRegex(), "iV1")
     )
 
   testDiagnostics("ReDoS.check: unsupported syntax"):
