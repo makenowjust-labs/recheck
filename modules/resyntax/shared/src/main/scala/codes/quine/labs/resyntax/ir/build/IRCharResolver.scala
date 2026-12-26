@@ -797,7 +797,8 @@ private[build] final class IRCharResolver(
       case ClassItemData.ClassExplicitUnion(left, right) => classUnion(Seq(left, right), flags)
       case ClassItemData.ClassUnicodeList(items)         => classUnion(items, flags)
       case ClassItemData.ClassExpansion(items)           => classUnion(items, flags)
-      // $COVERAGE-OFF$ `perlClass` takes the sequences of a class out.
+      // `perlClass` takes the sequences of a class out.
+      // $COVERAGE-OFF$
       case ClassItemData.ClassNamedSequence(_) => sys.error("unreachable")
       // $COVERAGE-ON$
       case ClassItemData.ClassIntersection(left, right) => classItem(left, flags).intersect(classItem(right, flags))
