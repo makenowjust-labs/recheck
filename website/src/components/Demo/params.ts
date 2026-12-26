@@ -39,6 +39,7 @@ const paramType = (property: Property): ParamType => {
   if (property["x-unit"] === "milliseconds") return "duration";
   if (property.type === "integer") return "integer";
   if (property.type === "number") return "float";
+  if (property.type === "boolean") return "boolean";
   /* v8 ignore next -- Every parameter of the schema has an input or `x-exclude: ["playground"]`. */
   throw new Error(`The Playground has no input for ${property.title}`);
 };
@@ -103,7 +104,10 @@ const schemaParams: Param[] = propertiesFor("playground").flatMap(
     {
       name,
       title: property.title,
-      defaultValue: (property.default ?? "null") as string | number,
+      defaultValue:
+        typeof property.default === "number"
+          ? property.default
+          : String(property.default ?? null),
       type: paramType(property),
       since: property["x-since"] ?? null,
       dialects: null,

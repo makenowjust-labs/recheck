@@ -10,35 +10,46 @@ import type {
 
 const isProduction = process.env["NODE_ENV"] === "production";
 
+// The packages that are bundled: the private `recheck-parameters` is not published, and the runtime worker runs as a
+// script without its dependencies.
+const bundledPackages = ["recheck-parameters", "@bjorn3/browser_wasi_shim"];
+
 // See https://github.com/evanw/esbuild/issues/619#issuecomment-751995294.
-// The private `recheck-parameters` is bundled because it is not published.
 const makeAllPackagesExternalPlugin: Plugin = {
   name: "make-all-packages-external",
   setup(build: PluginBuild) {
     // Must not start with "/" or "./" or "../" or a drive letter like "D:\"
     const filter = /^[^./](?:[^:]|$)|^\.[^./]|^\.\.[^/]/;
     build.onResolve({ filter }, (args: OnResolveArgs) =>
-      args.path === "recheck-parameters"
+      bundledPackages.includes(args.path)
         ? undefined
         : { path: args.path, external: true },
     );
   },
 };
 
-const inlineWorkerPlugin: Plugin = {
+/**
+ * Returns a plugin that loads a module matching the filter as a function creating a worker of its bundle.
+ *
+ * `inject` returns the files injected into the bundle for the platform, and `plugins` are the ones of its build.
+ */
+const inlineWorkerPlugin = (
+  filter: RegExp,
+  inject: (platform: BuildOptions["platform"]) => string[],
+  plugins: Plugin[],
+): Plugin => ({
   name: "inline-worker",
   setup(build: PluginBuild) {
-    const { plugins, ...initialOptions } = build.initialOptions;
-    const filter = /[./\\]worker\.(?:js|ts)$/;
+    const { plugins: _, ...initialOptions } = build.initialOptions;
     build.onLoad({ filter }, async (args: OnLoadArgs) => {
       const result = await esbuild({
         ...initialOptions,
         entryPoints: [args.path],
-        inject: [`src/inject/worker-${initialOptions.platform}.ts`],
+        inject: inject(initialOptions.platform),
         format: "iife",
         target: "es2020",
         write: false,
-        plugins: plugins?.filter((plugin) => plugin !== inlineWorkerPlugin),
+        plugins: [makeAllPackagesExternalPlugin, ...plugins],
         sourcemap: isProduction ? false : "inline",
       });
       const workerCode = result.outputFiles![0].text;
@@ -61,7 +72,20 @@ const inlineWorkerPlugin: Plugin = {
       };
     });
   },
-};
+});
+
+const runtimeWorkerPlugin = inlineWorkerPlugin(
+  /[/\\]runtime-worker\.ts$/,
+  () => [],
+  [],
+);
+
+// The worker of the browser has the runtime worker in its bundle.
+const workerPlugin = inlineWorkerPlugin(
+  /[/\\]worker\.(?:js|ts)$/,
+  (platform) => [`src/inject/worker-${platform}.ts`],
+  [runtimeWorkerPlugin],
+);
 
 const formats = [
   { format: "cjs", extension: "js" },
@@ -79,7 +103,7 @@ const main = async () => {
       target: "es2020",
       logLevel: "error",
       platform: "node",
-      plugins: [makeAllPackagesExternalPlugin, inlineWorkerPlugin],
+      plugins: [makeAllPackagesExternalPlugin, workerPlugin],
       outfile: `lib/main.${extension}`,
     });
     await esbuild({
@@ -90,7 +114,7 @@ const main = async () => {
       target: "es2020",
       logLevel: "error",
       platform: "browser",
-      plugins: [makeAllPackagesExternalPlugin, inlineWorkerPlugin],
+      plugins: [makeAllPackagesExternalPlugin, workerPlugin],
       outfile: `lib/browser.${extension}`,
     });
   }

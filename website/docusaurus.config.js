@@ -1,7 +1,7 @@
 // @ts-check
 
 import { execSync } from "node:child_process";
-import { writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 
@@ -34,6 +34,29 @@ const releaseTags = () => {
   } catch {
     return [];
   }
+};
+
+/**
+ * The paths of the WASI runtimes that the Playground runs the runtime attacks on, by the names of the dialects.
+ *
+ * They are the files of `runtimes.json` that `pnpm run download-runtimes` put into `static/runtimes`.
+ */
+const runtimes = () => {
+  const { files } = JSON.parse(
+    readFileSync(new URL("./runtimes.json", import.meta.url), "utf8"),
+  );
+  return Object.fromEntries(
+    Object.entries(files)
+      .filter(([name]) =>
+        existsSync(new URL(`./static/runtimes/${name}`, import.meta.url)),
+      )
+      .flatMap(([name, { dialects }]) =>
+        dialects.map((/** @type {string} */ dialect) => [
+          dialect,
+          `runtimes/${name}`,
+        ]),
+      ),
+  );
 };
 
 /** @type {import('@docusaurus/types').Config} */
@@ -184,6 +207,7 @@ const config = {
     latestVersion: process.env["RECHECK_LATEST_VERSION"] ?? "0.0.0-dev",
     commit: process.env["RECHECK_COMMIT"] ?? "",
     tags: releaseTags(),
+    runtimes: runtimes(),
   },
 };
 

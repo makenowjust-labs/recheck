@@ -185,6 +185,7 @@ jobs:
       - name: Build
         run: |
           NODE_ENV=production pnpm --filter recheck run build
+          pnpm --filter website run download-runtimes
           RECHECK_LATEST_VERSION=${{ needs.build.outputs.version }} RECHECK_COMMIT=${{ github.sha }} pnpm --filter website run doc
       - name: Test
         run: pnpm --filter website run test:e2e
@@ -462,6 +463,7 @@ jobs:
       - name: Build
         run: |
           NODE_ENV=production pnpm --filter recheck run build
+          pnpm --filter website run download-runtimes
           RECHECK_LATEST_VERSION=${{ needs.build.outputs.version }} RECHECK_COMMIT=${{ github.sha }} pnpm --filter website run doc
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v5

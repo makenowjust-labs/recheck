@@ -74,11 +74,12 @@
     "recheck-jar": "workspace:*",
     "recheck-linux-arm64": "workspace:*",
     "recheck-linux-x64": "workspace:*",
-    "recheck-macos-x64": "workspace:*",
     "recheck-macos-arm64": "workspace:*",
+    "recheck-macos-x64": "workspace:*",
     "recheck-windows-x64": "workspace:*"
   },
   "devDependencies": {
+    "@bjorn3/browser_wasi_shim": "0.4.2",
     "@jest/globals": "30.5.2",
     "@types/jest": "30.0.0",
     "@types/node": "26.6.12",

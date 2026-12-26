@@ -1,6 +1,5 @@
 package codes.quine.labs.recheck.exec
 
-import scala.annotation.unused
 import scala.concurrent.duration.Duration
 import scala.concurrent.duration.FiniteDuration
 
@@ -10,6 +9,8 @@ import codes.quine.labs.recheck.context.Context
   *
   * A replacement replaces the command with a command line of the shell (e.g. `env LC_ALL=C ruby`), which the arguments
   * follow.
+  *
+  * On Scala.js, the runner of the JavaScript side runs the command, and a replacement is the URL of a WASI command.
   */
 sealed abstract class Executor:
 
@@ -22,6 +23,9 @@ sealed abstract class Executor:
   /** The environment variables to set in addition to the inherited ones. */
   protected def variables: Map[String, String] = Map.empty
 
+  /** Returns whether this platform can run the runtime, whose command is replaced by the replacement, if any. */
+  def isAvailable(replacement: Option[String]): Boolean = Platform.isAvailable(command, replacement)
+
   /** Returns the command line of the runtime, which is the replacement or the command. */
   def runtime(replacement: Option[String]): String = replacement.getOrElse(command)
 
@@ -32,21 +36,22 @@ sealed abstract class Executor:
     *
     * The timeout counts from the time when the process prints the marker as a line, so that the startup of the runtime
     * is not counted. Waiting for the marker is limited only by the context. `compileTimeout` limits the compilation of
-    * an executor compiling the program (see [[Executor.Compiled]]).
+    * an executor compiling the program (see [[Executor.Compiled]]), and the loading of a WASI command.
     */
   def exec(
       input: String,
       marker: String,
       timeout: Option[FiniteDuration],
-      @unused compileTimeout: Duration,
+      compileTimeout: Duration,
       replacement: Option[String]
   )(using Context): ExecResult =
+    Platform.load(command, replacement, compileTimeout)
     Platform.run(command, args, replacement, variables, input, marker, timeout)
 
 object Executor:
 
-  /** Whether this platform can run programs. */
-  val isAvailable: Boolean = Platform.isAvailable
+  /** The executor of JavaScript programs on this platform. */
+  val javascript: Executor = Platform.javascript
 
   /** Stdin is an executor whose input is the program, which the command reads from the standard input. */
   abstract class Stdin private[exec] (
@@ -91,6 +96,9 @@ object Executor:
       * An output without it (e.g. emptied by a cleaner of the temporary directory) is compiled again.
       */
     protected def entry(output: String): String = output
+
+    override def isAvailable(replacement: Option[String]): Boolean =
+      Platform.canCompile && super.isAvailable(replacement)
 
     /** Returns the command line compiling the program and running it. */
     override def commandLine(replacement: Option[String]): String =

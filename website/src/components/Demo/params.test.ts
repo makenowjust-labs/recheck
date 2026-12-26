@@ -21,6 +21,7 @@ describe("parseParams", () => {
     expect(parsed.checker).toBe("auto");
     expect(parsed.logger).toBe("off");
     expect(parsed.timeout).toBe(10000);
+    expect(parsed.runtimeAttack).toBe(false);
     expect(parsed.runtimeAttackTimeout).toBe(1000);
     expect(parsed.dialect).toEqual({ name: "javascript", usage: "match" });
     expect(Object.keys(parsed).sort()).toEqual(
@@ -31,16 +32,18 @@ describe("parseParams", () => {
     );
   });
 
-  test("parses the form values as numbers by type", () => {
+  test("parses the form values by type", () => {
     const parsed = parseParams(
       {
         checker: "fuzz",
         logger: "on",
         timeout: "3000",
         maxDegree: "2",
+        runtimeAttack: "true",
       },
       dev,
     );
+    expect(parsed.runtimeAttack).toBe(true);
     expect(parsed.checker).toBe("fuzz");
     expect(parsed.logger).toBe("on");
     expect(parsed.timeout).toBe(3000);

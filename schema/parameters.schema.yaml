@@ -648,12 +648,11 @@ properties:
 
       The runtime attack runs the attack string on the real engine of the dialect (see [Runtime-Attack Verification](/docs/usage/runtime-attack-verification)).
       An attack string that the engine matches within `runtimeAttackTimeout` is refuted: it is recorded in `refutedAttacks` of the diagnostics, and the checking goes on.
-      The runtime attack is skipped where commands cannot run (e.g. in the browser).
+      The runtime attack is skipped where the runtime cannot run (e.g. with the `pure` backend of the JavaScript library).
     type: boolean
     default: false
     x-scala-type: "Boolean"
     x-cli: "runtime-attack"
-    x-exclude: ["playground"]
     x-since: "5.0.0"
 
   runtimeAttackCommand:
@@ -663,6 +662,7 @@ properties:
 
       The command line of a dialect replaces the command of its runtime (see [Runtime-Attack Verification](/docs/usage/runtime-attack-verification#runtime-command)).
       The shell runs it, so it must not come from an untrusted source.
+      In the browser, it is the URL of a WASI build of the runtime instead (see [Browser](/docs/usage/runtime-attack-verification#browser)).
     type: object
     properties:
       javascript: { type: string }
@@ -691,8 +691,9 @@ properties:
       The upper limit of the time to compile the program of the runtime attack.
 
       Some dialects compile the program before running it (e.g. `java` and `dotnet`), after the command printing the version of the runtime (see [Runtime-Attack Verification](/docs/usage/runtime-attack-verification#runtime-command)).
-      This time limits both, which do not count toward `timeout`.
-      A compilation that does not finish within this time makes the result `unknown` with the `unexpected` error.
+      In the browser, `recheck` downloads and compiles the [WASI build](/docs/usage/runtime-attack-verification#browser) of the runtime instead.
+      This time limits them, which do not count toward `timeout`.
+      Exceeding this time makes the result `unknown` with the `unexpected` error.
       It has no limit if it is infinite in Scala or `null` in TypeScript.
     type: [integer, "null"]
     default: 60000

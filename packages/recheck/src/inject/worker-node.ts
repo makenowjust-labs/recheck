@@ -9,3 +9,6 @@ export const port = {
     parentPort!.postMessage(message);
   },
 };
+
+/** The runner of the runtime attacks, which a worker thread does not have. */
+export const runner = null;

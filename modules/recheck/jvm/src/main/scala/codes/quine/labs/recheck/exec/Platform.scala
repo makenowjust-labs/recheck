@@ -25,7 +25,13 @@ import codes.quine.labs.recheck.exception.UnexpectedException
 /** Platform runs the commands of the executors. */
 private[exec] object Platform:
 
-  val isAvailable: Boolean = true
+  val javascript: Executor = NodeExecutor
+
+  def isAvailable(command: String, replacement: Option[String]): Boolean = true
+
+  val canCompile: Boolean = true
+
+  def load(command: String, replacement: Option[String], timeout: Duration)(using Context): Unit = ()
 
   /** The shell to run a command line, which Windows has only with a POSIX environment (e.g. Git for Windows). */
   val shell: String = if System.getProperty("os.name", "").startsWith("Windows") then "sh" else "/bin/sh"

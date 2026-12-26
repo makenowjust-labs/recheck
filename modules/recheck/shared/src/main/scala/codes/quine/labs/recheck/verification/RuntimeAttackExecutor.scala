@@ -10,7 +10,6 @@ import codes.quine.labs.recheck.diagnostics.RuntimeAttack
 import codes.quine.labs.recheck.diagnostics.RuntimeAttackResult
 import codes.quine.labs.recheck.exception.UnexpectedException
 import codes.quine.labs.recheck.exec.ExecResult
-import codes.quine.labs.recheck.exec.Executor
 import codes.quine.labs.resyntax.charset.UnitMode
 import codes.quine.labs.resyntax.dialect.Dialect
 
@@ -20,7 +19,7 @@ object RuntimeAttackExecutor:
   /** Runs the attack string on the runtime of the dialect, where the pattern matches strings of the mode, and returns
     * the runtime attack.
     *
-    * It returns `None` without running when this platform cannot run programs, or the dialect or the pattern is not
+    * It returns `None` without running when this platform cannot run the runtime, or the dialect or the pattern is not
     * supported. It throws [[UnexpectedException]] when the runtime fails to run the program.
     * `runtimeAttackCompileTimeout` limits the compilation of the program, which some runtimes need.
     *
@@ -37,22 +36,23 @@ object RuntimeAttackExecutor:
       runtimeAttackCompileTimeout: Duration,
       runtimeAttackTimeout: Duration
   )(using ctx: Context): Option[RuntimeAttack] = ctx.interrupt:
-    if !Executor.isAvailable then None
-    else
-      RuntimeAttackProgram.generate(source, flags, dialect, mode, attack) match
-        case Left(reason) =>
-          ctx.log(s"runtime attack: not supported\n  reason: $reason")
-          None
-        case Right(program) =>
-          val executor = program.executor
-          val command = runtimeAttackCommand.get(dialect.name)
-          val commandLine = executor.commandLine(command)
-          ctx.log(s"runtime attack: command: $commandLine\n${program.script}")
-          // The diagnostics show an infinite duration as no timeout.
-          val timeout = if runtimeAttackTimeout == Duration.MinusInf then Duration.Zero else runtimeAttackTimeout
-          val start = RuntimeAttackProgram.StartLine
-          val output = executor.exec(program.script, start, boundTimeout(timeout), runtimeAttackCompileTimeout, command)
-          Some(parseOutput(executor.runtime(command), commandLine, output, timeout))
+    val command = runtimeAttackCommand.get(dialect.name)
+    RuntimeAttackProgram.generate(source, flags, dialect, mode, attack) match
+      case Left(reason) =>
+        ctx.log(s"runtime attack: not supported\n  reason: $reason")
+        None
+      case Right(program) if !program.executor.isAvailable(command) =>
+        ctx.log(s"runtime attack: not available\n  command: ${program.executor.commandLine(command)}")
+        None
+      case Right(program) =>
+        val executor = program.executor
+        val commandLine = executor.commandLine(command)
+        ctx.log(s"runtime attack: command: $commandLine\n${program.script}")
+        // The diagnostics show an infinite duration as no timeout.
+        val timeout = if runtimeAttackTimeout == Duration.MinusInf then Duration.Zero else runtimeAttackTimeout
+        val start = RuntimeAttackProgram.StartLine
+        val output = executor.exec(program.script, start, boundTimeout(timeout), runtimeAttackCompileTimeout, command)
+        Some(parseOutput(executor.runtime(command), commandLine, output, timeout))
 
   /** Returns the time limit of a matching for the timeout, which is bounded by the deadline of the context. */
   private[verification] def boundTimeout( /* Parameters: */ timeout: Duration)(using

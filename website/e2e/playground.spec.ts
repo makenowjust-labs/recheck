@@ -52,9 +52,18 @@ const test = base.extend<{ cdn: string[]; errors: string[] }>({
   ],
 });
 
+/** Waits for the page that the service worker isolates by a reload, and for its hydration, which resets the inputs. */
+const waitForReady = async (page: Page): Promise<void> => {
+  await page.waitForFunction(
+    () =>
+      window.crossOriginIsolated &&
+      document.documentElement.dataset["hasHydrated"] === "true",
+  );
+};
+
 const open = async (page: Page, hash = ""): Promise<void> => {
   await page.goto(`playground/${hash}`);
-  await page.waitForLoadState("networkidle");
+  await waitForReady(page);
 };
 
 const input = (page: Page) => page.locator('textarea[name="input"]');
@@ -182,6 +191,99 @@ test("offers the dialects of the selected build", async ({ page }) => {
   }
 });
 
+test("runs the attacks on the engine of the browser", async ({ page }) => {
+  await open(page);
+  const version = page.getByLabel("recheck version");
+  const labels = await version.locator("option").allTextContents();
+  const parameter = (name: string) => page.locator(`input[name="${name}"]`);
+  await page.getByText("Parameters", { exact: true }).click();
+  await page.locator('select[name="runtimeAttack"]').selectOption("true");
+  await parameter("runtimeAttackTimeout").fill("300");
+
+  // The Playground tells that a release before the runtime attacks of the browser does not run them.
+  // Only prereleases of 5.0.0 are such releases with the parameter, which the list drops after 5.0.0.
+  const unsupported = "v5.0.0-beta.2";
+  if (labels.includes(unsupported)) {
+    await version.selectOption(unsupported);
+    await check(page);
+    await expect(
+      page.locator(".badge", { hasText: "vulnerable" }),
+    ).toBeVisible();
+    await expect(
+      page.getByText(
+        `recheck ${unsupported} does not run the runtime-attack verification in the browser.`,
+      ),
+    ).toBeVisible();
+  }
+
+  await version.selectOption(labels.at(-1)!);
+  await check(page);
+  await expect(
+    page.getByText(
+      /^confirmed \(timed out on chrome [\d.]+, timeout: 300 ms\)$/,
+    ),
+  ).toBeVisible();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+
+  // A short attack string finishes in time, so the attack is refuted.
+  await parameter("runtimeAttackLimit").fill("100");
+  await input(page).fill("/^a*a*$/");
+  await check(page);
+  await expect(page.locator(".badge", { hasText: "safe" })).toBeVisible();
+  await expect(
+    page.getByText(
+      /^refuted \(finished in \d+ ms on chrome [\d.]+, timeout: 300 ms\)$/,
+    ),
+  ).toBeVisible();
+
+  // The permalink records the refuted attack.
+  await page.reload();
+  await waitForReady(page);
+  await expect(
+    page.getByText(
+      /^refuted \(finished in \d+ ms on chrome [\d.]+, timeout: 300 ms\)$/,
+    ),
+  ).toBeVisible();
+});
+
+test("runs the attacks on the WASI runtimes of the site", async ({ page }) => {
+  await open(page);
+  const version = page.getByLabel("recheck version");
+  const bundled = (await version.locator("option").allTextContents()).at(-1)!;
+  await version.selectOption(bundled);
+  await page.getByText("Parameters", { exact: true }).click();
+  await page.locator('select[name="runtimeAttack"]').selectOption("true");
+  await page.locator('input[name="runtimeAttackTimeout"]').fill("300");
+  const run = async (dialect: string, pattern: string, expected: RegExp) => {
+    await page.locator('select[name="dialect"]').selectOption(dialect);
+    await input(page).fill(pattern);
+    await check(page);
+    await expect(page.getByText(expected)).toBeVisible();
+  };
+
+  // Ruby matches the first attack fast by its memoization, which a back-reference turns off.
+  await run(
+    "ruby",
+    "/^(a|a)*$/",
+    /^refuted \(finished in \d+ ms on ruby [\d.]+ \(wasm32-wasi\), timeout: 300 ms\)$/,
+  );
+  await run(
+    "ruby",
+    "/^(a|a)*\\1$/",
+    /^confirmed \(timed out on ruby [\d.]+ \(wasm32-wasi\), timeout: 300 ms\)$/,
+  );
+  await run(
+    "python",
+    "/^(a|a)*$/",
+    /^confirmed \(timed out on python [\d.]+ \(wasm32-wasi\), timeout: 300 ms\)$/,
+  );
+  await run(
+    "python-regex",
+    "/^(a|a)*\\1$/",
+    /^confirmed \(timed out on python-regex [\d.]+ \(python [\d.]+, wasm32-wasi\), timeout: 300 ms\)$/,
+  );
+});
+
 test("shows the parameters of the selected dialect", async ({ page }) => {
   await open(page);
   const version = page.getByLabel("recheck version");
@@ -229,7 +331,7 @@ test("shows the parameters of the selected dialect", async ({ page }) => {
 
   // The permalink restores the parameters of the dialect.
   await page.reload();
-  await page.waitForLoadState("networkidle");
+  await waitForReady(page);
   await expect(select("dialect")).toHaveValue("perl");
   await expect(select("dialectUtf8")).toHaveValue("false");
   await expect(select("dialectSource")).toHaveValue("literal");

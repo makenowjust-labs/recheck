@@ -5,7 +5,13 @@ import {
 
 import { parseParams } from "./params";
 
-import type { Diagnostics, Hotspot, UpperBound } from "recheck";
+import type {
+  Diagnostics,
+  Hotspot,
+  RefutedAttack,
+  RuntimeAttack,
+  UpperBound,
+} from "recheck";
 import type { Build } from "./builds";
 import type { CheckParams } from "./params";
 
@@ -29,8 +35,24 @@ export type UpperBoundSnapshot = {
   hotspot: HotspotSnapshot;
 };
 
+export type RuntimeAttackSnapshot = {
+  runtime: string;
+  timeout: number | null;
+  result:
+    | { kind: "finish"; time: number }
+    | { kind: "timeout" }
+    | { kind: "engine-limit" | "engine-error"; message: string };
+};
+
+export type RefutedAttackSnapshot = {
+  complexity: string;
+  attackPattern: string;
+  runtimeAttack: RuntimeAttackSnapshot;
+};
+
 // Only what the result card shows is recorded.
 // It keeps the permalink format apart from changes of `Diagnostics` and leaves out the expanded attack string.
+// The permalinks of the results without a runtime attack lack `runtimeAttack` and `refutedAttacks`.
 export type DiagnosticsSnapshot =
   | { status: "invalid"; input: string }
   | {
@@ -39,6 +61,7 @@ export type DiagnosticsSnapshot =
       flags: string;
       checker: Checker;
       upperBound?: UpperBoundSnapshot;
+      refutedAttacks?: RefutedAttackSnapshot[];
     }
   | {
       status: "vulnerable";
@@ -48,7 +71,9 @@ export type DiagnosticsSnapshot =
       complexity: { type: "polynomial" | "exponential"; summary: string };
       attackPattern: string;
       hotspot: HotspotSnapshot;
+      runtimeAttack?: RuntimeAttackSnapshot;
       upperBound?: UpperBoundSnapshot;
+      refutedAttacks?: RefutedAttackSnapshot[];
     }
   | {
       status: "unknown";
@@ -57,6 +82,7 @@ export type DiagnosticsSnapshot =
       checker?: Checker;
       error: { kind: string; message?: string };
       upperBound?: UpperBoundSnapshot;
+      refutedAttacks?: RefutedAttackSnapshot[];
     };
 
 /** A result and everything needed to reproduce it, as stored in a permalink. */
@@ -96,6 +122,36 @@ const makeSnapshotUpperBound = (
   };
 };
 
+const makeSnapshotRuntimeAttack = ({
+  runtime,
+  timeout,
+  result,
+}: RuntimeAttack): RuntimeAttackSnapshot => ({ runtime, timeout, result });
+
+// The diagnostics of the releases before the runtime attack lack the fields.
+const makeSnapshotRuntimeAttacks = (
+  runtimeAttack: RuntimeAttack | null | undefined,
+  refutedAttacks: RefutedAttack[] | undefined,
+): {
+  runtimeAttack?: RuntimeAttackSnapshot;
+  refutedAttacks?: RefutedAttackSnapshot[];
+} => ({
+  ...(runtimeAttack === null || runtimeAttack === undefined
+    ? {}
+    : { runtimeAttack: makeSnapshotRuntimeAttack(runtimeAttack) }),
+  ...(refutedAttacks === undefined || refutedAttacks.length === 0
+    ? {}
+    : {
+        refutedAttacks: refutedAttacks.map(
+          ({ complexity, attack, runtimeAttack }) => ({
+            complexity: complexity.summary,
+            attackPattern: attack.pattern,
+            runtimeAttack: makeSnapshotRuntimeAttack(runtimeAttack),
+          }),
+        ),
+      }),
+});
+
 const makeSnapshotDiagnostics = (
   input: string,
   result: Diagnostics | InvalidInput,
@@ -110,6 +166,7 @@ const makeSnapshotDiagnostics = (
         flags: result.flags,
         checker: result.checker,
         ...makeSnapshotUpperBound(result.upperBound),
+        ...makeSnapshotRuntimeAttacks(null, result.refutedAttacks),
       };
     case "vulnerable":
       return {
@@ -124,6 +181,10 @@ const makeSnapshotDiagnostics = (
         attackPattern: result.attack.pattern,
         hotspot: makeSnapshotHotspot(result.hotspot),
         ...makeSnapshotUpperBound(result.upperBound),
+        ...makeSnapshotRuntimeAttacks(
+          result.runtimeAttack,
+          result.refutedAttacks,
+        ),
       };
     case "unknown":
       return {
@@ -136,6 +197,7 @@ const makeSnapshotDiagnostics = (
             ? { kind: result.error.kind, message: result.error.message }
             : { kind: result.error.kind },
         ...makeSnapshotUpperBound(result.upperBound),
+        ...makeSnapshotRuntimeAttacks(null, result.refutedAttacks),
       };
   }
 };
@@ -191,6 +253,34 @@ export const summarize = (result: DiagnosticsSnapshot): string =>
   result.status === "vulnerable"
     ? `${result.status} (${result.complexity.summary})`
     : result.status;
+
+const describeRuntimeAttackResult = (
+  result: RuntimeAttackSnapshot["result"],
+): string => {
+  switch (result.kind) {
+    case "finish":
+      return `finished in ${result.time} ms`;
+    case "timeout":
+      return "timed out";
+    case "engine-limit":
+      return `engine limit: ${result.message}`;
+    case "engine-error":
+      return `engine error: ${result.message}`;
+  }
+};
+
+/** Whether the engine confirms the attack, that is, the attack is effective on it. */
+export const isConfirmed = ({ result }: RuntimeAttackSnapshot): boolean =>
+  result.kind === "timeout" || result.kind === "engine-limit";
+
+/** Describes the runtime attack as the CLI does, e.g. `confirmed (timed out on chrome 142.0.0.0, timeout: 100 ms)`. */
+export const describeRuntimeAttack = (
+  runtimeAttack: RuntimeAttackSnapshot,
+): string => {
+  const { runtime, timeout, result } = runtimeAttack;
+  const limit = timeout === null ? "none" : `${timeout} ms`;
+  return `${isConfirmed(runtimeAttack) ? "confirmed" : "refuted"} (${describeRuntimeAttackResult(result)} on ${runtime}, timeout: ${limit})`;
+};
 
 export const encode = (snapshot: Snapshot): string =>
   PREFIX + compressToEncodedURIComponent(JSON.stringify(snapshot));

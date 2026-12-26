@@ -3,6 +3,7 @@ import { compressToEncodedURIComponent } from "lz-string";
 import { parseParams } from "./params";
 import {
   decode,
+  describeRuntimeAttack,
   encode,
   hotspotOf,
   makeSnapshot,
@@ -126,6 +127,104 @@ describe("makeSnapshot", () => {
       refutedAttacks: [],
     } satisfies Diagnostics;
     expect(snapshot("/a/", older as unknown as Diagnostics)).toEqual(safe);
+  });
+
+  test("keeps the runtime attack and the refuted attacks", () => {
+    const attack = {
+      pumps: [{ prefix: "", pump: "a", bias: 0 }],
+      suffix: "!",
+      base: 31,
+      string: "a".repeat(31) + "!",
+      pattern: "'a'.repeat(31) + '!'",
+    };
+    const complexity = {
+      type: "exponential",
+      summary: "exponential",
+      isFuzz: false,
+    } as const;
+    const refuted = {
+      runtime: "chrome 142.0.0.0",
+      timeout: 100,
+      result: { kind: "finish", time: 3 },
+      isConfirmed: false,
+    } as const;
+    const confirmed = {
+      runtime: "chrome 142.0.0.0",
+      timeout: 100,
+      result: { kind: "timeout" },
+      isConfirmed: true,
+    } as const;
+    const diagnostics: Diagnostics = {
+      source: "^(a|a)*$",
+      flags: "",
+      dialect: { name: "javascript" },
+      unitMode: "utf16",
+      status: "vulnerable",
+      checker: "fuzz",
+      complexity,
+      attack,
+      hotspot: [],
+      runtimeAttack: confirmed,
+      upperBound: null,
+      refutedAttacks: [
+        { complexity, attack, hotspot: [], runtimeAttack: refuted },
+      ],
+    };
+    expect(snapshot("/^(a|a)*$/", diagnostics).result).toMatchObject({
+      runtimeAttack: {
+        runtime: "chrome 142.0.0.0",
+        timeout: 100,
+        result: { kind: "timeout" },
+      },
+      refutedAttacks: [
+        {
+          complexity: "exponential",
+          attackPattern: "'a'.repeat(31) + '!'",
+          runtimeAttack: {
+            runtime: "chrome 142.0.0.0",
+            timeout: 100,
+            result: { kind: "finish", time: 3 },
+          },
+        },
+      ],
+    });
+  });
+
+  test("records no runtime attack for the diagnostics of an older release, which lack them", () => {
+    const {
+      runtimeAttack: _,
+      refutedAttacks: __,
+      ...older
+    } = {
+      source: "^(a|a)*$",
+      flags: "",
+      dialect: { name: "javascript" },
+      unitMode: "utf16",
+      status: "vulnerable",
+      checker: "automaton",
+      complexity: {
+        type: "exponential",
+        summary: "exponential",
+        isFuzz: false,
+      },
+      attack: {
+        pumps: [{ prefix: "", pump: "a", bias: 0 }],
+        suffix: "\x00",
+        base: 1000,
+        string: "a".repeat(1000) + "\x00",
+        pattern: "'a'.repeat(1000) + '\\x00'",
+      },
+      hotspot: [
+        { start: 2, end: 3, temperature: "hot" },
+        { start: 4, end: 5, temperature: "warm" },
+      ],
+      runtimeAttack: null,
+      upperBound: null,
+      refutedAttacks: [],
+    } satisfies Diagnostics;
+    expect(snapshot("/^(a|a)*$/", older as unknown as Diagnostics)).toEqual(
+      vulnerable,
+    );
   });
 
   test("keeps the source, the flags and the checker of a safe result", () => {
@@ -297,5 +396,48 @@ describe("summarize", () => {
     expect(summarize(safe.result)).toBe("safe");
     expect(summarize(vulnerable.result)).toBe("vulnerable (exponential)");
     expect(summarize({ status: "invalid", input: "a" })).toBe("invalid");
+  });
+});
+
+describe("describeRuntimeAttack", () => {
+  test("describes the result, the runtime and the timeout", () => {
+    const runtime = "ruby 4.0.9 (wasm32-wasi)";
+    expect(
+      describeRuntimeAttack({
+        runtime,
+        timeout: 100,
+        result: { kind: "finish", time: 3 },
+      }),
+    ).toBe(
+      "refuted (finished in 3 ms on ruby 4.0.9 (wasm32-wasi), timeout: 100 ms)",
+    );
+    expect(
+      describeRuntimeAttack({
+        runtime,
+        timeout: null,
+        result: { kind: "timeout" },
+      }),
+    ).toBe("confirmed (timed out on ruby 4.0.9 (wasm32-wasi), timeout: none)");
+    expect(
+      describeRuntimeAttack({
+        runtime: "php 8.5",
+        timeout: 100,
+        result: { kind: "engine-limit", message: "Backtrack limit exhausted" },
+      }),
+    ).toBe(
+      "confirmed (engine limit: Backtrack limit exhausted on php 8.5, timeout: 100 ms)",
+    );
+    expect(
+      describeRuntimeAttack({
+        runtime: "chrome 142.0.0.0",
+        timeout: 100,
+        result: {
+          kind: "engine-error",
+          message: "Maximum call stack size exceeded",
+        },
+      }),
+    ).toBe(
+      "refuted (engine error: Maximum call stack size exceeded on chrome 142.0.0.0, timeout: 100 ms)",
+    );
   });
 });

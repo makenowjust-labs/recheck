@@ -124,6 +124,7 @@ Refuted attacks:
 ## Runtime-Attack Verification
 
 - Command: `node -`.
+  In the browser, the attack runs on the engine of the browser instead (see [Browser](../runtime-attack-verification.mdx#browser)).
 - Matching: `RegExp.prototype.exec`, or a loop over `String.prototype.matchAll` with the `g` flag added, as `usage` tells.
 - Engine limits: none.
 - Engine errors: `RangeError` (e.g. V8 raises it for `/^(?:a|b)*$/` on 10,000,000 characters).

@@ -82,8 +82,8 @@ The result records the runtime attack as `runtimeAttack` of `vulnerable` diagnos
 
 :::info
 
-The runtime-attack verification runs only where `recheck` can run commands.
-It does not run in the browser or with the Scala.js build (the `worker` and `pure` backends of the JavaScript library).
+The runtime-attack verification runs where `recheck` can run commands, and in the browser (see [Browser](#browser)).
+It does not run with the Scala.js build on Node.js (the `worker` and `pure` backends of the JavaScript library).
 
 :::
 
@@ -228,3 +228,32 @@ The shell runs the command line, so do not take it from an untrusted source.
 Some dialects compile the program before running it (e.g. `java` and `dotnet`).
 `recheck` compiles it once for each command line and version of the runtime, and keeps the compiled program for the next runs, even of another process.
 The compilation does not count toward the [`timeout`](parameters.mdx#timeout) of the check, and [`runtimeAttackCompileTimeout`](parameters.mdx#runtimeattackcompiletimeout) limits it instead.
+
+## Browser
+
+In the browser, `check` of the JavaScript library runs the runtime attacks in a worker.
+It needs a [cross-origin isolated](https://developer.mozilla.org/en-US/docs/Web/API/Window/crossOriginIsolated) page, and the runtime attacks do not run on another page or by `checkSync`.
+The [Playground](/playground) runs them this way.
+
+The `javascript` dialect runs the attack on the engine of the browser, so the runtime of the result is the browser (e.g. `chrome 142.0.0.0`).
+
+Another dialect runs the attack on a [WASI](https://wasi.dev/) build of its runtime, whose URL is the command line of the dialect in `runtimeAttackCommand`.
+A dialect without the URL does not run the runtime attack.
+
+```tsx
+import { check } from "recheck";
+
+await check("^(a|a)*$", "", {
+  dialect: "ruby",
+  runtimeAttack: true,
+  runtimeAttackCommand: { ruby: "https://example.com/ruby.wasm" },
+});
+```
+
+`recheck` runs the file at the URL as a WASI command with the arguments of the dialect (e.g. `ruby --disable-gems -`), and with the program on the standard input.
+The file system of the command has the custom sections of the file that are named `file:` and an absolute path (e.g. `file:/lib/python315.zip`) as its files.
+The builds of Ruby and of Python with the `regex` package are released at [makenowjust-labs/recheck-runtimes-wasm](https://github.com/makenowjust-labs/recheck-runtimes-wasm).
+
+The runtime of such a result has the platform after the version (e.g. `ruby 4.1.0 (wasm32-wasi)`).
+A WASI build is slower than the runtime on the machine, so choose the [timeout](#timeout) for it.
+The download and the compilation of the file do not count toward the [`timeout`](parameters.mdx#timeout) of the check, and [`runtimeAttackCompileTimeout`](parameters.mdx#runtimeattackcompiletimeout) limits them instead.

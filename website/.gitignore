@@ -3,3 +3,4 @@
 /.cache-loader
 /test-results
 /playwright-report
+/static/runtimes

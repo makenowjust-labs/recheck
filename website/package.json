@@ -4,6 +4,7 @@
   "version": "0.0.0",
   "scripts": {
     "doc": "docusaurus build",
+    "download-runtimes": "node ./scripts/download-runtimes.mjs",
     "format": "prettier -w '*.{js,json,ts}' '{src,e2e}/**/*.{css,md,ts}' '{blog,docs}/**/*.{md,mdx}'",
     "lint": "prettier --check '*.{js,json,ts}' '{src,e2e}/**/*.{css,md,ts}' '{blog,docs}/**/*.{md,mdx}'",
     "start": "docusaurus start",
