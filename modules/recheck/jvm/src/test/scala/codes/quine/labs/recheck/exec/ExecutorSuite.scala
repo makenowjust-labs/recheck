@@ -80,28 +80,6 @@ class ExecutorSuite extends munit.FunSuite:
       "c++ -I/boost/include RecheckTest.cpp -o RecheckTest && ./RecheckTest"
     )
 
-  test("Executor#scriptCommandLine"):
-    assertEquals(
-      executors.map(_.scriptCommandLine("script")),
-      Seq(
-        "node script",
-        "python3 -I script",
-        "python3 -I script",
-        "ruby --disable-gems script",
-        "java --source 17 script",
-        "dotnet run script",
-        "perl script",
-        "php script",
-        "c++ script -o script -licui18n -licuuc -licudata && ./script",
-        "c++ script -o script && ./script",
-        "c++ script -o script -licui18n -licuuc -licudata && ./script"
-      )
-    )
-    assertEquals(
-      icu.scriptCommandLine("runtime-attack.cpp"),
-      "c++ runtime-attack.cpp -o runtime-attack -licui18n -licuuc -licudata && ./runtime-attack"
-    )
-
   test("Executor#exec"):
     // The command runs from `PATH` without the replacement.
     object ShellExecutor extends Executor.Stdin("sh", stdin = Seq.empty)

@@ -21,6 +21,3 @@ final case class DotNetExecutor(program: SourceFile)
   override protected def runArgs(output: String): Option[Seq[String]] = Some(Seq(entry(output)))
 
   override protected def entry(output: String): String = s"$output/${Executor.outputName(program.name)}.dll"
-
-  /** Returns the command line running a program file of the name as a file-based app. */
-  override def scriptCommandLine(name: String): String = s"$command run $name"

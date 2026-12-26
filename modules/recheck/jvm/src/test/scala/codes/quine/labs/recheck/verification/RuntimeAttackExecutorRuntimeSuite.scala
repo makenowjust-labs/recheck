@@ -14,12 +14,7 @@ import codes.quine.labs.recheck.diagnostics.RuntimeAttack
 import codes.quine.labs.recheck.diagnostics.RuntimeAttackResult
 import codes.quine.labs.recheck.exception.TimeoutException
 import codes.quine.labs.recheck.exception.UnexpectedException
-import codes.quine.labs.recheck.exec.BoostRegexExecutor
-import codes.quine.labs.recheck.exec.DotNetExecutor
-import codes.quine.labs.recheck.exec.ICUExecutor
-import codes.quine.labs.recheck.exec.JavaExecutor
 import codes.quine.labs.recheck.exec.PythonExecutor
-import codes.quine.labs.recheck.exec.SourceFile
 import codes.quine.labs.resyntax.charset.UString
 import codes.quine.labs.resyntax.charset.UnitMode
 import codes.quine.labs.resyntax.dialect.Dialect
@@ -228,40 +223,6 @@ class RuntimeAttackExecutorRuntimeSuite extends munit.FunSuite with RuntimeHelpe
       RuntimeAttackResult.EngineLimit("Backtrack limit exhausted")
     )
     assertFinish(execute("^(?:é|é)*$", "u", Dialect.PCRE, attack("é", 3, "\u0000")))
-
-  /** Runs the standalone program on the runtime of the program of the dialect, and returns the output. */
-  def runScript(script: RuntimeAttackProgram.Script, program: RuntimeAttackProgram): String = program.executor match
-    // The class of the Java program is `RecheckRuntimeAttack`, which names the program file.
-    case _: JavaExecutor   => run(JavaExecutor(SourceFile("RecheckRuntimeAttack.java", script.content)))
-    case _: DotNetExecutor => run(DotNetExecutor(SourceFile(script.name, script.content)))
-    case _: ICUExecutor    => run(ICUExecutor(SourceFile(script.name, script.content)), command = icuCommand)
-    case BoostRegexExecutor(_, hasICU) =>
-      run(BoostRegexExecutor(SourceFile(script.name, script.content), hasICU), command = boostRegexCommand)
-    case executor => run(executor, script.content)
-
-  for (dialect, program) <- Seq(
-      Dialect.JavaScript -> "node",
-      Dialect.Python() -> "python3",
-      Dialect.Ruby() -> "ruby",
-      Dialect.Java() -> "java",
-      Dialect.DotNet -> "dotnet",
-      Dialect.Perl() -> "perl",
-      Dialect.PCRE -> "php",
-      Dialect.ICU() -> "c++",
-      Dialect.BoostRegex() -> "c++",
-      Dialect.BoostRegex(Dialect.BoostRegex.Type.U32Regex) -> "c++"
-    )
-  do
-    runtimeTest(s"RuntimeAttackProgram.generateScript: $dialect", program):
-      val source = "^(?:a|é|😀)*$"
-      val mode = ReDoS.parse(source, "", dialect).mode
-      def units(s: String): UString = mode.fromCodePoints(IArray.from(UnitMode.CodePoint.decode(s).iterator))
-
-      val astral = AttackPattern(Seq((units("é"), units("😀a"), 0)), UString(0), 3)
-      val script = RuntimeAttackProgram.generateScript(source, "", dialect, mode, astral).toOption.get
-      val out = runScript(script, RuntimeAttackProgram.generate(source, "", dialect, mode, astral).toOption.get)
-      val lines = out.linesIterator.map(_.takeWhile(_ != ' ')).toSeq
-      assertEquals(lines.filter(_.startsWith("recheck:")), Seq("recheck:runtime", "recheck:start", "recheck:time"))
 
   // Checked with ICU, which has no time limit and a backtrack stack of 8,000,000 bytes by default.
   runtimeTest("ICU", "c++"):

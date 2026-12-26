@@ -78,62 +78,6 @@ object RuntimeAttackProgram:
     case _ if mode.isCodePoint => UnitMode.UTF16CodePoint.decode(source)
     case _                     => mode.fromCodePoints(IArray.from(UnitMode.UTF16CodePoint.decode(source).iterator))
 
-  /** Script is a program of [[generate]] as a standalone file named `name`, which has the data of the program in
-    * itself.
-    *
-    * The content starts with a comment of the command line `command` running the file.
-    */
-  final case class Script(name: String, command: String, content: String)
-
-  /** Generates the program of [[generate]] as a standalone file, or returns why as [[generate]] does. */
-  def generateScript(
-      source: String,
-      flags: String,
-      dialect: Dialect,
-      mode: UnitMode,
-      attack: AttackPattern
-  ): Either[String, Script] =
-    generate(source, flags, dialect, mode, attack).map: program =>
-      val name = scriptName(dialect)
-      val command = program.executor.scriptCommandLine(name)
-      val php = "<?php\n"
-      val content = dialect match
-        case _: Dialect.Java           => s"// Run: $command\n" + javaProgram(javaString(program.script))
-        case Dialect.DotNet            => s"// Run: $command\n" + dotnetProgram(quote(program.script))
-        case Dialect.PCRE              => s"$php// Run: $command\n" + program.script.stripPrefix(php)
-        case _: Dialect.ICU            => s"// Run: $command\n" + icuProgram(cppString(program.script))
-        case boost: Dialect.BoostRegex =>
-          s"// Run: $command\n" + boostRegexProgram(cppString(program.script), hasICU(boost))
-        case Dialect.JavaScript => s"// Run: $command\n" + program.script
-        case _: Dialect.Python | _: Dialect.PythonRegex | _: Dialect.Ruby | _: Dialect.Perl =>
-          s"# Run: $command\n" + program.script
-      Script(name, command, content)
-
-  /** Returns the file name of the standalone program of the dialect. */
-  private def scriptName(dialect: Dialect): String = dialect match
-    case Dialect.JavaScript     => "runtime-attack.cjs"
-    case _: Dialect.Python      => "runtime-attack.py"
-    case _: Dialect.PythonRegex => "runtime-attack.py"
-    case _: Dialect.Ruby        => "runtime-attack.rb"
-    case _: Dialect.Java        => "runtime-attack.java"
-    case Dialect.DotNet         => "runtime-attack.cs"
-    case _: Dialect.Perl        => "runtime-attack.pl"
-    case Dialect.PCRE           => "runtime-attack.php"
-    case _: Dialect.ICU         => "runtime-attack.cpp"
-    case _: Dialect.BoostRegex  => "runtime-attack.cpp"
-
-  /** Returns a Java expression of the data, which is a join of literals for a long data. */
-  private def javaString(data: String): String =
-    val literals = data.grouped(JavaLiteralSize).map(quote).toSeq
-    if literals.sizeIs <= 1 then literals.headOption.getOrElse(quote(""))
-    else literals.mkString("String.join(\"\", ", ", ", ")")
-
-  // A string constant of Java has at most 65535 bytes.
-  private val JavaLiteralSize: Int = 10000
-
-  /** Returns a Java or C# literal of the data, whose only characters to escape are the line breaks. */
-  private def quote(data: String): String = "\"" + data.replace("\n", "\\n") + "\""
-
   /** Returns the JavaScript program for `node`. */
   private def javascript(pattern: UString, flags: String, mode: UnitMode, attack: AttackPattern): RuntimeAttackProgram =
     val style = AttackPatternStyle.JavaScript(unicode = mode == UnitMode.UTF16CodePoint)
@@ -301,14 +245,7 @@ object RuntimeAttackProgram:
     RuntimeAttackProgram(JavaExecutor(JavaSource), data)
 
   /** The Java program, which reads the data of [[encodeDataWithUsage]] from the standard input. */
-  private val JavaSource: SourceFile =
-    SourceFile(
-      "RecheckRuntimeAttack.java",
-      javaProgram("new String(System.in.readAllBytes(), StandardCharsets.US_ASCII)")
-    )
-
-  /** Returns the Java program reading the data of [[encodeDataWithUsage]] from the expression. */
-  private def javaProgram(data: String): String =
+  private val JavaProgram: String =
     s"""|import java.nio.charset.StandardCharsets;
         |import java.util.regex.Matcher;
         |import java.util.regex.Pattern;
@@ -322,7 +259,7 @@ object RuntimeAttackProgram:
         |
         |  public static void main(String[] args) throws Exception {
         |    System.out.println("$RuntimeLine java " + Runtime.version());
-        |    String[] lines = $data.split("\\n");
+        |    String[] lines = new String(System.in.readAllBytes(), StandardCharsets.US_ASCII).split("\\n");
         |    int flags = 0;
         |    for (char c : lines[1].toCharArray()) {
         |      flags |= switch (c) {
@@ -363,6 +300,8 @@ object RuntimeAttackProgram:
         |}
         |""".stripMargin
 
+  private val JavaSource: SourceFile = SourceFile("RecheckRuntimeAttack.java", JavaProgram)
+
   /** Returns the data for the C# program for `dotnet` (.NET 11 SDK or later), using `Regex.Match` in the invariant
     * culture.
     */
@@ -371,11 +310,7 @@ object RuntimeAttackProgram:
     RuntimeAttackProgram(DotNetExecutor(DotNetSource), encodeData(options, pattern, attack, utf16Units(mode)))
 
   /** The C# program, which reads the data of [[encodeData]] from the standard input. */
-  private val DotNetSource: SourceFile =
-    SourceFile("RecheckRuntimeAttack.cs", dotnetProgram("Console.In.ReadToEnd()"))
-
-  /** Returns the C# program reading the data of [[encodeData]] from the expression. */
-  private def dotnetProgram(data: String): String =
+  private val DotNetProgram: String =
     s"""|using System;
         |using System.Diagnostics;
         |using System.Globalization;
@@ -391,7 +326,7 @@ object RuntimeAttackProgram:
         |
         |CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
         |Console.WriteLine("$RuntimeLine .NET " + Environment.Version);
-        |var lines = $data.Split('\\n', StringSplitOptions.RemoveEmptyEntries);
+        |var lines = Console.In.ReadToEnd().Split('\\n', StringSplitOptions.RemoveEmptyEntries);
         |var options = RegexOptions.None;
         |foreach (var c in lines[0] == "-" ? "" : lines[0])
         |{
@@ -429,6 +364,8 @@ object RuntimeAttackProgram:
         |Console.WriteLine("$TimeLine " + stopwatch.ElapsedMilliseconds);
         |""".stripMargin
 
+  private val DotNetSource: SourceFile = SourceFile("RecheckRuntimeAttack.cs", DotNetProgram)
+
   /** Returns the data for the C++ program using ICU4C's function that the usage tells (e.g. `uregex_find`), with ICU's
     * default limits: no time limit and a backtrack stack of 8,000,000 bytes.
     */
@@ -443,22 +380,11 @@ object RuntimeAttackProgram:
     val data = encodeDataWithUsage(usage.name, options, pattern, attack, utf16Units(mode))
     RuntimeAttackProgram(ICUExecutor(ICUSource), data)
 
-  /** The C++ program, which reads the data of [[encodeDataWithUsage]] from the standard input. */
-  private val ICUSource: SourceFile =
-    SourceFile("RecheckRuntimeAttack.cpp", icuProgram("std::string(std::istreambuf_iterator<char>(std::cin), {})"))
-
-  /** Returns a C++ expression of the data, which joins literals of at most [[CppLiteralSize]] characters. */
-  private def cppString(data: String): String =
-    data.grouped(CppLiteralSize).map(quote).mkString("std::string(", "\n    ", ")")
-
-  // MSVC limits a string literal to 16380 bytes.
-  private val CppLiteralSize: Int = 10000
-
-  /** Returns the C++ program reading the data of [[encodeDataWithUsage]] from the expression.
+  /** The C++ program, which reads the data of [[encodeDataWithUsage]] from the standard input.
     *
     * It hides ICU's C++ API, which needs C++17, so that a compiler of an older standard by default compiles it.
     */
-  private def icuProgram(data: String): String =
+  private val ICUProgram: String =
     s"""|#define U_SHOW_CPLUSPLUS_API 0
         |#define U_SHOW_CPLUSPLUS_HEADER_API 0
         |#include <unicode/uchar.h>
@@ -492,7 +418,7 @@ object RuntimeAttackProgram:
         |  u_versionToString(unicode, unicodeString);
         |  std::printf("$RuntimeLine icu %s (Unicode %s)\\n", versionString, unicodeString);
         |  std::fflush(stdout);
-        |  std::istringstream lines($data);
+        |  std::istringstream lines(std::string(std::istreambuf_iterator<char>(std::cin), {}));
         |  std::string usage, flagsLine, patternLine, line;
         |  std::getline(lines, usage);
         |  std::getline(lines, flagsLine);
@@ -555,6 +481,8 @@ object RuntimeAttackProgram:
         |}
         |""".stripMargin
 
+  private val ICUSource: SourceFile = SourceFile("RecheckRuntimeAttack.cpp", ICUProgram)
+
   /** Returns the data for the C++ program using Boost.Regex's function that the usage tells (e.g. `regex_search`) with
     * `match_results` and the match flags, or its function of `u32regex` (e.g. `u32regex_search`), with Boost.Regex's
     * default limits: the complexity limit gives an engine limit, and the stack limit and the memory give engine errors.
@@ -568,24 +496,18 @@ object RuntimeAttackProgram:
 
   private def hasICU(dialect: Dialect.BoostRegex): Boolean = dialect.`type` == Dialect.BoostRegex.Type.U32Regex
 
-  /** The C++ expression of the standard input. */
-  private val StdinData: String = "std::string(std::istreambuf_iterator<char>(std::cin), {})"
-
-  /** The C++ programs of Boost.Regex over `char` and of `u32regex`, which read the data of [[encodeDataWithUsage]] from
-    * the standard input.
-    */
   private val BoostRegexSource: SourceFile =
-    SourceFile("RecheckRuntimeAttack.cpp", boostRegexProgram(StdinData, hasICU = false))
+    SourceFile("RecheckRuntimeAttack.cpp", boostRegexProgram(hasICU = false))
 
   private val BoostRegexICUSource: SourceFile =
-    SourceFile("RecheckRuntimeAttack.cpp", boostRegexProgram(StdinData, hasICU = true))
+    SourceFile("RecheckRuntimeAttack.cpp", boostRegexProgram(hasICU = true))
 
-  /** Returns the C++ program of Boost.Regex reading the data of [[encodeDataWithUsage]] from the expression, which uses
-    * `u32regex` with `hasICU`.
+  /** Returns the C++ program of Boost.Regex reading the data of [[encodeDataWithUsage]] from the standard input, which
+    * uses `u32regex` with `hasICU`.
     *
     * A prefix match starts the match flags with `match_continuous`, and the flag letters add the others.
     */
-  private def boostRegexProgram(data: String, hasICU: Boolean): String =
+  private def boostRegexProgram(hasICU: Boolean): String =
     val headers = if hasICU then "#include <boost/regex/icu.hpp>\n#include <unicode/uversion.h>\n" else ""
     val icuVersion = if hasICU then "  std::printf(\" (ICU %s)\", U_ICU_VERSION);\n" else ""
     val subject = if hasICU then "" else "  std::string subject(input.begin(), input.end());\n"
@@ -626,7 +548,7 @@ object RuntimeAttackProgram:
         |              BOOST_VERSION % 100);
         |$icuVersion  std::printf("\\n");
         |  std::fflush(stdout);
-        |  std::istringstream lines($data);
+        |  std::istringstream lines(std::string(std::istreambuf_iterator<char>(std::cin), {}));
         |  std::string usage, flagsLine, patternLine, line;
         |  std::getline(lines, usage);
         |  std::getline(lines, flagsLine);
