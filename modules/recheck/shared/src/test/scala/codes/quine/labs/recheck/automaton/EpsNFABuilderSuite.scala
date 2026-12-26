@@ -531,6 +531,11 @@ class EpsNFABuilderSuite extends munit.FunSuite:
     interceptMessage[UnsupportedException]("look-behind assertion matched forward")(
       build("(?<=a*b)c", "", Dialect.Java())
     )
+    // PCRE starts always 4 characters before, even when the conditional matches nothing.
+    interceptMessage[UnsupportedException]("look-behind assertion matched forward")(
+      build("(?<=(?(?<=b)a{4}))x", "", Dialect.PCRE)
+    )
+    assert(matches("(?<=(?(?<=b)a{4}))x", "", Dialect.Perl(), "x"))
 
   test("EpsNFABuilder.build: LookBehind after assertions guessing what follows"):
     // Whether Ruby's `\Z` holds before `\n` depends on what follows, so does whether the inner expression is tried.

@@ -265,6 +265,16 @@ class LookBehindAnalyzerSuite extends munit.FunSuite with IRHelper:
 
   /** Checks how the engine matches the first look-behind of the pattern. */
   def matching(s: String, dialects: Dialect*)(expected: IRLookBehindStartRange*)(using loc: munit.Location): Unit =
+    checkMatching(s, dialects):
+      if expected.isEmpty then IRLookBehindMatch.Backward else IRLookBehindMatch.Forward(expected)
+
+  /** Checks the starts of the first look-behind of the pattern, whose body may be shorter than they tell. */
+  def matchingShorter(s: String, dialects: Dialect*)(expected: IRLookBehindStartRange*)(using
+      loc: munit.Location
+  ): Unit =
+    checkMatching(s, dialects)(IRLookBehindMatch.Forward(expected, mayBeShorter = true))
+
+  def checkMatching(s: String, dialects: Seq[Dialect])(expected: IRLookBehindMatch)(using loc: munit.Location): Unit =
     for dialect <- dialects do
       test(s"IRBuilder.build: the look-behind of /$s/ in $dialect"):
         def find(node: IRNode): Option[IRLookBehindMatch] = node.data match
@@ -275,18 +285,21 @@ class LookBehindAnalyzerSuite extends munit.FunSuite with IRHelper:
           case _                          => None
 
         val pattern = build(s, "", dialect)
-        val expectedMatching =
-          if expected.isEmpty then IRLookBehindMatch.Backward else IRLookBehindMatch.Forward(expected)
-        assertEquals(find(pattern.node), Some(expectedMatching))
+        assertEquals(find(pattern.node), Some(expected))
 
   // .NET, JavaScript and Ruby match a look-behind backward, and the others forward from the starts before the position.
   matching("(?<=a|bc)", DotNet, JavaScript, Ruby())()
   matching("(?<=a|bc)", Perl())(IRLookBehindStartRange(1, 2))
   matching("(?<=a|bc)", PCRE)(IRLookBehindStartRange(1, 1), IRLookBehindStartRange(2, 2))
   matching("(?<=(?:a|bc))", PCRE)(IRLookBehindStartRange(1, 2))
+  matching("(?<=ab|c?)", PCRE)(IRLookBehindStartRange(0, 2), IRLookBehindStartRange(0, 1))
   matching("(?<=ab|cd)", Python())(IRLookBehindStartRange(2, 2))
   matching("(?<=(?(1)a|bc))(a)", PCRE, Perl())(IRLookBehindStartRange(1, 2))
-  matching("(?<=(?(1)a{2}))(a)", PCRE)(IRLookBehindStartRange(2, 2))
+  matchingShorter("(?<=(?(1)a{2}))(a)", PCRE)(IRLookBehindStartRange(2, 2))
+  matchingShorter("(?<=(?:(?(1)a{2})b|c))(a)", PCRE)(IRLookBehindStartRange(1, 3))
+  matchingShorter("(?<=(?(1)a{2}){2}|b)(a)", PCRE)(IRLookBehindStartRange(4, 4), IRLookBehindStartRange(1, 1))
+  matching("(?<=(?(1)a?))(a)", PCRE)(IRLookBehindStartRange(0, 1))
+  matching("(?<=(?(1)a{2}){0}b)(a)", PCRE)(IRLookBehindStartRange(1, 1))
   matching("(?<=(?(1)a{2}))(a)", Perl())(IRLookBehindStartRange(0, 2))
   matching("(?<=(?(DEFINE)a*)b)", PCRE, Perl())(IRLookBehindStartRange(1, 1))
   matching("((?(?=a)a|bc))(?<=\\1)", PCRE)(IRLookBehindStartRange(1, 2))

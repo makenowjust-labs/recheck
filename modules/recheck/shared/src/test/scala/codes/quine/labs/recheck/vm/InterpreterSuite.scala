@@ -1068,6 +1068,22 @@ class InterpreterSuite extends munit.FunSuite:
     check("(?(?<=(a|aa))b|x)", "aab", PCRE, Perl())(Seq(g(2, 3), g(0, 2)))
     check("(?(?<=(a|aa))b|x)", "aab", DotNet)(Seq(g(2, 3)))
     check("(a)?(?<=(?(1)a{4}))x", "aaaax", PCRE)(Seq(g(3, 5), g(3, 4)))
+    // PCRE steps back by the length of the `yes` branch even if the condition is false, and checks where an alternative
+    // ends only if it has several starts.
+    check("(a)?(?<=(?(1)a{4}))x", "ccccx", PCRE)(Seq(g(4, 5)))
+    check("(a)?(?<=(?(1)a{4}))x", "x", PCRE)(NoMatch)
+    check("(a)?(?<!(?(1)a{4}))x", "ccccx", PCRE)(NoMatch)
+    check("(a)?(?<!(?(1)a{4}))x", "x", PCRE)(Seq(g(0, 1)))
+    check("(a)?(?<*(?(1)a{4}))x", "ccccx", PCRE)(Seq(g(4, 5)))
+    check("(a)?(?<=(?(1)a{4})c)x", "cddddx", PCRE)(Seq(g(5, 6)))
+    check("(a)?(?<=(?(1)a{4})|b)x", "ccccx", PCRE)(Seq(g(4, 5)))
+    check("(a)?(?<=(?(1)a{4})|b{1,2})x", "ccccx", PCRE)(NoMatch)
+    check("(a)?(?<=(?(1)a{4})|b{4,5})x", "ccccx", PCRE)(Seq(g(4, 5)))
+    check("(a)?(?(?<=(?(1)a{4}))x|y)", "ccccx", PCRE)(Seq(g(4, 5)))
+    // The alternatives share the minimum length if a length varies.
+    check("(a)?(?<=(?(1)a{4})c|b{1,2})x", "cx", PCRE)(Seq(g(1, 2)))
+    check("(?<=(?:a(*ACCEPT))bc|d{1,2})x", "ax", PCRE)(Seq(g(1, 2)))
+    check("(z)?((?(1)a{2}))(?<=\\2)x", "ccx", PCRE)(Seq(g(2, 3), unset, g(2, 2)))
     check("(?<=(?:a(*THEN)x|ab))c", "abc", PCRE)(Seq(g(2, 3)))
     // Perl's starts are of the lengths of the literals, so `ss` matching `ß` is too short there.
     check("(?iu)(?<=a(ss))x", "a\u00dfx", Perl())(NoMatch)

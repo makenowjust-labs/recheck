@@ -819,10 +819,10 @@ private[vm] class ProgramBuilder(
       case IRCondition.LookAhead(negative, n) => wrapLookAhead(buildTest(negative, n, build))
       case IRCondition.LookBehind(negative, n, IRLookBehindMatch.Backward) =>
         wrapLookBehind(buildTest(negative, n, build))
-      case IRCondition.LookBehind(negative, n, IRLookBehindMatch.Forward(starts)) =>
+      case IRCondition.LookBehind(negative, n, matching: IRLookBehindMatch.Forward) =>
         val reg = allocateCounter()
         end = Some(reg)
-        wrapLookAhead(buildTest(negative, n, buildForwardBody(_, starts, reg)))
+        wrapLookAhead(buildTest(negative, n, buildForwardBody(_, matching, reg)))
 
     for (label, branch) <- Seq((yesLabel, yes), (noLabel, no)) do
       enterBlock(label)
@@ -874,18 +874,19 @@ private[vm] class ProgramBuilder(
     */
   def buildLookBehind(matching: IRLookBehindMatch)(run: (IRNode => Unit) => Unit): Unit =
     matching match
-      case IRLookBehindMatch.Backward        => wrapLookBehind(run(build))
-      case IRLookBehindMatch.Forward(starts) =>
+      case IRLookBehindMatch.Backward          => wrapLookBehind(run(build))
+      case matching: IRLookBehindMatch.Forward =>
         val end = allocateCounter()
-        wrapLookAhead(run(buildForwardBody(_, starts, end)))
+        wrapLookAhead(run(buildForwardBody(_, matching, end)))
         emitInst(Inst.Reset(end))
         freeCounter(end)
 
-  /** Builds the body of a look-behind matched forward from each start, which must end at the position held by `end`.
+  /** Builds the body of a look-behind matched forward from each start, which must end at the position held by `end` if
+    * the engine checks it.
     *
     * With the starts of each alternative, the body is a disjunction of them.
     */
-  def buildForwardBody(child: IRNode, starts: Seq[IRLookBehindStartRange], end: CounterReg): Unit =
+  def buildForwardBody(child: IRNode, matching: IRLookBehindMatch.Forward, end: CounterReg): Unit =
     def attempt(node: IRNode, starts: IRLookBehindStartRange): Unit =
       val start = allocateLabel("start")
       // The register holds the end of the look-behind, so memoization tells the look-behinds at different positions
@@ -893,8 +894,9 @@ private[vm] class ProgramBuilder(
       emitTerminator(Inst.StepBack(end, starts, start))
       enterBlock(start)
       build(node)
-      emitAssert(AssertKind.LookBehindEnd(end))
+      if matching.checksEnd(starts) then emitAssert(AssertKind.LookBehindEnd(end))
 
+    val starts = matching.starts
     (starts, child.data) match
       case (Seq(s), _)                                                     => attempt(child, s)
       case (_, IRNodeData.Disjunction(nodes)) if nodes.size == starts.size =>

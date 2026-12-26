@@ -82,18 +82,25 @@ private[build] final class LookBehindAnalyzer(
     * A length above `Int.MaxValue`, which no input reaches, is `Int.MaxValue`.
     */
   def determineLookBehindMatch(body: SyntaxNode): IRLookBehindMatch =
-    def startRange(node: SyntaxNode): IRLookBehindStartRange =
-      val w = width(node, Set.empty).getOrElse(sys.error("unreachable"))
-      IRLookBehindStartRange(toLength(w.min), toLength(w.max))
+    def knownWidth(node: SyntaxNode): Width = width(node, Set.empty).getOrElse(sys.error("unreachable"))
+
+    def toStartRange(w: Width): IRLookBehindStartRange = IRLookBehindStartRange(toLength(w.min), toLength(w.max))
+
+    def startRange(node: SyntaxNode): IRLookBehindStartRange = toStartRange(knownWidth(node))
 
     featureSet.lookBehindRule match
       case IRLookBehindRule.Unrestricted => IRLookBehindMatch.Backward
       case IRLookBehindRule.Java         => IRLookBehindMatch.Forward(Seq(startRange(body)))
       // PCRE matches each alternative of the body from its own lengths.
       case IRLookBehindRule.PCRE =>
-        body.data match
-          case NodeData.Disjunction(_) => IRLookBehindMatch.Forward(body.dataChildren.map(startRange))
-          case _                       => IRLookBehindMatch.Forward(Seq(startRange(body)))
+        val widths = body.data match
+          case NodeData.Disjunction(_) => body.dataChildren.map(knownWidth)
+          case _                       => Seq(knownWidth(body))
+        // If the length of an alternative varies, all of them share the minimum (e.g. the starts of `ab` in
+        // `(?<=ab|c?)` are from 2 characters before to 0).
+        val isFixed = widths.forall(w => w.min == w.max)
+        val starts = if isFixed then widths else widths.map(_.copy(min = widths.map(_.min).min))
+        IRLookBehindMatch.Forward(starts.map(toStartRange), widths.exists(_.mayBeShorter))
       // Perl tries the starts from the minimum length to `(*ACCEPT)` too.
       case IRLookBehindRule.Perl =>
         val starts = startRange(body)
@@ -161,11 +168,12 @@ private[build] final class LookBehindAnalyzer(
           case CommandKind.Conditional(ConditionalTest.Define, _, _) =>
             Option.when(featureSet.lookBehindRule != IRLookBehindRule.BoostRegex)(Width(0, 0))
           case CommandKind.Conditional(test, _, no) =>
-            // PCRE does not count the omitted branch (e.g. the width of `(?(1)a{300})` is 300).
-            val countsOmitted = featureSet.lookBehindRule != IRLookBehindRule.PCRE
-            widthOfAlternatives(node.dataChildren.drop(test.nodes.size), visiting).map(w =>
-              if no.isEmpty && countsOmitted then w.copy(min = 0) else w
-            )
+            widthOfAlternatives(node.dataChildren.drop(test.nodes.size), visiting).map: w =>
+              if no.isDefined then w
+              // PCRE does not count the omitted branch (e.g. the width of `(?(1)a{300})` is 300).
+              else if featureSet.lookBehindRule == IRLookBehindRule.PCRE then
+                w.copy(mayBeShorter = w.mayBeShorter || w.min > 0)
+              else w.copy(min = 0)
           case CommandKind.RCall            => Some(Width(0, Inf))
           case CommandKind.IndexedCall(0)   => Some(Width(0, Inf))
           case CommandKind.IndexedCall(n)   => callWidth(node, Reference.IndexedReference(n), visiting)
@@ -196,7 +204,8 @@ private[build] final class LookBehindAnalyzer(
 
   private def widthOfSequence(widths: Seq[Option[Width]]): Option[Width] =
     widths.foldLeft(Option(Width(0, 0))): (acc, w) =>
-      for w1 <- acc; w2 <- w yield Width(add(w1.min, w2.min), add(w1.max, w2.max))
+      for w1 <- acc; w2 <- w
+      yield Width(add(w1.min, w2.min), add(w1.max, w2.max), w1.mayBeShorter || w2.mayBeShorter)
 
   /** Returns the width of a repeat of a node of the width, where `zeroWidthIsBounded` tells whether an unbounded repeat
     * of a zero-width node is bounded.
@@ -207,7 +216,7 @@ private[build] final class LookBehindAnalyzer(
       if w.max != 0 then mul(w.max, max)
       else if max == Inf && !zeroWidthIsBounded then Inf
       else 0
-    Width(mul(w.min, min), maxWidth)
+    Width(mul(w.min, min), maxWidth, w.mayBeShorter && min > 0)
 
   private def isAcceptOrFail(node: SyntaxNode): Boolean = node.data match
     case NodeData.Command(CommandKind.BacktrackControl(Some(kind), _)) =>
@@ -553,7 +562,10 @@ private[build] object LookBehindAnalyzer:
   /** JavaMaxReps is `Pattern.MAX_REPS`. */
   private val JavaMaxReps: Int = Int.MaxValue
 
-  final case class Width(min: Long, max: Long)
+  /** Width is the minimum and maximum lengths as the engine counts them, where a match may be shorter than `min` with
+    * `mayBeShorter`.
+    */
+  final case class Width(min: Long, max: Long, mayBeShorter: Boolean = false)
 
   /** RubyWidth is a length in Onigmo's look-behind check. */
   sealed abstract class RubyWidth extends Product with Serializable
@@ -574,7 +586,8 @@ private[build] object LookBehindAnalyzer:
   /** Returns the length as `Int`, where a length above `Int.MaxValue` is `Int.MaxValue`. */
   private def toLength(n: Long): Int = n.min(Int.MaxValue).toInt
 
-  private def union(l: Width, r: Width): Width = Width(l.min.min(r.min), l.max.max(r.max))
+  private def union(l: Width, r: Width): Width =
+    Width(l.min.min(r.min), l.max.max(r.max), l.mayBeShorter || r.mayBeShorter)
 
   private def add(l: Long, r: Long): Long =
     if l == Inf || r == Inf || l + r > Cap then Inf else l + r
