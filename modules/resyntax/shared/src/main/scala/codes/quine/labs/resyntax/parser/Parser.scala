@@ -156,10 +156,10 @@ object Parser:
   /** Determines the unit of the input of the pattern, which reads only PCRE's start options of the source. */
   private def determineUnitMode(source: String, flagSet: FlagSet, dialect: Dialect): UnitMode =
     dialect match
-      case Dialect.JavaScript =>
+      case _: Dialect.JavaScript =>
         if flagSet.unicode || flagSet.unicodeSets then UnitMode.UTF16CodePoint else UnitMode.UTF16
       case _: Dialect.Java | _: Dialect.ICU => UnitMode.UTF16CodePoint
-      case Dialect.DotNet                   => UnitMode.UTF16
+      case _: Dialect.DotNet                => UnitMode.UTF16
       case Dialect.Python(tpe, _)           =>
         if tpe == Dialect.Python.Type.Bytes then UnitMode.Byte else UnitMode.CodePoint
       case Dialect.PythonRegex(tpe, _) =>
@@ -169,7 +169,7 @@ object Parser:
         if flagSet.explicitCapture || encoding == Dialect.Ruby.Encoding.ASCII8Bit then UnitMode.Byte
         else UnitMode.ScalarValue
       case Dialect.Perl(utf8, _) => if utf8 then UnitMode.CodePoint else UnitMode.Byte
-      case Dialect.PCRE          =>
+      case _: Dialect.PCRE       =>
         if flagSet.unicode || SourcePrescan.from(source).hasUTFStartOption then UnitMode.ScalarValue
         else UnitMode.Byte
       case Dialect.BoostRegex(tpe, _) =>

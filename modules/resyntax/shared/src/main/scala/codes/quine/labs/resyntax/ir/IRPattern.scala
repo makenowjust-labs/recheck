@@ -27,8 +27,8 @@ final case class IRPattern(
     emptyIteration: IREmptyIterationSemantics,
     /** Where the backtracking control verbs act in the dialect. */
     backtrackControl: IRBacktrackControlSemantics,
-    /** Whether a match starts only at the starting position (JavaScript `y`, PCRE `A`, and the usages `PrefixMatch` and
-      * `FullMatch`).
+    /** Whether a match starts only at the starting position (JavaScript `y`, PCRE `A`, and the usages `PrefixMatch`,
+      * `FullMatch` and `PrefixMatchLoop`).
       */
     anchored: Boolean,
     /** Whether a search takes the longest match at a start position, as POSIX does, instead of the first one
@@ -41,7 +41,11 @@ final case class IRPattern(
     /** The unit of the input, which the character sets of the nodes consist of. */
     mode: UnitMode,
     /** Where an empty match is rejected (PCRE's `(*NOTEMPTY)` and `(*NOTEMPTY_ATSTART)`). */
-    notEmpty: IRNotEmpty
+    notEmpty: IRNotEmpty,
+    /** How the search repeats from the end of the last match, or `None` for one search (the usages `MatchLoop` and
+      * `PrefixMatchLoop`, and Perl `g`).
+      */
+    matchLoop: Option[IRMatchLoop]
 ):
 
   /** The characters of the input, which the character sets of the nodes are subsets of. */
@@ -245,7 +249,10 @@ final case class IRPattern(
         case Assert(IRAssertKind.ChompTextEnd(t)) => t
       .distinct
 
-  /** Returns the text end assertions before a final line terminator (e.g. Python's `$`) not at an end point. */
+  /** Returns the text end assertions before a final line terminator (e.g. Python's `$`) not at an end point.
+    *
+    * No end point of a repeated search is at the end of the matching.
+    */
   def chompTextEndsInMiddle: Seq[IRNode] =
     def loop(isEnd: Boolean, node: IRNode): Seq[IRNode] =
       node.data match
@@ -258,7 +265,7 @@ final case class IRPattern(
         case Assert(_: IRAssertKind.ChompTextEnd) => if isEnd then Seq.empty else Seq(node)
         case _                                    => node.children.flatMap(loop(false, _))
 
-    loop(true, node)
+    loop(matchLoop.isEmpty, node)
 
   /** Checks whether the pattern has a line assertion (`^` or `$` with `m`), which tells line terminators. */
   def needsLineTerminatorDistinction: Boolean =
@@ -272,19 +279,25 @@ final case class IRPattern(
     if needsLineTerminatorDistinction then return true
     // When there is no line assertion, then the pattern does not need input terminator distinction.
     if !existsLineAssertion then return false
+    // When the search repeats, then a begin point (resp. an end point) may not be at the begin (resp. the end) of the input.
+    if matchLoop.isDefined then return true
     // When line assertion appears in middle part of the pattern, then the pattern needs input terminator distinction.
     if existsLineAssertionInMiddle then return true
 
     // When line begin (resp. end) assertion appears at every begin (resp. end) point with consistency, then the pattern needs input terminator distinction.
     (!everyBeginPointIsLineBegin && !everyBeginPointIsNotLineBegin) || (!everyEndPointIsLineEnd && !everyEndPointIsNotLineEnd)
 
-  /** Checks whether a match may start after the begin of the input, as if the pattern began with `.*?`. */
+  /** Checks whether a match may start after the begin of the search, as if the pattern began with `.*?`. */
   def needsSigmaStarAtBegin: Boolean =
-    !anchored && !everyBeginPointIs(_ == IRAssertKind.TextBegin)
+    !anchored && !everyBeginPointIs(kind => kind == IRAssertKind.TextBegin || kind == IRAssertKind.SearchBegin)
+
+  /** Checks whether a match may start after the begin of the input, by one search or by a repeated one. */
+  def startsAfterInputBegin: Boolean =
+    needsSigmaStarAtBegin || matchLoop.isDefined && !everyBeginPointIs(_ == IRAssertKind.TextBegin)
 
   /** Checks whether a match may end before the end of the input, as if the pattern ended with `.*?`. */
   def needsSigmaStarAtEnd: Boolean =
-    !everyEndPointIs:
+    matchLoop.isDefined || !everyEndPointIs:
       case IRAssertKind.TextEnd | _: IRAssertKind.ChompTextEnd => true
       case _                                                   => false
 
@@ -409,6 +422,30 @@ object IRNotEmpty:
     * `match_not_initial_null`).
     */
   case object AtStart extends IRNotEmpty
+
+/** IRMatchLoop is how a repeated search goes on after an empty match, which differs among dialects.
+  *
+  * After a match that is not empty, the next search starts at the end of the match.
+  */
+enum IRMatchLoop:
+
+  /** Stop ends the loop (the usage `PrefixMatchLoop`). */
+  case Stop
+
+  /** Retry searches from the same position for a match that is not empty there (Boost.Regex, Perl, Python and
+    * python-regex).
+    */
+  case Retry
+
+  /** RetryAndAdvance tries a match that is not empty only at the same position, and then searches from the next
+    * character (PHP).
+    */
+  case RetryAndAdvance
+
+  /** Advance searches from the next character, where `\G` matches only with `movesSearchStart` (JavaScript and Ruby
+    * move it, and .NET, ICU and Java do not).
+    */
+  case Advance(movesSearchStart: Boolean)
 
 /** IRBackReferenceSemantics is how back-references behave, which differs among dialects.
   *

@@ -147,10 +147,10 @@ class PatternAlphabetSuite extends munit.FunSuite:
   ): PatternAlphabet =
     PatternAlphabet.build(mode, sets, lineTerminator, word, crlf, moreLineTerminators, moreWords, Seq.empty)
 
-  def alphabetOf(source: String, flags: String = "", dialect: Dialect = Dialect.JavaScript): PatternAlphabet =
+  def alphabetOf(source: String, flags: String = "", dialect: Dialect = Dialect.JavaScript()): PatternAlphabet =
     PatternAlphabet.of(parse(source, flags, dialect))
 
-  def parse(source: String, flags: String = "", dialect: Dialect = Dialect.JavaScript): IRPattern =
+  def parse(source: String, flags: String = "", dialect: Dialect = Dialect.JavaScript()): IRPattern =
     val flagSet = FlagSet.parse(flags, dialect)
     IRBuilder.build(Parser.parse(source, flagSet, dialect), flagSet, dialect)
 
@@ -197,16 +197,16 @@ class PatternAlphabetSuite extends munit.FunSuite:
   test("PatternAlphabet.of: other dialects"):
     val alphabet = alphabetOf("^a$", "m", Dialect.Python())
     assertEquals(alphabet.refine(CharSet.single(0x0a)).map(_._2), Set(CharKind.LineTerminator))
-    assertEquals(alphabetOf("a", "i", Dialect.PCRE).pairs.map(_._1.head), Vector('A'.toInt, 0))
+    assertEquals(alphabetOf("a", "i", Dialect.PCRE()).pairs.map(_._1.head), Vector('A'.toInt, 0))
     // Bytes are in the alphabet in byte mode.
-    assertEquals(alphabetOf("\\xff", "", Dialect.PCRE).any.map(_._1).flatMap(_.iterator).max, 0xff)
+    assertEquals(alphabetOf("\\xff", "", Dialect.PCRE()).any.map(_._1).flatMap(_.iterator).max, 0xff)
     // The line terminators of `$` before a final line terminator are distinguished.
     assert(alphabetOf("a$", "", Dialect.Python()).pairs.exists(_._1 == CharSet.single(0x0a)))
     // The kinds tell the high surrogates and the low ones where a high one followed by a low one is one character.
     val surrogates = "[\\uD800-\\uDBFF][\\uDC00-\\uDFFF]"
-    for (flags, dialect) <- Seq(("u", Dialect.JavaScript), ("", Dialect.Java())) do
+    for (flags, dialect) <- Seq(("u", Dialect.JavaScript()), ("", Dialect.Java())) do
       assertEquals(alphabetOf(surrogates, flags, dialect).pairs.count((_, k) => k.high || k.low), 2)
-    for (flags, dialect) <- Seq(("", Dialect.JavaScript), ("", Dialect.Python())) do
+    for (flags, dialect) <- Seq(("", Dialect.JavaScript()), ("", Dialect.Python())) do
       assertEquals(alphabetOf(surrogates, flags, dialect).pairs.count((_, k) => k.high || k.low), 0)
     // Ruby's input has no surrogate.
     assert(!alphabetOf("[^a]", "", Dialect.Ruby()).any.exists(_._1.intersect(UTF16Encoding.Surrogates).nonEmpty))

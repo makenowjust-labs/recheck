@@ -102,7 +102,8 @@ object IRBuilder:
       featureSet.anchored,
       featureSet.longestMatch,
       mode,
-      featureSet.notEmpty
+      featureSet.notEmpty,
+      featureSet.matchLoop
     )
 
   /** Checks whether Perl takes the full case folding of the character under the flags (e.g. `ß` as `ss`). */
@@ -759,8 +760,9 @@ private[build] class IRBuilder(
         val rest = IRNodeData.Repeat(IRNode(terminators), IRQuantifier.Unbounded(0, BacktrackStrategy.Greedy))
         IRNodeData.LookAhead(false, IRNodeData.Sequence(rest, IRNodeData.Assert(IRAssertKind.TextEnd)))
       else IRNodeData.Assert(IRAssertKind.ChompTextEnd(context.lineTerminators))
-    // `\G` is the start of the search, and the checkers search from the start of the input.
-    case AssertKind.Sticky                                              => IRNodeData.Assert(IRAssertKind.TextBegin)
+    // `\G` is the start of the search, and the checkers start the first search from the start of the input.
+    case AssertKind.Sticky =>
+      IRNodeData.Assert(if featureSet.matchLoop.isDefined then IRAssertKind.SearchBegin else IRAssertKind.TextBegin)
     case AssertKind.Cut                                                 => IRNodeData.ResetMatchStart
     case AssertKind.Boundary(Some(_)) | AssertKind.NonBoundary(Some(_)) =>
       IRNodeData.Unsupported(node.data)

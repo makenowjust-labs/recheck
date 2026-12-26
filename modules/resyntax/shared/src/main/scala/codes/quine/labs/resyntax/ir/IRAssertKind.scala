@@ -27,6 +27,9 @@ object IRAssertKind:
 
   case object TextEnd extends IRAssertKind
 
+  /** SearchBegin is an assertion of the begin of a repeated search (`\G`), which is [[TextBegin]] for one search. */
+  case object SearchBegin extends IRAssertKind
+
   /** ChompTextEnd is a text end assertion that also matches before a line terminator at the end. */
   final case class ChompTextEnd(terminators: LineTerminatorSet) extends IRAssertKind
 

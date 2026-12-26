@@ -15,7 +15,15 @@ enum UsageKind:
   /** FullMatch takes only a match of the whole input (e.g. Python's `fullmatch`), as `\A(?:P)\z` does. */
   case FullMatch
 
+  /** MatchLoop repeats the search from the end of the last match (e.g. Python's `finditer`). */
+  case MatchLoop
+
+  /** PrefixMatchLoop repeats a match only at the end of the last match (e.g. a loop of Python's `match`). */
+  case PrefixMatchLoop
+
   def name: String = this match
-    case Match       => "match"
-    case PrefixMatch => "prefix-match"
-    case FullMatch   => "full-match"
+    case Match           => "match"
+    case PrefixMatch     => "prefix-match"
+    case FullMatch       => "full-match"
+    case MatchLoop       => "match-loop"
+    case PrefixMatchLoop => "prefix-match-loop"

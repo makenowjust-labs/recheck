@@ -5,7 +5,7 @@ import codes.quine.labs.resyntax.ir.build.IRHelper
 
 class IRNodeSuite extends munit.FunSuite with IRHelper:
 
-  def node(source: String, flags: String = "", dialect: Dialect = Dialect.JavaScript): IRNode =
+  def node(source: String, flags: String = "", dialect: Dialect = Dialect.JavaScript()): IRNode =
     build(source, flags, dialect).node
 
   test("IRNode#captureRange"):
@@ -72,10 +72,10 @@ class IRNodeSuite extends munit.FunSuite with IRHelper:
     def message(source: String, dialect: Dialect): String =
       unsupported(node(source, "", dialect)).get.unsupportedMessage
 
-    assertEquals(message("(?C1)", Dialect.PCRE), "unsupported syntax (CalloutInt) at 0")
+    assertEquals(message("(?C1)", Dialect.PCRE()), "unsupported syntax (CalloutInt) at 0")
     assertEquals(message("(?~a)", Dialect.Ruby()), "unsupported syntax (Absence) at 0")
     assertEquals(message("a\\b{wb}", Dialect.Perl()), "unsupported syntax (Boundary) at 1")
-    assertEquals(message("(*UTF)\\C", Dialect.PCRE), "unsupported syntax (CodeUnit) at 6")
-    assertEquals(message("()\\g<1>", Dialect.PCRE), "unsupported syntax (EscapeCall) at 2")
+    assertEquals(message("(*UTF)\\C", Dialect.PCRE()), "unsupported syntax (CodeUnit) at 6")
+    assertEquals(message("()\\g<1>", Dialect.PCRE()), "unsupported syntax (EscapeCall) at 2")
     assertEquals(message("(?c)a", Dialect.Java()), "unsupported syntax (Literal) at 4")
     assertEquals(node("a", "r", Dialect.PythonRegex()).unsupportedMessage, "unsupported flag (r)")

@@ -60,7 +60,7 @@ class IRPropertyLookupSuite extends munit.FunSuite with IRHelper:
   error("\\p{EqIdeo=x}", "", Perl())("Unknown Unicode property name at 0")
   error("\\p{lccc=A}", "", Perl())("Unknown Unicode property name at 0")
   // The other dialects have no such properties.
-  error("\\p{Lb=AL}", "u", PCRE)("Unknown Unicode property name at 0")
+  error("\\p{Lb=AL}", "u", PCRE())("Unknown Unicode property name at 0")
   error("\\p{Lb=AL}", "", Java(), Ruby())("Unknown Unicode property name at 0")
 
   // Ruby looks up the whole name without spaces, hyphens, underscores and cases, `=` and the value included.
@@ -259,23 +259,23 @@ class IRPropertyLookupSuite extends munit.FunSuite with IRHelper:
   error("\\p{foo=Lu}", "", Java())("Unknown Unicode property name at 0")
 
   // JavaScript's properties with a value
-  chars("\\p{General_Category=Lu}", "u", JavaScript)(gc("Lu"))
-  chars("\\p{Script_Extensions=Latin}", "u", JavaScript)(value(PropertyTable.ScriptExtensions, "Latin"))
-  chars("\\p{scx=Latin}", "u", JavaScript)(value(PropertyTable.ScriptExtensions, "Latin"))
-  error("\\p{Foo=Bar}", "u", JavaScript)("Unknown Unicode property name at 0")
+  chars("\\p{General_Category=Lu}", "u", JavaScript())(gc("Lu"))
+  chars("\\p{Script_Extensions=Latin}", "u", JavaScript())(value(PropertyTable.ScriptExtensions, "Latin"))
+  chars("\\p{scx=Latin}", "u", JavaScript())(value(PropertyTable.ScriptExtensions, "Latin"))
+  error("\\p{Foo=Bar}", "u", JavaScript())("Unknown Unicode property name at 0")
 
   // PCRE's special properties and properties with a value, in UTF mode without surrogates
   val Scalars: CharSet = UnitMode.ScalarValue.universe
   val pcreSpace: CharSet = IRClassLookup.pcreHorizontal.union(IRClassLookup.Vertical)
-  chars("\\p{Any}", "u", PCRE)(Scalars)
-  chars("\\p{L&}", "u", PCRE)(gc("LC"))
-  chars("\\p{Xan}", "u", PCRE)(gc("L", "N"))
-  chars("\\p{Xps}", "u", PCRE)(pcreSpace)
-  chars("\\p{Xsp}", "u", PCRE)(pcreSpace)
-  chars("\\p{Xuc}", "u", PCRE)(ascii("$@`").union(CharSet.range(0xa0, 0x10ffff)).intersect(Scalars))
-  chars("\\p{sc:Latin}", "u", PCRE)(value(PropertyTable.Script, "Latin"))
-  chars("\\p{scx:Latin}", "u", PCRE)(value(PropertyTable.ScriptExtensions, "Latin"))
-  chars("\\p{bc:L}", "u", PCRE)(value(PropertyTable.BidiClass, "L").intersect(Scalars))
+  chars("\\p{Any}", "u", PCRE())(Scalars)
+  chars("\\p{L&}", "u", PCRE())(gc("LC"))
+  chars("\\p{Xan}", "u", PCRE())(gc("L", "N"))
+  chars("\\p{Xps}", "u", PCRE())(pcreSpace)
+  chars("\\p{Xsp}", "u", PCRE())(pcreSpace)
+  chars("\\p{Xuc}", "u", PCRE())(ascii("$@`").union(CharSet.range(0xa0, 0x10ffff)).intersect(Scalars))
+  chars("\\p{sc:Latin}", "u", PCRE())(value(PropertyTable.Script, "Latin"))
+  chars("\\p{scx:Latin}", "u", PCRE())(value(PropertyTable.ScriptExtensions, "Latin"))
+  chars("\\p{bc:L}", "u", PCRE())(value(PropertyTable.BidiClass, "L").intersect(Scalars))
 
   // Perl's special properties
   val perlSpace: CharSet = binary("White_Space")

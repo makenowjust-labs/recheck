@@ -257,9 +257,9 @@ object FlagSet:
 
     dialect match
       // `RegexOptions.ECMAScript` allows only `IgnoreCase` and `Multiline` among the options with a letter.
-      case Dialect.DotNet =>
+      case _: Dialect.DotNet =>
         if flagSet.evaluate then flags.find("lnsx".contains).foreach(incompatible('e', _))
-      case Dialect.JavaScript =>
+      case _: Dialect.JavaScript =>
         if flagSet.unicode && flagSet.unicodeSets then incompatible('u', 'v')
       case _: Dialect.Python =>
         if flagSet.ascii && flagSet.unicode then incompatible('a', 'u')
