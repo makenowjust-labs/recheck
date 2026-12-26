@@ -35,8 +35,8 @@ private[build] final class CaptureTable(
     /** The indices of each name. */
     val names: Map[String, Seq[Int]],
     val groups: Map[Int, Seq[SyntaxNode]],
-    /** The indices of the groups in a branch reset. */
-    val inBranchReset: Set[Int],
+    /** Whether the pattern has a branch reset. */
+    val hasBranchReset: Boolean,
     /** The flags at each character-level node of a Perl or Ruby pattern, which its look-behind widths and Perl's
       * interpolated extended classes depend on.
       */
@@ -81,7 +81,7 @@ private[build] final class CaptureAnalyzer(root: SyntaxNode, initial: BuildingCo
   /** The indices that .NET's unnamed and numbered groups use. */
   private val usedIndices = mutable.Set.empty[Int]
 
-  private val inBranchReset = mutable.Set.empty[Int]
+  private var hasBranchReset: Boolean = false
 
   /** Whether .NET's next unnamed group does not capture, after a conditional with a look-around (e.g. `(?(?=a)b)`). */
   private var ignoresNextGroup: Boolean = false
@@ -94,8 +94,6 @@ private[build] final class CaptureAnalyzer(root: SyntaxNode, initial: BuildingCo
   private val recordsCharFlags = featureSet.lookBehindRule match
     case IRLookBehindRule.Perl | IRLookBehindRule.Ruby | IRLookBehindRule.ICU => true
     case _                                                                    => false
-
-  private var branchResetDepth: Int = 0
 
   private val capturesUnnamed: Boolean =
     !(featureSet.ignoresUnnamedCaptureWithNamedCapture && root.existsPattern(_.green match
@@ -118,7 +116,7 @@ private[build] final class CaptureAnalyzer(root: SyntaxNode, initial: BuildingCo
       defined,
       nameIndices.toMap,
       groups,
-      inBranchReset.toSet,
+      hasBranchReset,
       charFlags.toMap
     )
 
@@ -179,13 +177,12 @@ private[build] final class CaptureAnalyzer(root: SyntaxNode, initial: BuildingCo
     case CommandKind.BranchReset(_)     =>
       val start = next
       var end = next
-      branchResetDepth += 1
+      hasBranchReset = true
       scoped:
         for node <- node.dataChildren do
           next = start
           walk(node)
           end = math.max(end, next)
-      branchResetDepth -= 1
       next = end
     case CommandKind.Conditional(test, _, no) =>
       markSite(node)
@@ -235,7 +232,6 @@ private[build] final class CaptureAnalyzer(root: SyntaxNode, initial: BuildingCo
   private def capture(node: SyntaxNode, index: Int, child: SyntaxNode): Unit =
     indices(node) = index
     openedInOrder :+= index
-    if branchResetDepth > 0 then inBranchReset.add(index)
     scoped:
       open += index
       walk(child)

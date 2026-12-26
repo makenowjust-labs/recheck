@@ -98,6 +98,11 @@ class LookBehindAnalyzerSuite extends munit.FunSuite with IRHelper:
   error("(?<x>(?<!a\\k<x>))", "", PCRE)("Look-behind is not limited at 5")
   error("(?|(a))(?<!\\1)", "", PCRE)("Look-behind is not limited at 7")
   error("(?|(a)|(b))(?<!\\1)", "", PCRE)("Look-behind is not limited at 11")
+  // PCRE takes every back-reference as unbounded in a pattern with a branch reset, but not a call.
+  error("(a)(?|b)(?<=\\1)", "", PCRE)("Look-behind is not limited at 8")
+  error("(a)(?<=\\1)(?|b)", "", PCRE)("Look-behind is not limited at 3")
+  error("(?<n>a)(?|b)(?<=\\k<n>)", "", PCRE)("Look-behind is not limited at 12")
+  valid("(a)(?|b)(?<=(?1))", PCRE)
   valid("(a)(?<!(?1))", PCRE)
   valid("(?<!(?1))(a)", PCRE)
   valid("(?<=(?(1)a{300}))(a)", PCRE)
@@ -116,6 +121,13 @@ class LookBehindAnalyzerSuite extends munit.FunSuite with IRHelper:
   error("(?<=a|b{0,256})", "", PCRE)("Look-behind branch is too long at 0")
   error("(?<=a{0,200}a{0,56})", "", PCRE)("Look-behind branch is too long at 0")
   error("(?<=a{65535}b)", "", PCRE)("Look-behind is too long at 0")
+  // PCRE limits every branch to 255 if the length of any branch varies.
+  valid("(?<=a{300}|b|cc)", PCRE)
+  valid("(?<=a{255}|b?)", PCRE)
+  error("(?<=a{300}|b?)", "", PCRE)("Look-behind branch is too long at 0")
+  error("(?<=b?|a{300})", "", PCRE)("Look-behind branch is too long at 0")
+  error("(?<=a{300}|(?:b|cc))", "", PCRE)("Look-behind branch is too long at 0")
+  error("(?<=a{0,300}|b{65535}c)", "", PCRE)("Look-behind is too long at 0")
   error("(?<*a+)", "", PCRE)("Look-behind is not limited at 0")
   // PCRE takes an unbounded repeat of a zero-width node as unbounded, except a look-ahead.
   valid("(?<=(?=a)*)", PCRE)

@@ -56,10 +56,13 @@ private[build] final class LookBehindAnalyzer(
         val branches = body.data match
           case NodeData.Disjunction(_) => body.dataChildren
           case _                       => Seq(body)
-        for branch <- branches; w <- width(branch, Set.empty) do
+        val widths = branches.flatMap(width(_, Set.empty))
+        for w <- widths do
           if w.max == Inf then fail("Look-behind is not limited", lookBehind)
-          if w.min != w.max && w.max > 255 then fail("Look-behind branch is too long", lookBehind)
           if w.max > 65535 then fail("Look-behind is too long", lookBehind)
+        // A branch of a varying length limits the other branches too (e.g. `(?<=a{300}|b?)`).
+        if widths.exists(w => w.min != w.max) && widths.exists(_.max > 255) then
+          fail("Look-behind branch is too long", lookBehind)
       case IRLookBehindRule.Perl =>
         for w <- width(body, Set.empty) do if w.max > 255 then fail("Look-behind longer than 255", lookBehind)
       case IRLookBehindRule.Python =>
@@ -241,8 +244,8 @@ private[build] final class LookBehindAnalyzer(
     if featureSet.lookBehindRule == IRLookBehindRule.Perl then return Some(Width(0, Inf))
     val site = table.siteOf(node)
     val indices = resolver.backReference(ref, site, node.loc)
-    // A reference to a group enclosing it, to more than one group, or to a group in a branch reset is unbounded in PCRE (e.g. `(a(?<=\1))` and `(?|(a))(?<!\1)`).
-    if indices.isEmpty || indices.size > 1 || indices.exists(i => site.open.contains(i) || table.inBranchReset(i))
+    // A reference to a group enclosing it, to more than one group, or in a pattern with a branch reset is unbounded in PCRE (e.g. `(a(?<=\1))` and `(a)(?<=\1)(?|b)`).
+    if table.hasBranchReset || indices.isEmpty || indices.size > 1 || indices.exists(site.open.contains)
     then Some(Width(0, Inf))
     else groupWidth(indices, visiting)
 
