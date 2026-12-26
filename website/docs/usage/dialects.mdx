@@ -82,18 +82,29 @@ It is one of the following.
 - `match` (default) searches for the first match from each position of the input (e.g. Python's `search`).
 - `prefix-match` tries a match only at the start of the input (e.g. Python's `match`), as `\A(?:...)` does.
 - `full-match` takes only a match of the whole input (e.g. Python's `fullmatch`), as `\A(?:...)\z` does.
+- `match-loop` repeats the search from the end of the last match until it finds no match (e.g. Python's `finditer` and `sub`).
+- `prefix-match-loop` repeats a match only at the end of the last match until it fails or matches the empty string (e.g. a lexer calling Python's `match` with the position).
 
 A full match may take exponential time where a search finishes at once (e.g. `(a|a)*` against `'a' * 31 + '!'`), and a prefix match may take linear time where a search takes quadratic time (e.g. `a*b` against `'a' * 30000`).
+A loop may take quadratic time where each search in it takes linear time (e.g. `a*b|a` against `'a' * 30000`, where the search from each `a` reads the rest of the input).
 
-The `java`, `python`, `python-regex`, `icu` and `boost-regex` dialects have the three usages, and `ruby` has `match` and `prefix-match`.
-Each dialect's page tells the API of each usage.
-The other dialects have no API of these matches, so write the anchors in the pattern (e.g. `^(?:...)$` in JavaScript, or `\A(?:...)\z` in .NET, Perl and PCRE), or use JavaScript's `y` flag or PCRE's `A` modifier for a prefix match.
+The dialects have the following usages, and each dialect's page tells the API of each usage.
+
+| `dialect`                                              | `usage`                                                                     |
+| ------------------------------------------------------ | --------------------------------------------------------------------------- |
+| `java`, `python`, `python-regex`, `icu`, `boost-regex` | `match`, `prefix-match`, `full-match`, `match-loop` and `prefix-match-loop` |
+| `ruby`                                                 | `match`, `prefix-match`, `match-loop` and `prefix-match-loop`               |
+| `javascript`, `dotnet`, `pcre`                         | `match` and `match-loop`                                                    |
+
+The `perl` dialect has no `usage`, and its `g` flag makes the search a loop.
+For a prefix match and a full match in the dialects without them, write the anchors in the pattern (e.g. `^(?:...)$` in JavaScript, or `\A(?:...)\z` in .NET, Perl and PCRE), or use JavaScript's `y` flag or PCRE's `A` modifier for a prefix match.
 
 <Tabs>
 <TabItem value="cli" label="CLI">
 
 ```console
 $ recheck --dialect=python --usage=full-match '/(a|a)*/'
+$ recheck --dialect=javascript --usage=match-loop '/a*b|a/'
 ```
 
 </TabItem>
@@ -104,6 +115,9 @@ import { check } from "recheck";
 
 await check("(a|a)*", "", {
   dialect: { name: "python", usage: "full-match" },
+});
+await check("a*b|a", "", {
+  dialect: { name: "javascript", usage: "match-loop" },
 });
 ```
 
@@ -116,6 +130,7 @@ import codes.quine.labs.recheck.parameters.Parameters
 import codes.quine.labs.resyntax.dialect.Dialect
 
 ReDoS.check("(a|a)*", "", Parameters(dialect = Dialect.Python(usage = Dialect.Python.Usage.FullMatch)))
+ReDoS.check("a*b|a", "", Parameters(dialect = Dialect.JavaScript(Dialect.JavaScript.Usage.MatchLoop)))
 ```
 
 </TabItem>
@@ -189,5 +204,6 @@ The following approximations are common to the dialects.
   It handles back-references too, when the groups they refer to match at most `maxBackReferenceStrings` strings together, the pattern has no look-behind, and no look-around, atomic group or conditional has the groups (not in Perl; in Ruby, neither a reference to a name shared by groups nor a case-insensitive one; and in python-regex, no repetition that may match the empty string has the groups).
   The following are handled by the fuzz checker, which may show that the pattern is safe by an upper bound of its matching time without fuzzing:
   - non-atomic look-arounds, the other back-references, conditionals on groups, and the backtracking control verbs other than `(*FAIL)` and `(*MARK)`,
-  - in a look-behind, an assertion that looks at more than the kinds of the characters next to it (e.g. Java's `\b`, and `$` in .NET and Python) and a look-ahead, and
-  - in a look-behind that the engine matches forward from its possible starts (Boost.Regex, ICU, Java, PCRE, Perl and Python), an atomic group, a possessive quantifier, and an unbounded repetition (only Java allows it, e.g. `(?<=a*b)`).
+  - in a look-behind, an assertion that looks at more than the kinds of the characters next to it (e.g. Java's `\b`, and `$` in .NET and Python) and a look-ahead,
+  - in a look-behind that the engine matches forward from its possible starts (Boost.Regex, ICU, Java, PCRE, Perl and Python), an atomic group, a possessive quantifier, and an unbounded repetition (only Java allows it, e.g. `(?<=a*b)`), and
+  - in the loops of `usage`, the longest match (the `p` flag of python-regex and Boost.Regex), `\K` in a look-around, and `\G` in a look-behind.

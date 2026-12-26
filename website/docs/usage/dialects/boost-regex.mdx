@@ -19,11 +19,13 @@ The POSIX syntaxes (e.g. `extended` and `basic`) are not supported.
   `wchar_t` (`boost::wregex`) is not supported.
 - `usage` is how the program uses the pattern (see [Usage of the Pattern](../dialects.mdx#usage-of-the-pattern)), one of the following.
 
-| `usage`           | API                                                        |
-| ----------------- | ---------------------------------------------------------- |
-| `match` (default) | `regex_search` (`u32regex_search`)                         |
-| `prefix-match`    | `regex_search` (`u32regex_search`) with `match_continuous` |
-| `full-match`      | `regex_match` (`u32regex_match`)                           |
+| `usage`             | API                                                                                                 |
+| ------------------- | --------------------------------------------------------------------------------------------------- |
+| `match` (default)   | `regex_search` (`u32regex_search`)                                                                  |
+| `prefix-match`      | `regex_search` (`u32regex_search`) with `match_continuous`                                          |
+| `full-match`        | `regex_match` (`u32regex_match`)                                                                    |
+| `match-loop`        | `regex_iterator`, `regex_token_iterator`, `regex_replace` (`u32regex_iterator` and so on)           |
+| `prefix-match-loop` | A loop of `regex_search` (`u32regex_search`) with `match_continuous` from the end of the last match |
 
 <Tabs>
 <TabItem value="cli" label="CLI">
@@ -128,7 +130,7 @@ The following constructs are not supported, and they are reported as `unsupporte
 ## Runtime-Attack Verification
 
 - Command: `c++ <file>.cpp -o <file>` once, with `-licui18n -licuuc -licudata` after it for `u32regex`, and then the compiled program.
-- Matching: `regex_search`, `regex_search` with `match_continuous`, or `regex_match`, as `usage` tells (`u32regex_search` or `u32regex_match` for `u32regex`), with `match_results`, the given match flags and Boost.Regex's default limits.
+- Matching: `regex_search`, `regex_search` with `match_continuous`, `regex_match`, a loop over `regex_iterator`, or a loop of `regex_search` with `match_continuous`, as `usage` tells (the functions and the iterator of `u32regex` for it), with `match_results`, the given match flags and Boost.Regex's default limits.
 - Engine limits: `error_complexity`.
 - Engine errors: `error_stack`, `std::bad_alloc`.
 

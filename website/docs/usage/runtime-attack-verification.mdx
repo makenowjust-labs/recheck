@@ -63,7 +63,7 @@ On Ruby, the runtime attack refutes the attack of `^(a|a)*$`, so the result is `
 ```console
 $ recheck --dialect=ruby --runtime-attack '/^(a|a)*$/'
 Input     : /^(a|a)*$/
-Dialect   : ruby (encoding: UTF-8)
+Dialect   : ruby (encoding: UTF-8, usage: match)
 Status    : safe
 Complexity: safe (fuzz)
 Checker   : fuzz

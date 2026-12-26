@@ -16,11 +16,13 @@ Describes how `recheck` checks a regular expression of the `java` dialect.
 
 - `usage` is how the program uses the pattern (see [Usage of the Pattern](../dialects.mdx#usage-of-the-pattern)), one of the following.
 
-| `usage`           | API                                                    |
-| ----------------- | ------------------------------------------------------ |
-| `match` (default) | `Matcher#find`                                         |
-| `prefix-match`    | `Matcher#lookingAt`                                    |
-| `full-match`      | `Matcher#matches`, `String#matches`, `Pattern.matches` |
+| `usage`             | API                                                                                                    |
+| ------------------- | ------------------------------------------------------------------------------------------------------ |
+| `match` (default)   | `Matcher#find`                                                                                         |
+| `prefix-match`      | `Matcher#lookingAt`                                                                                    |
+| `full-match`        | `Matcher#matches`, `String#matches`, `Pattern.matches`                                                 |
+| `match-loop`        | A loop of `Matcher#find`, `Matcher#results`, `Matcher#replaceAll`, `String#replaceAll`, `String#split` |
+| `prefix-match-loop` | A loop of `Matcher#lookingAt` with `Matcher#region` from the end of the last match                     |
 
 <Tabs>
 <TabItem value="cli" label="CLI">
@@ -84,7 +86,8 @@ The `Pattern` flag `LITERAL` has no flag letter, so it cannot be given (`Pattern
 
 ## Approximations
 
-- `\G` matches only at the start of the input, since `recheck` models a search from there, not one from a later position (e.g. the second call of `Matcher#find`).
+- `\G` in a `usage` other than the loops matches only at the start of the input, since `recheck` models a search from there, not one from a later position (e.g. `Matcher#find` after `Matcher#region`).
+- In `prefix-match-loop`, `^` and `\A` match only at the start of the input, and the look-behinds and the boundaries see the text before the position, as with `useAnchoringBounds(false)` and `useTransparentBounds(true)`.
 - Java compiles a repetition into a node that depends on its body (`Curly`, `GroupCurly` or `Loop`), and the nodes differ in captures, `\R` and empty iterations.
   `recheck` does not reproduce the differences, and it repeats any node as `Loop` does.
   For example, `^(?:(.)b)*cb\1$` does not match `"abcba"` in Java, since `GroupCurly` does not restore the capture on backtracking, and `^\R*\n$` does not match `"\r\n"`, since `Curly` does not backtrack into `\R`.
@@ -103,7 +106,7 @@ The `Pattern` flag `LITERAL` has no flag letter, so it cannot be given (`Pattern
 ## Runtime-Attack Verification
 
 - Command: `java -m jdk.compiler/com.sun.tools.javac.Main --release 17 -d <dir> <file>.java` once, and then `java -cp <dir> <class>`.
-- Matching: `Matcher#find`, `Matcher#lookingAt` or `Matcher#matches`, as `usage` tells.
+- Matching: `Matcher#find`, `Matcher#lookingAt` or `Matcher#matches`, or a loop of `Matcher#find` or `Matcher#lookingAt`, as `usage` tells.
 - Engine limits: none.
 - Engine errors: `StackOverflowError`, `OutOfMemoryError`.
 

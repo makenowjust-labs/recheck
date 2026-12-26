@@ -14,13 +14,19 @@ Describes how `recheck` checks a regular expression of the `dotnet` dialect.
 
 ## Settings
 
-The `dotnet` dialect has no settings.
+- `usage` is how the program uses the pattern (see [Usage of the Pattern](../dialects.mdx#usage-of-the-pattern)), one of the following.
+
+| `usage`           | API                                                                |
+| ----------------- | ------------------------------------------------------------------ |
+| `match` (default) | `Regex.Match`, `Regex.IsMatch`                                     |
+| `match-loop`      | `Regex.Matches`, `Match.NextMatch`, `Regex.Replace`, `Regex.Split` |
 
 <Tabs>
 <TabItem value="cli" label="CLI">
 
 ```console
 $ recheck --dialect=dotnet '/^(a|a)*$/'
+$ recheck --dialect=dotnet --usage=match-loop '/a*b|a/'
 ```
 
 </TabItem>
@@ -30,6 +36,7 @@ $ recheck --dialect=dotnet '/^(a|a)*$/'
 import { check } from "recheck";
 
 await check("^(a|a)*$", "", { dialect: "dotnet" });
+await check("a*b|a", "", { dialect: { name: "dotnet", usage: "match-loop" } });
 ```
 
 </TabItem>
@@ -40,7 +47,8 @@ import codes.quine.labs.recheck.ReDoS
 import codes.quine.labs.recheck.parameters.Parameters
 import codes.quine.labs.resyntax.dialect.Dialect
 
-ReDoS.check("^(a|a)*$", "", Parameters(dialect = Dialect.DotNet))
+ReDoS.check("^(a|a)*$", "", Parameters(dialect = Dialect.DotNet()))
+ReDoS.check("a*b|a", "", Parameters(dialect = Dialect.DotNet(Dialect.DotNet.Usage.MatchLoop)))
 ```
 
 </TabItem>
@@ -85,7 +93,7 @@ The `RegexOptions` `RightToLeft` and `NonBacktracking` have no flag letter, so t
 ## Approximations
 
 - With `e`, .NET drops the digits after a back-reference `\N` while the number is not above the largest group number plus one (e.g. `\13` after twelve groups is `\1` without `3`), which `recheck` does not reproduce: it reads the rest of the digits as characters, as .NET's documentation says.
-- `\G` matches only at the start of the input, since `recheck` models a search from there, not one from a later position (e.g. `Match.NextMatch`).
+- `\G` in the `match` usage matches only at the start of the input, since `recheck` models a search from there, not one from a later position (e.g. `Regex.Match` with `startat`).
 - Case-insensitive matching follows the invariant culture, not the current culture (e.g. `(?i)i` does not match `İ` as it does in the Turkish culture).
 
 ### Optimizations
@@ -95,7 +103,7 @@ The `RegexOptions` `RightToLeft` and `NonBacktracking` have no flag letter, so t
 ## Runtime-Attack Verification
 
 - Command: `dotnet build <file>.cs -o <dir> --disable-build-servers` once, and then `dotnet <dir>/<file>.dll`.
-- Matching: `Regex.Match`.
+- Matching: `Regex.Match`, or a loop of `Match.NextMatch` after it, as `usage` tells.
 - Engine limits: none.
 - Engine errors: `OutOfMemoryException`, `InsufficientExecutionStackException`.
 
