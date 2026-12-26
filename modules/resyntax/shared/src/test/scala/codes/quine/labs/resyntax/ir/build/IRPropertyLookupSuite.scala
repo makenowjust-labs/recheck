@@ -384,7 +384,7 @@ class IRPropertyLookupSuite extends munit.FunSuite with IRHelper:
     error(s"\\p{$name}", "", Perl())("Unknown Unicode property name at 0")
     error(s"(?[ \\p{$name} ])", "", Perl())("Unknown Unicode property name at 4")
 
-  error("\\p{gc::Lu}", "", PCRE)("Unknown Unicode property name at 0")
+  error("\\p{gc::Lu}", "", PCRE())("Unknown Unicode property name at 0")
 
   test("IRPropertyLookup.isPerlUserDefinedName"):
     for name <- Seq("IsVowel", "InKana", "Is_", "main::IsVowel", "Foo::Bar::In_X", "::IsFoo", "Foo::::IsBar") do

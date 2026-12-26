@@ -46,7 +46,7 @@ class ReDoSSuite extends munit.FunSuite with SnapshotHelper:
     )
 
   test("ReDoS.check: the default parameters"):
-    assertEquals(ReDoS.check("^foo$", ""), check("^foo$", JavaScript))
+    assertEquals(ReDoS.check("^foo$", ""), check("^foo$", JavaScript()))
 
   test("ReDoS.check: a quantifier is checked by its meaning, not by how it is written"):
     def result(source: String): Option[(AttackComplexity, AttackPattern)] =

@@ -541,7 +541,7 @@ class EpsNFABuilderSuite extends munit.FunSuite:
     )
     // PCRE starts always 4 characters before, even when the conditional matches nothing.
     interceptMessage[UnsupportedException]("look-behind assertion matched forward")(
-      build("(?<=(?(?<=b)a{4}))x", "", Dialect.PCRE)
+      build("(?<=(?(?<=b)a{4}))x", "", Dialect.PCRE())
     )
     assert(matches("(?<=(?(?<=b)a{4}))x", "", Dialect.Perl(), "x"))
 

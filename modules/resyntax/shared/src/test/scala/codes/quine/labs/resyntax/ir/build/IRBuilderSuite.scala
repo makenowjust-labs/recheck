@@ -761,7 +761,7 @@ class IRBuilderSuite extends munit.FunSuite with IRHelper:
     error(s, "", PythonRegex())("Reference to non-existent group at 0")
     error(s, "V1", PythonRegex())("Reference to non-existent group at 0")
   error("(?(x)a)", "", PythonRegex())("Reference to non-existent named group at 0")
-  error("(?(1))", "", PCRE, Python())("Reference to non-existent group at 0")
+  error("(?(1))", "", PCRE(), Python())("Reference to non-existent group at 0")
 
   // ICU's `\b` skips the characters of `Grapheme_Extend` and `Cf`, and `(?w)` makes it UAX #29's.
   locally:
