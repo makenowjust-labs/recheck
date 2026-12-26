@@ -20,6 +20,7 @@ New Features:
 - [#2024](https://github.com/makenowjust-labs/recheck/pull/2024) Support the POSIX leftmost-longest match of python-regex and Boost.Regex ([@makenowjust](https://github.com/makenowjust))
 - [#2026](https://github.com/makenowjust-labs/recheck/pull/2026) Add the match flags match_not_null, match_not_initial_null, match_not_dot_null and match_single_line of Boost.Regex ([@makenowjust](https://github.com/makenowjust))
 - [#2044](https://github.com/makenowjust-labs/recheck/pull/2044) Add the runtimeAttackCommand parameter ([@makenowjust](https://github.com/makenowjust))
+- [#2114](https://github.com/makenowjust-labs/recheck/pull/2114) Add the usage setting to the dialects ([@makenowjust](https://github.com/makenowjust))
 
 Changes:
 
