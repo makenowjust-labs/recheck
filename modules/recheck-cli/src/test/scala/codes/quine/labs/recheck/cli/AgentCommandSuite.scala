@@ -78,6 +78,7 @@ class AgentCommandSuite extends munit.FunSuite:
 
       val agent = new AgentCommand(1, io, gcDelay):
         override def gc(): Unit =
+          super.gc()
           count.incrementAndGet()
           collected.release()
       agent.run()

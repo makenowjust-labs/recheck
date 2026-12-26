@@ -233,10 +233,10 @@ private[exec] object Platform:
     * ended.
     */
   private def await(thread: Thread, limit: Option[Deadline])(using ctx: Context): Boolean =
-    thread.join(PollMillis)
-    while thread.isAlive && limit.forall(_.hasTimeLeft()) do
-      ctx.interrupt(())
+    while
       thread.join(PollMillis)
+      thread.isAlive && limit.forall(_.hasTimeLeft())
+    do ctx.interrupt(())
     !thread.isAlive
 
   /** Starts a daemon thread running the body, which ends quietly when the stream is closed. */

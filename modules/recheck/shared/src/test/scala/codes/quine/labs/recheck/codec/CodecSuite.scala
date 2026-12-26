@@ -620,6 +620,7 @@ class CodecSuite extends munit.FunSuite:
       Right(Dialect.BoostRegex(Dialect.BoostRegex.Type.U32Regex))
     )
     assertEquals(decodeDialect.decodeJson("xxx".asJson), Left(DecodingFailure("Unknown dialect: xxx", List.empty)))
+    assertEquals(decodeDialect.decodeJson(Json.obj("name" := "javascript")), Right(Dialect.JavaScript))
     assertEquals(decodeDialect.decodeJson(Json.obj("name" := "java")), Right(Dialect.Java()))
     assertEquals(
       decodeDialect.decodeJson(Json.obj("name" := "python", "type" := "bytes")),
