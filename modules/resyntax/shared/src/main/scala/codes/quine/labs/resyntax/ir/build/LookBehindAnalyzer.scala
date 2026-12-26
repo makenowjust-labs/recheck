@@ -8,6 +8,7 @@ import codes.quine.labs.resyntax.ast.BackslashKind
 import codes.quine.labs.resyntax.ast.BacktrackControlKind
 import codes.quine.labs.resyntax.ast.BacktrackStrategy
 import codes.quine.labs.resyntax.ast.CommandKind
+import codes.quine.labs.resyntax.ast.ConditionalTest
 import codes.quine.labs.resyntax.ast.EscapeClassKind
 import codes.quine.labs.resyntax.ast.GroupKind
 import codes.quine.labs.resyntax.ast.NodeData
@@ -79,8 +80,7 @@ private[build] final class LookBehindAnalyzer(
     */
   def determineLookBehindMatch(body: SyntaxNode): IRLookBehindMatch =
     def startRange(node: SyntaxNode): IRLookBehindStartRange =
-      val w = width(node, Set.empty, conditionals = true).getOrElse:
-        throw new IllegalStateException("The width of a valid look-behind is unknown")
+      val w = width(node, Set.empty).getOrElse(sys.error("unreachable"))
       IRLookBehindStartRange(toLength(w.min), toLength(w.max))
 
     featureSet.lookBehindRule match
@@ -112,19 +112,16 @@ private[build] final class LookBehindAnalyzer(
           case Some(bytes) => bytes.map(b => IRBuilder.Atom(atom, node, Some(b)))
           case None        => Seq(IRBuilder.Atom(atom, node))
 
-  /** Returns the width of the node for PCRE, Perl and Python, or `None` if it is unknown (e.g. a conditional).
-    *
-    * With `conditionals`, PCRE's conditional is the union of its branches, which its look-behind tries.
-    */
-  private def width(node: SyntaxNode, visiting: Set[Int], conditionals: Boolean = false): Option[Width] =
+  /** Returns the width of the node for PCRE, Perl and Python, or `None` if it is unknown (e.g. an absence operator). */
+  private def width(node: SyntaxNode, visiting: Set[Int]): Option[Width] =
     node.data match
-      case NodeData.Disjunction(_) => widthOfAlternatives(node.dataChildren, visiting, conditionals)
+      case NodeData.Disjunction(_) => widthOfAlternatives(node.dataChildren, visiting)
       // PCRE's length of a branch ends at `(*ACCEPT)` or `(*FAIL)` (e.g. `(?<=a(*ACCEPT)b)` is one).
       case NodeData.Sequence(_) | NodeData.Flagged(_, _) | NodeData.NamedSequence(_) =>
         val nodes =
           if featureSet.lookBehindRule == IRLookBehindRule.PCRE then node.dataChildren.takeWhile(!isAcceptOrFail(_))
           else node.dataChildren
-        widthOfSequence(nodes.map(width(_, visiting, conditionals)))
+        widthOfSequence(nodes.map(width(_, visiting)))
       // A quantifier repeats the last character of literal characters (e.g. `\u{42}` of `\u{41 42}*`).
       case NodeData.Repeat(_, _) if chars.literalRepeat(node).isDefined =>
         chars
@@ -139,13 +136,13 @@ private[build] final class LookBehindAnalyzer(
         val zeroWidthIsBounded = featureSet.lookBehindRule != IRLookBehindRule.PCRE || (child match
           case NodeData.Group(_: GroupKind.PositiveLookAhead | _: GroupKind.NegativeLookAhead, _) => true
           case _                                                                                  => false)
-        width(node.child(0), visiting, conditionals).map(repeatWidth(_, quantifier, zeroWidthIsBounded))
+        width(node.child(0), visiting).map(repeatWidth(_, quantifier, zeroWidthIsBounded))
       case NodeData.Group(kind, _) =>
         kind match
           case _: GroupKind.LookAround | _: GroupKind.NonAtomicPositiveLookAhead |
               _: GroupKind.NonAtomicPositiveLookBehind =>
             Some(Width(0, 0))
-          case _ => width(node.child(0), visiting, conditionals)
+          case _ => width(node.child(0), visiting)
       case NodeData.Command(kind) =>
         kind match
           case _: CommandKind.InlineFlag | _: CommandKind.ResetFlag | _: CommandKind.StartOption | CommandKind.Callout |
@@ -154,14 +151,17 @@ private[build] final class LookBehindAnalyzer(
             Some(Width(0, 0))
           // Perl takes the pattern of `(??{...})` as unbounded (e.g. `(?<=(??{"a"}))` is too long in Perl).
           case _: CommandKind.EmbedCode         => Some(Width(0, Inf))
-          case CommandKind.BranchReset(_)       => widthOfAlternatives(node.dataChildren, visiting, conditionals)
+          case CommandKind.BranchReset(_)       => widthOfAlternatives(node.dataChildren, visiting)
           case CommandKind.PBackReference(name) =>
             backReferenceWidth(node, Reference.NamedReference(name), visiting)
-          // PCRE accepts `(?<=(?(1)a{300}))(a)`, so its rule for a conditional is unknown here.
-          case CommandKind.Conditional(test, _, no)
-              if conditionals || featureSet.lookBehindRule != IRLookBehindRule.PCRE =>
-            widthOfAlternatives(node.dataChildren.drop(test.nodes.size), visiting, conditionals).map(w =>
-              if no.isEmpty then w.copy(min = 0) else w
+          // Boost.Regex rejects `(DEFINE)` in a look-behind.
+          case CommandKind.Conditional(ConditionalTest.Define, _, _) =>
+            Option.when(featureSet.lookBehindRule != IRLookBehindRule.BoostRegex)(Width(0, 0))
+          case CommandKind.Conditional(test, _, no) =>
+            // PCRE does not count the omitted branch (e.g. the width of `(?(1)a{300})` is 300).
+            val countsOmitted = featureSet.lookBehindRule != IRLookBehindRule.PCRE
+            widthOfAlternatives(node.dataChildren.drop(test.nodes.size), visiting).map(w =>
+              if no.isEmpty && countsOmitted then w.copy(min = 0) else w
             )
           case CommandKind.RCall            => Some(Width(0, Inf))
           case CommandKind.IndexedCall(0)   => Some(Width(0, Inf))
@@ -229,8 +229,8 @@ private[build] final class LookBehindAnalyzer(
       node.dataChildren.drop(test.nodes.size).flatMap(perlAcceptMin).minOption
     case _ => None
 
-  private def widthOfAlternatives(nodes: Seq[SyntaxNode], visiting: Set[Int], conditionals: Boolean): Option[Width] =
-    val widths = nodes.map(width(_, visiting, conditionals))
+  private def widthOfAlternatives(nodes: Seq[SyntaxNode], visiting: Set[Int]): Option[Width] =
+    val widths = nodes.map(width(_, visiting))
     if widths.exists(_.isEmpty) then None
     else Some(widths.flatten.reduceOption(union).getOrElse(Width(0, 0)))
 
