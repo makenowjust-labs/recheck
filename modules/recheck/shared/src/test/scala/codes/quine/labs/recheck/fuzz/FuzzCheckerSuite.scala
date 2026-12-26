@@ -33,7 +33,7 @@ class FuzzCheckerSuite extends munit.FunSuite with RuntimeAttackerHelper:
 
   /** Runs the fuzz checker on the pattern with the parameters, and tests whether it finds an attack. */
   def checkWith(source: String, flags: String, params: Parameters): Boolean =
-    val ir = ReDoS.parse(source, flags, Dialect.JavaScript)
+    val ir = ReDoS.parse(source, flags, Dialect.JavaScript())
     val (results, _, _) = FuzzChecker.check(
       ir,
       FuzzProgram.from(ir),
@@ -192,7 +192,7 @@ class FuzzCheckerSuite extends munit.FunSuite with RuntimeAttackerHelper:
         maxRepeatCount = DefaultMaxRepeatCount
       )
 
-    def upperBound(source: String, dialect: Dialect = Dialect.JavaScript, maxInitialGenerationSize: Int = 100) =
+    def upperBound(source: String, dialect: Dialect = Dialect.JavaScript(), maxInitialGenerationSize: Int = 100) =
       upperBoundOf(ReDoS.parse(source, "", dialect), maxInitialGenerationSize)
 
     // The bound replaces the back-reference with a copy of `a*`, so the worst is cubic.
@@ -205,17 +205,17 @@ class FuzzCheckerSuite extends munit.FunSuite with RuntimeAttackerHelper:
     // A linear bound has none.
     assertEquals(upperBound("^([a-z]+)=\\1$"), Some(Seq.empty))
     // A non-atomic look-around makes no bound.
-    assertEquals(upperBound("^(?*a+)b+$", Dialect.PCRE), None)
+    assertEquals(upperBound("^(?*a+)b+$", Dialect.PCRE()), None)
     // Nor do the repetitions that stay with too many repeats, whose bound would hide the `2^50` paths of `(a?){50}`.
     assertEquals(upperBound("^(a?){50}a{50}$"), None)
     // The repetition of any character at the end matches any rest, so it does not make the bound quadratic.
-    val tail = ReDoS.parse("^.*?(?:ab).*$", "s", Dialect.JavaScript)
+    val tail = ReDoS.parse("^.*?(?:ab).*$", "s", Dialect.JavaScript())
     assertEquals(upperBoundOf(tail, 100), Some(Seq.empty))
 
   test("FuzzChecker.isLinearBeyondCounts"):
     import Parameters.*
     def isLinearBeyondCounts(source: String, boundedWidthRatio: Double = DefaultBoundedWidthRatio): Boolean =
-      val ir = ReDoS.parse(source, "", Dialect.JavaScript)
+      val ir = ReDoS.parse(source, "", Dialect.JavaScript())
       val bound = FuzzChecker.upperBound(
         ir,
         alphabetRepresentative = DefaultAlphabetRepresentative,
@@ -250,7 +250,7 @@ class FuzzCheckerSuite extends munit.FunSuite with RuntimeAttackerHelper:
   val witness: Witness[UChar] = Witness(Seq((Seq.empty, Seq('a'))), Seq('!'))
 
   test("FuzzChecker#seederSeed"):
-    val ir = ReDoS.parse("^a*$", "", Dialect.JavaScript)
+    val ir = ReDoS.parse("^a*$", "", Dialect.JavaScript())
     val checker = checkerOf(ir, upperBound = Some(Seq(Complexity.Polynomial(3, witness))))
     val witnessSeed = checker.witnessSeed()
     assert(witnessSeed.nonEmpty)
@@ -261,7 +261,7 @@ class FuzzCheckerSuite extends munit.FunSuite with RuntimeAttackerHelper:
     assertEquals(checker.seederSeed(seederSeed).toSet, Set.empty)
 
   test("FuzzChecker#init: the seeder runs after the steepest attacks from the upper bound"):
-    val ir = ReDoS.parse("^a*a*$", "", Dialect.JavaScript)
+    val ir = ReDoS.parse("^a*a*$", "", Dialect.JavaScript())
     val checker = checkerOf(ir, upperBound = Some(Seq(Complexity.Polynomial(2, witness))))
     val (results, pop) = checker.init()
     assertEquals(results.next().complexity, AttackComplexity.Polynomial(2, true))
@@ -278,7 +278,7 @@ class FuzzCheckerSuite extends munit.FunSuite with RuntimeAttackerHelper:
 
   test("FuzzChecker#init: the seeds of other suffixes"):
     import Parameters.*
-    val ir = ReDoS.parse("^(?:a|a)*(?!.*xyz)", "", Dialect.JavaScript)
+    val ir = ReDoS.parse("^(?:a|a)*(?!.*xyz)", "", Dialect.JavaScript())
     val bound = FuzzChecker.upperBound(
       ir,
       alphabetRepresentative = DefaultAlphabetRepresentative,
@@ -301,7 +301,7 @@ class FuzzCheckerSuite extends munit.FunSuite with RuntimeAttackerHelper:
     pop.candidates.values.toSeq
 
   test("FuzzChecker#Population#execute: strings that some repeat count makes no string of the mode"):
-    val ir = ReDoS.parse("^[\\uD800-\\uDBFF]*[\\uDC00-\\uDFFF]*$", "u", Dialect.JavaScript)
+    val ir = ReDoS.parse("^[\\uD800-\\uDBFF]*[\\uDC00-\\uDFFF]*$", "u", Dialect.JavaScript())
     val (high, low) = (FString.Wrap(0xd800), FString.Wrap(0xdc00))
     // A high surrogate followed by a low surrogate is one code point in `UTF16CodePoint`, so the string is discarded.
     for seq <- Seq(
@@ -320,7 +320,7 @@ class FuzzCheckerSuite extends munit.FunSuite with RuntimeAttackerHelper:
     assertEquals(checker.inputs.toSet, Set(UString(0xdc00, 0xd800)))
 
   test("FuzzChecker#Population#execute: candidates"):
-    val ir = ReDoS.parse("^(?:a|a)*$", "", Dialect.JavaScript)
+    val ir = ReDoS.parse("^(?:a|a)*$", "", Dialect.JavaScript())
     val checker = checkerOf(ir)
     val pop = new checker.Population(0, mutable.Set.empty, mutable.Set.empty)
     val max = Parameters.DefaultMaxAttackCandidates
@@ -337,30 +337,30 @@ class FuzzCheckerSuite extends munit.FunSuite with RuntimeAttackerHelper:
   test("FuzzChecker#Population#execute: the growth of the steps"):
     val seq = IndexedSeq(FString.Repeat(0, 1), FString.Wrap('a'), FString.Wrap('!'))
     // A string of a few steps is a candidate when its steps grow more than linearly.
-    val quadratic = checkerOf(ReDoS.parse("^a*a*$", "", Dialect.JavaScript))
+    val quadratic = checkerOf(ReDoS.parse("^a*a*$", "", Dialect.JavaScript()))
     assertEquals(
       candidatesOf(quadratic, FString(1, seq)).map(c => (c.str, degreeOf(c.measurement))),
       Seq((FString(1, seq), 2))
     )
     assertEquals(quadratic.inputs.toSet, Set(UString('a', '!')))
-    val linear = checkerOf(ReDoS.parse("^a*$", "", Dialect.JavaScript))
+    val linear = checkerOf(ReDoS.parse("^a*$", "", Dialect.JavaScript()))
     assertEquals(candidatesOf(linear, FString(1, seq), FString(1000, seq)), Seq.empty)
     // The growth is measured once for a sequence, even after the run of the input.
-    val checker = checkerOf(ReDoS.parse("^a*a*$", "", Dialect.JavaScript))
+    val checker = checkerOf(ReDoS.parse("^a*a*$", "", Dialect.JavaScript()))
     val candidates = candidatesOf(checker, FString(UString('a', '!')), FString(1, seq), FString(3, seq))
     assertEquals(candidates.map(_.str), Seq(FString(1, seq)))
     assertEquals(checker.attacker.measurements.keySet.toSet, Set(seq, FString.Repeat(0, 2) +: seq.tail))
 
   test("FuzzChecker#Population#execute: a string whose run stops without the growth on the first counts"):
     // The steps grow on the counts beyond the bounded width of the pattern only, which the first counts are not.
-    val checker = checkerOf(ReDoS.parse("^(?:a{300}a*a*)?$", "", Dialect.JavaScript))
+    val checker = checkerOf(ReDoS.parse("^(?:a{300}a*a*)?$", "", Dialect.JavaScript()))
     val seq = IndexedSeq(FString.Repeat(0, 1), FString.Wrap('a'), FString.Wrap('!'))
     assertEquals(candidatesOf(checker, FString(1, seq)), Seq.empty)
     val candidates = candidatesOf(checker, FString(1000, seq))
     assertEquals(candidates.map(c => (c.str, degreeOf(c.measurement))), Seq((FString(1000, seq), 2)))
 
   test("FuzzChecker#Population#execute: a string reaching a new coverage item repeats as a whole"):
-    val checker = checkerOf(ReDoS.parse("foo.+bar", "", Dialect.JavaScript))
+    val checker = checkerOf(ReDoS.parse("foo.+bar", "", Dialect.JavaScript()))
     val pop = new checker.Population(0, mutable.Set.empty, mutable.Set.empty)
     val str = FString(UString('f', 'o', 'o', 'x', 'x'))
     val whole = FString.Repeat(0, 5) +: str.seq
@@ -371,7 +371,7 @@ class FuzzCheckerSuite extends munit.FunSuite with RuntimeAttackerHelper:
     assertEquals(checker.attacker.measurements.keySet.toSet, Set(whole))
 
   test("FuzzChecker#Population#execute: no candidate of a fingerprint whose attack failed"):
-    val ir = ReDoS.parse("^(?:a|a)*$", "", Dialect.JavaScript)
+    val ir = ReDoS.parse("^(?:a|a)*$", "", Dialect.JavaScript())
     val checker = checkerOf(ir)
     val pop = new checker.Population(0, mutable.Set.empty, mutable.Set.empty)
     val str = FString(30, IndexedSeq(FString.Repeat(0, 1), FString.Wrap('a'), FString.Wrap('!')))
@@ -380,7 +380,7 @@ class FuzzCheckerSuite extends munit.FunSuite with RuntimeAttackerHelper:
     assert(pop.candidates.isEmpty)
 
   test("FuzzChecker#Population#toGeneration: strings with an avoided attack rank last"):
-    val ir = ReDoS.parse("^(a|a)*$", "", Dialect.JavaScript)
+    val ir = ReDoS.parse("^(a|a)*$", "", Dialect.JavaScript())
     val finish = Some(RuntimeAttack("node v0", 1.second, RuntimeAttackResult.Finish(1.millis)))
     val attack = AttackPattern(Seq((UString(), UString('a'), 0)), UString(), 1)
     val checker = checkerOf(ir, 2, _ => finish)

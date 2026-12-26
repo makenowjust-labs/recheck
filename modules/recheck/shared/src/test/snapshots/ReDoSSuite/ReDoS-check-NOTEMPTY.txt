@@ -1,5 +1,5 @@
 Input         : /(*NOTEMPTY)(?:|(?:a|a)*c)/
-Dialect       : pcre
+Dialect       : pcre (usage: match)
 Status        : vulnerable
 Complexity    : exponential
 Attack string : 'a' . str_repeat('a', 31)
@@ -7,7 +7,7 @@ Hotspot       : /(*NOTEMPTY)(?:|(?:<hot>a</>|<hot>a</>)*c)/
 Checker       : automaton
 ---
 Input     : /(?:|(?:a|a)*c)/
-Dialect   : pcre
+Dialect   : pcre (usage: match)
 Status    : safe
 Complexity: safe
 Checker   : automaton

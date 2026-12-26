@@ -66,6 +66,6 @@ class ArgumentsSuite extends munit.FunSuite:
     assertEquals(dialectArgument.read("python-regex"), Validated.validNel(Dialect.PythonRegex()))
     assertEquals(dialectArgument.read("icu"), Validated.validNel(Dialect.ICU()))
     assertEquals(dialectArgument.read("boost-regex"), Validated.validNel(Dialect.BoostRegex()))
-    assertEquals(dialectArgument.read("dotnet"), Validated.validNel(Dialect.DotNet))
+    assertEquals(dialectArgument.read("dotnet"), Validated.validNel(Dialect.DotNet()))
     assertEquals(dialectArgument.read("xxx"), Validated.invalidNel("unknown dialect: xxx"))
     assertEquals(dialectArgument.defaultMetavar, "dialect")

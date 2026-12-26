@@ -18,7 +18,7 @@ trait RuntimeAttackerHelper:
       ir: IRPattern,
       execute: AttackPattern => Option[RuntimeAttack] = _ => None
   )(using ctx: Context): RuntimeAttacker =
-    val state = new DiagnosticsState("", "", Dialect.JavaScript)
+    val state = new DiagnosticsState("", "", Dialect.JavaScript())
     state.unitMode = Some(ir.mode)
     state.checker = Some(Diagnostics.Checker.Fuzz)
     new RuntimeAttacker(

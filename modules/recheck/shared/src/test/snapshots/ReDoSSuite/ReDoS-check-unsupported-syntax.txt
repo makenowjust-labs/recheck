@@ -1,5 +1,5 @@
 Input  : /^(a|a)*(?R)?$/
-Dialect: pcre
+Dialect: pcre (usage: match)
 Status : unknown
 Error  : unsupported (unsupported syntax (RCall) at 7)
 Checker: fuzz

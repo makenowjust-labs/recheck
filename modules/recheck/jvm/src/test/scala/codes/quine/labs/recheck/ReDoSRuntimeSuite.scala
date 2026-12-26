@@ -103,4 +103,4 @@ class ReDoSRuntimeSuite extends munit.FunSuite with RuntimeHelper with SnapshotH
 
   testDiagnostics("ReDoS.check: PCRE"):
     assertAvailable("php")
-    Seq(ReDoS.check("^(a|a)*$", "", params.copy(dialect = Dialect.PCRE)))
+    Seq(ReDoS.check("^(a|a)*$", "", params.copy(dialect = Dialect.PCRE())))

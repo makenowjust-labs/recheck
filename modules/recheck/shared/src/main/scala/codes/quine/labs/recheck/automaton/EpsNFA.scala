@@ -69,6 +69,16 @@ final case class EpsNFA[Q](
           sb.append(s"  ${escape(q0)} [shape=circle];\n")
           sb.append(s"  ${escape(q0)} -> ${escape(q1)} [label=${escape(s"End($loop)")}];\n")
           for q2 <- empty do sb.append(s"  ${escape(q0)} -> ${escape(q2)} [label=${escape(s"Empty($loop)")}];\n")
+        case Some(SearchBegin(loops, q1)) =>
+          sb.append(s"  ${escape(q0)} [shape=circle];\n")
+          val label = s"SearchBegin(${loops.toSeq.sorted.mkString(", ")})"
+          sb.append(s"  ${escape(q0)} -> ${escape(q1)} [label=${escape(label)}];\n")
+        case Some(MatchBegin(loop, q1)) =>
+          sb.append(s"  ${escape(q0)} [shape=circle];\n")
+          sb.append(s"  ${escape(q0)} -> ${escape(q1)} [label=${escape(s"MatchBegin($loop)")}];\n")
+        case Some(AssertSearchBegin(loop, q1)) =>
+          sb.append(s"  ${escape(q0)} [shape=circle];\n")
+          sb.append(s"  ${escape(q0)} -> ${escape(q1)} [label=${escape(s"AssertSearchBegin($loop)")}];\n")
         case Some(LookAheadAssert(negative, init, q1)) =>
           sb.append(s"  ${escape(q0)} [shape=diamond];\n")
           sb.append(s"  ${escape(q0)} -> ${escape(init)} [label=${escape(if negative then "?!" else "?=")}];\n")
@@ -280,6 +290,9 @@ object EpsNFA:
       case LoopExit(loop, q)                   => LoopExit(loop, f(q))
       case MarkCapture(mark, q)                => MarkCapture(mark, f(q))
       case IterationEnd(loop, q, empty)        => IterationEnd(loop, f(q), empty.map(f))
+      case SearchBegin(loops, q)               => SearchBegin(loops, f(q))
+      case MatchBegin(loop, q)                 => MatchBegin(loop, f(q))
+      case AssertSearchBegin(loop, q)          => AssertSearchBegin(loop, f(q))
       case LookAheadAssert(negative, init, q)  => LookAheadAssert(negative, f(init), f(q))
       case LookBehindAssert(negative, init, q) => LookBehindAssert(negative, f(init), f(q))
       case Accept()                            => Accept()
@@ -312,6 +325,22 @@ object EpsNFA:
     * It goes to `to` if the iteration consumed a character, or to `empty` otherwise, failing without it.
     */
   final case class IterationEnd[Q](loop: Int, to: Q, empty: Option[Q]) extends Transition[Q]
+
+  /** SearchBegin is an ε-NFA transition with consuming no character and beginning a search of a repeated search.
+    *
+    * It marks the entries to `loops` only, and forgets the ones of the last search.
+    */
+  final case class SearchBegin[Q](loops: Set[Int], to: Q) extends Transition[Q]
+
+  /** MatchBegin is an ε-NFA transition with consuming no character and beginning a match (or beginning it again by
+    * `\K`), which marks the entry to the loop as [[LoopEnter]] does, but does not fail in it.
+    */
+  final case class MatchBegin[Q](loop: Int, to: Q) extends Transition[Q]
+
+  /** AssertSearchBegin is an ε-NFA transition with consuming no character and asserting the begin of a search (`\G`),
+    * which is where no character is consumed after the entry to the loop.
+    */
+  final case class AssertSearchBegin[Q](loop: Int, to: Q) extends Transition[Q]
 
   /** LookAheadAssert is an ε-NFA transition with a look-ahead assertion whose inner expression starts from `init`. */
   final case class LookAheadAssert[Q](negative: Boolean, init: Q, to: Q) extends Transition[Q]
@@ -500,6 +529,10 @@ object EpsNFA:
               // The iteration is empty if it entered the loop without consuming a character.
               if !loops.contains(loop) then buildClosure(s0, ss, q1, loops)
               else empty.fold(Branch.Fail)(buildClosure(s0, ss, _, loops))
+            case Some(SearchBegin(loops, q1))      => buildClosure(s0, ss, q1, loops)
+            case Some(MatchBegin(loop, q1))        => buildClosure(s0, ss, q1, loops + loop)
+            case Some(AssertSearchBegin(loop, q1)) =>
+              if loops.contains(loop) then buildClosure(s0, ss, q1, loops) else Branch.Fail
             case Some(LookAheadAssert(_, init, q1)) if isSimplified =>
               Branch.choice(Seq(buildClosure(s0, ss, init, loops), buildClosure(s0, ss, q1, loops)))
             case Some(LookBehindAssert(_, _, q1)) if isSimplified =>

@@ -107,15 +107,17 @@ object Diagnostics:
   /** Returns the dialect with its settings on one line (e.g. `python (type: str, usage: match)`). */
   private def show(dialect: Dialect): String =
     val settings = dialect match
+      case Dialect.JavaScript(usage)       => Seq(s"usage: ${usage.name}")
       case Dialect.Java(usage)             => Seq(s"usage: ${usage.name}")
+      case Dialect.DotNet(usage)           => Seq(s"usage: ${usage.name}")
+      case Dialect.PCRE(usage)             => Seq(s"usage: ${usage.name}")
       case Dialect.Python(tpe, usage)      => Seq(s"type: ${tpe.name}", s"usage: ${usage.name}")
       case Dialect.PythonRegex(tpe, usage) => Seq(s"type: ${tpe.name}", s"usage: ${usage.name}")
       case Dialect.Ruby(encoding, usage)   => Seq(s"encoding: ${encoding.name}", s"usage: ${usage.name}")
       case Dialect.Perl(utf8, source)      => Seq(s"utf8: $utf8", s"source: ${source.name}")
       case Dialect.ICU(usage)              => Seq(s"usage: ${usage.name}")
       case Dialect.BoostRegex(tpe, usage)  => Seq(s"type: ${tpe.name}", s"usage: ${usage.name}")
-      case _                               => Seq.empty
-    if settings.isEmpty then dialect.name else settings.mkString(s"${dialect.name} (", ", ", ")")
+    settings.mkString(s"${dialect.name} (", ", ", ")")
 
   /** Checker is the checker that gives the diagnostics. */
   enum Checker:

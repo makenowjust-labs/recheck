@@ -1,5 +1,5 @@
 Input         : /^(?:a|a)*$/
-Dialect       : javascript
+Dialect       : javascript (usage: match)
 Status        : vulnerable
 Complexity    : exponential
 Attack string : 'a'.repeat(31) + 'あ'
@@ -39,7 +39,7 @@ Hotspot       : /^(?:<hot>a</>|<hot>a</>)*$/
 Checker       : automaton
 ---
 Input         : /^(?:a|a)*$/
-Dialect       : dotnet
+Dialect       : dotnet (usage: match)
 Status        : vulnerable
 Complexity    : exponential
 Attack string : string.Concat(Enumerable.Repeat("a", 31)) + "あ"
@@ -55,7 +55,7 @@ Hotspot       : /^(?:<hot>a</>|<hot>a</>)*$/
 Checker       : automaton
 ---
 Input         : /^(?:a|a)*$/
-Dialect       : pcre
+Dialect       : pcre (usage: match)
 Status        : vulnerable
 Complexity    : exponential
 Attack string : str_repeat('a', 31) . '!'

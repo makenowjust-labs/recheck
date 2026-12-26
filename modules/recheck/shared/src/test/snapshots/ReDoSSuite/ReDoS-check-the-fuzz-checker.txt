@@ -1,5 +1,5 @@
 Input         : /^(?:a|a)*$/
-Dialect       : javascript
+Dialect       : javascript (usage: match)
 Status        : vulnerable
 Complexity    : exponential (fuzz)
 Attack string : 'a'.repeat(31) + 'あ'
@@ -11,7 +11,7 @@ Upper bound:
   Hotspot   : /^(?:<hot>a</>|<hot>a</>)*$/
 ---
 Input     : /./
-Dialect   : javascript
+Dialect   : javascript (usage: match)
 Status    : safe
 Complexity: safe
 Checker   : fuzz

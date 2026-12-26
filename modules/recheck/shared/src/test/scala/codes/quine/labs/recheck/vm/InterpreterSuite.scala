@@ -47,7 +47,7 @@ class InterpreterSuite extends munit.FunSuite:
 
   def matches(source: String, flags: String, input: String, opts: Options): Result =
     val t = for
-      ir <- Try(ReDoS.parse(source, flags, Dialect.JavaScript))
+      ir <- Try(ReDoS.parse(source, flags, Dialect.JavaScript()))
       program = ProgramBuilder.build(ir, false)
       result = Interpreter.run(program, ir.mode.decode(input), opts)
     yield result
@@ -161,6 +161,7 @@ class InterpreterSuite extends munit.FunSuite:
       Result(
         Status.Ok,
         Some(Seq(0, 4, 0, 2, 2, 4)),
+        Seq((0, 4)),
         14,
         Seq((0, 4), (1, 2), (2, 3), (3, 4)),
         Set(
@@ -384,7 +385,7 @@ class InterpreterSuite extends munit.FunSuite:
         timeout: Duration
     )(using ctx: Context): Result =
       val t = for
-        ir <- Try(ReDoS.parse(source, flags, Dialect.JavaScript))
+        ir <- Try(ReDoS.parse(source, flags, Dialect.JavaScript()))
         program = ProgramBuilder.build(ir, false)
         result = Interpreter.runWithTimeout(program, ir.mode.decode(input), opts, timeout)
       yield result
@@ -420,7 +421,7 @@ class InterpreterSuite extends munit.FunSuite:
   // The expected results are checked on Node, Python, Ruby, Java, .NET, Perl and PHP with PCRE2.
 
   test("Interpreter.run: atomic groups and possessive repeats"):
-    for dialect <- Seq(Java(), Python(), PCRE) do
+    for dialect <- Seq(Java(), Python(), PCRE()) do
       refutes("^(?>a|ab)c$", dialect, "abc")
       accepts("^(?>ab|a)c$", dialect, "abc")
       refutes("^a++a$", dialect, "aa")
@@ -452,7 +453,7 @@ class InterpreterSuite extends munit.FunSuite:
   test("Interpreter.run: captures omitted"):
     // A program omitting the captures that the pattern does not read runs in the same steps.
     def run(source: String, input: String, omitsCaptures: Boolean): Result =
-      val ir = ReDoS.parse(source, "", Dialect.JavaScript)
+      val ir = ReDoS.parse(source, "", Dialect.JavaScript())
       Interpreter.run(ProgramBuilder.build(ir, omitsCaptures), ir.mode.decode(input), defaultOptions)
     for (source, input) <- Seq(("^(a|ab)(c|bcd)(d*)$", "abcd"), ("^((a)|b)*(?:(c)|d)+$", "abacdc"), ("(x(y))?z", "xyz"))
     do
@@ -464,38 +465,38 @@ class InterpreterSuite extends munit.FunSuite:
     assertEquals(run("^(a+)\\1$", "aa", true).captures, Some(Seq(0, 2, 0, 1)))
 
   test("Interpreter.run: back-references to unset captures"):
-    accepts("^(?:(a)|b)\\1$", JavaScript, "b")
-    for dialect <- Seq(Java(), Python(), PCRE, Ruby(), DotNet, Perl()) do refutes("^(?:(a)|b)\\1$", dialect, "b")
+    accepts("^(?:(a)|b)\\1$", JavaScript(), "b")
+    for dialect <- Seq(Java(), Python(), PCRE(), Ruby(), DotNet(), Perl()) do refutes("^(?:(a)|b)\\1$", dialect, "b")
     // Only JavaScript resets the captures in a repetition on each iteration.
-    accepts("^(?:(a)?b){2}\\1$", JavaScript, "abb")
-    refutes("^(?:(a)?b){2}\\1$", JavaScript, "abba")
-    accepts("^(?:(a)|b){1,2}\\1$", JavaScript, "ab")
-    refutes("^(?:(a)|b){1,2}\\1$", JavaScript, "aba")
-    for dialect <- Seq(Java(), Python(), PCRE, Ruby(), DotNet) do
+    accepts("^(?:(a)?b){2}\\1$", JavaScript(), "abb")
+    refutes("^(?:(a)?b){2}\\1$", JavaScript(), "abba")
+    accepts("^(?:(a)|b){1,2}\\1$", JavaScript(), "ab")
+    refutes("^(?:(a)|b){1,2}\\1$", JavaScript(), "aba")
+    for dialect <- Seq(Java(), Python(), PCRE(), Ruby(), DotNet()) do
       accepts("^(?:(a)?b){2}\\1$", dialect, "abba")
       refutes("^(?:(a)?b){2}\\1$", dialect, "abb")
       accepts("^(?:(a)|b){1,2}\\1$", dialect, "aba")
 
   test("Interpreter.run: back-references and capture tests in an open capture"):
     // They see the capture before it opens, which is from the previous iteration.
-    check("^(a|b\\1)+$", "aba", PCRE, Perl(), Java(), DotNet, ICU())(Seq(g(0, 3), g(1, 3)))
-    check("^(a|b\\1)+$", "abab", PCRE, Perl(), Java(), DotNet, ICU(), Ruby())(NoMatch)
-    check("^(a|b\\1)+$", "aabaa", PCRE, Perl(), Java(), DotNet, ICU())(Seq(g(0, 5), g(4, 5)))
-    check("^(a\\1?)+$", "aaa", PCRE, Perl(), Java(), DotNet, ICU())(Seq(g(0, 3), g(1, 3)))
-    check("^(a|ab\\1)*$", "aaba", PCRE, Perl(), Java(), DotNet, ICU())(Seq(g(0, 4), g(1, 4)))
-    check("^(a|(b\\1))+$", "aabaa", PCRE, Perl(), Java(), DotNet, ICU())(Seq(g(0, 5), g(4, 5), g(2, 4)))
-    check("^(a(?(1)b|c))+$", "acab", PCRE, Perl(), Python(), DotNet)(Seq(g(0, 4), g(2, 4)))
-    check("^(a(?(1)b|c))+$", "acac", PCRE, Perl(), Python(), DotNet)(NoMatch)
+    check("^(a|b\\1)+$", "aba", PCRE(), Perl(), Java(), DotNet(), ICU())(Seq(g(0, 3), g(1, 3)))
+    check("^(a|b\\1)+$", "abab", PCRE(), Perl(), Java(), DotNet(), ICU(), Ruby())(NoMatch)
+    check("^(a|b\\1)+$", "aabaa", PCRE(), Perl(), Java(), DotNet(), ICU())(Seq(g(0, 5), g(4, 5)))
+    check("^(a\\1?)+$", "aaa", PCRE(), Perl(), Java(), DotNet(), ICU())(Seq(g(0, 3), g(1, 3)))
+    check("^(a|ab\\1)*$", "aaba", PCRE(), Perl(), Java(), DotNet(), ICU())(Seq(g(0, 4), g(1, 4)))
+    check("^(a|(b\\1))+$", "aabaa", PCRE(), Perl(), Java(), DotNet(), ICU())(Seq(g(0, 5), g(4, 5), g(2, 4)))
+    check("^(a(?(1)b|c))+$", "acab", PCRE(), Perl(), Python(), DotNet())(Seq(g(0, 4), g(2, 4)))
+    check("^(a(?(1)b|c))+$", "acac", PCRE(), Perl(), Python(), DotNet())(NoMatch)
     // A capture in a look-behind matched backward opens at its end.
-    check("(?<=^(a|\\1b)+)$", "aba", DotNet)(Seq(g(3, 3), g(0, 2)))
+    check("(?<=^(a|\\1b)+)$", "aba", DotNet())(Seq(g(3, 3), g(0, 2)))
     // python-regex refers to an open capture only in V1.
     check("(?V1)^(a|b\\1)+$", "aba", PythonRegex())(Seq(g(0, 3), g(1, 3)))
     check("(?V1)^(a|b\\1)+$", "abab", PythonRegex())(NoMatch)
     check("(?V1)(?<=^(a|\\1b)+)$", "aba", PythonRegex())(Seq(g(3, 3), g(0, 2)))
     // JavaScript resets the capture on each iteration, so it is unset and the reference matches the empty string.
-    check("^(a|b\\1)+$", "abab", JavaScript)(Seq(g(0, 4), g(3, 4)))
-    check("^(a\\1)", "a", JavaScript)(Seq(g(0, 1), g(0, 1)))
-    check("(?<=^(a|\\1b)+)$", "aba", JavaScript)(Seq(g(3, 3), g(0, 1)))
+    check("^(a|b\\1)+$", "abab", JavaScript())(Seq(g(0, 4), g(3, 4)))
+    check("^(a\\1)", "a", JavaScript())(Seq(g(0, 1), g(0, 1)))
+    check("(?<=^(a|\\1b)+)$", "aba", JavaScript())(Seq(g(3, 3), g(0, 1)))
     // Ruby unsets a capture while it is open.
     check("^(a|b\\1)+$", "aba", Ruby())(NoMatch)
     check("^(a\\1?)+$", "aaa", Ruby())(Seq(g(0, 3), g(2, 3)))
@@ -506,7 +507,7 @@ class InterpreterSuite extends munit.FunSuite:
     check("^(a|ab\\1)*$", "aba", Ruby())(NoMatch)
     // Python's `re` sees an open capture as unset when its old end is before its new start (e.g. this matches
     // `"acxacx"` in Python), which is not reproduced.
-    check("^(?:(a(?(1)b|c))x)+$", "acxabx", PCRE, Perl(), Python(), DotNet)(Seq(g(0, 6), g(3, 5)))
+    check("^(?:(a(?(1)b|c))x)+$", "acxabx", PCRE(), Perl(), Python(), DotNet())(Seq(g(0, 6), g(3, 5)))
     // Boost.Regex sets only the start of a capture on entering it, so a reference in it matches the empty string (e.g.
     // this matches `"abab"` in Boost.Regex), which is not reproduced.
     check("^(a|b\\1)+$", "aba", BoostRegex())(Seq(g(0, 3), g(1, 3)))
@@ -515,7 +516,7 @@ class InterpreterSuite extends munit.FunSuite:
   test("Interpreter.run: Perl's captures on backtracking"):
     def perlOnly(source: String, input: String)(using munit.Location): Unit =
       refutes(source, Perl(), input)
-      for dialect <- Seq(Java(), Python(), PCRE, Ruby(), DotNet) do accepts(source, dialect, input)
+      for dialect <- Seq(Java(), Python(), PCRE(), Ruby(), DotNet()) do accepts(source, dialect, input)
 
     // A repetition matching nothing keeps the capture of an earlier iteration, whatever node Perl compiles it into.
     accepts("^(?:(a)?b){2}\\1$", Perl(), "abba")
@@ -533,9 +534,9 @@ class InterpreterSuite extends munit.FunSuite:
     accepts("^(?:x(a)(a)?|b){1,3}?\\1c", Perl(), "xaac")
 
   test("Interpreter.run: back-references to duplicate names"):
-    accepts("^(?:(?<x>a)|(?<x>b))\\k<x>$", JavaScript, "bb")
-    accepts("(?J)^(?:(?<x>a)|(?<x>b))\\k<x>$", PCRE, "bb")
-    refutes("(?J)^(?:(?<x>a)|(?<x>b))\\k<x>$", PCRE, "ba")
+    accepts("^(?:(?<x>a)|(?<x>b))\\k<x>$", JavaScript(), "bb")
+    accepts("(?J)^(?:(?<x>a)|(?<x>b))\\k<x>$", PCRE(), "bb")
+    refutes("(?J)^(?:(?<x>a)|(?<x>b))\\k<x>$", PCRE(), "ba")
     // Ruby tries the captures from the last, and uses the first one that matches.
     accepts("^(?<x>a)(?<x>b)\\k<x>$", Ruby(), "abb")
     accepts("^(?<x>a)(?<x>b)\\k<x>$", Ruby(), "aba")
@@ -548,8 +549,8 @@ class InterpreterSuite extends munit.FunSuite:
     accepts("(?i)^(a)\\1$", Python(), "aA")
     refutes("(?i)^(é)\\1$", Java(), "éÉ")
     accepts("(?iu)^(é)\\1$", Java(), "éÉ")
-    accepts("^(a)(?i:\\1)$", PCRE, "aA")
-    refutes("^(a)\\1$", PCRE, "aA")
+    accepts("^(a)(?i:\\1)$", PCRE(), "aA")
+    refutes("^(a)\\1$", PCRE(), "aA")
     // Perl's `l` (the C locale) folds no character across `U+00FF` and `U+0100`.
     accepts("(?il)^(.)\\1$", Perl(), "kK")
     refutes("(?il)^(.)\\1$", Perl(), "k\u212a")
@@ -618,7 +619,7 @@ class InterpreterSuite extends munit.FunSuite:
     refutes("\\A[\\xDFx]\\z", Perl(utf8 = false), "ss", "i")
     accepts("\\A[\\xDF\\p{L}]\\z", Perl(utf8 = false), "ss", "i")
     for dialect <- Seq(Ruby(), Perl()) do accepts("(?<=[ßx])y", dialect, "ssy", "i")
-    for dialect <- Seq(JavaScript, Python(), Java(), DotNet, PCRE) do refutes("(?<=[ßx])y", dialect, "ssy", "i")
+    for dialect <- Seq(JavaScript(), Python(), Java(), DotNet(), PCRE()) do refutes("(?<=[ßx])y", dialect, "ssy", "i")
     for dialect <- Seq(Ruby(), Perl()) do
       accepts("(?<=[ßx])y", dialect, "ßy", "i")
       accepts("(?<=[ß])y", dialect, "ßy", "i")
@@ -656,10 +657,10 @@ class InterpreterSuite extends munit.FunSuite:
     accepts("\\A(\\N{U+DF})\\1\\z", Perl(utf8 = false), "\u00dfss", "i")
 
   test("Interpreter.run: line terminators"):
-    for dialect <- Seq(Python(), Java(), PCRE, Perl(), DotNet) do
+    for dialect <- Seq(Python(), Java(), PCRE(), Perl(), DotNet()) do
       accepts("^a$", dialect, "a\n")
       refutes("^a$", dialect, "a\n\n")
-    refutes("^a$", JavaScript, "a\n")
+    refutes("^a$", JavaScript(), "a\n")
     accepts("^a\\Z", Python(), "a")
     refutes("^a\\Z", Python(), "a\n")
     // Ruby's `^` does not match after a line terminator at the end.
@@ -669,8 +670,8 @@ class InterpreterSuite extends munit.FunSuite:
     refutes("(?m)\\r$", Java(), "\r\n")
     refutes("(?m)^\\n", Java(), "\r\n")
     accepts("(?m)a$", Java(), "a\r\n")
-    accepts("(*CRLF)(?m)a$", PCRE, "a\r\nb")
-    refutes("(*CRLF)(?m)a$", PCRE, "a\nb")
+    accepts("(*CRLF)(?m)a$", PCRE(), "a\r\nb")
+    refutes("(*CRLF)(?m)a$", PCRE(), "a\nb")
 
   test("Interpreter.run: line, text and word boundary assertions"):
     for c <- AssertionCases.cases; dialect <- c.dialects do
@@ -679,48 +680,48 @@ class InterpreterSuite extends munit.FunSuite:
   test("Interpreter.run: word boundaries"):
     accepts("^é\\b", Python(), "é")
     refutes("(?a)^é\\b", Python(), "é")
-    refutes("^é\\b", JavaScript, "é")
+    refutes("^é\\b", JavaScript(), "é")
 
   test("Interpreter.run: strings of a class"):
-    accepts("^[\\q{abc|a}]c$", JavaScript, "abcc", "v")
-    accepts("^[\\q{abc|a}]c$", JavaScript, "ac", "v")
-    refutes("^[\\q{abc|a}]$", JavaScript, "ab", "v")
+    accepts("^[\\q{abc|a}]c$", JavaScript(), "abcc", "v")
+    accepts("^[\\q{abc|a}]c$", JavaScript(), "ac", "v")
+    refutes("^[\\q{abc|a}]$", JavaScript(), "ab", "v")
 
   test("Interpreter.run: unit modes"):
     accepts("^.$", Python(), "😀")
     accepts("^.$", Java(), "😀")
-    refutes("^.$", DotNet, "😀")
+    refutes("^.$", DotNet(), "😀")
     // PCRE without `u` reads bytes, and a literal is its UTF-8 bytes.
-    accepts("^é$", PCRE, UString(0xc3, 0xa9))
-    refutes("^.$", PCRE, UString(0xc3, 0xa9))
-    accepts("^..$", PCRE, UString(0xc3, 0xa9))
-    accepts("(*UTF)^.$", PCRE, "é")
+    accepts("^é$", PCRE(), UString(0xc3, 0xa9))
+    refutes("^.$", PCRE(), UString(0xc3, 0xa9))
+    accepts("^..$", PCRE(), UString(0xc3, 0xa9))
+    accepts("(*UTF)^.$", PCRE(), "é")
 
   test("Interpreter.run: acceleration on a program not allowing memoization"):
-    val program = ProgramBuilder.build(ReDoS.parse("a(*PRUNE)b", "", PCRE), false)
+    val program = ProgramBuilder.build(ReDoS.parse("a(*PRUNE)b", "", PCRE()), false)
     interceptMessage[IllegalArgumentException]("requirement failed: The program does not allow memoization"):
       Interpreter.run(program, UString.empty, defaultOptions.copy(usesAcceleration = true))
 
   test("ProgramBuilder.build: unsupported"):
-    val ir = ReDoS.parse("a(?R)?", "", PCRE)
+    val ir = ReDoS.parse("a(?R)?", "", PCRE())
     interceptMessage[UnsupportedException]("unsupported syntax (RCall) at 1")(ProgramBuilder.build(ir, false))
 
   // The expected spans are checked on Ruby, Java, .NET, Perl and PHP with PCRE2 without JIT.
 
   test("Interpreter.run: \\K"):
-    check("a\\Kb", "ab", PCRE, Perl(), Ruby())(Seq(g(1, 2)))
-    check("(?:a\\K)*b", "aab", PCRE, Perl(), Ruby())(Seq(g(2, 3)))
-    check("a\\K(?:x|b)|ab", "aab", PCRE, Perl(), Ruby())(Seq(g(2, 3)))
-    check("(?:a\\Kx|ab)", "aab", PCRE, Perl(), Ruby())(Seq(g(1, 3)))
-    check("a+\\Kb", "aab", PCRE, Perl(), Ruby())(Seq(g(2, 3)))
-    check("(a)\\Kb", "aab", PCRE, Perl(), Ruby())(Seq(g(2, 3), g(1, 2)))
-    check("^(?:a\\K|b)+$", "aab", PCRE, Perl(), Ruby())(Seq(g(2, 3)))
-    check("(?:a\\K)+?b", "aab", PCRE, Perl(), Ruby())(Seq(g(2, 3)))
-    check("a(?:\\Kb|ab)", "aab", PCRE, Perl(), Ruby())(Seq(g(0, 3)))
-    check("(?:a(?!x)\\K)+b", "aab", PCRE, Perl(), Ruby())(Seq(g(2, 3)))
-    check("(a)\\K\\1", "aa", PCRE, Perl(), Ruby())(Seq(g(1, 2), g(0, 1)))
-    check("^(a)?a\\K\\1", "aa", PCRE, Perl(), Ruby())(NoMatch)
-    check("(a)(?:\\Kx|b)\\1", "aba", PCRE, Perl(), Ruby())(Seq(g(0, 3), g(0, 1)))
+    check("a\\Kb", "ab", PCRE(), Perl(), Ruby())(Seq(g(1, 2)))
+    check("(?:a\\K)*b", "aab", PCRE(), Perl(), Ruby())(Seq(g(2, 3)))
+    check("a\\K(?:x|b)|ab", "aab", PCRE(), Perl(), Ruby())(Seq(g(2, 3)))
+    check("(?:a\\Kx|ab)", "aab", PCRE(), Perl(), Ruby())(Seq(g(1, 3)))
+    check("a+\\Kb", "aab", PCRE(), Perl(), Ruby())(Seq(g(2, 3)))
+    check("(a)\\Kb", "aab", PCRE(), Perl(), Ruby())(Seq(g(2, 3), g(1, 2)))
+    check("^(?:a\\K|b)+$", "aab", PCRE(), Perl(), Ruby())(Seq(g(2, 3)))
+    check("(?:a\\K)+?b", "aab", PCRE(), Perl(), Ruby())(Seq(g(2, 3)))
+    check("a(?:\\Kb|ab)", "aab", PCRE(), Perl(), Ruby())(Seq(g(0, 3)))
+    check("(?:a(?!x)\\K)+b", "aab", PCRE(), Perl(), Ruby())(Seq(g(2, 3)))
+    check("(a)\\K\\1", "aa", PCRE(), Perl(), Ruby())(Seq(g(1, 2), g(0, 1)))
+    check("^(a)?a\\K\\1", "aa", PCRE(), Perl(), Ruby())(NoMatch)
+    check("(a)(?:\\Kx|b)\\1", "aba", PCRE(), Perl(), Ruby())(Seq(g(0, 3), g(0, 1)))
     // Ruby allows `\K` in a look-around, and reports a start after the end as the end.
     check("(?=a\\K)a", "ab", Ruby())(Seq(g(1, 1)))
     check("a(?<=\\Ka)b", "ab", Ruby())(Seq(g(0, 2)))
@@ -731,169 +732,169 @@ class InterpreterSuite extends munit.FunSuite:
 
   test("Interpreter.run: \\G"):
     // `\G` matches only at the start of the search, not at a later starting position.
-    check("\\Gb", "ab", PCRE, Perl(), Ruby(), Java(), DotNet)(NoMatch)
-    check("a\\Gb", "ab", PCRE, Perl(), Ruby(), Java(), DotNet)(NoMatch)
-    check("\\Ga", "ab", PCRE, Perl(), Ruby(), Java(), DotNet)(Seq(g(0, 1)))
-    check("(?:x|\\G)a", "ab", PCRE, Perl(), Ruby(), Java(), DotNet)(Seq(g(0, 1)))
-    check("(?:a|\\G)b", "xb", PCRE, Perl(), Ruby(), Java(), DotNet)(NoMatch)
+    check("\\Gb", "ab", PCRE(), Perl(), Ruby(), Java(), DotNet())(NoMatch)
+    check("a\\Gb", "ab", PCRE(), Perl(), Ruby(), Java(), DotNet())(NoMatch)
+    check("\\Ga", "ab", PCRE(), Perl(), Ruby(), Java(), DotNet())(Seq(g(0, 1)))
+    check("(?:x|\\G)a", "ab", PCRE(), Perl(), Ruby(), Java(), DotNet())(Seq(g(0, 1)))
+    check("(?:a|\\G)b", "xb", PCRE(), Perl(), Ruby(), Java(), DotNet())(NoMatch)
 
   test("Interpreter.run: lazy repetitions of an empty body"):
     // .NET 10 got these wrong, and .NET 11 fixes them (dotnet/runtime#120872).
-    check("a()+?a?", "aab", DotNet)(Seq(g(0, 2), g(1, 1)))
-    check(".()+?b", "aab", DotNet)(Seq(g(1, 3), g(2, 2)))
-    check(".(|)+?b..", "a1b{a,1}#", DotNet)(Seq(g(1, 5), g(2, 2)))
-    check("(b?)+?b?|", "aab", DotNet)(Seq(g(0, 0), g(0, 0)))
-    check("()+?a.+.|", "a1b{a,1}#", DotNet)(Seq(g(0, 9), g(0, 0)))
-    check("..|()+?.", "a", DotNet)(Seq(g(0, 1), g(0, 0)))
-    check("^(.)+()+?b", "wtfb", DotNet)(Seq(g(0, 4), g(2, 3), g(3, 3)))
-    check("(.)()+?b", "wtfb", DotNet)(Seq(g(2, 4), g(2, 3), g(3, 3)))
-    check("(?:(?:0?)+?(?:a?)+?)?", "0a", DotNet)(Seq(g(0, 2)))
-    check("(?<!a*(?:a?)+?)", "x", DotNet)(NoMatch)
+    check("a()+?a?", "aab", DotNet())(Seq(g(0, 2), g(1, 1)))
+    check(".()+?b", "aab", DotNet())(Seq(g(1, 3), g(2, 2)))
+    check(".(|)+?b..", "a1b{a,1}#", DotNet())(Seq(g(1, 5), g(2, 2)))
+    check("(b?)+?b?|", "aab", DotNet())(Seq(g(0, 0), g(0, 0)))
+    check("()+?a.+.|", "a1b{a,1}#", DotNet())(Seq(g(0, 9), g(0, 0)))
+    check("..|()+?.", "a", DotNet())(Seq(g(0, 1), g(0, 0)))
+    check("^(.)+()+?b", "wtfb", DotNet())(Seq(g(0, 4), g(2, 3), g(3, 3)))
+    check("(.)()+?b", "wtfb", DotNet())(Seq(g(2, 4), g(2, 3), g(3, 3)))
+    check("(?:(?:0?)+?(?:a?)+?)?", "0a", DotNet())(Seq(g(0, 2)))
+    check("(?<!a*(?:a?)+?)", "x", DotNet())(NoMatch)
 
   test("Interpreter.run: conditionals"):
     // An inline flag in the yes branch reaches the no branch, but Ruby reads all after `(?i)` as the yes branch.
-    check("^(a)?(?(1)(?i)A|b)$", "B", PCRE, Perl(), DotNet)(Seq(g(0, 1)))
+    check("^(a)?(?(1)(?i)A|b)$", "B", PCRE(), Perl(), DotNet())(Seq(g(0, 1)))
     check("^(a)?(?(1)(?i)A|b)$", "B", Ruby())(NoMatch)
-    check("^(?(?=a)(?i)A|b)C$", "bC", PCRE, Perl(), DotNet)(Seq(g(0, 2)))
-    check("^(a)?(?(1)b|c)$", "ab", PCRE, Perl(), Python(), Ruby(), DotNet)(Seq(g(0, 2), g(0, 1)))
-    check("^(a)?(?(1)b|c)$", "c", PCRE, Perl(), Python(), Ruby(), DotNet)(Seq(g(0, 1)))
-    check("^(a)?(?(1)b|c)$", "b", PCRE, Perl(), Python(), Ruby(), DotNet)(NoMatch)
-    check("^(?:(a)|a)(?(1)b|c)$", "ac", PCRE, Perl(), Python(), Ruby(), DotNet)(Seq(g(0, 2)))
-    check("^(?:(a)|b)*(?(1)b|c)", "aab", PCRE, Perl(), Python(), Ruby(), DotNet)(Seq(g(0, 3), g(1, 2)))
-    check("^(?:(a)(?(1)a|b))*$", "aab", PCRE, Perl(), Python(), Ruby(), DotNet)(NoMatch)
-    check("^(?(?=(a+))\\1ab|x)", "aaab", PCRE, Perl(), DotNet)(NoMatch)
-    check("^(?<n>a)?(?(<n>)b|c)$", "ab", PCRE, Perl(), Ruby())(Seq(g(0, 2), g(0, 1)))
-    check("^(?<n>a)?(?('n')b|c)$", "c", PCRE, Perl(), Ruby())(Seq(g(0, 1)))
-    check("^(a)?(?(-1)b|c)$", "ab", PCRE)(Seq(g(0, 2), g(0, 1)))
-    check("(?<R1>a)?(?(R1)b|c)", "ab", PCRE)(Seq(g(0, 2), g(0, 1)))
-    check("^(?:(?(+1)b|a)(x))+$", "axbx", PCRE)(Seq(g(0, 4), g(3, 4)))
-    check("^(?:(?(+1)b|a)(x))+$", "axax", PCRE)(NoMatch)
+    check("^(?(?=a)(?i)A|b)C$", "bC", PCRE(), Perl(), DotNet())(Seq(g(0, 2)))
+    check("^(a)?(?(1)b|c)$", "ab", PCRE(), Perl(), Python(), Ruby(), DotNet())(Seq(g(0, 2), g(0, 1)))
+    check("^(a)?(?(1)b|c)$", "c", PCRE(), Perl(), Python(), Ruby(), DotNet())(Seq(g(0, 1)))
+    check("^(a)?(?(1)b|c)$", "b", PCRE(), Perl(), Python(), Ruby(), DotNet())(NoMatch)
+    check("^(?:(a)|a)(?(1)b|c)$", "ac", PCRE(), Perl(), Python(), Ruby(), DotNet())(Seq(g(0, 2)))
+    check("^(?:(a)|b)*(?(1)b|c)", "aab", PCRE(), Perl(), Python(), Ruby(), DotNet())(Seq(g(0, 3), g(1, 2)))
+    check("^(?:(a)(?(1)a|b))*$", "aab", PCRE(), Perl(), Python(), Ruby(), DotNet())(NoMatch)
+    check("^(?(?=(a+))\\1ab|x)", "aaab", PCRE(), Perl(), DotNet())(NoMatch)
+    check("^(?<n>a)?(?(<n>)b|c)$", "ab", PCRE(), Perl(), Ruby())(Seq(g(0, 2), g(0, 1)))
+    check("^(?<n>a)?(?('n')b|c)$", "c", PCRE(), Perl(), Ruby())(Seq(g(0, 1)))
+    check("^(a)?(?(-1)b|c)$", "ab", PCRE())(Seq(g(0, 2), g(0, 1)))
+    check("(?<R1>a)?(?(R1)b|c)", "ab", PCRE())(Seq(g(0, 2), g(0, 1)))
+    check("^(?:(?(+1)b|a)(x))+$", "axbx", PCRE())(Seq(g(0, 4), g(3, 4)))
+    check("^(?:(?(+1)b|a)(x))+$", "axax", PCRE())(NoMatch)
     // PCRE2 compares the minor version as a number.
-    check("(?(VERSION>=10.0)yes|no)", "yesno", PCRE)(Seq(g(0, 3)))
-    check("(?(VERSION>=99)yes|no)", "yesno", PCRE)(Seq(g(3, 5)))
-    check("(?(VERSION=10.49)yes|no)", "yesno", PCRE)(Seq(g(0, 3)))
-    check("(?(VERSION>=10.5)yes|no)", "yesno", PCRE)(Seq(g(0, 3)))
-    check("(?(VERSION>=10.50)yes|no)", "yesno", PCRE)(Seq(g(3, 5)))
-    check("(?(DEFINE)(a))b", "b", PCRE, Perl())(Seq(g(0, 1)))
-    check("(?(R)a|b)", "ab", PCRE, Perl())(Seq(g(1, 2)))
-    check("(?(R1)a|b)(a)", "ab", PCRE, Perl())(NoMatch)
-    check("^(?<x>a)?(?(x)b|c)$", "ab", DotNet)(Seq(g(0, 2), g(0, 1)))
-    check("^(?(x)xb|ab)", "ab", DotNet)(Seq(g(0, 2)))
-    check("^(?(0)ab|c)", "ab", DotNet)(NoMatch)
-    check("^(?<x>a)?(?(x)b|c)$", "c", DotNet)(Seq(g(0, 1)))
-    check("^(?(x)xb|ab)", "xb", DotNet)(Seq(g(0, 2)))
-    check("^(?<x>z)?(?(x)xb|ab)", "xb", DotNet)(NoMatch)
+    check("(?(VERSION>=10.0)yes|no)", "yesno", PCRE())(Seq(g(0, 3)))
+    check("(?(VERSION>=99)yes|no)", "yesno", PCRE())(Seq(g(3, 5)))
+    check("(?(VERSION=10.49)yes|no)", "yesno", PCRE())(Seq(g(0, 3)))
+    check("(?(VERSION>=10.5)yes|no)", "yesno", PCRE())(Seq(g(0, 3)))
+    check("(?(VERSION>=10.50)yes|no)", "yesno", PCRE())(Seq(g(3, 5)))
+    check("(?(DEFINE)(a))b", "b", PCRE(), Perl())(Seq(g(0, 1)))
+    check("(?(R)a|b)", "ab", PCRE(), Perl())(Seq(g(1, 2)))
+    check("(?(R1)a|b)(a)", "ab", PCRE(), Perl())(NoMatch)
+    check("^(?<x>a)?(?(x)b|c)$", "ab", DotNet())(Seq(g(0, 2), g(0, 1)))
+    check("^(?(x)xb|ab)", "ab", DotNet())(Seq(g(0, 2)))
+    check("^(?(0)ab|c)", "ab", DotNet())(NoMatch)
+    check("^(?<x>a)?(?(x)b|c)$", "c", DotNet())(Seq(g(0, 1)))
+    check("^(?(x)xb|ab)", "xb", DotNet())(Seq(g(0, 2)))
+    check("^(?<x>z)?(?(x)xb|ab)", "xb", DotNet())(NoMatch)
     check("^(?<x>a)?(?<x>b)(?(<x>)b|c)$", "bb", Ruby())(NoMatch)
     check("^(?<x>b)(?<x>a)?(?(<x>)b|c)$", "bb", Ruby())(Seq(g(0, 2), g(0, 1)))
     check("^(?:(?<x>a)|(?<x>b))(?(<x>)b|c)$", "bb", Ruby())(NoMatch)
-    check("(?J)^(?:(?<x>a)|(?<x>b))(?(<x>)b|c)$", "bb", PCRE)(Seq(g(0, 2), unset, g(0, 1)))
+    check("(?J)^(?:(?<x>a)|(?<x>b))(?(<x>)b|c)$", "bb", PCRE())(Seq(g(0, 2), unset, g(0, 1)))
     check("^(?:(?<x>a)|(?<x>b))(?(<x>)b|c)$", "bb", Perl())(Seq(g(0, 2), unset, g(0, 1)))
     check("^(?P<n>a)?(?(n)b|c)$", "ab", Python())(Seq(g(0, 2), g(0, 1)))
-    check("(?(?=a)ab|cd)", "ab", PCRE, Perl(), DotNet)(Seq(g(0, 2)))
-    check("(?(?!a)cd|ab)", "ab", PCRE, Perl(), DotNet)(Seq(g(0, 2)))
-    check("a(?(?<=a)b|c)", "ab", PCRE, Perl(), DotNet)(Seq(g(0, 2)))
-    check("a(?(?<!a)c|b)", "ab", PCRE, Perl(), DotNet)(Seq(g(0, 2)))
-    check("(?(?=a)ab|cd)", "cd", PCRE, Perl(), DotNet)(Seq(g(0, 2)))
-    check("(?(?!a)cd|ab)", "cd", PCRE, Perl(), DotNet)(Seq(g(0, 2)))
+    check("(?(?=a)ab|cd)", "ab", PCRE(), Perl(), DotNet())(Seq(g(0, 2)))
+    check("(?(?!a)cd|ab)", "ab", PCRE(), Perl(), DotNet())(Seq(g(0, 2)))
+    check("a(?(?<=a)b|c)", "ab", PCRE(), Perl(), DotNet())(Seq(g(0, 2)))
+    check("a(?(?<!a)c|b)", "ab", PCRE(), Perl(), DotNet())(Seq(g(0, 2)))
+    check("(?(?=a)ab|cd)", "cd", PCRE(), Perl(), DotNet())(Seq(g(0, 2)))
+    check("(?(?!a)cd|ab)", "cd", PCRE(), Perl(), DotNet())(Seq(g(0, 2)))
     // A look-around condition keeps its captures, but .NET restores them for a negative one.
-    check("^(?(?!(a)b)x|ab)\\1", "aba", PCRE, Perl())(Seq(g(0, 3), g(0, 1)))
-    check("^(?(?=(a)b)ab|x)\\1", "aba", PCRE, Perl())(Seq(g(0, 3), g(0, 1)))
-    check("^(?<x>a)(?(?=(?<x>b))b|c)\\k<x>", "aba", DotNet)(NoMatch)
-    check("^(?<x>a)(?(?=(?<x>b))b|c)", "aba", DotNet)(Seq(g(0, 2), g(1, 2)))
-    check("^(?<x>a)(?(?!(?<x>b))c|b)\\k<x>", "aba", DotNet)(Seq(g(0, 3), g(0, 1)))
-    check("^(a)(?(?!(?<1>b))c|b)\\1", "aba", DotNet)(Seq(g(0, 3), g(0, 1)))
-    check("^(a)?(?(?=a(?<1>b))a|x)", "aab", DotNet)(Seq(g(0, 2), g(2, 3)))
-    check("(?(?=(a)(?<x>.))a)\\k<x>", "ab", DotNet)(Seq(g(0, 2), unset, g(1, 2)))
+    check("^(?(?!(a)b)x|ab)\\1", "aba", PCRE(), Perl())(Seq(g(0, 3), g(0, 1)))
+    check("^(?(?=(a)b)ab|x)\\1", "aba", PCRE(), Perl())(Seq(g(0, 3), g(0, 1)))
+    check("^(?<x>a)(?(?=(?<x>b))b|c)\\k<x>", "aba", DotNet())(NoMatch)
+    check("^(?<x>a)(?(?=(?<x>b))b|c)", "aba", DotNet())(Seq(g(0, 2), g(1, 2)))
+    check("^(?<x>a)(?(?!(?<x>b))c|b)\\k<x>", "aba", DotNet())(Seq(g(0, 3), g(0, 1)))
+    check("^(a)(?(?!(?<1>b))c|b)\\1", "aba", DotNet())(Seq(g(0, 3), g(0, 1)))
+    check("^(a)?(?(?=a(?<1>b))a|x)", "aab", DotNet())(Seq(g(0, 2), g(2, 3)))
+    check("(?(?=(a)(?<x>.))a)\\k<x>", "ab", DotNet())(Seq(g(0, 2), unset, g(1, 2)))
     // .NET does not capture the first unnamed group after a conditional with a look-around.
-    check("^(?(?=(a)b)ab|x)\\1", "aba", DotNet)(NoMatch)
-    check("(?(?=(a))a)(b)", "ab", DotNet)(Seq(g(0, 2), g(1, 2)))
-    check("(?(?=(a))a)(b)\\2", "ab", DotNet)(NoMatch)
-    check("(?(?=((a)))a)a(b)", "aab", DotNet)(Seq(g(0, 3), g(0, 1), g(2, 3)))
-    check("(?(a(b))a)", "ab", DotNet)(Seq(g(0, 1), g(1, 2)))
-    check("^.*?(?(?=a)a|b(*THEN)c)", "ba", PCRE, Perl())(NoMatch)
+    check("^(?(?=(a)b)ab|x)\\1", "aba", DotNet())(NoMatch)
+    check("(?(?=(a))a)(b)", "ab", DotNet())(Seq(g(0, 2), g(1, 2)))
+    check("(?(?=(a))a)(b)\\2", "ab", DotNet())(NoMatch)
+    check("(?(?=((a)))a)a(b)", "aab", DotNet())(Seq(g(0, 3), g(0, 1), g(2, 3)))
+    check("(?(a(b))a)", "ab", DotNet())(Seq(g(0, 1), g(1, 2)))
+    check("^.*?(?(?=a)a|b(*THEN)c)", "ba", PCRE(), Perl())(NoMatch)
 
   test("Interpreter.run: backtracking control verbs"):
-    check("a+(*COMMIT)b", "aacaab", PCRE, Perl())(NoMatch)
-    check("a+(*COMMIT)b", "xxaab", PCRE, Perl())(Seq(g(2, 5)))
-    check("aa(*COMMIT)b|a", "aac", PCRE, Perl())(NoMatch)
-    check("aa(*PRUNE)b|a", "aac", PCRE, Perl())(Seq(g(1, 2)))
-    check("aa(*SKIP)b|a", "aac", PCRE, Perl())(NoMatch)
-    check("aa(*THEN)b|.", "aac", PCRE, Perl())(Seq(g(0, 1)))
-    check("aa(*THEN)b|a", "aac", PCRE, Perl())(Seq(g(0, 1)))
-    check("aa(*THEN)b|x+|a", "aac", PCRE, Perl())(Seq(g(0, 1)))
-    check("(?:aa(*THEN)b||a)", "aac", PCRE, Perl())(Seq(g(0, 0)))
-    check("(?:a(*THEN)x|ac|.)", "acd", PCRE, Perl())(Seq(g(0, 2)))
-    check("(?:ab|a(*THEN)x|z+|ac|ad)", "acd", PCRE, Perl())(Seq(g(0, 2)))
-    check("(?:a(*THEN)x|ac|(?i)ac|ad)", "acd", PCRE, Perl())(Seq(g(0, 2)))
-    check("(?:a(*THEN)x|(a)b)\\1", "abab", PCRE, Perl())(Seq(g(0, 3), g(0, 1)))
-    check("aa(*COMMIT)b|a", "aaaac", PCRE, Perl())(NoMatch)
-    check("aa(*PRUNE)b|a", "aaaac", PCRE, Perl())(Seq(g(3, 4)))
-    check("aa(*SKIP)b|a", "aaaac", PCRE, Perl())(NoMatch)
-    check("aa(*THEN)b|.", "aaaac", PCRE, Perl())(Seq(g(0, 1)))
+    check("a+(*COMMIT)b", "aacaab", PCRE(), Perl())(NoMatch)
+    check("a+(*COMMIT)b", "xxaab", PCRE(), Perl())(Seq(g(2, 5)))
+    check("aa(*COMMIT)b|a", "aac", PCRE(), Perl())(NoMatch)
+    check("aa(*PRUNE)b|a", "aac", PCRE(), Perl())(Seq(g(1, 2)))
+    check("aa(*SKIP)b|a", "aac", PCRE(), Perl())(NoMatch)
+    check("aa(*THEN)b|.", "aac", PCRE(), Perl())(Seq(g(0, 1)))
+    check("aa(*THEN)b|a", "aac", PCRE(), Perl())(Seq(g(0, 1)))
+    check("aa(*THEN)b|x+|a", "aac", PCRE(), Perl())(Seq(g(0, 1)))
+    check("(?:aa(*THEN)b||a)", "aac", PCRE(), Perl())(Seq(g(0, 0)))
+    check("(?:a(*THEN)x|ac|.)", "acd", PCRE(), Perl())(Seq(g(0, 2)))
+    check("(?:ab|a(*THEN)x|z+|ac|ad)", "acd", PCRE(), Perl())(Seq(g(0, 2)))
+    check("(?:a(*THEN)x|ac|(?i)ac|ad)", "acd", PCRE(), Perl())(Seq(g(0, 2)))
+    check("(?:a(*THEN)x|(a)b)\\1", "abab", PCRE(), Perl())(Seq(g(0, 3), g(0, 1)))
+    check("aa(*COMMIT)b|a", "aaaac", PCRE(), Perl())(NoMatch)
+    check("aa(*PRUNE)b|a", "aaaac", PCRE(), Perl())(Seq(g(3, 4)))
+    check("aa(*SKIP)b|a", "aaaac", PCRE(), Perl())(NoMatch)
+    check("aa(*THEN)b|.", "aaaac", PCRE(), Perl())(Seq(g(0, 1)))
     // `(*SKIP:X)` sees a mark only on the backtracking path, not in an atomic group.
-    check("a(?:(*MARK:X))(*SKIP:X)(*F)|(.)", "abc", PCRE, Perl())(Seq(g(1, 2), g(1, 2)))
-    check("a(?>(*MARK:X))(*SKIP:X)(*F)|(.)", "abc", PCRE, Perl())(Seq(g(0, 1), g(0, 1)))
-    check("a(*SKIP:Y)(*F)|(.)", "abc", PCRE, Perl())(Seq(g(0, 1), g(0, 1)))
-    check("a(*MARK:Y)(*SKIP:X)(*F)|(.)", "abc", PCRE, Perl())(Seq(g(0, 1), g(0, 1)))
-    check("a(*MARK:X)a(*SKIP:X)c|.", "aaab", PCRE, Perl())(Seq(g(2, 3)))
-    check("a(b(*THEN)c)|.b", "abd", PCRE, Perl())(Seq(g(0, 2)))
-    check("a(?:b(*THEN)x|bd)|.", "abd", PCRE, Perl())(Seq(g(0, 3)))
-    check("(?:a|aa)(*THEN)c", "aac", PCRE, Perl())(Seq(g(1, 3)))
+    check("a(?:(*MARK:X))(*SKIP:X)(*F)|(.)", "abc", PCRE(), Perl())(Seq(g(1, 2), g(1, 2)))
+    check("a(?>(*MARK:X))(*SKIP:X)(*F)|(.)", "abc", PCRE(), Perl())(Seq(g(0, 1), g(0, 1)))
+    check("a(*SKIP:Y)(*F)|(.)", "abc", PCRE(), Perl())(Seq(g(0, 1), g(0, 1)))
+    check("a(*MARK:Y)(*SKIP:X)(*F)|(.)", "abc", PCRE(), Perl())(Seq(g(0, 1), g(0, 1)))
+    check("a(*MARK:X)a(*SKIP:X)c|.", "aaab", PCRE(), Perl())(Seq(g(2, 3)))
+    check("a(b(*THEN)c)|.b", "abd", PCRE(), Perl())(Seq(g(0, 2)))
+    check("a(?:b(*THEN)x|bd)|.", "abd", PCRE(), Perl())(Seq(g(0, 3)))
+    check("(?:a|aa)(*THEN)c", "aac", PCRE(), Perl())(Seq(g(1, 3)))
     // `(*THEN)` ends at an assertion in PCRE, but goes beyond it in Perl.
-    check("^a?(?=.(*THEN)c)", "aca", PCRE)(Seq(g(0, 0)))
+    check("^a?(?=.(*THEN)c)", "aca", PCRE())(Seq(g(0, 0)))
     check("^a?(?=.(*THEN)c)", "aca", Perl())(NoMatch)
-    check("(?:a?(?=.(*THEN)c)|a)", "aca", PCRE)(Seq(g(0, 0)))
+    check("(?:a?(?=.(*THEN)c)|a)", "aca", PCRE())(Seq(g(0, 0)))
     check("(?:a?(?=.(*THEN)c)|a)", "aca", Perl())(Seq(g(0, 1)))
-    check("(?:a?(?=.(*THEN)c|(*F))|a)", "aca", PCRE, Perl())(Seq(g(0, 0)))
-    check("(?:a?(?(?=.(*THEN)c)|x)|a)", "aca", PCRE)(Seq(g(0, 0)))
+    check("(?:a?(?=.(*THEN)c|(*F))|a)", "aca", PCRE(), Perl())(Seq(g(0, 0)))
+    check("(?:a?(?(?=.(*THEN)c)|x)|a)", "aca", PCRE())(Seq(g(0, 0)))
     check("(?:a?(?(?=.(*THEN)c)|x)|a)", "aca", Perl())(Seq(g(0, 1)))
-    check("(?:a?(?(?<=(*THEN)b)|)|zz)", "a", PCRE)(Seq(g(0, 1)))
+    check("(?:a?(?(?<=(*THEN)b)|)|zz)", "a", PCRE())(Seq(g(0, 1)))
     check("(?:a?(?(?<=(*THEN)b)|)|zz)", "a", Perl())(NoMatch)
-    check("(?:a?(?>.(*THEN)c)|a)", "aca", PCRE, Perl())(Seq(g(0, 1)))
-    check("(?:a?(?!.(*THEN)c)|a)", "aca", PCRE, Perl())(Seq(g(0, 1)))
-    check("(?!a(*COMMIT)b|a)a", "ac", PCRE, Perl())(Seq(g(0, 1)))
-    check("(?!a(*PRUNE)b|a)a", "ac", PCRE, Perl())(Seq(g(0, 1)))
-    check("(?!a(*SKIP)b|a)a", "ac", PCRE, Perl())(Seq(g(0, 1)))
-    check("(?(?=a(*COMMIT)b|a)x|a)", "ac", PCRE, Perl())(Seq(g(0, 1)))
-    check("(?(?!a(*COMMIT)b|a)a|x)", "ac", PCRE, Perl())(Seq(g(0, 1)))
-    check("(?=a(*COMMIT)b)|ac", "ac", PCRE, Perl())(NoMatch)
-    check("(?=a(*PRUNE)b)|c", "ac", PCRE, Perl())(Seq(g(1, 2)))
-    check("A((?:A|B(*ACCEPT)|C)D)", "AB", PCRE, Perl())(Seq(g(0, 2), g(1, 2)))
-    check("A((?:A|B(*ACCEPT)|C)D)", "ACD", PCRE, Perl())(Seq(g(0, 3), g(1, 3)))
-    check("(a(*ACCEPT)??b)c", "abd", PCRE, Perl())(Seq(g(0, 1), g(0, 1)))
-    check("(a(*ACCEPT)??b)c", "abc", PCRE, Perl())(Seq(g(0, 3), g(0, 2)))
-    check("(?:(a)(*ACCEPT))+b", "a", PCRE, Perl())(Seq(g(0, 1), g(0, 1)))
-    check("(?:a(*ACCEPT))+b", "a", PCRE, Perl())(Seq(g(0, 1)))
-    check("(?=a(*ACCEPT)b)a", "ac", PCRE, Perl())(Seq(g(0, 1)))
-    check("(?=(a)(*ACCEPT)b)", "ac", PCRE, Perl())(Seq(g(0, 0), g(0, 1)))
-    check("(?!a(*ACCEPT)b)a|c", "ac", PCRE, Perl())(Seq(g(1, 2)))
+    check("(?:a?(?>.(*THEN)c)|a)", "aca", PCRE(), Perl())(Seq(g(0, 1)))
+    check("(?:a?(?!.(*THEN)c)|a)", "aca", PCRE(), Perl())(Seq(g(0, 1)))
+    check("(?!a(*COMMIT)b|a)a", "ac", PCRE(), Perl())(Seq(g(0, 1)))
+    check("(?!a(*PRUNE)b|a)a", "ac", PCRE(), Perl())(Seq(g(0, 1)))
+    check("(?!a(*SKIP)b|a)a", "ac", PCRE(), Perl())(Seq(g(0, 1)))
+    check("(?(?=a(*COMMIT)b|a)x|a)", "ac", PCRE(), Perl())(Seq(g(0, 1)))
+    check("(?(?!a(*COMMIT)b|a)a|x)", "ac", PCRE(), Perl())(Seq(g(0, 1)))
+    check("(?=a(*COMMIT)b)|ac", "ac", PCRE(), Perl())(NoMatch)
+    check("(?=a(*PRUNE)b)|c", "ac", PCRE(), Perl())(Seq(g(1, 2)))
+    check("A((?:A|B(*ACCEPT)|C)D)", "AB", PCRE(), Perl())(Seq(g(0, 2), g(1, 2)))
+    check("A((?:A|B(*ACCEPT)|C)D)", "ACD", PCRE(), Perl())(Seq(g(0, 3), g(1, 3)))
+    check("(a(*ACCEPT)??b)c", "abd", PCRE(), Perl())(Seq(g(0, 1), g(0, 1)))
+    check("(a(*ACCEPT)??b)c", "abc", PCRE(), Perl())(Seq(g(0, 3), g(0, 2)))
+    check("(?:(a)(*ACCEPT))+b", "a", PCRE(), Perl())(Seq(g(0, 1), g(0, 1)))
+    check("(?:a(*ACCEPT))+b", "a", PCRE(), Perl())(Seq(g(0, 1)))
+    check("(?=a(*ACCEPT)b)a", "ac", PCRE(), Perl())(Seq(g(0, 1)))
+    check("(?=(a)(*ACCEPT)b)", "ac", PCRE(), Perl())(Seq(g(0, 0), g(0, 1)))
+    check("(?!a(*ACCEPT)b)a|c", "ac", PCRE(), Perl())(Seq(g(1, 2)))
     // Perl's `(*ACCEPT)` ends only an atomic group (or a possessive repetition), which Perl runs as a sub-match.
-    check("(?>a(*ACCEPT)b)c", "ac", PCRE)(Seq(g(0, 1)))
+    check("(?>a(*ACCEPT)b)c", "ac", PCRE())(Seq(g(0, 1)))
     check("(?>a(*ACCEPT)b)c", "ac", Perl())(Seq(g(0, 2)))
-    check("(?:a(*ACCEPT)b)++c", "ac", PCRE)(Seq(g(0, 1)))
+    check("(?:a(*ACCEPT)b)++c", "ac", PCRE())(Seq(g(0, 1)))
     check("(?:a(*ACCEPT)b)++c", "ac", Perl())(Seq(g(0, 2)))
-    check("(?(?=a(*ACCEPT)b)a|x)", "ac", PCRE, Perl())(Seq(g(0, 1)))
-    check("(?(?!a(*ACCEPT)b)x|a)", "ac", PCRE, Perl())(Seq(g(0, 1)))
-    check("(?>(a)(*ACCEPT)b)c", "ac", PCRE)(Seq(g(0, 1), g(0, 1)))
+    check("(?(?=a(*ACCEPT)b)a|x)", "ac", PCRE(), Perl())(Seq(g(0, 1)))
+    check("(?(?!a(*ACCEPT)b)x|a)", "ac", PCRE(), Perl())(Seq(g(0, 1)))
+    check("(?>(a)(*ACCEPT)b)c", "ac", PCRE())(Seq(g(0, 1), g(0, 1)))
     check("(?>(a)(*ACCEPT)b)c", "ac", Perl())(Seq(g(0, 2), g(0, 1)))
-    check("(?=(?>a(*ACCEPT)b))a", "ac", PCRE, Perl())(Seq(g(0, 1)))
-    check("(?=(?>a(*ACCEPT)b)c)", "ax", PCRE)(Seq(g(0, 0)))
+    check("(?=(?>a(*ACCEPT)b))a", "ac", PCRE(), Perl())(Seq(g(0, 1)))
+    check("(?=(?>a(*ACCEPT)b)c)", "ax", PCRE())(Seq(g(0, 0)))
     check("(?=(?>a(*ACCEPT)b)c)", "ax", Perl())(NoMatch)
     // The PCRE2 documentation says that Perl matches this with its optimizations, but Perl does not.
-    check("(a(*COMMIT)b)+ac", "abac", PCRE, Perl())(NoMatch)
-    check("(?>a(*COMMIT)b|a)c", "ac", PCRE, Perl())(NoMatch)
-    check("(?>a(*COMMIT))b|ac", "ac", PCRE, Perl())(Seq(g(0, 2)))
-    check("(?>a(*PRUNE)b|a)c|c", "ac", PCRE, Perl())(Seq(g(1, 2)))
-    check("(?:a(*SKIP)x|a)", "aab", PCRE, Perl())(NoMatch)
-    check("(?=a(*SKIP)c)|.", "aab", PCRE, Perl())(Seq(g(2, 3)))
-    check("(?=aa(*SKIP)c)|b", "aab", PCRE, Perl())(Seq(g(2, 3)))
-    check("a(*FAIL)|b", "ab", PCRE, Perl())(Seq(g(1, 2)))
-    check("a(*F)|b", "ab", PCRE, Perl())(Seq(g(1, 2)))
-    check("a(*FAIL:X)|b", "ab", PCRE, Perl())(Seq(g(1, 2)))
-    check("a(*MARK:X)b", "ab", PCRE, Perl())(Seq(g(0, 2)))
-    check("a(*:X)b", "ab", PCRE, Perl())(Seq(g(0, 2)))
-    check("a(*COMMIT:X)b", "ab", PCRE, Perl())(Seq(g(0, 2)))
-    check("a(*PRUNE:X)b", "ab", PCRE, Perl())(Seq(g(0, 2)))
+    check("(a(*COMMIT)b)+ac", "abac", PCRE(), Perl())(NoMatch)
+    check("(?>a(*COMMIT)b|a)c", "ac", PCRE(), Perl())(NoMatch)
+    check("(?>a(*COMMIT))b|ac", "ac", PCRE(), Perl())(Seq(g(0, 2)))
+    check("(?>a(*PRUNE)b|a)c|c", "ac", PCRE(), Perl())(Seq(g(1, 2)))
+    check("(?:a(*SKIP)x|a)", "aab", PCRE(), Perl())(NoMatch)
+    check("(?=a(*SKIP)c)|.", "aab", PCRE(), Perl())(Seq(g(2, 3)))
+    check("(?=aa(*SKIP)c)|b", "aab", PCRE(), Perl())(Seq(g(2, 3)))
+    check("a(*FAIL)|b", "ab", PCRE(), Perl())(Seq(g(1, 2)))
+    check("a(*F)|b", "ab", PCRE(), Perl())(Seq(g(1, 2)))
+    check("a(*FAIL:X)|b", "ab", PCRE(), Perl())(Seq(g(1, 2)))
+    check("a(*MARK:X)b", "ab", PCRE(), Perl())(Seq(g(0, 2)))
+    check("a(*:X)b", "ab", PCRE(), Perl())(Seq(g(0, 2)))
+    check("a(*COMMIT:X)b", "ab", PCRE(), Perl())(Seq(g(0, 2)))
+    check("a(*PRUNE:X)b", "ab", PCRE(), Perl())(Seq(g(0, 2)))
 
   test("Interpreter.run: verbs and conditionals with Perl's captures"):
     // A back-reference makes Perl's captures on backtracking work.
@@ -903,42 +904,42 @@ class InterpreterSuite extends munit.FunSuite:
     check("^(?:(a)|b)(?(1)(*ACCEPT)|c)x", "abab", Perl())(Seq(g(0, 1), g(0, 1)))
 
   test("Interpreter.run: non-atomic look-arounds"):
-    check("^(?*(a+))\\1ab", "aaab", PCRE)(Seq(g(0, 4), g(0, 2)))
-    check("^(*napla:(a+))\\1ab", "aaab", PCRE)(Seq(g(0, 4), g(0, 2)))
-    check("^(?=(a+))\\1ab", "aaab", PCRE)(NoMatch)
-    check("^(?*(a+)(*ACCEPT))\\1ab", "aaab", PCRE)(NoMatch)
-    check("^(?*(a+)(*COMMIT))\\1ab|a", "aaab", PCRE)(NoMatch)
-    check("^(?*(a+)(*PRUNE))\\1ab|a", "aaab", PCRE)(Seq(g(1, 2)))
-    check("^aa(?<*(a|aa))\\1$", "aaaa", PCRE)(Seq(g(0, 4), g(0, 2)))
-    check("^aa(*naplb:(a|aa))\\1$", "aaaa", PCRE)(Seq(g(0, 4), g(0, 2)))
-    check("^(?x)(*napla: .* \\b(\\w++)) (?> .*? \\b\\1\\b ){2}", "word1 word2 word3 word2 word3 word4", PCRE)(
+    check("^(?*(a+))\\1ab", "aaab", PCRE())(Seq(g(0, 4), g(0, 2)))
+    check("^(*napla:(a+))\\1ab", "aaab", PCRE())(Seq(g(0, 4), g(0, 2)))
+    check("^(?=(a+))\\1ab", "aaab", PCRE())(NoMatch)
+    check("^(?*(a+)(*ACCEPT))\\1ab", "aaab", PCRE())(NoMatch)
+    check("^(?*(a+)(*COMMIT))\\1ab|a", "aaab", PCRE())(NoMatch)
+    check("^(?*(a+)(*PRUNE))\\1ab|a", "aaab", PCRE())(Seq(g(1, 2)))
+    check("^aa(?<*(a|aa))\\1$", "aaaa", PCRE())(Seq(g(0, 4), g(0, 2)))
+    check("^aa(*naplb:(a|aa))\\1$", "aaaa", PCRE())(Seq(g(0, 4), g(0, 2)))
+    check("^(?x)(*napla: .* \\b(\\w++)) (?> .*? \\b\\1\\b ){2}", "word1 word2 word3 word2 word3 word4", PCRE())(
       Seq(g(0, 29), g(24, 29))
     )
-    check("(?:a?(?*.(*THEN)c)|a)", "aca", PCRE)(Seq(g(0, 0)))
+    check("(?:a?(?*.(*THEN)c)|a)", "aca", PCRE())(Seq(g(0, 0)))
 
   test("Interpreter.run: (*NOTEMPTY)"):
-    check("(*NOTEMPTY)a*", "baa", PCRE)(Seq(g(1, 3)))
-    check("(*NOTEMPTY_ATSTART)a*", "baa", PCRE)(Seq(g(1, 3)))
-    check("(*NOTEMPTY_ATSTART)a*?", "baa", PCRE)(Seq(g(1, 1)))
-    check("(*NOTEMPTY)a*?", "baa", PCRE)(Seq(g(1, 2)))
-    check("a*?", "baa", PCRE)(Seq(g(0, 0)))
+    check("(*NOTEMPTY)a*", "baa", PCRE())(Seq(g(1, 3)))
+    check("(*NOTEMPTY_ATSTART)a*", "baa", PCRE())(Seq(g(1, 3)))
+    check("(*NOTEMPTY_ATSTART)a*?", "baa", PCRE())(Seq(g(1, 1)))
+    check("(*NOTEMPTY)a*?", "baa", PCRE())(Seq(g(1, 2)))
+    check("a*?", "baa", PCRE())(Seq(g(0, 0)))
     // The match is the reported one, which starts at `\K`.
-    check("(*NOTEMPTY)a\\K", "a", PCRE)(NoMatch)
-    check("(*NOTEMPTY_ATSTART)a\\K", "a", PCRE)(Seq(g(1, 1)))
-    check("(*NOTEMPTY)(?=a)", "a", PCRE)(NoMatch)
-    check("(*NOTEMPTY)(*ACCEPT)|a", "a", PCRE)(Seq(g(0, 1)))
-    check("(*NOTEMPTY_ATSTART)a\\K", "ba", PCRE)(Seq(g(2, 2)))
-    check("(*NOTEMPTY_ATSTART)\\Ka|", "ba", PCRE)(Seq(g(1, 2)))
-    check("(*NOTEMPTY_ATSTART)b\\K|a", "ba", PCRE)(Seq(g(1, 1)))
+    check("(*NOTEMPTY)a\\K", "a", PCRE())(NoMatch)
+    check("(*NOTEMPTY_ATSTART)a\\K", "a", PCRE())(Seq(g(1, 1)))
+    check("(*NOTEMPTY)(?=a)", "a", PCRE())(NoMatch)
+    check("(*NOTEMPTY)(*ACCEPT)|a", "a", PCRE())(Seq(g(0, 1)))
+    check("(*NOTEMPTY_ATSTART)a\\K", "ba", PCRE())(Seq(g(2, 2)))
+    check("(*NOTEMPTY_ATSTART)\\Ka|", "ba", PCRE())(Seq(g(1, 2)))
+    check("(*NOTEMPTY_ATSTART)b\\K|a", "ba", PCRE())(Seq(g(1, 1)))
 
   test("Interpreter.run: Java's captures"):
     // Java does not restore the captures in an atomic group or a look-around once it matches, even at a later starting
     // position, but a repetition restores them as in the other dialects.
-    check("^(?:(.)b)*cb\\1$", "abcba", Java(), PCRE, Perl(), Python(), Ruby(), DotNet, JavaScript)(
+    check("^(?:(.)b)*cb\\1$", "abcba", Java(), PCRE(), Perl(), Python(), Ruby(), DotNet(), JavaScript())(
       Seq(g(0, 5), g(0, 1))
     )
     check("^(?:(.)b)*?cb\\1$", "abcba", Java())(Seq(g(0, 5), g(0, 1)))
-    check("(?:(a)b)+x|b\\1", "aba", Java(), PCRE, Perl(), Python(), Ruby(), DotNet)(NoMatch)
+    check("(?:(a)b)+x|b\\1", "aba", Java(), PCRE(), Perl(), Python(), Ruby(), DotNet())(NoMatch)
     check("(?>(a))x|.\\1", "aa", Java())(Seq(g(0, 2), g(0, 1)))
     check("(?=(a))x|.\\1", "aa", Java())(Seq(g(0, 2), g(0, 1)))
     check("(?!(a))|.\\1", "aa", Java())(Seq(g(0, 2), g(0, 1)))
@@ -961,35 +962,35 @@ class InterpreterSuite extends munit.FunSuite:
     // and Java from any one.
     // PCRE's bounded one repeats copies of the node.
     check("^(?:()|a){2}\\1$", "a", Java(), Perl())(Seq(g(0, 1), g(1, 1)))
-    check("^(?:()|a){2}\\1$", "a", PCRE, Python(), DotNet)(Seq(g(0, 1), g(0, 0)))
-    check("^(?:()|a){2}\\1$", "a", JavaScript)(Seq(g(0, 1)))
-    check("^(?:()|a){0,2}\\1$", "a", Java(), Perl(), Python(), DotNet)(Seq(g(0, 1), g(1, 1)))
-    check("^(?:()|a){0,2}\\1$", "a", PCRE)(Seq(g(0, 1), g(0, 0)))
-    check("^(?:()|a){1,2}\\1$", "a", Java(), Perl(), DotNet)(Seq(g(0, 1), g(1, 1)))
-    check("^(?:()|a){1,2}\\1$", "a", PCRE, Python())(Seq(g(0, 1), g(0, 0)))
-    check("^(?:()|a){2,}\\1$", "a", Java(), PCRE, Perl(), Python(), DotNet)(Seq(g(0, 1), g(1, 1)))
-    check("^(?:()|a)*?\\1$", "a", Java(), PCRE, Perl(), Python(), DotNet)(Seq(g(0, 1), g(1, 1)))
-    check("^(?:()|a)+\\1$", "a", Java(), PCRE, Perl(), Python(), DotNet)(Seq(g(0, 1), g(1, 1)))
-    check("^(?:()|a)+\\1$", "a", JavaScript)(Seq(g(0, 1)))
+    check("^(?:()|a){2}\\1$", "a", PCRE(), Python(), DotNet())(Seq(g(0, 1), g(0, 0)))
+    check("^(?:()|a){2}\\1$", "a", JavaScript())(Seq(g(0, 1)))
+    check("^(?:()|a){0,2}\\1$", "a", Java(), Perl(), Python(), DotNet())(Seq(g(0, 1), g(1, 1)))
+    check("^(?:()|a){0,2}\\1$", "a", PCRE())(Seq(g(0, 1), g(0, 0)))
+    check("^(?:()|a){1,2}\\1$", "a", Java(), Perl(), DotNet())(Seq(g(0, 1), g(1, 1)))
+    check("^(?:()|a){1,2}\\1$", "a", PCRE(), Python())(Seq(g(0, 1), g(0, 0)))
+    check("^(?:()|a){2,}\\1$", "a", Java(), PCRE(), Perl(), Python(), DotNet())(Seq(g(0, 1), g(1, 1)))
+    check("^(?:()|a)*?\\1$", "a", Java(), PCRE(), Perl(), Python(), DotNet())(Seq(g(0, 1), g(1, 1)))
+    check("^(?:()|a)+\\1$", "a", Java(), PCRE(), Perl(), Python(), DotNet())(Seq(g(0, 1), g(1, 1)))
+    check("^(?:()|a)+\\1$", "a", JavaScript())(Seq(g(0, 1)))
     check("^(?:()|a){3}\\1$", "aa", Java(), Perl())(Seq(g(0, 2), g(2, 2)))
-    check("^(?:()|a){3}\\1$", "aa", PCRE, Python(), DotNet)(Seq(g(0, 2), g(0, 0)))
-    check("^(?:()|a){1,3}\\1$", "aa", Java(), Perl(), DotNet)(Seq(g(0, 2), g(2, 2)))
-    check("^(?:()|a){1,3}\\1$", "aa", PCRE, Python())(Seq(g(0, 2), g(0, 0)))
-    check("(?:(a?))?\\1\\1$", "aa", Java(), PCRE, Perl(), Python(), DotNet)(Seq(g(2, 2), g(2, 2)))
-    check("(?:(a?))?\\1\\1$", "aa", JavaScript)(Seq(g(2, 2)))
-    check("^(?:(a)*(a)?|(?:(a)|())|b?)?\\4", "b", Java(), PCRE, Perl(), Python(), DotNet)(
+    check("^(?:()|a){3}\\1$", "aa", PCRE(), Python(), DotNet())(Seq(g(0, 2), g(0, 0)))
+    check("^(?:()|a){1,3}\\1$", "aa", Java(), Perl(), DotNet())(Seq(g(0, 2), g(2, 2)))
+    check("^(?:()|a){1,3}\\1$", "aa", PCRE(), Python())(Seq(g(0, 2), g(0, 0)))
+    check("(?:(a?))?\\1\\1$", "aa", Java(), PCRE(), Perl(), Python(), DotNet())(Seq(g(2, 2), g(2, 2)))
+    check("(?:(a?))?\\1\\1$", "aa", JavaScript())(Seq(g(2, 2)))
+    check("^(?:(a)*(a)?|(?:(a)|())|b?)?\\4", "b", Java(), PCRE(), Perl(), Python(), DotNet())(
       Seq(g(0, 0), unset, unset, unset, g(0, 0))
     )
-    check("^(?:(a)*(a)?|(?:(a)|())|b?)?\\4", "b", JavaScript)(Seq(g(0, 1)))
-    check("^(?:(a?)|()(a?))+\\3c", "cc", Java(), PCRE, Perl(), DotNet)(Seq(g(0, 1), unset, g(0, 0), g(0, 0)))
+    check("^(?:(a)*(a)?|(?:(a)|())|b?)?\\4", "b", JavaScript())(Seq(g(0, 1)))
+    check("^(?:(a?)|()(a?))+\\3c", "cc", Java(), PCRE(), Perl(), DotNet())(Seq(g(0, 1), unset, g(0, 0), g(0, 0)))
     check("^(?:(a?)|()(a?))+\\3c", "cc", Python())(Seq(g(0, 1), g(0, 0), g(0, 0), g(0, 0)))
-    check("^(?:(a?)|()(a?))+\\3c", "cc", JavaScript)(Seq(g(0, 1), g(0, 0)))
+    check("^(?:(a?)|()(a?))+\\3c", "cc", JavaScript())(Seq(g(0, 1), g(0, 0)))
     check("(?:()(a?)|()(a?)){2}\\4\\1b", "bb", Java())(NoMatch)
-    check("(?:()(a?)|()(a?)){2}\\4\\1b", "bb", PCRE, Perl(), Python(), DotNet)(
+    check("(?:()(a?)|()(a?)){2}\\4\\1b", "bb", PCRE(), Perl(), Python(), DotNet())(
       Seq(g(0, 1), g(0, 0), g(0, 0), g(0, 0), g(0, 0))
     )
-    check("^(?:b?(?:|(a))|b?)+", "aaca", Java(), PCRE, Python(), DotNet)(Seq(g(0, 0)))
-    check("^(?:b?(?:|(a))|b?)+", "aaca", JavaScript)(Seq(g(0, 2), g(1, 2)))
+    check("^(?:b?(?:|(a))|b?)+", "aaca", Java(), PCRE(), Python(), DotNet())(Seq(g(0, 0)))
+    check("^(?:b?(?:|(a))|b?)+", "aaca", JavaScript())(Seq(g(0, 2), g(1, 2)))
 
   test("Interpreter.run: python-regex's empty iterations"):
     // python-regex's iteration that changes a capture that a back-reference refers to is not empty.
@@ -1035,6 +1036,71 @@ class InterpreterSuite extends munit.FunSuite:
       assertEquals(steps("(a|a)*", 10, usesAcceleration), 10)
       assertEquals(steps("(?p)(a|a)*", 10, usesAcceleration), 2 * steps("(?p)(a|a)*", 9, usesAcceleration) + 2)
 
+  // The expected spans are checked in `EngineBehaviorSuite`, and the ones with `\K` in a look-around on Ruby.
+
+  test("Interpreter.run: repeated search"):
+    def checkMatches(source: String, input: String, dialect: Dialect, flags: String = "")(expected: (Int, Int)*)(using
+        munit.Location
+    ): Unit =
+      val ir = ReDoS.parse(source, flags, dialect)
+      val program = ProgramBuilder.build(ir, false)
+      val results = Seq(false, true).map: usesAcceleration =>
+        Interpreter.run(program, ir.mode.decode(input), options(program, usesAcceleration))
+      for result <- results do
+        assertEquals(result.matches, expected, s"/$source/ in $dialect on $input")
+        assertEquals(result.status, if expected.isEmpty then Status.Fail else Status.Ok)
+        assertEquals(result.captures.map(c => (c(0), c(1))), expected.lastOption)
+        // The memoization keeps the steps.
+        assertEquals(result.steps, results.head.steps, s"/$source/ in $dialect on $input")
+
+    val java = Java(Java.Usage.MatchLoop)
+    val pcre = PCRE(PCRE.Usage.MatchLoop)
+    val python = Python(usage = Python.Usage.MatchLoop)
+    val ruby = Ruby(usage = Ruby.Usage.MatchLoop)
+    val prefix = Ruby(usage = Ruby.Usage.PrefixMatchLoop)
+    for dialect <- Seq(java, pcre, python, ruby) do
+      checkMatches("a+", "aabab", dialect)((0, 2), (3, 4))
+      checkMatches("c", "aabab", dialect)()
+      checkMatches("a*b|a", "aaca", dialect)((0, 1), (1, 2), (3, 4))
+      checkMatches("a*", "baac", dialect)((0, 0), (1, 3), (3, 3), (4, 4))
+      checkMatches("^a", "aa", dialect)((0, 1))
+    checkMatches("a+", "aabab", prefix)((0, 2))
+    checkMatches("a*b?", "aabac", prefix)((0, 3), (3, 4), (4, 4))
+    checkMatches("a+", "ba", prefix)()
+    // Java and Ruby advance after an empty match, and Python and PCRE try a match that is not empty before it.
+    for dialect <- Seq(java, ruby) do checkMatches("|a", "ab", dialect)((0, 0), (1, 1), (2, 2))
+    for dialect <- Seq(pcre, python) do checkMatches("|a", "ab", dialect)((0, 0), (0, 1), (1, 1), (2, 2))
+    checkMatches("|a", "ab", Perl(), "g")((0, 0), (0, 1), (1, 1), (2, 2))
+    // `\G` is at the begin of each search, which Ruby moves over the character after an empty match.
+    checkMatches("\\Ga", "aaba", java)((0, 1), (1, 2))
+    checkMatches("\\Ga?", "aaba", java)((0, 1), (1, 2), (2, 2))
+    checkMatches("\\Ga?", "aaba", ruby)((0, 1), (1, 2), (2, 2), (3, 4), (4, 4))
+    // `\K` empties the match, but a prefix match advances.
+    checkMatches("a\\K", "aab", pcre)((1, 1), (2, 2))
+    checkMatches("a\\K", "aab", prefix)((1, 1), (2, 2))
+    checkMatches("(?=a\\K)", "aab", ruby)((0, 0), (1, 1))
+    checkMatches("(?=a\\K)a", "aab", ruby)((1, 1))
+    checkMatches("a(?<=\\Ka)", "aab", ruby)((0, 1), (1, 2))
+    // The match does not advance, though it is not empty, where Ruby repeats the same match forever.
+    checkMatches("(?<=\\Ka)", "aab", ruby)((0, 1), (0, 1), (1, 2))
+    // The longest match of each search.
+    checkMatches("a|ab", "abab", PythonRegex(usage = Python.Usage.MatchLoop), "p")((0, 2), (2, 4))
+    // A longest match rejects the empty one, too.
+    checkMatches("a*?", "aa", PythonRegex(usage = Python.Usage.MatchLoop), "p")((0, 2), (2, 2))
+
+  test("Interpreter.run: the limit of a repeated search"):
+    // The searches share the steps.
+    val ir = ReDoS.parse("a*b|a", "", JavaScript(JavaScript.Usage.MatchLoop))
+    val program = ProgramBuilder.build(ir, false)
+    val input = ir.mode.decode("a" * 100)
+    for usesAcceleration <- Seq(false, true) do
+      val opts = options(program, usesAcceleration)
+      val result = Interpreter.run(program, input, opts.copy(limit = 1000))
+      assertEquals(result.status, Status.Limit)
+      assertEquals(result.captures, None)
+      assert(clue(result.matches.size) > 1 && result.matches.size < 100)
+      assert(clue(Interpreter.run(program, input, opts).steps) > 5000)
+
   test("Interpreter.run: python-regex's case-insensitive back-references"):
     val pr = PythonRegex()
     accepts("\\A(I)\\1\\z", pr, "I\u0131", "i")
@@ -1049,52 +1115,52 @@ class InterpreterSuite extends munit.FunSuite:
 
   test("Interpreter.run: look-behinds"):
     // .NET and JavaScript match a look-behind backward, and the others forward from the starts before the position.
-    check("(?<=(a|aa))b", "aab", JavaScript, DotNet)(Seq(g(2, 3), g(1, 2)))
-    check("(?<=(a|aa))b", "aab", Java(), PCRE, Perl())(Seq(g(2, 3), g(0, 2)))
-    check("(?<=(a)|(aa))b", "aab", JavaScript, DotNet, PCRE, Ruby())(Seq(g(2, 3), g(1, 2)))
+    check("(?<=(a|aa))b", "aab", JavaScript(), DotNet())(Seq(g(2, 3), g(1, 2)))
+    check("(?<=(a|aa))b", "aab", Java(), PCRE(), Perl())(Seq(g(2, 3), g(0, 2)))
+    check("(?<=(a)|(aa))b", "aab", JavaScript(), DotNet(), PCRE(), Ruby())(Seq(g(2, 3), g(1, 2)))
     check("(?<=(a)|(aa))b", "aab", Java(), Perl())(Seq(g(2, 3), unset, g(0, 2)))
-    check("(?<=(aa)|(a))b", "aab", JavaScript, DotNet, Java(), PCRE, Perl(), Ruby())(Seq(g(2, 3), g(0, 2)))
-    check("(?<=(a{2})|(a))b", "aaab", JavaScript, DotNet, Java(), PCRE, Perl(), Ruby())(Seq(g(3, 4), g(1, 3)))
-    check("(?<=(a{1,3}?))b", "aaab", Java(), PCRE, Perl())(Seq(g(3, 4), g(0, 3)))
-    check("(?<=(b)c|(a)bc)d", "abcd", PCRE, Ruby())(Seq(g(3, 4), g(1, 2)))
+    check("(?<=(aa)|(a))b", "aab", JavaScript(), DotNet(), Java(), PCRE(), Perl(), Ruby())(Seq(g(2, 3), g(0, 2)))
+    check("(?<=(a{2})|(a))b", "aaab", JavaScript(), DotNet(), Java(), PCRE(), Perl(), Ruby())(Seq(g(3, 4), g(1, 3)))
+    check("(?<=(a{1,3}?))b", "aaab", Java(), PCRE(), Perl())(Seq(g(3, 4), g(0, 3)))
+    check("(?<=(b)c|(a)bc)d", "abcd", PCRE(), Ruby())(Seq(g(3, 4), g(1, 2)))
     check("(?<=(b)c|(a)bc)d", "abcd", Java(), Perl())(Seq(g(3, 4), unset, g(0, 1)))
-    check("(?<=(a)bc|(b)c)d", "abcd", Java(), PCRE, Perl(), Ruby())(Seq(g(3, 4), g(0, 1)))
-    check("(?<=(a)\\1)b", "aab", JavaScript)(Seq(g(2, 3), g(1, 2)))
-    check("(?<=(a)\\1)b", "aab", PCRE)(Seq(g(2, 3), g(0, 1)))
-    check("(?<=(a)\\1)b", "aab", DotNet)(NoMatch)
+    check("(?<=(a)bc|(b)c)d", "abcd", Java(), PCRE(), Perl(), Ruby())(Seq(g(3, 4), g(0, 1)))
+    check("(?<=(a)\\1)b", "aab", JavaScript())(Seq(g(2, 3), g(1, 2)))
+    check("(?<=(a)\\1)b", "aab", PCRE())(Seq(g(2, 3), g(0, 1)))
+    check("(?<=(a)\\1)b", "aab", DotNet())(NoMatch)
     // The match must end at the position.
-    check("(?<=ab?+)b", "ab", Java(), PCRE, Perl())(NoMatch)
-    check("(?<=(?<=(a))(b))c", "abc", Java(), PCRE, Perl(), Python(), Ruby())(Seq(g(2, 3), g(0, 1), g(1, 2)))
-    check("(?(?<=(a|aa))b|x)", "aab", PCRE, Perl())(Seq(g(2, 3), g(0, 2)))
-    check("(?(?<=(a|aa))b|x)", "aab", DotNet)(Seq(g(2, 3)))
-    check("(a)?(?<=(?(1)a{4}))x", "aaaax", PCRE)(Seq(g(3, 5), g(3, 4)))
+    check("(?<=ab?+)b", "ab", Java(), PCRE(), Perl())(NoMatch)
+    check("(?<=(?<=(a))(b))c", "abc", Java(), PCRE(), Perl(), Python(), Ruby())(Seq(g(2, 3), g(0, 1), g(1, 2)))
+    check("(?(?<=(a|aa))b|x)", "aab", PCRE(), Perl())(Seq(g(2, 3), g(0, 2)))
+    check("(?(?<=(a|aa))b|x)", "aab", DotNet())(Seq(g(2, 3)))
+    check("(a)?(?<=(?(1)a{4}))x", "aaaax", PCRE())(Seq(g(3, 5), g(3, 4)))
     // PCRE steps back by the length of the `yes` branch even if the condition is false, and checks where an alternative
     // ends only if it has several starts.
-    check("(a)?(?<=(?(1)a{4}))x", "ccccx", PCRE)(Seq(g(4, 5)))
-    check("(a)?(?<=(?(1)a{4}))x", "x", PCRE)(NoMatch)
-    check("(a)?(?<!(?(1)a{4}))x", "ccccx", PCRE)(NoMatch)
-    check("(a)?(?<!(?(1)a{4}))x", "x", PCRE)(Seq(g(0, 1)))
-    check("(a)?(?<*(?(1)a{4}))x", "ccccx", PCRE)(Seq(g(4, 5)))
-    check("(a)?(?<=(?(1)a{4})c)x", "cddddx", PCRE)(Seq(g(5, 6)))
-    check("(a)?(?<=(?(1)a{4})|b)x", "ccccx", PCRE)(Seq(g(4, 5)))
-    check("(a)?(?<=(?(1)a{4})|b{1,2})x", "ccccx", PCRE)(NoMatch)
-    check("(a)?(?<=(?(1)a{4})|b{4,5})x", "ccccx", PCRE)(Seq(g(4, 5)))
-    check("(a)?(?(?<=(?(1)a{4}))x|y)", "ccccx", PCRE)(Seq(g(4, 5)))
+    check("(a)?(?<=(?(1)a{4}))x", "ccccx", PCRE())(Seq(g(4, 5)))
+    check("(a)?(?<=(?(1)a{4}))x", "x", PCRE())(NoMatch)
+    check("(a)?(?<!(?(1)a{4}))x", "ccccx", PCRE())(NoMatch)
+    check("(a)?(?<!(?(1)a{4}))x", "x", PCRE())(Seq(g(0, 1)))
+    check("(a)?(?<*(?(1)a{4}))x", "ccccx", PCRE())(Seq(g(4, 5)))
+    check("(a)?(?<=(?(1)a{4})c)x", "cddddx", PCRE())(Seq(g(5, 6)))
+    check("(a)?(?<=(?(1)a{4})|b)x", "ccccx", PCRE())(Seq(g(4, 5)))
+    check("(a)?(?<=(?(1)a{4})|b{1,2})x", "ccccx", PCRE())(NoMatch)
+    check("(a)?(?<=(?(1)a{4})|b{4,5})x", "ccccx", PCRE())(Seq(g(4, 5)))
+    check("(a)?(?(?<=(?(1)a{4}))x|y)", "ccccx", PCRE())(Seq(g(4, 5)))
     // The alternatives share the minimum length if a length varies.
-    check("(a)?(?<=(?(1)a{4})c|b{1,2})x", "cx", PCRE)(Seq(g(1, 2)))
-    check("(?<=(?:a(*ACCEPT))bc|d{1,2})x", "ax", PCRE)(Seq(g(1, 2)))
-    check("(z)?((?(1)a{2}))(?<=\\2)x", "ccx", PCRE)(Seq(g(2, 3), unset, g(2, 2)))
-    check("(?<=(?:a(*THEN)x|ab))c", "abc", PCRE)(Seq(g(2, 3)))
+    check("(a)?(?<=(?(1)a{4})c|b{1,2})x", "cx", PCRE())(Seq(g(1, 2)))
+    check("(?<=(?:a(*ACCEPT))bc|d{1,2})x", "ax", PCRE())(Seq(g(1, 2)))
+    check("(z)?((?(1)a{2}))(?<=\\2)x", "ccx", PCRE())(Seq(g(2, 3), unset, g(2, 2)))
+    check("(?<=(?:a(*THEN)x|ab))c", "abc", PCRE())(Seq(g(2, 3)))
     // Perl's starts are of the lengths of the literals, so `ss` matching `ß` is too short there.
     check("(?iu)(?<=a(ss))x", "a\u00dfx", Perl())(NoMatch)
     check("(?iu)(?<=(ass))x", "assx", Perl())(Seq(g(3, 4), g(0, 3)))
     // `(*ACCEPT)` ends a look-behind anywhere, and PCRE's length of a branch ends at it.
-    check("(?<=(a)(*ACCEPT)b)c", "ac", PCRE, Perl())(Seq(g(1, 2), g(0, 1)))
-    check("(?<=(a)(*ACCEPT)b)x", "aax", PCRE)(Seq(g(2, 3), g(1, 2)))
+    check("(?<=(a)(*ACCEPT)b)c", "ac", PCRE(), Perl())(Seq(g(1, 2), g(0, 1)))
+    check("(?<=(a)(*ACCEPT)b)x", "aax", PCRE())(Seq(g(2, 3), g(1, 2)))
     check("(?<=(a)(*ACCEPT)b)x", "aax", Perl())(Seq(g(2, 3), g(0, 1)))
-    check("(?<=(a(*ACCEPT)b))x", "abx", PCRE)(NoMatch)
+    check("(?<=(a(*ACCEPT)b))x", "abx", PCRE())(NoMatch)
     check("(?<=(a(*ACCEPT)b))x", "abx", Perl())(Seq(g(2, 3), g(0, 1)))
-    check("(?<=(?:a(*ACCEPT))bc)x", "ax", PCRE)(NoMatch)
+    check("(?<=(?:a(*ACCEPT))bc)x", "ax", PCRE())(NoMatch)
     check("(?<=(?:a(*ACCEPT))bc)x", "ax", Perl())(Seq(g(1, 2)))
     // Java steps back by code points, and an unbounded look-behind tries all the starts before the position.
     check("(?<=(.))x", "\uD83D\uDE00x", Java())(Seq(g(1, 2), g(0, 1)))

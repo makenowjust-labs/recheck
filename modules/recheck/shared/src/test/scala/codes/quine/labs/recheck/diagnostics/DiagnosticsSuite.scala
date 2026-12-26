@@ -27,7 +27,7 @@ class DiagnosticsSuite extends munit.FunSuite:
         .Safe(
           "",
           "",
-          Dialect.JavaScript,
+          Dialect.JavaScript(),
           UnitMode.UTF16,
           AttackComplexity.Constant,
           Seq.empty,
@@ -35,7 +35,7 @@ class DiagnosticsSuite extends munit.FunSuite:
         )
         .toString,
       s"""|Input     : //
-          |Dialect   : javascript
+          |Dialect   : javascript (usage: match)
           |Status    : safe
           |Complexity: constant
           |Checker   : automaton""".stripMargin
@@ -45,7 +45,7 @@ class DiagnosticsSuite extends munit.FunSuite:
         .Vulnerable(
           "abbc",
           "",
-          Dialect.JavaScript,
+          Dialect.JavaScript(),
           UnitMode.UTF16,
           AttackComplexity.Exponential(false),
           AttackPattern(
@@ -60,7 +60,7 @@ class DiagnosticsSuite extends munit.FunSuite:
         )
         .toString,
       s"""|Input         : /abbc/
-          |Dialect       : javascript
+          |Dialect       : javascript (usage: match)
           |Status        : vulnerable
           |Complexity    : exponential
           |Attack string : 'a' + 'b'.repeat(2) + 'c'
@@ -131,7 +131,7 @@ class DiagnosticsSuite extends munit.FunSuite:
         .Unknown(
           "",
           "",
-          Dialect.JavaScript,
+          Dialect.JavaScript(),
           Some(UnitMode.UTF16),
           Diagnostics.ErrorKind.Timeout,
           Seq.empty,
@@ -139,7 +139,7 @@ class DiagnosticsSuite extends munit.FunSuite:
         )
         .toString,
       s"""|Input  : //
-          |Dialect: javascript
+          |Dialect: javascript (usage: match)
           |Status : unknown
           |Error  : timeout
           |Checker: automaton""".stripMargin
@@ -192,6 +192,8 @@ class DiagnosticsSuite extends munit.FunSuite:
     )
     for (dialect, shown) <- Seq(
         Dialect.Java(Dialect.Java.Usage.PrefixMatch) -> "java (usage: prefix-match)",
+        Dialect.DotNet(Dialect.DotNet.Usage.MatchLoop) -> "dotnet (usage: match-loop)",
+        Dialect.PCRE() -> "pcre (usage: match)",
         Dialect.ICU() -> "icu (usage: match)",
         Dialect.BoostRegex(Dialect.BoostRegex.Type.U32Regex) -> "boost-regex (type: u32regex, usage: match)"
       )
@@ -233,7 +235,7 @@ class DiagnosticsSuite extends munit.FunSuite:
         .Safe(
           "(a|aa)+",
           "",
-          Dialect.JavaScript,
+          Dialect.JavaScript(),
           UnitMode.UTF16,
           AttackComplexity.Safe(true),
           Seq(refutedAttack),
@@ -242,7 +244,7 @@ class DiagnosticsSuite extends munit.FunSuite:
         )
         .toString,
       s"""|Input     : /(a|aa)+/
-          |Dialect   : javascript
+          |Dialect   : javascript (usage: match)
           |Status    : safe
           |Complexity: safe (fuzz)
           |Checker   : fuzz
@@ -261,7 +263,7 @@ class DiagnosticsSuite extends munit.FunSuite:
         .Unknown(
           "a+",
           "",
-          Dialect.JavaScript,
+          Dialect.JavaScript(),
           Some(UnitMode.UTF16),
           Diagnostics.ErrorKind.Timeout,
           Seq.empty,
@@ -270,7 +272,7 @@ class DiagnosticsSuite extends munit.FunSuite:
         )
         .toString,
       s"""|Input  : /a+/
-          |Dialect: javascript
+          |Dialect: javascript (usage: match)
           |Status : unknown
           |Error  : timeout
           |Checker: fuzz
@@ -281,7 +283,7 @@ class DiagnosticsSuite extends munit.FunSuite:
 
   test("Diagnostics.Unknown: refuted attacks require the unit mode"):
     intercept[IllegalArgumentException]:
-      Diagnostics.Unknown("", "", Dialect.JavaScript, None, Diagnostics.ErrorKind.Timeout, Seq(refutedAttack), None)
+      Diagnostics.Unknown("", "", Dialect.JavaScript(), None, Diagnostics.ErrorKind.Timeout, Seq(refutedAttack), None)
 
   test("Diagnostics.Checker#toString"):
     assertEquals(Seq(Diagnostics.Checker.Automaton, Diagnostics.Checker.Fuzz).map(_.toString), Seq("automaton", "fuzz"))

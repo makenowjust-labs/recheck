@@ -84,8 +84,8 @@ class AttackPatternStyleSuite extends munit.FunSuite:
     assertEquals(Perl.literal(bytes), "\"'\\x80\\xFF\"")
 
   test("AttackPatternStyle.of"):
-    assertEquals(of(Dialect.JavaScript, UnitMode.UTF16), JavaScript(unicode = false))
-    assertEquals(of(Dialect.JavaScript, UnitMode.UTF16CodePoint), JavaScript(unicode = true))
+    assertEquals(of(Dialect.JavaScript(), UnitMode.UTF16), JavaScript(unicode = false))
+    assertEquals(of(Dialect.JavaScript(), UnitMode.UTF16CodePoint), JavaScript(unicode = true))
     assertEquals(of(Dialect.Python(), UnitMode.CodePoint), Python(bytes = false))
     assertEquals(of(Dialect.Python(), UnitMode.Byte), Python(bytes = true))
     assertEquals(of(Dialect.PythonRegex(), UnitMode.CodePoint), Python(bytes = false))
@@ -95,7 +95,7 @@ class AttackPatternStyleSuite extends munit.FunSuite:
     assertEquals(of(Dialect.ICU(), UnitMode.UTF16CodePoint), Java)
     assertEquals(of(Dialect.BoostRegex(), UnitMode.Byte), Python(bytes = true))
     assertEquals(of(Dialect.BoostRegex(Dialect.BoostRegex.Type.U32Regex), UnitMode.ScalarValue), Python(bytes = false))
-    assertEquals(of(Dialect.DotNet, UnitMode.UTF16), CSharp)
+    assertEquals(of(Dialect.DotNet(), UnitMode.UTF16), CSharp)
     assertEquals(of(Dialect.Perl(), UnitMode.Byte), Perl)
-    assertEquals(of(Dialect.PCRE, UnitMode.ScalarValue), PHP(bytes = false))
-    assertEquals(of(Dialect.PCRE, UnitMode.Byte), PHP(bytes = true))
+    assertEquals(of(Dialect.PCRE(), UnitMode.ScalarValue), PHP(bytes = false))
+    assertEquals(of(Dialect.PCRE(), UnitMode.Byte), PHP(bytes = true))

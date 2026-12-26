@@ -52,13 +52,13 @@ class AttackerSuite extends munit.FunSuite with RuntimeAttackerHelper:
   val witness: Witness[UChar] = Witness(Seq((Seq.empty, Seq('a'))), Seq('!'))
 
   test("Attacker#triesExponential"):
-    val ir = ReDoS.parse("^a*$", "", Dialect.JavaScript)
+    val ir = ReDoS.parse("^a*$", "", Dialect.JavaScript())
     assert(attackerOf(ir).triesExponential)
     assert(attackerOf(ir, Some(Seq(Complexity.Exponential(witness)))).triesExponential)
     assert(!attackerOf(ir, Some(Seq(Complexity.Polynomial(2, witness)))).triesExponential)
 
   test("Attacker#maxTriedDegree"):
-    val ir = ReDoS.parse("^a*$", "", Dialect.JavaScript)
+    val ir = ReDoS.parse("^a*$", "", Dialect.JavaScript())
     def maxTriedDegree(upperBound: Option[Seq[Complexity.Vulnerable[UChar]]]): Int =
       attackerOf(ir, upperBound).maxTriedDegree
 
@@ -81,7 +81,7 @@ class AttackerSuite extends munit.FunSuite with RuntimeAttackerHelper:
 
   test("Attacker.boundedWidthOf"):
     def boundedWidthOf(source: String, flags: String = ""): Int =
-      Attacker.boundedWidthOf(ReDoS.parse(source, flags, Dialect.JavaScript).node)
+      Attacker.boundedWidthOf(ReDoS.parse(source, flags, Dialect.JavaScript()).node)
     assertEquals(boundedWidthOf("abc"), 3)
     assertEquals(boundedWidthOf("ab|cde"), 3)
     // A repetition without the largest count iterates the least times, or once.
@@ -93,7 +93,7 @@ class AttackerSuite extends munit.FunSuite with RuntimeAttackerHelper:
 
   test("Attacker#stepsOn"):
     import Parameters.*
-    val attacker = attackerOf(ReDoS.parse("^b*b*$", "", Dialect.JavaScript))
+    val attacker = attackerOf(ReDoS.parse("^b*b*$", "", Dialect.JavaScript()))
     def stepsOn(str: FString, limit: Int): Option[Long] =
       attacker.stepsOn(str, 3, attacker.fuzz.usesAcceleration(DefaultAccelerationMode), limit, DefaultIncubationTimeout)
 
@@ -106,7 +106,7 @@ class AttackerSuite extends munit.FunSuite with RuntimeAttackerHelper:
 
   test("Attacker#measure"):
     import Parameters.*
-    val ir = ReDoS.parse("^(?:a*$|b*b*$|(?:c|c)*$|(?:dd)*(?:dd)*$)", "", Dialect.JavaScript)
+    val ir = ReDoS.parse("^(?:a*$|b*b*$|(?:c|c)*$|(?:dd)*(?:dd)*$)", "", Dialect.JavaScript())
     val attacker = attackerOf(ir)
     def measureBy(attacker: Attacker, c: Char, limit: Int, to: Int): Option[Measurement] =
       val memoizes = attacker.fuzz.usesAcceleration(DefaultAccelerationMode)
@@ -124,7 +124,7 @@ class AttackerSuite extends munit.FunSuite with RuntimeAttackerHelper:
     // The steps are a polynomial on every second count when a loop reads the repeated part twice.
     assertEquals(measure('d').map(_.growth).collect { case p: Growth.Polynomial => (p.degree, p.stride) }, Some((2, 2)))
     // A polynomial of a degree above `maxDegree` plus `maxExtraDegree` is taken for the exponential growth.
-    val quintic = ReDoS.parse("^a*a*a*a*a*$", "", Dialect.JavaScript)
+    val quintic = ReDoS.parse("^a*a*a*a*a*$", "", Dialect.JavaScript())
     def degreeWith(maxExtraDegree: Int): Option[Int] =
       val attacker = attackerOf(quintic, maxExtraDegree = maxExtraDegree)
       measureBy(attacker, 'a', DefaultIncubationLimit, Int.MaxValue).map(degreeOf)
@@ -134,12 +134,12 @@ class AttackerSuite extends munit.FunSuite with RuntimeAttackerHelper:
     assertEquals(measure('b', to = 4), None)
 
   test("Attacker#measureBelow"):
-    val attacker = attackerOf(ReDoS.parse("^b*b*$", "", Dialect.JavaScript))
+    val attacker = attackerOf(ReDoS.parse("^b*b*$", "", Dialect.JavaScript()))
     assertEquals(attacker.measureBelow(repeatOf('b', 100)).map(m => (degreeOf(m), m.first, m.last)), Some((2, 91, 95)))
 
   test("Attacker#confirm"):
     def confirm(source: String, str: FString): Option[Int] =
-      val attacker = attackerOf(ReDoS.parse(source, "", Dialect.JavaScript))
+      val attacker = attackerOf(ReDoS.parse(source, "", Dialect.JavaScript()))
       attacker.measureFirst(str, Parameters.DefaultIncubationLimit).flatMap(attacker.confirm(str, _)).map(degreeOf)
 
     assertEquals(confirm("^b*b*$", repeatOf('b', 1)), Some(2))
@@ -155,7 +155,7 @@ class AttackerSuite extends munit.FunSuite with RuntimeAttackerHelper:
     assertEquals(confirm("(?:\\d+;){12}", copies), None)
     assertEquals(confirm("^(?:\\d+;)*(?:\\d+;)*$", FString(1, copies.seq :+ FString.Wrap('!'))), Some(2))
     // A string without repetitions is confirmed if its run stops.
-    val exponential = attackerOf(ReDoS.parse("^(?:c|c)*$", "", Dialect.JavaScript))
+    val exponential = attackerOf(ReDoS.parse("^(?:c|c)*$", "", Dialect.JavaScript()))
     val measurement = Measurement(Growth.Exponential, 1, 0, true)
     assertEquals(
       exponential.confirm(FString(UString.from(Seq.fill(40)('c'.toInt) :+ '!'.toInt)), measurement),
@@ -164,7 +164,7 @@ class AttackerSuite extends munit.FunSuite with RuntimeAttackerHelper:
     assertEquals(exponential.confirm(FString(UString('c', '!')), measurement), None)
 
   test("Attacker#attackCount"):
-    val attacker = attackerOf(ReDoS.parse("^b*b*$", "", Dialect.JavaScript))
+    val attacker = attackerOf(ReDoS.parse("^b*b*$", "", Dialect.JavaScript()))
     val square = Growth.Polynomial(1, 1, Vector(1, 3, 2))
     // The least count of `n * n` steps reaching the limit.
     assertEquals(attacker.attackCount(repeatOf('b', 1), square), Some(38730))
@@ -181,7 +181,7 @@ class AttackerSuite extends munit.FunSuite with RuntimeAttackerHelper:
     strs.flatMap(attacker.candidateOf(_, false))
 
   test("Attacker#candidateOf"):
-    val attacker = attackerOf(ReDoS.parse("^(?:b*b*$|(?:c|c)*$)", "", Dialect.JavaScript))
+    val attacker = attackerOf(ReDoS.parse("^(?:b*b*$|(?:c|c)*$)", "", Dialect.JavaScript()))
     assertEquals(candidatesOf(attacker, repeatOf('b', 1)).map(c => degreeOf(c.measurement)), Seq(2))
     // A string whose steps grow linearly is not a candidate.
     assertEquals(candidatesOf(attacker, FString(1000, IndexedSeq(FString.Repeat(0, 1), FString.Wrap('x')))), Seq.empty)
@@ -191,14 +191,14 @@ class AttackerSuite extends munit.FunSuite with RuntimeAttackerHelper:
     assertEquals(attacker.candidateOf(constant, true).map(c => degreeOf(c.measurement)), Some(-1))
 
   test("Attacker#attack: the steepest candidate first"):
-    val ir = ReDoS.parse("^(?:b*b*$|(?:c|c)*$)", "", Dialect.JavaScript)
+    val ir = ReDoS.parse("^(?:b*b*$|(?:c|c)*$)", "", Dialect.JavaScript())
     val attacker = attackerOf(ir)
     val results = attacker.attack(candidatesOf(attacker, repeatOf('b', 1), repeatOf('c', 1)).iterator)
     assertEquals(results.next().complexity, AttackComplexity.Exponential(true))
     assertEquals(results.next().complexity, AttackComplexity.Polynomial(2, true))
 
   test("Attacker#additionsOf"):
-    val attacker = attackerOf(ReDoS.parse("^a*b$", "", Dialect.JavaScript))
+    val attacker = attackerOf(ReDoS.parse("^a*b$", "", Dialect.JavaScript()))
     val seq = IndexedSeq(FString.Repeat(0, 1), FString.Wrap('a'))
     val additions = attacker.additionsOf(FString(5, seq))
     // A character and its repetition are added at the start and at the end of the repetition.
@@ -208,7 +208,7 @@ class AttackerSuite extends munit.FunSuite with RuntimeAttackerHelper:
     assertEquals(additions.size, 2 * 2 * attacker.fuzz.alphabet.pairs.size)
 
   test("Attacker#boost"):
-    val attacker = attackerOf(ReDoS.parse("\\s*<(\\w+)(?:[^>]+)?>", "", Dialect.JavaScript))
+    val attacker = attackerOf(ReDoS.parse("\\s*<(\\w+)(?:[^>]+)?>", "", Dialect.JavaScript()))
     // The steps of `<{n}0{n}` grow quadratically, where only the last `<` goes on to `\w+`.
     val seq = IndexedSeq(FString.Repeat(0, 1), FString.Wrap('<'), FString.Repeat(0, 1), FString.Wrap('0'))
     val candidate = candidatesOf(attacker, FString(1, seq)).head
@@ -225,14 +225,14 @@ class AttackerSuite extends munit.FunSuite with RuntimeAttackerHelper:
 
   test("Attacker#attack: the degree is exact"):
     // The steps of the lower degrees are many, which a slope of the steps takes for the cubic growth.
-    val ir = ReDoS.parse("^(?:a|b)*[ab]*[ab]*[ab]*$", "", Dialect.JavaScript)
+    val ir = ReDoS.parse("^(?:a|b)*[ab]*[ab]*[ab]*$", "", Dialect.JavaScript())
     val attacker = attackerOf(ir)
     val results = attacker.attack(candidatesOf(attacker, repeatOf('a', 1)).iterator)
     assertEquals(results.next().complexity, AttackComplexity.Polynomial(4, true))
 
   test("Attacker#attack: the fingerprints of failed attacks"):
     // The steps grow quadratically up to 100 characters, and the match succeeds on longer strings (#1310).
-    val ir = ReDoS.parse("[a-z0-9]{100,}", "", Dialect.JavaScript)
+    val ir = ReDoS.parse("[a-z0-9]{100,}", "", Dialect.JavaScript())
     val attacker = attackerOf(ir)
     val str = FString(30, IndexedSeq(FString.Repeat(0, 1), FString.Wrap('a')))
     val same = FString(15, IndexedSeq(FString.Repeat(0, 1), FString.Wrap('a'), FString.Repeat(0, 1), FString.Wrap('a')))
@@ -245,7 +245,7 @@ class AttackerSuite extends munit.FunSuite with RuntimeAttackerHelper:
 
   test("Attacker#hotspotOf"):
     val source = "^x*(?:a|a)*b*b*$"
-    val attacker = attackerOf(ReDoS.parse(source, "", Dialect.JavaScript))
+    val attacker = attackerOf(ReDoS.parse(source, "", Dialect.JavaScript()))
     val str = FString(1, IndexedSeq(FString.Wrap('x'), FString.Repeat(0, 1), FString.Wrap('b'), FString.Wrap('!')))
     val measurement = attacker.measureFirst(str, Parameters.DefaultIncubationLimit).get
     // Both of `b*` read the repeated `b`, the more the more it repeats, and `x*` reads `x` once.
@@ -259,7 +259,7 @@ class AttackerSuite extends munit.FunSuite with RuntimeAttackerHelper:
   test("Attacker#hotspotOf: the parts through which the degree of the heat rises are warm"):
     import Hotspot.{Cold, Hot, Spot, Warm}
     def hotspot(source: String, str: FString): Hotspot =
-      val attacker = attackerOf(ReDoS.parse(source, "", Dialect.JavaScript))
+      val attacker = attackerOf(ReDoS.parse(source, "", Dialect.JavaScript()))
       attacker.hotspotOf(str, attacker.measureFirst(str, Parameters.DefaultIncubationLimit).get)
     def wrap(s: String): IndexedSeq[FString.FChar] = s.map(c => FString.Wrap(c.toInt))
 
@@ -292,7 +292,7 @@ class AttackerSuite extends munit.FunSuite with RuntimeAttackerHelper:
 
   test("Attacker#hotspotOf: the other parts that the runs read are cold"):
     val source = "^(?:xy|x\\s*\\s*$)"
-    val attacker = attackerOf(ReDoS.parse(source, "", Dialect.JavaScript))
+    val attacker = attackerOf(ReDoS.parse(source, "", Dialect.JavaScript()))
     val str = FString(1, IndexedSeq(FString.Wrap('x'), FString.Repeat(0, 1), FString.Wrap(' '), FString.Wrap('!')))
     val measurement = attacker.measureFirst(str, Parameters.DefaultIncubationLimit).get
     // The first `x` is read too, though the matching does not go on from it to the hot `\s*`, and `y` is not read.
@@ -309,7 +309,7 @@ class AttackerSuite extends munit.FunSuite with RuntimeAttackerHelper:
     )
 
   test("Attacker#hotspotOf: a string without repetitions"):
-    val attacker = attackerOf(ReDoS.parse("^x(?:c|c)*$", "", Dialect.JavaScript))
+    val attacker = attackerOf(ReDoS.parse("^x(?:c|c)*$", "", Dialect.JavaScript()))
     val str = FString(UString.from('x'.toInt +: Seq.fill(12)('c'.toInt) :+ '!'.toInt))
     // Both of `c` read the characters more times than the string has, and `x` reads one once.
     assertEquals(
@@ -318,7 +318,7 @@ class AttackerSuite extends munit.FunSuite with RuntimeAttackerHelper:
     )
 
   test("Attacker#hotspotOf: the parts read after many steps"):
-    val attacker = attackerOf(ReDoS.parse("^(?:(?:a|a)*!|a*a*!)", "", Dialect.JavaScript))
+    val attacker = attackerOf(ReDoS.parse("^(?:(?:a|a)*!|a*a*!)", "", Dialect.JavaScript()))
     val str = FString(1, IndexedSeq(FString.Repeat(0, 1), FString.Wrap('a')))
     // The second alternative is read after the `2^n` ways of the first one, which the runs memoize.
     assertEquals(

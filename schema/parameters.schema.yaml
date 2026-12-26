@@ -199,15 +199,25 @@ properties:
         title: "JavaScript"
         properties:
           name: { const: "javascript" }
+          usage:
+            title: "Usage"
+            enum: ["match", "match-loop"]
+            default: "match"
+            x-scala-type: "Dialect.JavaScript.Usage"
+            x-typescript-type: "JavaScriptUsage"
+            x-cli: "usage"
+            x-cli-help: "How the program uses the pattern."
+            x-since: "5.0.0-beta.3"
         required: ["name"]
         additionalProperties: false
+        x-scala-type: "Dialect.JavaScript"
       - type: object
         title: "Java"
         properties:
           name: { const: "java" }
           usage:
             title: "Usage"
-            enum: ["match", "prefix-match", "full-match"]
+            enum: ["match", "prefix-match", "full-match", "match-loop", "prefix-match-loop"]
             default: "match"
             x-scala-type: "Dialect.Java.Usage"
             x-typescript-type: "JavaUsage"
@@ -221,14 +231,34 @@ properties:
         title: ".NET"
         properties:
           name: { const: "dotnet" }
+          usage:
+            title: "Usage"
+            enum: ["match", "match-loop"]
+            default: "match"
+            x-scala-type: "Dialect.DotNet.Usage"
+            x-typescript-type: "DotNetUsage"
+            x-cli: "usage"
+            x-cli-help: "How the program uses the pattern."
+            x-since: "5.0.0-beta.3"
         required: ["name"]
         additionalProperties: false
+        x-scala-type: "Dialect.DotNet"
       - type: object
         title: "PCRE"
         properties:
           name: { const: "pcre" }
+          usage:
+            title: "Usage"
+            enum: ["match", "match-loop"]
+            default: "match"
+            x-scala-type: "Dialect.PCRE.Usage"
+            x-typescript-type: "PCREUsage"
+            x-cli: "usage"
+            x-cli-help: "How the program uses the pattern."
+            x-since: "5.0.0-beta.3"
         required: ["name"]
         additionalProperties: false
+        x-scala-type: "Dialect.PCRE"
       - type: object
         title: "Python"
         properties:
@@ -241,7 +271,7 @@ properties:
             x-cli-help: "The string type."
           usage:
             title: "Usage"
-            enum: ["match", "prefix-match", "full-match"]
+            enum: ["match", "prefix-match", "full-match", "match-loop", "prefix-match-loop"]
             default: "match"
             x-scala-type: "Dialect.Python.Usage"
             x-typescript-type: "PythonUsage"
@@ -263,7 +293,7 @@ properties:
             x-cli-help: "The string type."
           usage:
             title: "Usage"
-            enum: ["match", "prefix-match", "full-match"]
+            enum: ["match", "prefix-match", "full-match", "match-loop", "prefix-match-loop"]
             default: "match"
             x-scala-type: "Dialect.Python.Usage"
             x-typescript-type: "PythonUsage"
@@ -286,7 +316,7 @@ properties:
             x-cli-help: "The encoding."
           usage:
             title: "Usage"
-            enum: ["match", "prefix-match"]
+            enum: ["match", "prefix-match", "match-loop", "prefix-match-loop"]
             default: "match"
             x-scala-type: "Dialect.Ruby.Usage"
             x-typescript-type: "RubyUsage"
@@ -321,7 +351,7 @@ properties:
           name: { const: "icu" }
           usage:
             title: "Usage"
-            enum: ["match", "prefix-match", "full-match"]
+            enum: ["match", "prefix-match", "full-match", "match-loop", "prefix-match-loop"]
             default: "match"
             x-scala-type: "Dialect.ICU.Usage"
             x-typescript-type: "ICUUsage"
@@ -344,7 +374,7 @@ properties:
             x-cli-help: "The character type."
           usage:
             title: "Usage"
-            enum: ["match", "prefix-match", "full-match"]
+            enum: ["match", "prefix-match", "full-match", "match-loop", "prefix-match-loop"]
             default: "match"
             x-scala-type: "Dialect.BoostRegex.Usage"
             x-typescript-type: "BoostRegexUsage"
@@ -358,7 +388,7 @@ properties:
     default: "javascript"
     x-scala-type: "Dialect"
     x-typescript-type: "DialectParameter"
-    x-scala-default: "Dialect.JavaScript"
+    x-scala-default: "Dialect.JavaScript()"
     x-cli: "dialect"
     x-exclude: ["eslint-plugin"]
     x-since: "5.0.0"

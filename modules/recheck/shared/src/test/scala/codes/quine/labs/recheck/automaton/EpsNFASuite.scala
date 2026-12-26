@@ -224,6 +224,32 @@ class EpsNFASuite extends munit.FunSuite:
          |}""".stripMargin
     )
 
+    // A repeated search.
+    val repeated = EpsNFA(
+      buildAlphabet(Seq(CharSet.single('a'))),
+      immutable.SortedSet(0, 1, 2, 3),
+      0,
+      Map(0 -> SearchBegin(Set(1, 0), 1), 1 -> MatchBegin(2, 2), 2 -> AssertSearchBegin(0, 3))
+    )
+    assertEquals(
+      repeated.toGraphviz,
+      """|digraph {
+         |  "" [shape=point];
+         |  "" -> "0";
+         |  "0" [shape=circle];
+         |  "0" -> "1" [label="SearchBegin(0, 1)"];
+         |  "1" [shape=circle];
+         |  "1" -> "2" [label="MatchBegin(2)"];
+         |  "2" [shape=circle];
+         |  "2" -> "3" [label="AssertSearchBegin(0)"];
+         |  "3" [shape=doublecircle];
+         |}""".stripMargin
+    )
+    assertEquals(
+      repeated.mapState(_ + 10).tau,
+      Map(10 -> SearchBegin(Set(1, 0), 11), 11 -> MatchBegin(2, 12), 12 -> AssertSearchBegin(0, 13))
+    )
+
   test("EpsNFA#mapState, EpsNFA#rename"):
     val a = Set((CharSet.single('a'), CharKind.Normal))
     val nfa = EpsNFA(
@@ -361,7 +387,7 @@ class EpsNFASuite extends munit.FunSuite:
     val inits = nfa3.toOrderedNFA(false, Int.MaxValue, Int.MaxValue).inits
     assertEquals(inits.map(_._1), Vector(CharKindState(CharKind.Boundary)))
     val lookBehind = EpsNFABuilder.build(
-      ReDoS.parse("(?<=a)b", "", Dialect.JavaScript),
+      ReDoS.parse("(?<=a)b", "", Dialect.JavaScript()),
       maxBackReferenceStrings = Parameters.DefaultMaxBackReferenceStrings,
       maxNFASize = Int.MaxValue
     )

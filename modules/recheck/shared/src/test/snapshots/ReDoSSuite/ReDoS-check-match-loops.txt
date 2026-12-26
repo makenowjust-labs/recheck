@@ -1,0 +1,111 @@
+Input     : /a*b|a/
+Dialect   : javascript (usage: match)
+Status    : safe
+Complexity: linear
+Checker   : automaton
+---
+Input         : /a*b|a/
+Dialect       : javascript (usage: match-loop)
+Status        : vulnerable
+Complexity    : 2nd degree polynomial
+Attack string : 'a'.repeat(54773) + 'a'
+Hotspot       : /<hot>a</>*b|<hot>a</>/
+Checker       : automaton
+---
+Input         : /a*b|a/
+Dialect       : dotnet (usage: match-loop)
+Status        : vulnerable
+Complexity    : 2nd degree polynomial
+Attack string : string.Concat(Enumerable.Repeat("a", 54773)) + "a"
+Hotspot       : /<hot>a</>*b|<hot>a</>/
+Checker       : automaton
+---
+Input         : /a*b|a/
+Dialect       : pcre (usage: match-loop)
+Status        : vulnerable
+Complexity    : 2nd degree polynomial
+Attack string : str_repeat('a', 54773) . 'a'
+Hotspot       : /<hot>a</>*b|<hot>a</>/
+Checker       : automaton
+---
+Input         : /a*b|a/
+Dialect       : java (usage: match-loop)
+Status        : vulnerable
+Complexity    : 2nd degree polynomial
+Attack string : "a".repeat(54773) + "a"
+Hotspot       : /<hot>a</>*b|<hot>a</>/
+Checker       : automaton
+---
+Input         : /a*b|a/
+Dialect       : python (type: str, usage: prefix-match-loop)
+Status        : vulnerable
+Complexity    : 2nd degree polynomial
+Attack string : 'a' * 54773
+Hotspot       : /<hot>a</>*b|<hot>a</>/
+Checker       : automaton
+---
+Input         : /a*b|a/
+Dialect       : ruby (encoding: UTF-8, usage: prefix-match-loop)
+Status        : vulnerable
+Complexity    : 2nd degree polynomial
+Attack string : "a" * 54773
+Hotspot       : /<hot>a</>*b|<hot>a</>/
+Checker       : automaton
+---
+Input         : /a*b|a/
+Dialect       : icu (usage: prefix-match-loop)
+Status        : vulnerable
+Complexity    : 2nd degree polynomial
+Attack string : "a".repeat(54773)
+Hotspot       : /<hot>a</>*b|<hot>a</>/
+Checker       : automaton
+---
+Input     : /a*b|a/
+Dialect   : perl (utf8: true, source: literal)
+Status    : safe
+Complexity: linear
+Checker   : automaton
+---
+Input         : /a*b|a/g
+Dialect       : perl (utf8: true, source: literal)
+Status        : vulnerable
+Complexity    : 2nd degree polynomial
+Attack string : "a" x 54773 . "a"
+Hotspot       : /<hot>a</>*b|<hot>a</>/g
+Checker       : automaton
+---
+Input         : /[^;=]*=[^;]*;/
+Dialect       : boost-regex (type: char, usage: match-loop)
+Status        : vulnerable
+Complexity    : 2nd degree polynomial
+Attack string : b';' + b'=' * 54773
+Hotspot       : /[^;=]*<warm>=</><hot>[^;]</>*;/
+Checker       : automaton
+---
+Input     : /[^;=]*=[^;]*;/
+Dialect   : boost-regex (type: char, usage: prefix-match-loop)
+Status    : safe
+Complexity: linear
+Checker   : automaton
+---
+Input         : /a*b|a/p
+Dialect       : python-regex (type: str, usage: match-loop)
+Status        : vulnerable
+Complexity    : 2nd degree polynomial (fuzz)
+Attack string : 'a' * 54773 + 'あ'
+Hotspot       : /<hot>a</>*b|<cold>a</>/p
+Checker       : fuzz
+
+Upper bound:
+- Complexity: 2nd degree polynomial
+  Hotspot   : /<hot>a</>*b|<cold>a</>/p
+---
+Input     : /a+/p
+Dialect   : python-regex (type: str, usage: match-loop)
+Status    : safe
+Complexity: safe (fuzz)
+Checker   : fuzz
+
+Upper bound:
+- Complexity: 2nd degree polynomial
+  Hotspot   : /<hot>a</>+/p

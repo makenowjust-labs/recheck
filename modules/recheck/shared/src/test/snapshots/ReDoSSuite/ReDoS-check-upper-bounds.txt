@@ -1,5 +1,5 @@
 Input     : /^([a-z]+)=\1$/
-Dialect   : javascript
+Dialect   : javascript (usage: match)
 Status    : safe
 Complexity: safe
 Checker   : fuzz
@@ -8,7 +8,7 @@ Upper bound:
 - Complexity: linear
 ---
 Input     : /^(['"])[^'"]*\1$/
-Dialect   : javascript
+Dialect   : javascript (usage: match)
 Status    : safe
 Complexity: safe
 Checker   : fuzz
@@ -17,7 +17,7 @@ Upper bound:
 - Complexity: linear
 ---
 Input     : /^a+/
-Dialect   : javascript
+Dialect   : javascript (usage: match)
 Status    : safe
 Complexity: safe
 Checker   : fuzz
@@ -26,7 +26,7 @@ Upper bound:
 - Complexity: linear
 ---
 Input     : /./
-Dialect   : javascript
+Dialect   : javascript (usage: match)
 Status    : safe
 Complexity: safe
 Checker   : fuzz
@@ -35,7 +35,7 @@ Upper bound:
 - Complexity: linear
 ---
 Input     : /^\w+@/
-Dialect   : javascript
+Dialect   : javascript (usage: match)
 Status    : safe
 Complexity: safe
 Checker   : fuzz
@@ -44,7 +44,7 @@ Upper bound:
 - Complexity: linear
 ---
 Input     : /^([a-z]+)=\1$/
-Dialect   : javascript
+Dialect   : javascript (usage: match)
 Status    : safe
 Complexity: safe
 Checker   : fuzz
@@ -53,13 +53,13 @@ Upper bound:
 - Complexity: linear
 ---
 Input  : /^([a-z]+)=\1$/
-Dialect: javascript
+Dialect: javascript (usage: match)
 Status : unknown
 Error  : unsupported (back-reference)
 Checker: automaton
 ---
 Input     : /^(a|aa)\1*$/
-Dialect   : javascript
+Dialect   : javascript (usage: match)
 Status    : safe
 Complexity: safe (fuzz)
 Checker   : fuzz
@@ -69,7 +69,7 @@ Upper bound:
   Hotspot   : /^(<hot>a</>|<hot>aa</>)\1*$/
 ---
 Input         : /^(?:-(\ba)\1|-aa)*$/
-Dialect       : javascript
+Dialect       : javascript (usage: match)
 Status        : vulnerable
 Complexity    : exponential (fuzz)
 Attack string : '-aa'.repeat(30) + 'a'

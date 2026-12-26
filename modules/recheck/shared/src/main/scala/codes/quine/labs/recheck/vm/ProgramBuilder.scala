@@ -163,6 +163,9 @@ private[vm] class ProgramBuilder(
   /** Whether the program has `leave` instructions. */
   private var hasLeave: Boolean = false
 
+  /** Whether the program has an assertion of the begin of a repeated search. */
+  private var hasSearchBegin: Boolean = false
+
   /** Whether a matching direction is backward or not. */
   private var back: Boolean = false
 
@@ -217,6 +220,7 @@ private[vm] class ProgramBuilder(
     inst match
       case Inst.Read(_: ReadKind.Ref, _) | _: Inst.RejectEmpty => hasRef = true
       case _: Inst.Verb                                        => hasVerb = true
+      case Inst.Assert(AssertKind.SearchBegin)                 => hasSearchBegin = true
       case _                                                   => // Nothing to do
 
     instsBuffer.append(inst)
@@ -261,8 +265,8 @@ private[vm] class ProgramBuilder(
       enterBlock(label)
       label
 
-  /** Returns a built program. */
-  def result(): Program =
+  /** Returns a built program, where `attempt` is the label of the matching at one start position. */
+  def result(attempt: Label): Program =
     for label <- labelsBuffer do
       val block = label.block
       block.terminator match
@@ -286,6 +290,9 @@ private[vm] class ProgramBuilder(
       hasVerb,
       hasLeave,
       pattern.longestMatch,
+      pattern.matchLoop,
+      hasSearchBegin,
+      attempt,
       capturesSize,
       counters.size,
       canaries.size,
@@ -301,9 +308,11 @@ private[vm] class ProgramBuilder(
     enterBlock(main)
 
     // Adds `.*` part if the pattern does not start with `^`.
+    var attempt = main
     if pattern.needsSigmaStarAtBegin then
       val loop = allocateLabel("loop")
       val cont = allocateLabel("cont")
+      attempt = cont
 
       // A longest-match search returns its match when backtracking reaches the next position.
       val needsBarrier = hasCut || pattern.longestMatch
@@ -324,7 +333,7 @@ private[vm] class ProgramBuilder(
       insts.foreach(emitInst)
       emitTerminator(terminator)
 
-    result()
+    result(attempt)
 
   /** Emits the end of a successful match, which rejects an empty match with `(*NOTEMPTY)`. */
   def emitOk(): Unit =
@@ -391,6 +400,7 @@ private[vm] class ProgramBuilder(
     case IRAssertKind.LineEnd(t)                       => AssertKind.LineEnd(t)
     case IRAssertKind.TextBegin                        => AssertKind.InputBegin
     case IRAssertKind.TextEnd                          => AssertKind.InputEnd
+    case IRAssertKind.SearchBegin                      => AssertKind.SearchBegin
     case IRAssertKind.ChompTextEnd(t)                  => AssertKind.ChompInputEnd(t)
     case IRAssertKind.NotBetweenCRLF                   => AssertKind.NotBetweenCRLF
 

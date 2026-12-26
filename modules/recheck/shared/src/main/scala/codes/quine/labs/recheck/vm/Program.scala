@@ -6,6 +6,7 @@ import codes.quine.labs.recheck.vm.Interpreter.CoverageItem
 import codes.quine.labs.recheck.vm.Interpreter.CoverageLocation
 import codes.quine.labs.recheck.vm.Program.Meta
 import codes.quine.labs.resyntax.ast.SourceLocation
+import codes.quine.labs.resyntax.ir.IRMatchLoop
 
 /** Program is a compiled RegExp pattern. */
 final case class Program(blocks: Vector[(Label, Block)], meta: Meta):
@@ -139,6 +140,12 @@ object Program:
       hasLeave: Boolean,
       /** Whether the search takes the longest match at a start position, after trying every path there. */
       longestMatch: Boolean,
+      /** How the search repeats from the end of the last match, or `None` for one search. */
+      matchLoop: Option[IRMatchLoop],
+      /** Whether the program has an assertion of the begin of a repeated search (`\G`). */
+      hasSearchBegin: Boolean,
+      /** The label of the matching at one start position, without trying the next ones. */
+      attempt: Label,
       capturesSize: Int,
       countersSize: Int,
       canariesSize: Int,
@@ -163,3 +170,8 @@ object Program:
       // The verbs skip backtracking points.
       // After a non-atomic look-around, the matching depends on its start, which a state does not have.
       !hasVerb && !hasLeave
+
+    /** Whether the failed states of a search fail in the next ones of a repeated search too. */
+    private[vm] def keepsMemoOnRepeat: Boolean =
+      // A longest-match search takes a state reaching the match as a failed one.
+      !longestMatch && !hasSearchBegin

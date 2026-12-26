@@ -24,7 +24,7 @@ class AutomatonCheckerSuite extends munit.FunSuite:
   def check(
       source: String,
       flags: String,
-      dialect: Dialect = Dialect.JavaScript,
+      dialect: Dialect = Dialect.JavaScript(),
       isUpperBound: Boolean = false
   ): Try[Complexity[CharSet]] =
     for
@@ -77,9 +77,9 @@ class AutomatonCheckerSuite extends munit.FunSuite:
     assertEquals(check("^a*$(?<=a*)", ""), Success(Linear))
     assertEquals(check("^(?:(?<=^|\\s)\\w+\\s*)*$", ""), Success(Linear))
     // .NET's `\Z` holds only before the final `\n`, so the look-behind is explored once though `\n` repeats.
-    assertEquals(check("\\A(?:[a\\n]|\\Z(?<=[a\\n]*))*x", "", Dialect.DotNet), Success(Linear))
-    assertEquals(check("^(?>(?:a|a)*)b", "", Dialect.PCRE), Success(Linear))
-    assertEquals(check("^(?>a*)a*b", "", Dialect.PCRE), Success(Linear))
+    assertEquals(check("\\A(?:[a\\n]|\\Z(?<=[a\\n]*))*x", "", Dialect.DotNet()), Success(Linear))
+    assertEquals(check("^(?>(?:a|a)*)b", "", Dialect.PCRE()), Success(Linear))
+    assertEquals(check("^(?>a*)a*b", "", Dialect.PCRE()), Success(Linear))
     // A back-reference just after a look-ahead of its capture is an atomic group.
     assertEquals(check("^(?=(a*))\\1a*b", ""), Success(Linear))
 
@@ -193,7 +193,7 @@ class AutomatonCheckerSuite extends munit.FunSuite:
     )
     // The search tries the atomic `a*` from each start, which backtracking does not enter again.
     assertEquals(
-      check("(?>a*)a*b", "", Dialect.PCRE),
+      check("(?>a*)a*b", "", Dialect.PCRE()),
       Success(
         Polynomial(
           2,
@@ -227,7 +227,7 @@ class AutomatonCheckerSuite extends munit.FunSuite:
   test("AutomatonChecker.check: complexities of look-behinds"):
     // The complexities of the inner expressions of the look-behinds merge into the others, from the worst.
     def degrees(source: String): Seq[Int] =
-      val ir = ReDoS.parse(source, "", Dialect.JavaScript)
+      val ir = ReDoS.parse(source, "", Dialect.JavaScript())
       val nfa = EpsNFABuilder
         .build(ir, Int.MaxValue, Parameters.DefaultMaxBackReferenceStrings)
         .toOrderedNFA(false, Int.MaxValue, Int.MaxValue)
@@ -303,14 +303,14 @@ class AutomatonCheckerSuite extends munit.FunSuite:
       Success(Exponential(Witness(Seq((Seq(a), Seq(a))), Seq.empty), Hotspot(Seq(Spot(7, 8, Hot), Spot(9, 10, Hot)))))
     )
     assertEquals(
-      check("^(?:(?>a)|a)*b", "", Dialect.PCRE),
+      check("^(?:(?>a)|a)*b", "", Dialect.PCRE()),
       Success(
         Exponential(Witness(Seq((Seq.empty, Seq(a))), Seq.empty), Hotspot(Seq(Spot(7, 8, Hot), Spot(10, 11, Hot))))
       )
     )
     // The group backtracks within itself until its first success, though not after it.
     assertEquals(
-      check("^(?>(?:a|a)*b)", "", Dialect.PCRE),
+      check("^(?>(?:a|a)*b)", "", Dialect.PCRE()),
       Success(
         Exponential(Witness(Seq((Seq.empty, Seq(a))), Seq.empty), Hotspot(Seq(Spot(7, 8, Hot), Spot(9, 10, Hot))))
       )
@@ -357,26 +357,88 @@ class AutomatonCheckerSuite extends munit.FunSuite:
     assertEquals(degrees("a*b?"), (1, 1))
     assertEquals(degrees("(?:a|b)*c?"), (1, 1))
 
+  test("AutomatonChecker.check: repeated search"):
+    /** Returns the degrees of a search, a loop of a search, and a loop of a prefix match. */
+    def degrees(source: String): (Int, Int, Int) =
+      import Dialect.Java.Usage.*
+      def degreeOf(usage: Dialect.Java.Usage): Int =
+        val exact = degree(check(source, "", Dialect.Java(usage)).get)
+        // The upper bound tries every position once, which bounds the loop from above.
+        assert(degree(check(source, "", Dialect.Java(usage), true).get) >= exact, s"$source in $usage")
+        exact
+
+      (degreeOf(Match), degreeOf(MatchLoop), degreeOf(PrefixMatchLoop))
+
+    assertEquals(degrees("a+"), (1, 1, 1))
+    // The search succeeds with `a` soon, but each of the next ones tries `a*b` again.
+    assertEquals(degrees("a*b|a"), (1, 2, 2))
+    assertEquals(degrees("a*a*b|a"), (2, 3, 3))
+    assertEquals(degrees("(?=a*b)|a"), (1, 2, 2))
+    // The search tries the next positions after a failure, but a prefix match does not.
+    assertEquals(degrees("a*b"), (2, 2, 1))
+    assertEquals(degrees("[^;=]*=[^;]*;"), (2, 2, 1))
+    // The loop does not backtrack into the last matches.
+    assertEquals(degrees("(?:a|a)*b?"), (1, 1, 1))
+    assertEquals(degrees("(?:a|a)*b|a"), (Int.MaxValue, Int.MaxValue, Int.MaxValue))
+    // `\A` fails in the next searches, and `\G` matches at each of their begins.
+    assertEquals(degrees("\\Aa*b|\\Aa"), (1, 1, 1))
+    assertEquals(degrees("\\Ga*b"), (1, 1, 1))
+    assertEquals(degrees("\\Ga*b|a"), (1, 2, 2))
+    // The empty match ends the loop of a prefix match.
+    assertEquals(degrees("a*b|"), (1, 2, 1))
+
+  test("AutomatonChecker.check: repeated search after an empty match"):
+    import Dialect.*
+    // Each dialect goes on after an empty match, where `a*b` is tried again.
+    val matchLoops = Seq(
+      JavaScript(JavaScript.Usage.MatchLoop) -> "",
+      Java(Java.Usage.MatchLoop) -> "",
+      DotNet(DotNet.Usage.MatchLoop) -> "",
+      PCRE(PCRE.Usage.MatchLoop) -> "",
+      Python(usage = Python.Usage.MatchLoop) -> "",
+      Perl() -> "g"
+    )
+    for (dialect, flags) <- matchLoops do
+      assertEquals(degree(check("a*b|", flags, dialect).get), 2, s"$dialect")
+      assertEquals(degree(check("|a*b", flags, dialect).get), if retries(dialect) then 2 else 1, s"$dialect")
+      assertEquals(degree(check("a*?", flags, dialect).get), 1, s"$dialect")
+      assertEquals(degree(check("(a)|b", flags, dialect).get), 1, s"$dialect")
+
+    // `\K` empties the match, after which PCRE tries to match at the same position again.
+    val pcre = PCRE(PCRE.Usage.MatchLoop)
+    assertEquals(degree(check("a\\K|b", "", pcre).get), 1)
+    assertEquals(degree(check("(?>a\\K|b)a*c|a", "", pcre).get), 2)
+    // The copy of the pattern rejecting an empty match has `\G` and `\K` too.
+    assertEquals(degree(check("(*NOTEMPTY)\\Ga*b|\\Ga\\K|a", "", pcre).get), 2)
+    // Ruby moves `\G` to the next character after an empty match, and Java does not.
+    assertEquals(degree(check("\\G(?:a*b|)", "", Ruby(usage = Ruby.Usage.MatchLoop)).get), 2)
+    assertEquals(degree(check("\\G(?:a*b|)", "", Java(Java.Usage.MatchLoop)).get), 1)
+
+  /** Checks whether the dialect searches for a match that is not empty from the position of an empty match. */
+  def retries(dialect: Dialect): Boolean = dialect match
+    case _: Dialect.PCRE | _: Dialect.Python | _: Dialect.Perl => true
+    case _                                                     => false
+
   test("AutomatonChecker.check: upper bound"):
     // The upper bound explores every path, even after the first success of a look-ahead or an atomic group.
     assert(clue(check("^(?=(?:a|a)*)c", "", isUpperBound = true)).get.isInstanceOf[Exponential[?]])
-    assert(clue(check("^(?>(?:a|a)*)b", "", Dialect.PCRE, isUpperBound = true)).get.isInstanceOf[Exponential[?]])
+    assert(clue(check("^(?>(?:a|a)*)b", "", Dialect.PCRE(), isUpperBound = true)).get.isInstanceOf[Exponential[?]])
     assertEquals(check("^(?:(?<=a)b|a)*$", "", isUpperBound = true), Success(Linear))
     // A back-reference is a choice of the group's body and the empty string.
     assertEquals(check("^([a-z]+)=\\1$", "", isUpperBound = true), Success(Linear))
     assert(clue(check("^(a+)\\1*$", "", isUpperBound = true)).get.isInstanceOf[Exponential[?]])
     // It bounds the exact complexity from above.
     for (source, dialect) <- Seq(
-        ("^(?:(?=a)a)*$", Dialect.JavaScript),
-        ("^a+(?!a*b)", Dialect.JavaScript),
-        ("^(?=(?:a|a)*$)", Dialect.JavaScript),
-        ("^(?:a|(?<=a)a)*$", Dialect.JavaScript),
-        ("c?a+(?<=ba*)$", Dialect.JavaScript),
-        ("^(?:a(?<=^a*))*$", Dialect.JavaScript),
-        ("^a*$(?<=a*)", Dialect.JavaScript),
-        ("a*$(?<=ba*)", Dialect.JavaScript),
-        ("(?>a*)a*b", Dialect.PCRE),
-        ("^(?:(?>a)|a)*b", Dialect.PCRE),
-        ("^(?(?=a)a*|b*)a*$", Dialect.PCRE)
+        ("^(?:(?=a)a)*$", Dialect.JavaScript()),
+        ("^a+(?!a*b)", Dialect.JavaScript()),
+        ("^(?=(?:a|a)*$)", Dialect.JavaScript()),
+        ("^(?:a|(?<=a)a)*$", Dialect.JavaScript()),
+        ("c?a+(?<=ba*)$", Dialect.JavaScript()),
+        ("^(?:a(?<=^a*))*$", Dialect.JavaScript()),
+        ("^a*$(?<=a*)", Dialect.JavaScript()),
+        ("a*$(?<=ba*)", Dialect.JavaScript()),
+        ("(?>a*)a*b", Dialect.PCRE()),
+        ("^(?:(?>a)|a)*b", Dialect.PCRE()),
+        ("^(?(?=a)a*|b*)a*$", Dialect.PCRE())
       )
     do assert(degree(check(source, "", dialect, true).get) >= degree(check(source, "", dialect).get), source)

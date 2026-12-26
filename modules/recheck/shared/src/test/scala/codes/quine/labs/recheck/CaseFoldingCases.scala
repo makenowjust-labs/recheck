@@ -19,7 +19,7 @@ object CaseFoldingCases:
     /** Returns the units of the input in the mode, which are the UTF-8 bytes in `Byte` mode as the engines read it. */
     def inputOf(mode: UnitMode): UString = mode.fromCodePoints(IArray.from(UnitMode.CodePoint.decode(input).iterator))
 
-  private val all = Seq(JavaScript, Python(), Ruby(), Java(), DotNet, Perl(), PCRE)
+  private val all = Seq(JavaScript(), Python(), Ruby(), Java(), DotNet(), Perl(), PCRE())
   private val folds: Set[Dialect] = Set(Ruby(), Perl())
 
   // Checked with Node, Python, Ruby, Java, .NET, Perl and PHP with PCRE2.

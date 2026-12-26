@@ -1,5 +1,5 @@
 Input         : /^(?:a|a)*(*F)/
-Dialect       : pcre
+Dialect       : pcre (usage: match)
 Status        : vulnerable
 Complexity    : exponential
 Attack string : str_repeat('a', 31)
@@ -7,13 +7,13 @@ Hotspot       : /^(?:<hot>a</>|<hot>a</>)*(*F)/
 Checker       : automaton
 ---
 Input     : /^(?:a|a)*/
-Dialect   : pcre
+Dialect   : pcre (usage: match)
 Status    : safe
 Complexity: linear
 Checker   : automaton
 ---
 Input         : /^(?:a|a)*$/
-Dialect       : pcre
+Dialect       : pcre (usage: match)
 Status        : vulnerable
 Complexity    : exponential
 Attack string : str_repeat('a', 31) . '!'
@@ -21,7 +21,7 @@ Hotspot       : /^(?:<hot>a</>|<hot>a</>)*$/
 Checker       : automaton
 ---
 Input     : /^(?:a|a)*(*COMMIT)$/
-Dialect   : pcre
+Dialect   : pcre (usage: match)
 Status    : safe
 Complexity: safe (fuzz)
 Checker   : fuzz
@@ -31,7 +31,7 @@ Upper bound:
   Hotspot   : /^(?:<hot>a</>|<hot>a</>)*(*COMMIT)$/
 ---
 Input     : /^(?:(?:a|a)(*PRUNE))*$/
-Dialect   : pcre
+Dialect   : pcre (usage: match)
 Status    : safe
 Complexity: safe (fuzz)
 Checker   : fuzz
@@ -41,7 +41,7 @@ Upper bound:
   Hotspot   : /^(?:(?:<hot>a</>|<hot>a</>)(*PRUNE))*$/
 ---
 Input     : /^(?:(?:a|a)*(*THEN)b|c)/
-Dialect   : pcre
+Dialect   : pcre (usage: match)
 Status    : safe
 Complexity: safe (fuzz)
 Checker   : fuzz
