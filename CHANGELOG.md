@@ -56,6 +56,7 @@ Fixes:
 - [#2028](https://github.com/makenowjust-labs/recheck/pull/2028) Follow Unicode 18's GB9c in grapheme clusters, and update regex to 2026.11.15 ([@makenowjust](https://github.com/makenowjust))
 - [#2120](https://github.com/makenowjust-labs/recheck/pull/2120) Match the last literal of python-regex in two ways when it is folded to several characters ([@makenowjust](https://github.com/makenowjust))
 - [#2123](https://github.com/makenowjust-labs/recheck/pull/2123) Report an unclosed class when a comment after `-` reaches the end in Java ([@makenowjust](https://github.com/makenowjust))
+- [#2124](https://github.com/makenowjust-labs/recheck/pull/2124) Fix internal errors on fuzzy constraints and look-behinds, and mark the unreachable cases ([@makenowjust](https://github.com/makenowjust))
 
 Misc:
 
