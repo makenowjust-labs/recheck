@@ -797,10 +797,8 @@ private[build] final class IRCharResolver(
       case ClassItemData.ClassExplicitUnion(left, right) => classUnion(Seq(left, right), flags)
       case ClassItemData.ClassUnicodeList(items)         => classUnion(items, flags)
       case ClassItemData.ClassExpansion(items)           => classUnion(items, flags)
-      case ClassItemData.ClassNamedSequence(_)           =>
-        // Perl's class with a sequence is not a set (see `perlClass`).
-        // $COVERAGE-OFF$
-        throw new IllegalArgumentException(s"Not a set: $item")
+      // $COVERAGE-OFF$ `perlClass` takes the sequences of a class out.
+      case ClassItemData.ClassNamedSequence(_) => sys.error("unreachable")
       // $COVERAGE-ON$
       case ClassItemData.ClassIntersection(left, right) => classItem(left, flags).intersect(classItem(right, flags))
       // ICU's `&` and `-` before a nested class are an intersection and a difference.
