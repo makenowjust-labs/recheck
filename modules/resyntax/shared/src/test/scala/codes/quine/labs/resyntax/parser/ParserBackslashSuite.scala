@@ -240,6 +240,12 @@ class ParserBackslashSuite extends munit.FunSuite with ParserHelper:
   checkSameTree("\\p{ L& }", "\\p{L&}", "", PCRE, Perl())(Backslash(EscapeClass(UnicodeProperty("L&"))))
   checkSameTree("\\p{Bc:EN}", "\\p{Bc=EN}", "", PCRE, Perl()):
     Backslash(EscapeClass(UnicodePropertyValue("Bc", "EN")))
+  // `::` follows a package name in Perl.
+  check("\\p{Foo::IsBar}", "", Perl())(Backslash(EscapeClass(UnicodeProperty("Foo::IsBar"))))
+  check("\\p{utf8 ::Alpha}", "", Perl())(Backslash(EscapeClass(UnicodeProperty("utf8 ::Alpha"))))
+  check("\\P{utf8::gc=Lu}", "", Perl())(Backslash(EscapeClass(NonUnicodePropertyValue("utf8::gc", "Lu"))))
+  check("\\p{utf8: :Alpha}", "", Perl())(Backslash(EscapeClass(UnicodePropertyValue("utf8", ":Alpha"))))
+  check("\\p{utf8:::Alpha}", "", Perl())(Backslash(EscapeClass(UnicodePropertyValue("utf8::", "Alpha"))))
   // Ruby reads a property name as it is, which only `=` separates, and IR rejects an unknown one.
   check("\\p{ L& }", "", Ruby())(Backslash(EscapeClass(UnicodeProperty(" L& "))))
   check("\\p{ ^L}", "", Ruby())(Backslash(EscapeClass(UnicodeProperty(" ^L"))))

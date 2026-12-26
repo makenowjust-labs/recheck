@@ -2680,7 +2680,13 @@ private[parser] final class Parser(
     val start = offset
     while !isEnd && currentChar != '}' do next()
     val body = sliceSource(start, offset).trim
-    val separator = body.indexWhere(c => c == '=' || c == ':')
+
+    // `::` is not a separator, but follows a package name in Perl (e.g. `Foo::IsBar`).
+    @tailrec def findSeparator(from: Int): Int =
+      val index = body.indexWhere(c => c == '=' || c == ':', from)
+      if index >= 0 && body.startsWith("::", index) then findSeparator(index + 2) else index
+
+    val separator = findSeparator(0)
     val (name, value) =
       if separator < 0 then (body, None)
       else (body.slice(0, separator).trim, Some(body.slice(separator + 1, body.length).trim))

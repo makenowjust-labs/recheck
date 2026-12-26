@@ -1013,12 +1013,13 @@ private[build] final class IRCharResolver(
       case ClassItemData.ClassNest(_, item)        => validateDefinedProperty(item)
       case ClassItemData.ClassBackslashClass(kind) =>
         val name = kind match
-          case EscapeClassKind.UnicodeProperty(name)                                         => Some(name)
-          case EscapeClassKind.NonUnicodeProperty(name)                                      => Some(name)
-          case EscapeClassKind.UnicodePropertyValue(name, value) if value.startsWith(":")    => Some(s"$name:$value")
-          case EscapeClassKind.NonUnicodePropertyValue(name, value) if value.startsWith(":") => Some(s"$name:$value")
-          case _                                                                             => None
-        if name.exists(IRPropertyLookup.isPerlUserDefinedName) then throw new NotModeledException
+          case EscapeClassKind.UnicodeProperty(name)    => Some(name)
+          case EscapeClassKind.NonUnicodeProperty(name) => Some(name)
+          case _                                        => None
+        if name.exists(name =>
+            !name.startsWith(IRPropertyLookup.PerlPropertyPackage) && IRPropertyLookup.isPerlUserDefinedName(name)
+          )
+        then throw new NotModeledException
       case _ => ()
 
 private[build] object IRCharResolver:

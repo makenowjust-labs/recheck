@@ -886,22 +886,23 @@ private[build] object IRPropertyLookup:
       case "_perl_problematic_locale_folds" | "_perl_problematic_locale_foldeds_start" => Some(NotModeled)
       case _                                                                           => None
 
-  /** Checks whether Perl may take the name of a property as a user-defined one, which is an identifier longer than two
-    * characters starting with `In` or `Is`, after package names other than `utf8` (e.g. `IsVowel` and `main::InKana`).
+  /** Checks whether the name of a property can be a user-defined one in Perl, which is an identifier longer than two
+    * characters starting with `In` or `Is`, after package names (e.g. `IsVowel`, `main::InKana` and `::IsVowel`).
     */
   def isPerlUserDefinedName(name: String): Boolean =
     val parts = name.split("::", -1).toSeq
     val local = parts.last
     def isIdentifier(part: String): Boolean =
-      part.nonEmpty && !part.head.isDigit && part.forall(c => c < 0x80 && (c.isLetterOrDigit || c == '_'))
+      !part.headOption.exists(_.isDigit) && part.forall(c => c < 0x80 && (c.isLetterOrDigit || c == '_'))
 
-    parts.forall(isIdentifier) && parts.init != Seq("utf8") && local.length > 2 &&
-    (local.startsWith("In") || local.startsWith("Is"))
+    parts.forall(isIdentifier) && local.length > 2 && (local.startsWith("In") || local.startsWith("Is"))
 
-  def perl(name: String, value: Option[String]): PropertyResult =
+  /** The package of Perl's own properties (e.g. `utf8::IsAlpha`). */
+  val PerlPropertyPackage: String = "utf8::"
+
+  def perl(qualifiedName: String, value: Option[String]): PropertyResult =
+    val name = qualifiedName.stripPrefix(PerlPropertyPackage)
     value match
-      // The parser splits a package-qualified name (e.g. `Foo::IsBar`) at the first `:`.
-      case Some(value) if value.startsWith(":") => perl(s"$name:$value", None)
       case Some(value) if isPerlWildcard(value) => if isPerlWildcardTerminated(value) then NotModeled else Unknown
       case Some(value)                          =>
         val propertyKey = perlKey(name)
@@ -937,10 +938,8 @@ private[build] object IRPropertyLookup:
           .orElse(perlBinaryIndex.get(key).map(foundBinary))
           .orElse(if raw.startsWith("in") then perlBlock.get(raw.drop(2)).map(foundValue) else None)
           .orElse(perlBlock.get(key).filter(_ => raw.startsWith("in")).map(foundValue))
-          .getOrElse:
-            // A name starting with `In` or `Is` (after a package name) may be a user-defined property, which Perl looks up at run time.
-            val local = name.split("::").last
-            if local.startsWith("In") || local.startsWith("Is") then NotModeled else Unknown
+          // Perl looks up a user-defined property at run time.
+          .getOrElse(if isPerlUserDefinedName(name) then NotModeled else Unknown)
 
   /** Checks whether the value is a wildcard (e.g. `\p{gc=/^L/}`), which starts with a delimiter. */
   private def isPerlWildcard(value: String): Boolean =

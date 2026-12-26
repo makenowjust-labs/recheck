@@ -343,11 +343,54 @@ class IRPropertyLookupSuite extends munit.FunSuite with IRHelper:
   for name <- Seq("_PerlIDStart", "Perl_IDStart", "_Perl_ID_Start", "_Perl-IDStart", "_X_Begin") do
     error(s"\\p{$name}", "", Perl())("Unknown Unicode property name at 0")
 
+  // `utf8` is the package of Perl's own properties.
+  for (name, expected) <- Seq(
+      "utf8::Alpha" -> binary("Alphabetic"),
+      "utf8::IsAlpha" -> binary("Alphabetic"),
+      "utf8:: Alpha" -> binary("Alphabetic"),
+      "utf8::Lu" -> gc("Lu"),
+      "utf8::gc=Lu" -> gc("Lu"),
+      "utf8::gc: Lu" -> gc("Lu"),
+      "utf8::In=6.0" -> PropertyTable.presentIn(PropertyTable.Age.value("6.0").get),
+      "utf8::_Perl_IDStart" -> perlIDStart
+    )
+  do chars(s"\\p{$name}", "", Perl())(expected)
+  chars("(?[ \\p{utf8::IsAlpha} ])", "", Perl())(binary("Alphabetic"))
+  chars("(?[ \\p{utf8::_Perl_IDStart} ])", "", Perl())(perlIDStart)
+  for name <- Seq("utf8::IsFoo", "utf8::main::IsFoo", "::IsAlpha", "Foo::::IsBar", "gc=:Lu:", "utf8::gc=/^L/") do
+    checkPattern(s"\\p{$name}", "", Perl())(pattern => assert(pattern.node.data.isInstanceOf[Unsupported]))
+  for name <- Seq(
+      "::",
+      "utf8::",
+      "utf8::::",
+      "utf8::Foo",
+      "utf8::^Alpha",
+      "utf8::utf8::Alpha",
+      "utf8:Alpha",
+      "utf8=:Alpha",
+      "utf8: :Alpha",
+      "utf8 ::Alpha",
+      "utf8:::Alpha",
+      "utf8:: _Perl_IDStart",
+      "utf8:: IsFoo",
+      "utf8::gc::Lu",
+      "UTF8::Alpha",
+      "main::Alpha",
+      "main::Is",
+      "Foo::IsBar=Y",
+      "Is-Foo"
+    )
+  do
+    error(s"\\p{$name}", "", Perl())("Unknown Unicode property name at 0")
+    error(s"(?[ \\p{$name} ])", "", Perl())("Unknown Unicode property name at 4")
+
+  error("\\p{gc::Lu}", "", PCRE)("Unknown Unicode property name at 0")
+
   test("IRPropertyLookup.isPerlUserDefinedName"):
-    for name <- Seq("IsVowel", "InKana", "Is_", "main::IsVowel", "Foo::Bar::In_X") do
+    for name <- Seq("IsVowel", "InKana", "Is_", "main::IsVowel", "Foo::Bar::In_X", "::IsFoo", "Foo::::IsBar") do
       assert(IRPropertyLookup.isPerlUserDefinedName(name), name)
-    for name <- Seq("Is", "isVowel", "IS_X", "Is-Vowel", "Is Vowel", "Is\u00c9", "utf8::IsAlpha", "::IsFoo", "1::IsFoo")
-    do assert(!IRPropertyLookup.isPerlUserDefinedName(name), name)
+    for name <- Seq("Is", "isVowel", "IS_X", "Is-Vowel", "Is Vowel", "Is\u00c9", "1::IsFoo", "Foo ::IsBar", "::") do
+      assert(!IRPropertyLookup.isPerlUserDefinedName(name), name)
 
   // Perl's `Age`, `Present_In` and the binary properties with a value
   chars("\\p{Age=6.0}", "", Perl())(value(PropertyTable.Age, "6.0"))

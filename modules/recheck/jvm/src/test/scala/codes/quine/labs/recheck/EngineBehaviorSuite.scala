@@ -260,7 +260,15 @@ class EngineBehaviorSuite extends munit.FunSuite with RuntimeHelper:
       "(?[ (?^:[a]) ])",
       "(?[ (?^:(?[ [a] ])(?^i)) ])",
       "(?[ (?^:(*FAIL)(?[ [a] ])) ])",
-      "(?[ (?^:(?[ [a] ])(*FAIL)) ])"
+      "(?[ (?^:(?[ [a] ])(*FAIL)) ])",
+      "(?[ \\p{utf8:: Alpha} ])",
+      "(?[ \\p{utf8:: gc = Lu} ])",
+      "(?[ \\p{utf8 ::Alpha} ])",
+      "(?[ \\p{utf8: :Alpha} ])",
+      "(?[ \\p{utf8=:Alpha} ])",
+      "(?[ \\p{utf8:: _Perl_IDStart} ])",
+      "(?[ \\p{utf8::::} ])",
+      "(?[ \\p{Is-Foo} ])"
     )
     for (utf8, max) <- Seq((true, 0x2ff), (false, 0xff)) do
       val dialect = Dialect.Perl(utf8, PerlSource.String)
@@ -284,7 +292,10 @@ class EngineBehaviorSuite extends munit.FunSuite with RuntimeHelper:
       "_Perl_Nchar",
       "_Perl_Surrogate",
       "_Perl_Folds_To_Multi_Char",
-      "_Perl_Is_In_Multi_Char_Fold"
+      "_Perl_Is_In_Multi_Char_Fold",
+      "utf8::_Perl_IDStart",
+      "utf8::IsAlpha",
+      "utf8::gc=Lu"
     )
     val sources = names.map(name => s"(?[ \\p{$name} & \\p{In=17.0} ])")
     val dialect = Dialect.Perl(utf8 = true, PerlSource.String)
