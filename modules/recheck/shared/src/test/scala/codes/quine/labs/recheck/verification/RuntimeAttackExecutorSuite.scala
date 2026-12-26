@@ -39,7 +39,6 @@ class RuntimeAttackExecutorSuite extends munit.FunSuite:
 
   test("RuntimeAttackExecutor.boundTimeout"):
     assertEquals(RuntimeAttackExecutor.boundTimeout(Duration.Inf), None)
-    assertEquals(RuntimeAttackExecutor.boundTimeout(Duration.MinusInf), Some(Duration.Zero))
     assertEquals(RuntimeAttackExecutor.boundTimeout(Duration(-1, SECONDS)), Some(Duration(-1, SECONDS)))
     assertEquals(RuntimeAttackExecutor.boundTimeout(100.seconds), Some(100.seconds))
     val ctx50s = Context(timeout = 50.seconds)

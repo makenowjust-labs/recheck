@@ -48,17 +48,17 @@ object RuntimeAttackExecutor:
           val command = runtimeAttackCommand.get(dialect.name)
           val commandLine = executor.commandLine(command)
           ctx.log(s"runtime attack: command: $commandLine\n${program.script}")
-          val timeout = boundTimeout(runtimeAttackTimeout)
+          // The diagnostics show an infinite duration as no timeout.
+          val timeout = if runtimeAttackTimeout == Duration.MinusInf then Duration.Zero else runtimeAttackTimeout
           val start = RuntimeAttackProgram.StartLine
-          val output = executor.exec(program.script, start, timeout, runtimeAttackCompileTimeout, command)
-          Some(parseOutput(executor.runtime(command), commandLine, output, runtimeAttackTimeout))
+          val output = executor.exec(program.script, start, boundTimeout(timeout), runtimeAttackCompileTimeout, command)
+          Some(parseOutput(executor.runtime(command), commandLine, output, timeout))
 
   /** Returns the time limit of a matching for the timeout, which is bounded by the deadline of the context. */
   private[verification] def boundTimeout( /* Parameters: */ timeout: Duration)(using
       ctx: Context
   ): Option[FiniteDuration] = timeout match
     case d: FiniteDuration if (ctx.deadline eq null) || d <= ctx.deadline.timeLeft => Some(d)
-    case Duration.MinusInf                                                         => Some(Duration.Zero)
     case _ => Option(ctx.deadline).map(_.timeLeft)
 
   /** Converts the execution result to the runtime attack.

@@ -349,6 +349,14 @@ class RuntimeAttackExecutorRuntimeSuite extends munit.FunSuite with RuntimeHelpe
     ):
       execute("a", "", Dialect.Java(), attack("a", 3, ""), command = Some(exit))
 
+  test("RuntimeAttackExecutor.execute: a timeout that is not positive"):
+    val finishing = Some("sh -c 'echo recheck:runtime fake; echo recheck:start; echo recheck:time 0' sh")
+    for timeout <- Seq(Duration.Zero, Duration.MinusInf) do
+      val r = execute("a", "", Dialect.JavaScript, attack("a", 3, ""), timeout, finishing)
+      assertEquals(r, RuntimeAttack("fake", Duration.Zero, RuntimeAttackResult.Timeout))
+      intercept[UnexpectedException]:
+        execute("a", "", Dialect.JavaScript, attack("a", 3, ""), timeout, Some("recheck-missing-command"))
+
   runtimeTest("RuntimeAttackExecutor.execute: the deadline of the context", "node"):
     given Context = Context(timeout = 50.millis)
     val exponential = attack("a", 31, "\u0000")

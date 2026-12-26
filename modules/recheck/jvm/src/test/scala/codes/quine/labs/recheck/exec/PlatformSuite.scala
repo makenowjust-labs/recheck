@@ -42,6 +42,7 @@ class PlatformSuite extends munit.FunSuite:
     assertEquals(sh("echo start; sleep 5", Some(200.millis)), ExecResult.Timeout("start\n"))
     // A process exiting without the marker is just finished.
     assertEquals(sh("echo foo", Some(200.millis)), ExecResult.Exit(0, "foo\n", ""))
+    assertEquals(sh("echo foo >&2; exit 1", Some(Duration.Zero)), ExecResult.Exit(1, "", "foo\n"))
 
   test("Platform.run: interruption"):
     intercept[TimeoutException]:
