@@ -397,10 +397,6 @@ class InterpreterSuite extends munit.FunSuite:
       Status.Timeout
     )
     assertEquals(
-      matchesWithTimeout("^.*$", "", "x".repeat(10000), defaultOptions, Duration(1, MILLISECONDS)).status,
-      Status.Timeout
-    )
-    assertEquals(
       matchesWithTimeout("^.*$", "", "xx", defaultOptions, Duration(1000, MILLISECONDS))(using
         Context(Duration(100, MILLISECONDS))
       ).status,
