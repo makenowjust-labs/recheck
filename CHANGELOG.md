@@ -21,6 +21,7 @@ New Features:
 - [#2044](https://github.com/makenowjust-labs/recheck/pull/2044) Add the runtimeAttackCommand parameter ([@makenowjust](https://github.com/makenowjust))
 - [#2114](https://github.com/makenowjust-labs/recheck/pull/2114) Add the usage setting to the dialects ([@makenowjust](https://github.com/makenowjust))
 - [#2119](https://github.com/makenowjust-labs/recheck/pull/2119) Support Perl's extended bracketed character classes ([@makenowjust](https://github.com/makenowjust))
+- [#2125](https://github.com/makenowjust-labs/recheck/pull/2125) Add the usages match-loop and prefix-match-loop to the dialects ([@makenowjust](https://github.com/makenowjust))
 
 Changes:
 
