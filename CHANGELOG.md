@@ -28,6 +28,7 @@ Changes:
 - [#2042](https://github.com/makenowjust-labs/recheck/pull/2042) Split the common package by role ([@makenowjust](https://github.com/makenowjust))
 - [#2111](https://github.com/makenowjust-labs/recheck/pull/2111) Make the AST a red-green tree that keeps the source ([@makenowjust](https://github.com/makenowjust))
 - [#2005](https://github.com/makenowjust-labs/recheck/pull/2005) Add the calibrate-runtime-attack subcommand, which recommends the runtime-attack timeout; removed in [#2117](https://github.com/makenowjust-labs/recheck/pull/2117) ([@makenowjust](https://github.com/makenowjust))
+- [#2117](https://github.com/makenowjust-labs/recheck/pull/2117) Add the runtimeAttack parameter and remove the calibrate-runtime-attack and generate-runtime-attack-script subcommands ([@makenowjust](https://github.com/makenowjust))
 
 Fixes:
 
