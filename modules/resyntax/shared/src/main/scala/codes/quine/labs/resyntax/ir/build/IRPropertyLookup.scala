@@ -1122,20 +1122,20 @@ private[build] object IRPropertyLookup:
     def float(s: String): Option[Double] = Option.when(PythonRegexFloat.matches(s))(s.trim.replace("_", "").toDouble)
 
     // `float_to_rational` finds the continued fraction within an error of 0.0001.
-    def rational(value: Double): Option[(BigInt, BigInt)] =
-      if value.isInfinite then None
+    def rational(value: Double, maxTerms: Int): Option[(BigInt, BigInt)] =
+      if value.isInfinite || maxTerms == 0 then None
       else
         val int = BigDecimal(value).toBigInt
         val error = value - int.toDouble
         if math.abs(error) < 0.0001 then Some((int, BigInt(1)))
-        else rational(1.0 / error).map((den, num) => (int * den + num, den))
+        else rational(1.0 / error, maxTerms - 1).map((den, num) => (int * den + num, den))
 
     val value = body.split("/", -1) match
       case Array(n)    => float(n)
       case Array(n, d) => for n <- float(n); d <- float(d) if d != 0 yield n / d
       case _           => None
     value
-      .flatMap(rational)
+      .flatMap(rational(_, 32))
       .map: (num, den) =>
         val result = s"$sign$num/$den"
         if result.endsWith("/1") then result.dropRight(2) else result
