@@ -163,6 +163,16 @@ class MainSuite extends munit.FunSuite:
       )
     )
     assertEquals(
+      Main.command.parse(Seq("/foo/", "--runtime-attack", "--runtime-attack-timeout=Inf")),
+      Right(
+        Main.CheckAction(
+          InputPattern("foo", ""),
+          Parameters(runtimeAttack = true, runtimeAttackTimeout = Duration.Inf),
+          json = false
+        )
+      )
+    )
+    assertEquals(
       Main.command.parse(Seq("/foo/", "--max-refuted-attacks=3")),
       Right(Main.CheckAction(InputPattern("foo", ""), Parameters(maxRefutedAttacks = 3), json = false))
     )

@@ -20,9 +20,9 @@ object RuntimeAttackExecutor:
   /** Runs the attack string on the runtime of the dialect, where the pattern matches strings of the mode, and returns
     * the runtime attack.
     *
-    * It returns `None` without running when the timeout is not positive, this platform cannot run programs, or the
-    * dialect or the pattern is not supported. It throws [[UnexpectedException]] when the runtime fails to run the
-    * program. `runtimeAttackCompileTimeout` limits the compilation of the program, which some runtimes need.
+    * It returns `None` without running when this platform cannot run programs, or the dialect or the pattern is not
+    * supported. It throws [[UnexpectedException]] when the runtime fails to run the program.
+    * `runtimeAttackCompileTimeout` limits the compilation of the program, which some runtimes need.
     *
     * The command line of the dialect in `runtimeAttackCommand` replaces the command of the runtime, if any.
     */
@@ -37,7 +37,7 @@ object RuntimeAttackExecutor:
       runtimeAttackCompileTimeout: Duration,
       runtimeAttackTimeout: Duration
   )(using ctx: Context): Option[RuntimeAttack] = ctx.interrupt:
-    if runtimeAttackTimeout <= Duration.Zero || !Executor.isAvailable then None
+    if !Executor.isAvailable then None
     else
       RuntimeAttackProgram.generate(source, flags, dialect, mode, attack) match
         case Left(reason) =>
@@ -58,6 +58,7 @@ object RuntimeAttackExecutor:
       ctx: Context
   ): Option[FiniteDuration] = timeout match
     case d: FiniteDuration if (ctx.deadline eq null) || d <= ctx.deadline.timeLeft => Some(d)
+    case Duration.MinusInf                                                         => Some(Duration.Zero)
     case _ => Option(ctx.deadline).map(_.timeLeft)
 
   /** Converts the execution result to the runtime attack.

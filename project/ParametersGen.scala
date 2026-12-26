@@ -38,6 +38,8 @@ object ParametersGen:
 
     def isLogger: Boolean = scalaType == "Option[Context.Logger]"
 
+    def isBoolean: Boolean = scalaType == "Boolean"
+
     def isEnum: Boolean = values.nonEmpty
 
     def isOption: Boolean = scalaType.startsWith("Option[")
@@ -245,7 +247,7 @@ object ParametersGen:
   /** Generates `Parameters.scala`. */
   def parameters(params: Seq[Param]): String =
     val docs = params.map: p =>
-      // The descriptions start with "The ...", which follows "`name` is".
+      // The descriptions start with "The ..." or "Whether ...", which follows "`name` is".
       val description = s"`${p.name}` is ${p.description.head.toLower}${p.description.tail}"
       s"""|${docLines(description, "  ")}
           |  *
@@ -342,6 +344,12 @@ object ParametersGen:
       .map: p =>
         val update = s"map(v => (p: Parameters) => p.copy(${p.name} = v))"
         if p.isLogger then s"      logger.$update"
+        else if p.isBoolean then
+          require(p.default == false, s"the default of ${p.name} must be false for the flag of the CLI")
+          s"""|      Opts
+              |        .flag(long = ${literal(p.cli.get)}, help = ${literal(p.summary)})
+              |        .orFalse
+              |        .$update""".stripMargin
         else if p.isMap then
           val option = literal(p.cli.get)
           val metavar = literal(p.cliMetavar.getOrElse(sys.error(s"${p.name} has no x-cli-metavar")))

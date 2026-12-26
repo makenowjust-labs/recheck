@@ -33,6 +33,8 @@ class PlatformSuite extends munit.FunSuite:
 
   test("Platform.run: timeout"):
     assertEquals(sh("echo start; echo foo; sleep 5", Some(100.millis)), ExecResult.Timeout("start\nfoo\n"))
+    // A negative timeout is over at once, even for a process that finishes fast.
+    assertEquals(sh("echo start", Some(Duration(-1, SECONDS))), ExecResult.Timeout("start\n"))
 
   test("Platform.run: marker"):
     // The startup before the marker does not count toward the timeout.

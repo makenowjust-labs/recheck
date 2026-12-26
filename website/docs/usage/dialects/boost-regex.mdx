@@ -140,7 +140,7 @@ For example, the following uses Boost and ICU of Homebrew.
 
 ```console
 $ CXX="c++ -std=c++17 -O2 -I$(brew --prefix)/include -I$(brew --prefix icu4c@79)/include -L$(brew --prefix icu4c@79)/lib"
-$ recheck --dialect=boost-regex --runtime-attack-timeout=1s --runtime-attack-command="boost-regex:$CXX" '/^(a|a)*$/'
+$ recheck --dialect=boost-regex --runtime-attack --runtime-attack-command="boost-regex:$CXX" '/^(a|a)*$/'
 ```
 
 `recheck` compiles the program once for each command line and version of the compiler, and the next runs reuse the compiled program.

@@ -112,7 +112,7 @@ For example, the following uses ICU of Homebrew.
 
 ```console
 $ ICU="$(brew --prefix icu4c@79)"
-$ recheck --dialect=icu --runtime-attack-timeout=1s --runtime-attack-command="icu:c++ -I$ICU/include -L$ICU/lib" '/^(a|a)*$/'
+$ recheck --dialect=icu --runtime-attack --runtime-attack-command="icu:c++ -I$ICU/include -L$ICU/lib" '/^(a|a)*$/'
 ```
 
 `recheck` compiles the program once for each command line and version of the compiler, and the next runs reuse the compiled program.

@@ -20,13 +20,13 @@ When the matching finishes, the runtime attack refutes the attack, and `recheck`
 
 ## Usage
 
-The runtime-attack verification runs when [`runtimeAttackTimeout`](parameters.mdx#runtimeattacktimeout) is positive.
+The runtime-attack verification runs when [`runtimeAttack`](parameters.mdx#runtimeattack) is `true`.
 
 <Tabs>
 <TabItem value="cli" label="CLI">
 
 ```console
-$ recheck --dialect=ruby --runtime-attack-timeout=1s '/^(a|a)*$/'
+$ recheck --dialect=ruby --runtime-attack '/^(a|a)*$/'
 ```
 
 </TabItem>
@@ -35,20 +35,18 @@ $ recheck --dialect=ruby --runtime-attack-timeout=1s '/^(a|a)*$/'
 ```tsx
 import { check } from "recheck";
 
-await check("^(a|a)*$", "", { dialect: "ruby", runtimeAttackTimeout: 1000 });
+await check("^(a|a)*$", "", { dialect: "ruby", runtimeAttack: true });
 ```
 
 </TabItem>
 <TabItem value="scala" label="Scala">
 
 ```scala
-import scala.concurrent.duration.*
-
 import codes.quine.labs.recheck.ReDoS
 import codes.quine.labs.recheck.parameters.Parameters
 import codes.quine.labs.resyntax.dialect.Dialect
 
-ReDoS.check("^(a|a)*$", "", Parameters(dialect = Dialect.Ruby(), runtimeAttackTimeout = 1.second))
+ReDoS.check("^(a|a)*$", "", Parameters(dialect = Dialect.Ruby(), runtimeAttack = true))
 ```
 
 </TabItem>
@@ -63,7 +61,7 @@ The runtime-attack verification is off by default, so enable it explicitly as ab
 On Ruby, the runtime attack refutes the attack of `^(a|a)*$`, so the result is `safe`, and the CLI shows the refuted attack after the result.
 
 ```console
-$ recheck --dialect=ruby --runtime-attack-timeout=1s '/^(a|a)*$/'
+$ recheck --dialect=ruby --runtime-attack '/^(a|a)*$/'
 Input     : /^(a|a)*$/
 Dialect   : ruby (encoding: UTF-8)
 Status    : safe
@@ -91,10 +89,61 @@ It does not run in the browser or with the Scala.js build (the `worker` and `pur
 
 ## Timeout
 
-The timeout decides which attacks are confirmed, so choose it for the runtime and the machine that run the checks.
-The attack string that the runtime attack runs is sized by [`runtimeAttackLimit`](parameters.mdx#runtimeattacklimit), and the time that the matching of such a string takes differs between runtimes and machines.
+The timeout decides which attacks are confirmed.
+The default is 1 second, which is only a guide, so set [`runtimeAttackTimeout`](parameters.mdx#runtimeattacktimeout) for the runtime and the machine that run the checks.
 With a timeout that is too long, an effective attack finishes within it and is refuted.
 With one that is too short, an attack that the engine handles fast is confirmed.
+
+These parameters decide the attack string that the runtime attack runs and the time that it may take.
+
+- [`runtimeAttackLimit`](parameters.mdx#runtimeattacklimit) is the work that the attack is sized for, as the number of the steps of a backtracking engine.
+- [`maxRuntimeAttackStringSize`](parameters.mdx#maxruntimeattackstringsize) is the length of the longest input that your application accepts, which the attack string does not exceed even if it needs more for the work.
+- `runtimeAttackTimeout` is the time of a matching that is too long for your application.
+
+For example, the following is for an application that accepts inputs of up to 10,000 characters, where a matching of 500 ms is too long.
+
+<Tabs>
+<TabItem value="cli" label="CLI">
+
+```console
+$ recheck --dialect=ruby --runtime-attack --max-runtime-attack-string-size=10000 --runtime-attack-timeout=500ms '/^(a|a)*$/'
+```
+
+</TabItem>
+<TabItem value="js" label="JavaScript">
+
+```tsx
+import { check } from "recheck";
+
+await check("^(a|a)*$", "", {
+  dialect: "ruby",
+  runtimeAttack: true,
+  maxRuntimeAttackStringSize: 10000,
+  runtimeAttackTimeout: 500,
+});
+```
+
+</TabItem>
+<TabItem value="scala" label="Scala">
+
+```scala
+import scala.concurrent.duration.*
+
+import codes.quine.labs.recheck.ReDoS
+import codes.quine.labs.recheck.parameters.Parameters
+import codes.quine.labs.resyntax.dialect.Dialect
+
+val params = Parameters(
+  dialect = Dialect.Ruby(),
+  runtimeAttack = true,
+  maxRuntimeAttackStringSize = 10000,
+  runtimeAttackTimeout = 500.millis
+)
+ReDoS.check("^(a|a)*$", "", params)
+```
+
+</TabItem>
+</Tabs>
 
 ## Refuted Attacks
 
@@ -135,7 +184,7 @@ The CLI takes the name of the dialect, `:` and the command line, and the option 
 <TabItem value="cli" label="CLI">
 
 ```console
-$ recheck --dialect=ruby --runtime-attack-timeout=1s --runtime-attack-command='ruby:/opt/ruby/bin/ruby --yjit' '/^(a|a)*$/'
+$ recheck --dialect=ruby --runtime-attack --runtime-attack-command='ruby:/opt/ruby/bin/ruby --yjit' '/^(a|a)*$/'
 ```
 
 </TabItem>
@@ -146,7 +195,7 @@ import { check } from "recheck";
 
 await check("^(a|a)*$", "", {
   dialect: "ruby",
-  runtimeAttackTimeout: 1000,
+  runtimeAttack: true,
   runtimeAttackCommand: { ruby: "/opt/ruby/bin/ruby --yjit" },
 });
 ```
@@ -155,15 +204,13 @@ await check("^(a|a)*$", "", {
 <TabItem value="scala" label="Scala">
 
 ```scala
-import scala.concurrent.duration.*
-
 import codes.quine.labs.recheck.ReDoS
 import codes.quine.labs.recheck.parameters.Parameters
 import codes.quine.labs.resyntax.dialect.Dialect
 
 val params = Parameters(
   dialect = Dialect.Ruby(),
-  runtimeAttackTimeout = 1.second,
+  runtimeAttack = true,
   runtimeAttackCommand = Map("ruby" -> "/opt/ruby/bin/ruby --yjit")
 )
 ReDoS.check("^(a|a)*$", "", params)
