@@ -665,6 +665,31 @@ class IRBuilderSuite extends munit.FunSuite with IRHelper:
   error("(?(1)a){e}", "", PythonRegex())("Reference to non-existent group at 0")
   error("(?(é)a){e}", "", PythonRegex())("Reference to non-existent named group at 0")
 
+  // python-regex ignores a conditional with empty branches, even on a group that does not exist (checked against regex).
+  for
+    s <- Seq(
+      "(?(1))",
+      "(?(1)|)",
+      "(?(x))",
+      "(?(1)(?i))",
+      "(?(1)(?:|))",
+      "(?(1)(?i:)(?>)*|(?|))",
+      "(?(1)(?=)(?<=))",
+      "(?(1)(?:){e})",
+      "(?(1)(?:)(?i)*)",
+      "(?(1)(?(x))(?(?!)))"
+    )
+    flags <- Seq("", "V1")
+  do check(s, flags, PythonRegex())(Empty)
+  check("(a)(?(1))", "", PythonRegex())(Sequence(Capture(1, None, char('a')), Empty))
+  for s <- Seq("(?(1)){e}", "(?:x(?(x))y){e}") do
+    checkPattern(s, "", PythonRegex())(pattern => assertEquals(pattern.captureCount, 0))
+  for s <- Seq("(?(1)a)", "(?(1)a|b)", "(?(1)|a)", "(?(1)(?!))", "(?(1)a{0})", "(?(1)(?(?!)|a))") do
+    error(s, "", PythonRegex())("Reference to non-existent group at 0")
+    error(s, "V1", PythonRegex())("Reference to non-existent group at 0")
+  error("(?(x)a)", "", PythonRegex())("Reference to non-existent named group at 0")
+  error("(?(1))", "", PCRE, Python())("Reference to non-existent group at 0")
+
   // ICU's `\b` skips the characters of `Grapheme_Extend` and `Cf`, and `(?w)` makes it UAX #29's.
   locally:
     val marks = IRClassLookup.icuWordMarks

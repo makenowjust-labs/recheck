@@ -551,6 +551,8 @@ private[build] class IRBuilder(
     case CommandKind.Callout                => Left(IRNodeData.Unsupported(node.data))
     case CommandKind.CalloutInt(_)          => Left(IRNodeData.Unsupported(node.data))
     case CommandKind.CalloutString(_, _, _) => Left(IRNodeData.Unsupported(node.data))
+    case kind: CommandKind.Conditional if SemanticAnalyzer.ignoresConditional(featureSet, kind) =>
+      Left(IRNodeData.Empty)
     case CommandKind.Conditional(_, _, _) if featureSet.buildsConditionalAsUnsupported =>
       Left(IRNodeData.Unsupported(node.data))
     case CommandKind.Conditional(test, _, no) =>

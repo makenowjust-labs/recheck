@@ -118,6 +118,7 @@ The following constructs are not supported, and they are reported as `unsupporte
   - A code point that `Bidi_Class` or `East_Asian_Width` has no value for in the data of `regex` has the first value of the property (`R` or `W`); `recheck` follows the defaults of the Unicode Character Database.
   - Without `V1`, `\g<1>` in the group 1 is the literal `g<1>`; `recheck` reports it as `invalid`, as `\1` there.
   - `VERSION0` and `VERSION1` together raise `KeyError`; `recheck` reports them as `invalid`.
+  - A conditional on a group is ignored when its branches have only a conditional on an empty look-around, even one with a second branch (e.g. `(b)(?(1)(?(?!)|a))` does not match all of `"ba"`), so the group may not exist (e.g. `(?(1)(?(?!)|a))`); `recheck` reports the former as `unsupported` and the latter as `invalid`.
 - A repetition with a huge minimum count (e.g. `a{1000000}`) takes long for `regex` to compile, which the [`timeout`](../parameters.mdx#timeout) of the whole check stops.
 
 ### Optimizations
