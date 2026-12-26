@@ -651,6 +651,19 @@ class IRBuilderSuite extends munit.FunSuite with IRHelper:
     val Sequence(Seq(_, _, IRNode(BackReference(indices, _, _), _))) = pattern.node.data: @unchecked
     assertEquals(indices, Seq(2))
   error("(?:\\1){e}", "", PythonRegex())("Reference to non-existent group at 3")
+  for s <- Seq(
+      "(?<n>a)(?:(?P=n)){e}",
+      "((?-1)){e}",
+      "(?|(a)\\1){e}",
+      "(a)(?:(?(1)b)){e}",
+      "(?<é>a)(?:(?(é)b)){e}"
+    )
+  do checkPattern(s, "", PythonRegex())(pattern => assertEquals(pattern.captureCount, 1))
+  error("((?P=n)){e}", "", PythonRegex())("Reference to non-existent named group at 1")
+  error("(?:(?-1)){e}", "", PythonRegex())("Reference to non-existent group at 3")
+  error("(?|a\\1){e}", "", PythonRegex())("Reference to non-existent group at 4")
+  error("(?(1)a){e}", "", PythonRegex())("Reference to non-existent group at 0")
+  error("(?(é)a){e}", "", PythonRegex())("Reference to non-existent named group at 0")
 
   // ICU's `\b` skips the characters of `Grapheme_Extend` and `Cf`, and `(?w)` makes it UAX #29's.
   locally:
