@@ -335,6 +335,18 @@ class ReDoSSuite extends munit.FunSuite with SnapshotHelper:
       check("(a|a)*", BoostRegex(), "p")
     )
 
+  testDiagnostics("ReDoS.check: python-regex's full case folding"):
+    Seq(
+      // python-regex tries `ß` and then its folding, which doubles for each `ß`, but not before another literal.
+      check("^(?:ß)*$", PythonRegex(), "iV1"),
+      check("^(?:ßa)*$", PythonRegex(), "iV1"),
+      check("^[ß]*$", PythonRegex(), "iV1"),
+      check("^(?:ß)*$", PythonRegex(), "i"),
+      // `İ` shifts the position of the literals after it.
+      check("^(?:İß)*$", PythonRegex(), "iV1"),
+      check("^(?:İsß)*$", PythonRegex(), "iV1")
+    )
+
   testDiagnostics("ReDoS.check: unsupported syntax"):
     Seq(check("^(a|a)*(?R)?$", PCRE))
 

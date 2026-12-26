@@ -960,6 +960,24 @@ class IRCharResolverSuite extends munit.FunSuite:
     assert(build("(?-f)ß", "iV1", PR).node.equalsWithoutLoc(build("(?-f)ß", "iV0", PR).node))
     assert(!build("ß", "iV0", PR).node.equalsWithoutLoc(build("ß", "iV1", PR).node))
     assertEquals(strip(build("İ", "iV1", PR).node.data), Chars(of("iİ")))
+  // python-regex matches the last literal of a run in two ways when it is folded apart from the others, whose place in
+  // the literals is the one in their folding (e.g. the last `ß` of `ßaß` is at 2, but its folding is at 3).
+  val sharpSTwice: IRNodeData = Disjunction(
+    Chars(sharpSs),
+    Sequence(Chars(of("sSſ")), Chars(of("sSſ"))),
+    Chars(FullCaseFolding.multiCodePointFoldings(UnitMode.CodePoint.decode("ss")))
+  )
+  check("ß", "iV1", PR)(sharpSTwice)
+  check("aß", "iV1", PR)(Sequence(Chars(of("aA")), sharpSTwice))
+  check("ssaß", "iV1", PR)(Sequence(sharpS, Chars(of("aA")), sharpSTwice))
+  check("ßabsß", "iV1", PR)(Sequence(sharpS, Chars(of("aA")), Chars(of("bB")), Chars(of("sSſ")), sharpSTwice))
+  check("ss", "iV1", PR)(sharpS)
+  check("ßa", "iV1", PR)(Sequence(sharpS, Chars(of("aA"))))
+  check("sß", "iV1", PR)(Sequence(Chars(of("sSſ")), sharpS))
+  check("ßaß", "iV1", PR)(Sequence(sharpS, Chars(of("aA")), sharpS))
+  // `İ` is two characters there, though it does not match `i` and U+0307.
+  check("İß", "iV1", PR)(Sequence(Chars(of("iİ")), sharpS))
+  check("İsß", "iV1", PR)(Sequence(Chars(of("iİ")), Chars(of("sSſ")), sharpSTwice))
   // python-regex's `\N{...}` and `\L<...>` need the tables that recheck does not have.
   check("\\N{LATIN SMALL LETTER A}", "", PR)(
     Unsupported(ExpectedNodes.Backslash(EscapeClass(CharName("LATIN SMALL LETTER A"))))

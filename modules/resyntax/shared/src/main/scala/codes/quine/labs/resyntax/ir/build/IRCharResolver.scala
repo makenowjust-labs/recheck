@@ -277,6 +277,9 @@ private[build] final class IRCharResolver(
       throw new MultiFoldingLimitException(MaxMultiFoldings, units.head.loc.start)
     if occurrences.isEmpty then units.map(closed)
     else
+      val lastStart = folded.indexWhere(_._2 == units.length - 1)
+      val isLastTwice =
+        featureSet.multiCharFoldingKind.matchesLastLiteralTwice && isLastFoldedApart(units.map(_.value))
       val cuts = (0 to folded.length).filter(p => !occurrences.exists((s, len, _) => s < p && p < s + len))
       val out = Seq.newBuilder[IRNode]
       for Seq(from, until) <- cuts.sliding(2) do
@@ -291,11 +294,28 @@ private[build] final class IRCharResolver(
               val multi = inside.collect:
                 case (s, len, set) if s == i =>
                   IRNode(IRNodeData.Chars(set), loc) +: alternatives(i + len)
+              val simple = Option.when(isLastTwice && i == lastStart)(Seq(closed(units.last)))
               if multi.isEmpty then single
-              else Seq(IRNode(IRNodeData.Disjunction((single +: multi).map(seq => IRNode(sequenceOf(seq), loc))), loc))
+              else
+                val nodes = (simple ++: single +: multi).map(seq => IRNode(sequenceOf(seq), loc))
+                Seq(IRNode(IRNodeData.Disjunction(nodes), loc))
 
           out ++= alternatives(from)
       out.result()
+
+  /** Whether python-regex folds the last character of a run of literals to several characters apart from the others. */
+  private def isLastFoldedApart(values: IndexedSeq[Int]): Boolean =
+    // python-regex slices the literals by the positions in their folding, where `İ` is two characters, though it folds `İ` to itself elsewhere.
+    val folded = values.flatMap(FullCaseFolding(_).iterator)
+    val last = values.length - 1
+    val ranges = for
+      i <- folded.indices
+      (key, set) <- multiFoldings
+      if set.diff(unfoldedChars).nonEmpty && folded.startsWith(key.iterator.toSeq, i)
+    yield (i, i + key.length)
+    fullFolding(values.last).length > 1 &&
+    ranges.exists((start, _) => start == last) &&
+    !ranges.exists((start, end) => start < last && last <= end)
 
   /** Decodes Ruby's byte escapes (e.g. `\xC3\xA9`) of a UTF-8 regexp into code points.
     *
