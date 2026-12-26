@@ -58,6 +58,7 @@ Fixes:
 - [#2120](https://github.com/makenowjust-labs/recheck/pull/2120) Match the last literal of python-regex in two ways when it is folded to several characters ([@makenowjust](https://github.com/makenowjust))
 - [#2123](https://github.com/makenowjust-labs/recheck/pull/2123) Report an unclosed class when a comment after `-` reaches the end in Java ([@makenowjust](https://github.com/makenowjust))
 - [#2124](https://github.com/makenowjust-labs/recheck/pull/2124) Fix internal errors on fuzzy constraints and look-behinds, and mark the unreachable cases ([@makenowjust](https://github.com/makenowjust))
+- [#2126](https://github.com/makenowjust-labs/recheck/pull/2126) Fix a stack overflow on decimals in python-regex's properties ([@makenowjust](https://github.com/makenowjust))
 
 Misc:
 
