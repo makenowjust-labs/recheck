@@ -826,8 +826,8 @@ class IRCharResolverSuite extends munit.FunSuite:
     ("ZWJ alone", "\u200D\u200Dx", 2)
   )
 
-  // Unicode 18's GB9c joins a linker and a consonant without a consonant before the linker, as ICU and `regex` do.
-  // The engines above split them.
+  // Unicode 18's GB9c joins a linker and a consonant without a consonant before the linker, as ICU, Ruby and `regex` do.
+  // The other engines above split them.
   val Unicode18Probes: Seq[(String, Seq[Int], Int)] = Seq(
     ("a virama and a consonant", Seq(0x094d, 0x0915, 0x0078), 2),
     ("a virama, a mark and a consonant", Seq(0x094d, 0x0308, 0x0915, 0x0078), 3),

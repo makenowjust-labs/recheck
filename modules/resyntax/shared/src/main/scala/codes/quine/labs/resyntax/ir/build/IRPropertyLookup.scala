@@ -965,7 +965,7 @@ private[build] object IRPropertyLookup:
   private def rubyKey(name: String): String =
     lowerASCII(name.filterNot(c => c == ' ' || c == '-' || c == '_'))
 
-  /** The binary properties of Onigmo (Ruby 4.0's `enc/unicode/.../name2ctype.h`). */
+  /** The binary properties of Onigmo (Ruby 4.1's `enc/unicode/.../name2ctype.h`). */
   private val RubyBinary: Seq[String] = Seq(
     "ASCII_Hex_Digit",
     "Alphabetic",
