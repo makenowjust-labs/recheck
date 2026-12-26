@@ -77,7 +77,7 @@ Complexity: linear
 Checker   : automaton
 ---
 Input         : /^(?:é|é)*$/
-Dialect       : pcre
+Dialect       : pcre (usage: match)
 Status        : vulnerable
 Complexity    : exponential
 Attack string : "\xC3" . str_repeat("\xA9\xC3\xA9\xC3", 29) . '!'
@@ -85,7 +85,7 @@ Hotspot       : /^(?:<hot>é</>|<hot>é</>)*$/
 Checker       : automaton
 ---
 Input         : /^(?:é|é)*$/u
-Dialect       : pcre
+Dialect       : pcre (usage: match)
 Status        : vulnerable
 Complexity    : exponential
 Attack string : str_repeat("é", 31) . "あ"
@@ -93,7 +93,7 @@ Hotspot       : /^(?:<hot>é</>|<hot>é</>)*$/u
 Checker       : automaton
 ---
 Input         : /(*CRLF)^(?:a|.)*$/
-Dialect       : pcre
+Dialect       : pcre (usage: match)
 Status        : vulnerable
 Complexity    : exponential
 Attack string : "\r" . str_repeat("a\r", 30) . "\r\n\n"

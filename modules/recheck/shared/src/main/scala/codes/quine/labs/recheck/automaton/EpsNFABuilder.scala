@@ -18,6 +18,7 @@ import codes.quine.labs.resyntax.ir.IRCaseEquivalence
 import codes.quine.labs.resyntax.ir.IRCondition
 import codes.quine.labs.resyntax.ir.IREmptyIteration
 import codes.quine.labs.resyntax.ir.IRLookBehindMatch
+import codes.quine.labs.resyntax.ir.IRMatchLoop
 import codes.quine.labs.resyntax.ir.IRNode
 import codes.quine.labs.resyntax.ir.IRNodeData
 import codes.quine.labs.resyntax.ir.IRNotEmpty
@@ -105,6 +106,25 @@ private class EpsNFABuilder(
   /** Whether it takes the longest match, which the simplified ε-NFA does not tell, as it explores every path. */
   private val longestMatch = pattern.longestMatch && !isSimplified
 
+  /** How the search repeats, which the simplified ε-NFA does not tell, as its one search starts a match at every
+    * position.
+    *
+    * A repeated search tries a match at most twice at each position, so the cost of the simplified one bounds it.
+    */
+  private val matchLoop = pattern.matchLoop.filterNot(_ => isSimplified)
+
+  /** The loop entered at the begin of each search, for `\G`. */
+  private lazy val searchLoop = nextLoop()
+
+  /** The loop entered at the begin of a search after an empty match, for rejecting an empty match there. */
+  private lazy val retryLoop = nextLoop()
+
+  /** The loop entered at the begin of each match, for telling an empty match. */
+  private lazy val attemptLoop = nextLoop()
+
+  /** Whether a match emptied by `\K` is an empty match, which it is not for `Stop`, as the match advances. */
+  private val resetsAttempt = matchLoop.exists(_ != IRMatchLoop.Stop)
+
   /** A cached result of `IRPattern#needsInputTerminatorDistinction`. */
   private val needsInputTerminatorDistinction = pattern.needsInputTerminatorDistinction
 
@@ -170,11 +190,16 @@ private class EpsNFABuilder(
 
   /** Builds EpsNFA for the pattern. */
   def build(): EpsNFA[Int] =
+    // The paths of a longest match do not tell where the next search begins.
+    if matchLoop.isDefined && longestMatch then throw new UnsupportedException("longest match in repeated search")
+
     val start = counterQ
     val (i0, a00) = buildMarkedCapture(0)(buildNode(pattern.node))
-    val (first, later, a0) = rejectEmpty(start, i0, a00)
+    val (first0, later0, a0) = rejectEmpty(start, i0, a00)
+    val first = beginMatch(first0)
+    val later = if later0 == first0 then first else beginMatch(later0)
 
-    val init = if pattern.needsSigmaStarAtBegin then
+    val search = if (if isSimplified then pattern.startsAfterInputBegin else pattern.needsSigmaStarAtBegin) then
       val loop = nextLoop()
       val i1 = nextQ()
       val i2 = nextQ()
@@ -194,12 +219,70 @@ private class EpsNFABuilder(
       i1
     else first
 
-    // A match succeeds at the end of the pattern whatever follows.
-    // The simplified ε-NFA, which has no priorities telling the first success, stops there instead.
-    if pattern.needsSigmaStarAtEnd && !isSimplified then emit(a0 -> Accept())
+    val init = matchLoop match
+      case Some(matchLoop) => buildMatchLoop(matchLoop, search, first, a0)
+      case None            =>
+        // A match succeeds at the end of the pattern whatever follows.
+        // The simplified ε-NFA, which has no priorities telling the first success, stops there instead.
+        if pattern.needsSigmaStarAtEnd && !isSimplified then emit(a0 -> Accept())
+        search
 
     val lookBehind = Option.when(innerStates.nonEmpty)(LookBehind(innerStates.toSet, innerTau.toMap))
     EpsNFA(alphabet, (0 until counterQ).toSet -- innerStates -- unusedStates, init, tau.toMap, lookBehind)
+
+  /** Returns the state beginning a match at the initial state `q` of the pattern. */
+  private def beginMatch(q: Int): Int =
+    if matchLoop.isEmpty then q
+    else
+      val i = nextQ()
+      emit(i -> MatchBegin(attemptLoop, q))
+      i
+
+  /** Builds EpsNFA transitions repeating the search from the end `a0` of the pattern, and returns the initial state.
+    *
+    * `search` is the initial state of a search, and `attempt` is the one of a match at the begin of the search only.
+    *
+    * A search that finds no match ends the loop successfully. So nothing after a match fails, and backtracking does not
+    * enter the match again.
+    */
+  private def buildMatchLoop(matchLoop: IRMatchLoop, search: Int, attempt: Int, a0: Int): Int =
+    val exit = nextQ()
+    emit(exit -> Accept())
+
+    // A search begins with the captures unset.
+    def begin(loops: Set[Int], choices: Int*): Int =
+      val i = nextQ()
+      val q = nextQ()
+      emit(i -> SearchBegin(loops, q))
+      val last = marks.toSeq.sorted.foldLeft(q): (q, k) =>
+        val q1 = nextQ()
+        emit(q -> MarkCapture(CaptureMark.Unset(k), q1))
+        q1
+      emit(last -> Eps(choices.toVector))
+      i
+
+    def advance(to: Int): Int =
+      val i = nextQ()
+      emit(i -> Consume(alphabet.any, to))
+      i
+
+    val next = begin(Set(searchLoop), search, exit)
+    val afterEmpty = matchLoop match
+      case IRMatchLoop.Stop                      => exit
+      case IRMatchLoop.Retry                     => begin(Set(searchLoop, retryLoop), search, exit)
+      case IRMatchLoop.RetryAndAdvance           => begin(Set(searchLoop, retryLoop), attempt, advance(next), exit)
+      case IRMatchLoop.Advance(movesSearchStart) =>
+        val i = nextQ()
+        emit(i -> Eps(Vector(advance(if movesSearchStart then next else begin(Set.empty, search, exit)), exit)))
+        i
+    val end = matchLoop match
+      case IRMatchLoop.Retry | IRMatchLoop.RetryAndAdvance =>
+        val a = nextQ()
+        emit(a0 -> IterationEnd(retryLoop, a, None))
+        a
+      case IRMatchLoop.Stop | IRMatchLoop.Advance(_) => a0
+    emit(end -> IterationEnd(attemptLoop, next, Some(afterEmpty)))
+    next
 
   /** Makes the pattern's states between `start` and the current counter reject an empty match, as PCRE's `(*NOTEMPTY)`
     * and `(*NOTEMPTY_ATSTART)` do, and returns the initial states of the search at the start and after it, and the
@@ -234,6 +317,7 @@ private class EpsNFABuilder(
           case Accept()                     => Accept()
           case MarkCapture(mark, q)         => MarkCapture(mark, f(q))
           case IterationEnd(loop, q, empty) => IterationEnd(loop, f(q), empty.map(f))
+          case _: (SearchBegin[Int] | MatchBegin[Int] | AssertSearchBegin[Int]) => t.mapState(f)
 
         for q <- start until end; t <- tau.get(q) do
           // `\K` returns to the first copy for `(*NOTEMPTY)`, which sees the reported match.
@@ -299,15 +383,19 @@ private class EpsNFABuilder(
             () => buildSequence(s.iterator.toSeq.map(c => () => consume(refine(CharSet.single(c)), loc)))
         val chars = Option.when(set.chars.nonEmpty)(() => consume(refine(set.chars), loc))
         buildChoice(strings ++ chars)
-      case IRNodeData.ResetMatchStart if ignoresAssertions                   => epsilon()
-      case IRNodeData.ResetMatchStart if marks.contains(0) && isInLookAround =>
+      case IRNodeData.ResetMatchStart if ignoresAssertions                                      => epsilon()
+      case IRNodeData.ResetMatchStart if (marks.contains(0) || resetsAttempt) && isInLookAround =>
         throw new UnsupportedException("\\K in look-around assertion")
       case IRNodeData.ResetMatchStart =>
-        val (i, a) = (nextQ(), nextQ())
+        val (i, a0) = (nextQ(), nextQ())
         // `\K` begins the reported match again.
-        emit(i -> (if marks.contains(0) then MarkCapture(CaptureMark.Begin(0), a) else Eps(Vector(a))))
+        emit(i -> (if marks.contains(0) then MarkCapture(CaptureMark.Begin(0), a0) else Eps(Vector(a0))))
         resetMatchStarts.add(i)
-        (i, a)
+        if resetsAttempt then
+          val a = nextQ()
+          emit(a0 -> MatchBegin(attemptLoop, a))
+          (i, a)
+        else (i, a0)
       case IRNodeData.BacktrackControl(_: IRBacktrackControl.Mark) => epsilon()
       case IRNodeData.BacktrackControl(_) if isSimplified          => epsilon()
       case IRNodeData.BacktrackControl(_)             => throw new UnsupportedException("backtracking control verb")
@@ -460,6 +548,7 @@ private class EpsNFABuilder(
         // The tests set no captures, which the alternatives set.
         case Some(MarkCapture(_, q1))            => Eps(Vector(test(q1)))
         case Some(IterationEnd(loop, q1, empty)) => IterationEnd(loop, test(q1), empty.map(test))
+        case Some(t: (SearchBegin[Int] | MatchBegin[Int] | AssertSearchBegin[Int])) => t.mapState(test)
         // `a0` is the end of the group, which has no transition yet.
         case Some(Accept()) | None => Accept()
       emit(test(q) -> t)
@@ -674,7 +763,15 @@ private class EpsNFABuilder(
         assert(AssertKind.MarkWordBoundary(wordSets.indexOf(w), wordMarks.indexOf(m)))
       case IRAssertKind.NotMarkWordBoundary(w, m) =>
         assert(AssertKind.NotMarkWordBoundary(wordSets.indexOf(w), wordMarks.indexOf(m)))
-      case IRAssertKind.NotBetweenCRLF => assert(AssertKind.NotBetweenCRLF)
+      case IRAssertKind.NotBetweenCRLF                                   => assert(AssertKind.NotBetweenCRLF)
+      case IRAssertKind.SearchBegin if ignoresAssertions || isSimplified => epsilon()
+      case IRAssertKind.SearchBegin if isBackward                        =>
+        throw new UnsupportedException("assertion in look-behind assertion")
+      case IRAssertKind.SearchBegin =>
+        val i = nextQ()
+        val a = nextQ()
+        emit(i -> AssertSearchBegin(searchLoop, a))
+        (i, a)
 
   private def assert(kind: AssertKind): (Int, Int) =
     val inLookBehind = isBackward && !kind.looksOnlyAtKinds

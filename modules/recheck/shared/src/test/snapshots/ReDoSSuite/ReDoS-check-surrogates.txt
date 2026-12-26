@@ -1,5 +1,5 @@
 Input     : /^(?:[\uD800-\uDBFF][\uDC00-\uDFFF]|[\uD800-\uDBFF]|[\uDC00-\uDFFF])*$/u
-Dialect   : javascript
+Dialect   : javascript (usage: match)
 Status    : safe
 Complexity: linear
 Checker   : automaton
@@ -11,7 +11,7 @@ Complexity: linear
 Checker   : automaton
 ---
 Input     : /^(?:[\uD800-\uDBFF][\uDC00-\uDFFF]|[\uD800-\uDBFF]|[\uDC00-\uDFFF])*$/u
-Dialect   : javascript
+Dialect   : javascript (usage: match)
 Status    : safe
 Complexity: safe
 Checker   : fuzz
@@ -29,7 +29,7 @@ Upper bound:
 - Complexity: linear
 ---
 Input         : /^(?:[\uD800-\uDBFF][\uDC00-\uDFFF]|[\uD800-\uDBFF]|[\uDC00-\uDFFF])*$/
-Dialect       : javascript
+Dialect       : javascript (usage: match)
 Status        : vulnerable
 Complexity    : exponential
 Attack string : '\uD800' + '\uDC00𐀀\uD800'.repeat(29) + 'あ'
@@ -45,7 +45,7 @@ Hotspot       : /^(?:<hot>[\uD800-\uDBFF][\uDC00-\uDFFF]</>|<hot>[\uD800-\uDBFF]
 Checker       : automaton
 ---
 Input     : /^(?:\uD800|\uD800)*(?:[^\uDC00-\uDFFF]|$)/u
-Dialect   : javascript
+Dialect   : javascript (usage: match)
 Status    : safe
 Complexity: linear
 Checker   : automaton
@@ -57,7 +57,7 @@ Complexity: linear
 Checker   : automaton
 ---
 Input     : /^(?:\uD800[\uD800-\uDFFF]\uDFFF|\uD800[\uD800-\uDFFF]\uDFFF)*$/u
-Dialect   : javascript
+Dialect   : javascript (usage: match)
 Status    : safe
 Complexity: constant
 Checker   : automaton
@@ -71,7 +71,7 @@ Hotspot       : /^(?:<hot>\uD800[\uD800-\uDFFF]\uDFFF</>|<hot>\uD800[\uD800-\uDF
 Checker       : automaton
 ---
 Input         : /^(?:[\uD800-\uFFFF]|[\uD800-\uFFFF])*$/u
-Dialect       : javascript
+Dialect       : javascript (usage: match)
 Status        : vulnerable
 Complexity    : exponential
 Attack string : '０'.repeat(31) + 'あ'
@@ -95,7 +95,7 @@ Hotspot       : /\A(?:<hot>[^\u0000-\u{D7FF}]</>|<hot>[^\u0000-\u{D7FF}]</>)*\z/
 Checker       : automaton
 ---
 Input         : /^(?:[^\x00-\x{D7FF}]|[^\x00-\x{D7FF}])*$/u
-Dialect       : pcre
+Dialect       : pcre (usage: match)
 Status        : vulnerable
 Complexity    : exponential
 Attack string : str_repeat("０", 31) . "あ"
@@ -109,7 +109,7 @@ Complexity: safe
 Checker   : automaton
 ---
 Input     : /^(?:\p{Cs}|\p{Cs})*$/u
-Dialect   : pcre
+Dialect   : pcre (usage: match)
 Status    : safe
 Complexity: constant
 Checker   : automaton

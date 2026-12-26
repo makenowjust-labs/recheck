@@ -85,15 +85,33 @@ class RuntimeAttackExecutorRuntimeSuite extends munit.FunSuite with RuntimeHelpe
       RuntimeAttackResult.Timeout
     )
 
+  /** Checks that a search of `a*b|a` finishes on a long string of `a`, and the loops, which try `a*b` from each `a`,
+    * time out.
+    */
+  def assertMatchLoops(search: Dialect, command: Option[String] = None, flags: String = "")(loops: Dialect*)(using
+      munit.Location
+  ): Unit =
+    val string = attack("a", 200_000, "")
+    assertFinish(execute("a*b|a", "", search, string, command = command))
+    for loop <- loops do
+      assertEquals(
+        execute("a*b|a", flags, loop, string, command = command).result,
+        RuntimeAttackResult.Timeout,
+        s"$loop"
+      )
+
   runtimeTest("JavaScript", "node"):
-    val r = execute("^(a|a)*$", "", Dialect.JavaScript, attack("a", 31, "\u0000"))
+    val r = execute("^(a|a)*$", "", Dialect.JavaScript(), attack("a", 31, "\u0000"))
     assertEquals(r.result, RuntimeAttackResult.Timeout)
     assert(clue(r.runtime).startsWith("node v"))
-    assertFinish(execute("^(a|a)*$", "", Dialect.JavaScript, attack("a", 3, "\u0000")))
+    assertFinish(execute("^(a|a)*$", "", Dialect.JavaScript(), attack("a", 3, "\u0000")))
     // V8 overflows its backtracking stack even on a linear matching.
-    val overflow = execute("^(?:a|b)*$", "", Dialect.JavaScript, attack("a", 10_000_000, "!"), 10.seconds)
+    val overflow = execute("^(?:a|b)*$", "", Dialect.JavaScript(), attack("a", 10_000_000, "!"), 10.seconds)
     assertEquals(overflow.result, RuntimeAttackResult.EngineError("Maximum call stack size exceeded"))
     assert(!overflow.isConfirmed)
+
+  runtimeTest("JavaScript: the usages", "node"):
+    assertMatchLoops(Dialect.JavaScript())(Dialect.JavaScript(Dialect.JavaScript.Usage.MatchLoop))
 
   runtimeTest("Python", "python3"):
     // Python doubles its time for each `a`.
@@ -119,6 +137,10 @@ class RuntimeAttackExecutorRuntimeSuite extends munit.FunSuite with RuntimeHelpe
   runtimeTest("Python: the usages", "python3"):
     assertPrefixMatch("b(a|a)*$", Dialect.Python(), Dialect.Python(usage = Dialect.Python.Usage.PrefixMatch))
     assertFullMatch("(a|a)*", Dialect.Python(), Dialect.Python(usage = Dialect.Python.Usage.FullMatch))
+    assertMatchLoops(Dialect.Python())(
+      Dialect.Python(usage = Dialect.Python.Usage.MatchLoop),
+      Dialect.Python(usage = Dialect.Python.Usage.PrefixMatchLoop)
+    )
 
   // Checked with Python's regex package.
   runtimeTest("python-regex", "python3"):
@@ -137,6 +159,10 @@ class RuntimeAttackExecutorRuntimeSuite extends munit.FunSuite with RuntimeHelpe
     val prefixMatch = Dialect.PythonRegex(usage = Dialect.Python.Usage.PrefixMatch)
     assertPrefixMatch("b(a|a)*$", Dialect.PythonRegex(), prefixMatch)
     assertFullMatch("(a|a)*", Dialect.PythonRegex(), Dialect.PythonRegex(usage = Dialect.Python.Usage.FullMatch))
+    assertMatchLoops(Dialect.PythonRegex())(
+      Dialect.PythonRegex(usage = Dialect.Python.Usage.MatchLoop),
+      Dialect.PythonRegex(usage = Dialect.Python.Usage.PrefixMatchLoop)
+    )
 
   runtimeTest("python-regex: a Python without the package", "python3"):
     // `-S` leaves out the site packages, and the program tells why the import fails on the standard error.
@@ -155,6 +181,10 @@ class RuntimeAttackExecutorRuntimeSuite extends munit.FunSuite with RuntimeHelpe
   runtimeTest("Ruby: the usages", "ruby"):
     // A back-reference turns off Ruby's memoization.
     assertPrefixMatch("b(a|a)*\\1$", Dialect.Ruby(), Dialect.Ruby(usage = Dialect.Ruby.Usage.PrefixMatch))
+    assertMatchLoops(Dialect.Ruby())(
+      Dialect.Ruby(usage = Dialect.Ruby.Usage.MatchLoop),
+      Dialect.Ruby(usage = Dialect.Ruby.Usage.PrefixMatchLoop)
+    )
 
   runtimeTest("Ruby: the program in UTF-8", "ruby"):
     // The C locale would read a non-ASCII character of the program as an invalid US-ASCII byte.
@@ -178,21 +208,28 @@ class RuntimeAttackExecutorRuntimeSuite extends munit.FunSuite with RuntimeHelpe
     // Java's greedy loops remember the failed positions, which a bounded repetition does not.
     assertPrefixMatch("b(a|a){0,100}$", Dialect.Java(), Dialect.Java(Dialect.Java.Usage.PrefixMatch))
     assertFullMatch("(a|a){0,100}", Dialect.Java(), Dialect.Java(Dialect.Java.Usage.FullMatch))
+    assertMatchLoops(Dialect.Java())(
+      Dialect.Java(Dialect.Java.Usage.MatchLoop),
+      Dialect.Java(Dialect.Java.Usage.PrefixMatchLoop)
+    )
 
   runtimeTest(".NET", "dotnet"):
     // The first run builds the program, which takes some seconds.
-    val r = execute("^(a|a)*$", "", Dialect.DotNet, attack("a", 31, "\u0000"))
+    val r = execute("^(a|a)*$", "", Dialect.DotNet(), attack("a", 31, "\u0000"))
     assertFinish(r)
     assert(clue(r.runtime).startsWith(".NET "))
     // The runs share the program, which the first run builds.
-    val rs = (1 to 4).map(_ => Future(execute("^(a|a)*$", "i", Dialect.DotNet, attack("A", 3, "\u0000"), 10.seconds)))
+    val rs = (1 to 4).map(_ => Future(execute("^(a|a)*$", "i", Dialect.DotNet(), attack("A", 3, "\u0000"), 10.seconds)))
     Await.result(Future.sequence(rs), 60.seconds).foreach(assertFinish)
+
+  runtimeTest(".NET: the usages", "dotnet"):
+    assertMatchLoops(Dialect.DotNet())(Dialect.DotNet(Dialect.DotNet.Usage.MatchLoop))
 
   runtimeTest(".NET: the invariant culture", "dotnet"):
     // The Turkish culture matches `i` with `İ` and `I` with `ı` under `IgnoreCase`.
     val command = Some("env LC_ALL=tr_TR.UTF-8 dotnet")
     def executeTurkish(c: String): RuntimeAttack =
-      execute("^[ia]*[ib]*[ic]*$", "i", Dialect.DotNet, attack(c, 2000, "!"), command = command)
+      execute("^[ia]*[ib]*[ic]*$", "i", Dialect.DotNet(), attack(c, 2000, "!"), command = command)
 
     assertFinish(executeTurkish("İ"))
     assertEquals(executeTurkish("I").result, RuntimeAttackResult.Timeout)
@@ -205,6 +242,9 @@ class RuntimeAttackExecutorRuntimeSuite extends munit.FunSuite with RuntimeHelpe
     val perlString = Dialect.Perl(source = PerlSource.String)
     assertFinish(execute("^(?:a|a)*$x", "", perlString, attack("a", 31, "")))
 
+  runtimeTest("Perl: the g modifier", "perl"):
+    assertMatchLoops(Dialect.Perl(), flags = "g")(Dialect.Perl())
+
   runtimeTest("Perl: the C locale", "perl"):
     // Perl takes the locale of the environment, whose `\w` under `l` matches `é` in a UTF-8 locale.
     val command = Some("env LC_ALL=en_US.UTF-8 perl")
@@ -214,15 +254,18 @@ class RuntimeAttackExecutorRuntimeSuite extends munit.FunSuite with RuntimeHelpe
 
   runtimeTest("PCRE", "php"):
     // PHP's default `pcre.backtrack_limit` stops the match.
-    val r = execute("^(?:é|é)*$", "", Dialect.PCRE, attack("Ã©", 31, "\u0000"))
+    val r = execute("^(?:é|é)*$", "", Dialect.PCRE(), attack("Ã©", 31, "\u0000"))
     assertEquals(r.result, RuntimeAttackResult.EngineLimit("Backtrack limit exhausted"))
     assert(r.isConfirmed)
     assert(clue(r.runtime).startsWith("php "))
     assertEquals(
-      execute("^(?:é|é)*$", "u", Dialect.PCRE, attack("é", 31, "\u0000")).result,
+      execute("^(?:é|é)*$", "u", Dialect.PCRE(), attack("é", 31, "\u0000")).result,
       RuntimeAttackResult.EngineLimit("Backtrack limit exhausted")
     )
-    assertFinish(execute("^(?:é|é)*$", "u", Dialect.PCRE, attack("é", 3, "\u0000")))
+    assertFinish(execute("^(?:é|é)*$", "u", Dialect.PCRE(), attack("é", 3, "\u0000")))
+
+  runtimeTest("PCRE: the usages", "php"):
+    assertMatchLoops(Dialect.PCRE())(Dialect.PCRE(Dialect.PCRE.Usage.MatchLoop))
 
   // Checked with ICU, which has no time limit and a backtrack stack of 8,000,000 bytes by default.
   runtimeTest("ICU", "c++"):
@@ -240,6 +283,10 @@ class RuntimeAttackExecutorRuntimeSuite extends munit.FunSuite with RuntimeHelpe
   runtimeTest("ICU: the usages", "c++"):
     assertPrefixMatch("b(a|a)*$", Dialect.ICU(), Dialect.ICU(Dialect.ICU.Usage.PrefixMatch), icuCommand)
     assertFullMatch("(a|a)*", Dialect.ICU(), Dialect.ICU(Dialect.ICU.Usage.FullMatch), icuCommand)
+    assertMatchLoops(Dialect.ICU(), icuCommand)(
+      Dialect.ICU(Dialect.ICU.Usage.MatchLoop),
+      Dialect.ICU(Dialect.ICU.Usage.PrefixMatchLoop)
+    )
 
   runtimeTest("ICU: the command of the runtime", "c++"):
     // A failed compiler, which runs first for its version, tells its output.
@@ -305,6 +352,10 @@ class RuntimeAttackExecutorRuntimeSuite extends munit.FunSuite with RuntimeHelpe
       assertFinish(executeUsage("(a|a)*", Dialect.BoostRegex.Usage.Match, attack("a", 31, "\u0000")))
       val full = executeUsage("(a|a)*", Dialect.BoostRegex.Usage.FullMatch, attack("a", 31, "\u0000"))
       assert(clue(full.result).isInstanceOf[RuntimeAttackResult.EngineLimit])
+      assertMatchLoops(Dialect.BoostRegex(tpe), boostRegexCommand)(
+        Dialect.BoostRegex(tpe, Dialect.BoostRegex.Usage.MatchLoop),
+        Dialect.BoostRegex(tpe, Dialect.BoostRegex.Usage.PrefixMatchLoop)
+      )
 
   runtimeTest("Boost.Regex: the command of the runtime", "c++"):
     // A failed compiler, which runs first for its version, tells its output.
@@ -352,10 +403,10 @@ class RuntimeAttackExecutorRuntimeSuite extends munit.FunSuite with RuntimeHelpe
   test("RuntimeAttackExecutor.execute: a timeout that is not positive"):
     val finishing = Some("sh -c 'echo recheck:runtime fake; echo recheck:start; echo recheck:time 0' sh")
     for timeout <- Seq(Duration.Zero, Duration.MinusInf) do
-      val r = execute("a", "", Dialect.JavaScript, attack("a", 3, ""), timeout, finishing)
+      val r = execute("a", "", Dialect.JavaScript(), attack("a", 3, ""), timeout, finishing)
       assertEquals(r, RuntimeAttack("fake", Duration.Zero, RuntimeAttackResult.Timeout))
       intercept[UnexpectedException]:
-        execute("a", "", Dialect.JavaScript, attack("a", 3, ""), timeout, Some("recheck-missing-command"))
+        execute("a", "", Dialect.JavaScript(), attack("a", 3, ""), timeout, Some("recheck-missing-command"))
 
   runtimeTest("RuntimeAttackExecutor.execute: the deadline of the context", "node"):
     given Context = Context(timeout = 50.millis)
@@ -364,7 +415,7 @@ class RuntimeAttackExecutorRuntimeSuite extends munit.FunSuite with RuntimeHelpe
       RuntimeAttackExecutor.execute(
         "^(a|a)*$",
         "",
-        Dialect.JavaScript,
+        Dialect.JavaScript(),
         UnitMode.UTF16,
         exponential,
         runtimeAttackCommand = Map.empty,

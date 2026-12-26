@@ -1,5 +1,5 @@
 Input         : /^(?*(?:a|a)*)c/
-Dialect       : pcre
+Dialect       : pcre (usage: match)
 Status        : vulnerable
 Complexity    : exponential (fuzz)
 Attack string : str_repeat('a', 31)
@@ -7,13 +7,13 @@ Hotspot       : /^(?*(?:<hot>a</>|<hot>a</>)*)c/
 Checker       : fuzz
 ---
 Input     : /^(?=(?:a|a)*)c/
-Dialect   : pcre
+Dialect   : pcre (usage: match)
 Status    : safe
 Complexity: linear
 Checker   : automaton
 ---
 Input     : /^(?*a+)b+$/
-Dialect   : pcre
+Dialect   : pcre (usage: match)
 Status    : safe
 Complexity: safe (fuzz)
 Checker   : fuzz

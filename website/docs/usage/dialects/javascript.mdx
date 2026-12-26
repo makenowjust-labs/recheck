@@ -14,13 +14,19 @@ Describes how `recheck` checks a regular expression of the `javascript` dialect,
 
 ## Settings
 
-The `javascript` dialect has no settings.
+- `usage` is how the program uses the pattern (see [Usage of the Pattern](../dialects.mdx#usage-of-the-pattern)), one of the following.
+
+| `usage`           | API                                                                                                         |
+| ----------------- | ----------------------------------------------------------------------------------------------------------- |
+| `match` (default) | `RegExp#exec`, `RegExp#test`, `String#search`, and `String#match` and `String#replace` without the `g` flag |
+| `match-loop`      | `String#matchAll`, `String#replaceAll`, and `String#match` and `String#replace` with the `g` flag           |
 
 <Tabs>
 <TabItem value="cli" label="CLI">
 
 ```console
 $ recheck --dialect=javascript '/^(a|a)*$/'
+$ recheck --dialect=javascript --usage=match-loop '/a*b|a/'
 ```
 
 </TabItem>
@@ -30,6 +36,9 @@ $ recheck --dialect=javascript '/^(a|a)*$/'
 import { check } from "recheck";
 
 await check("^(a|a)*$", "", { dialect: "javascript" });
+await check("a*b|a", "", {
+  dialect: { name: "javascript", usage: "match-loop" },
+});
 ```
 
 </TabItem>
@@ -40,7 +49,8 @@ import codes.quine.labs.recheck.ReDoS
 import codes.quine.labs.recheck.parameters.Parameters
 import codes.quine.labs.resyntax.dialect.Dialect
 
-ReDoS.check("^(a|a)*$", "", Parameters(dialect = Dialect.JavaScript))
+ReDoS.check("^(a|a)*$", "", Parameters(dialect = Dialect.JavaScript()))
+ReDoS.check("a*b|a", "", Parameters(dialect = Dialect.JavaScript(Dialect.JavaScript.Usage.MatchLoop)))
 ```
 
 </TabItem>
@@ -52,20 +62,20 @@ The matching unit is `utf16`, or `utf16-code-point` with the `u` or `v` flag (se
 
 `recheck` supports the following flags of `RegExp`.
 
-| Flag | `RegExp` property | Inline     | Notes                                                                  |
-| ---- | ----------------- | ---------- | ---------------------------------------------------------------------- |
-| `d`  | `hasIndices`      |            | No effect on matching.                                                 |
-| `g`  | `global`          |            | No effect on matching, since `recheck` models a search from the start. |
-| `i`  | `ignoreCase`      | `(?i:...)` |                                                                        |
-| `m`  | `multiline`       | `(?m:...)` |                                                                        |
-| `s`  | `dotAll`          | `(?s:...)` |                                                                        |
-| `u`  | `unicode`         |            | An error with `v`.                                                     |
-| `v`  | `unicodeSets`     |            | An error with `u`.                                                     |
-| `y`  | `sticky`          |            | The match starts at the start of the input (`lastIndex` is `0`).       |
+| Flag | `RegExp` property | Inline     | Notes                                                                                                             |
+| ---- | ----------------- | ---------- | ----------------------------------------------------------------------------------------------------------------- |
+| `d`  | `hasIndices`      |            | No effect on matching.                                                                                            |
+| `g`  | `global`          |            | No effect on matching, where the `match-loop` usage tells the loop.                                               |
+| `i`  | `ignoreCase`      | `(?i:...)` |                                                                                                                   |
+| `m`  | `multiline`       | `(?m:...)` |                                                                                                                   |
+| `s`  | `dotAll`          | `(?s:...)` |                                                                                                                   |
+| `u`  | `unicode`         |            | An error with `v`.                                                                                                |
+| `v`  | `unicodeSets`     |            | An error with `u`.                                                                                                |
+| `y`  | `sticky`          |            | The match starts at the start of the input (`lastIndex` is `0`), or at the end of the last match in `match-loop`. |
 
 ## Approximations
 
-- With the `y` flag, the match starts only at the start of the input, as with `lastIndex` of `0`.
+- With the `y` flag, the match of the `match` usage starts only at the start of the input, as with `lastIndex` of `0`.
   A match from a later `lastIndex` is not modeled, so `recheck` misses a pattern that is slow only there, where a look-behind, `\b`, `\B` or a multiline `^` sees the text before the starting position (e.g. `/(?<=a)(?:b|b)*$/y` with `lastIndex` of `1` on `'a' + 'b'.repeat(n) + '!'`).
 
 ### Optimizations
@@ -93,7 +103,7 @@ Then the fuzz checker finds an attack with `∆`, and V8 confirms it.
 ```console
 $ recheck --alphabet-representative=smallest --runtime-attack '/«(\w+|[^∆]*∆\w+∆[^»]*)»/'
 Input         : /«(\w+|[^∆]*∆\w+∆[^»]*)»/
-Dialect       : javascript
+Dialect       : javascript (usage: match)
 Status        : vulnerable
 Complexity    : 2nd degree polynomial (fuzz)
 Attack string : '«∆0∆0'.repeat(24495)
@@ -114,6 +124,6 @@ Refuted attacks:
 ## Runtime-Attack Verification
 
 - Command: `node -`.
-- Matching: `RegExp.prototype.exec`.
+- Matching: `RegExp.prototype.exec`, or a loop over `String.prototype.matchAll` with the `g` flag added, as `usage` tells.
 - Engine limits: none.
 - Engine errors: `RangeError` (e.g. V8 raises it for `/^(?:a|b)*$/` on 10,000,000 characters).

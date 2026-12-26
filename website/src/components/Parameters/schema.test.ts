@@ -26,7 +26,7 @@ describe("sections", () => {
     const dialect = sections.find(({ name }) => name === "dialect");
     expect(dialect).toMatchObject({
       typescriptDefault: '"javascript"',
-      scalaDefault: "Dialect.JavaScript",
+      scalaDefault: "Dialect.JavaScript()",
       cli: "dialect",
       typescriptType: "DialectParameter",
     });

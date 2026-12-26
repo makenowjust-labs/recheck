@@ -920,12 +920,12 @@ object FeatureSet:
         ignoresCurlyAfterRepeat = isJava,
         readsLeadingCurlyAsLiteral = isPerl,
         maxRepeatCount = dialect match
-          case Dialect.DotNet         => 2147483647L
+          case _: Dialect.DotNet      => 2147483647L
           case _: Dialect.Java        => 2147483647L
           case _: Dialect.ICU         => 16777215L
-          case Dialect.JavaScript     => Long.MaxValue
+          case _: Dialect.JavaScript  => Long.MaxValue
           case _: Dialect.BoostRegex  => Long.MaxValue
-          case Dialect.PCRE           => 65535L
+          case _: Dialect.PCRE        => 65535L
           case _: Dialect.Perl        => 2147483646L
           case _: Dialect.Python      => 4294967294L
           case _: Dialect.PythonRegex => 4294967294L

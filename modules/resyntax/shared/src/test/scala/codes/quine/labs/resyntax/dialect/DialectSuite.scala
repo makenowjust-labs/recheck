@@ -5,7 +5,7 @@ import codes.quine.labs.resyntax.dialect.Dialect.*
 class DialectSuite extends munit.FunSuite:
 
   val All: Seq[Dialect] =
-    Seq(JavaScript, Java(), DotNet, PCRE, Python(), PythonRegex(), Ruby(), Perl(), ICU(), BoostRegex())
+    Seq(JavaScript(), Java(), DotNet(), PCRE(), Python(), PythonRegex(), Ruby(), Perl(), ICU(), BoostRegex())
 
   test("Dialect#name and Dialect.of"):
     assertEquals(
@@ -47,17 +47,28 @@ class DialectSuite extends munit.FunSuite:
     assertEquals(Perl(), Perl(utf8 = true, source = PerlSource.Literal))
 
   test("Dialect settings: usage"):
-    assertEquals(Java.Usage.values.toSeq.map(_.name), Seq("match", "prefix-match", "full-match"))
-    assertEquals(Python.Usage.values.toSeq.map(_.name), Seq("match", "prefix-match", "full-match"))
-    assertEquals(Ruby.Usage.values.toSeq.map(_.name), Seq("match", "prefix-match"))
-    assertEquals(ICU.Usage.values.toSeq.map(_.name), Seq("match", "prefix-match", "full-match"))
-    assertEquals(BoostRegex.Usage.values.toSeq.map(_.name), Seq("match", "prefix-match", "full-match"))
+    val all = Seq("match", "prefix-match", "full-match", "match-loop", "prefix-match-loop")
+    assertEquals(JavaScript.Usage.values.toSeq.map(_.name), Seq("match", "match-loop"))
+    assertEquals(Java.Usage.values.toSeq.map(_.name), all)
+    assertEquals(DotNet.Usage.values.toSeq.map(_.name), Seq("match", "match-loop"))
+    assertEquals(PCRE.Usage.values.toSeq.map(_.name), Seq("match", "match-loop"))
+    assertEquals(Python.Usage.values.toSeq.map(_.name), all)
+    assertEquals(Ruby.Usage.values.toSeq.map(_.name), Seq("match", "prefix-match", "match-loop", "prefix-match-loop"))
+    assertEquals(ICU.Usage.values.toSeq.map(_.name), all)
+    assertEquals(BoostRegex.Usage.values.toSeq.map(_.name), all)
+    assertEquals(JavaScript.Usage.of("match-loop"), Some(JavaScript.Usage.MatchLoop))
+    assertEquals(JavaScript.Usage.of("prefix-match"), None)
+    assertEquals(DotNet.Usage.of("match-loop"), Some(DotNet.Usage.MatchLoop))
+    assertEquals(PCRE.Usage.of("match-loop"), Some(PCRE.Usage.MatchLoop))
     assertEquals(Java.Usage.of("full-match"), Some(Java.Usage.FullMatch))
     assertEquals(Python.Usage.of("prefix-match"), Some(Python.Usage.PrefixMatch))
     assertEquals(Ruby.Usage.of("full-match"), None)
     assertEquals(ICU.Usage.of("match"), Some(ICU.Usage.Match))
     assertEquals(BoostRegex.Usage.of("prefix-match"), Some(BoostRegex.Usage.PrefixMatch))
+    assertEquals(JavaScript(), JavaScript(JavaScript.Usage.Match))
     assertEquals(Java(), Java(Java.Usage.Match))
+    assertEquals(DotNet(), DotNet(DotNet.Usage.Match))
+    assertEquals(PCRE(), PCRE(PCRE.Usage.Match))
     assertEquals(Python(), Python(Python.Type.Str, Python.Usage.Match))
     assertEquals(PythonRegex(), PythonRegex(Python.Type.Str, Python.Usage.Match))
     assertEquals(Ruby(), Ruby(Ruby.Encoding.UTF8, Ruby.Usage.Match))
@@ -66,13 +77,13 @@ class DialectSuite extends munit.FunSuite:
 
   test("Dialect#usageKind"):
     for dialect <- All do assertEquals(dialect.usageKind, UsageKind.Match, dialect)
-    assertEquals(Java(Java.Usage.PrefixMatch).usageKind, UsageKind.PrefixMatch)
-    assertEquals(Java(Java.Usage.FullMatch).usageKind, UsageKind.FullMatch)
-    assertEquals(Python(usage = Python.Usage.PrefixMatch).usageKind, UsageKind.PrefixMatch)
-    assertEquals(Python(usage = Python.Usage.FullMatch).usageKind, UsageKind.FullMatch)
-    assertEquals(PythonRegex(usage = Python.Usage.FullMatch).usageKind, UsageKind.FullMatch)
-    assertEquals(Ruby(usage = Ruby.Usage.PrefixMatch).usageKind, UsageKind.PrefixMatch)
-    assertEquals(ICU(ICU.Usage.PrefixMatch).usageKind, UsageKind.PrefixMatch)
-    assertEquals(ICU(ICU.Usage.FullMatch).usageKind, UsageKind.FullMatch)
-    assertEquals(BoostRegex(usage = BoostRegex.Usage.PrefixMatch).usageKind, UsageKind.PrefixMatch)
-    assertEquals(BoostRegex(usage = BoostRegex.Usage.FullMatch).usageKind, UsageKind.FullMatch)
+    for usage <- JavaScript.Usage.values do assertEquals(JavaScript(usage).usageKind.name, usage.name)
+    for usage <- Java.Usage.values do assertEquals(Java(usage).usageKind.name, usage.name)
+    for usage <- DotNet.Usage.values do assertEquals(DotNet(usage).usageKind.name, usage.name)
+    for usage <- PCRE.Usage.values do assertEquals(PCRE(usage).usageKind.name, usage.name)
+    for usage <- Python.Usage.values do
+      assertEquals(Python(usage = usage).usageKind.name, usage.name)
+      assertEquals(PythonRegex(usage = usage).usageKind.name, usage.name)
+    for usage <- Ruby.Usage.values do assertEquals(Ruby(usage = usage).usageKind.name, usage.name)
+    for usage <- ICU.Usage.values do assertEquals(ICU(usage).usageKind.name, usage.name)
+    for usage <- BoostRegex.Usage.values do assertEquals(BoostRegex(usage = usage).usageKind.name, usage.name)

@@ -95,6 +95,10 @@ class MainSuite extends munit.FunSuite:
       Right(Main.CheckAction(InputPattern("foo", ""), Parameters(dialect = Dialect.ICU()), json = false))
     )
     for (args, dialect) <- Seq(
+        Seq("--usage=match-loop") -> Dialect.JavaScript(Dialect.JavaScript.Usage.MatchLoop),
+        Seq("--dialect=dotnet", "--usage=match-loop") -> Dialect.DotNet(Dialect.DotNet.Usage.MatchLoop),
+        Seq("--dialect=pcre", "--usage=match-loop") -> Dialect.PCRE(Dialect.PCRE.Usage.MatchLoop),
+        Seq("--dialect=java", "--usage=prefix-match-loop") -> Dialect.Java(Dialect.Java.Usage.PrefixMatchLoop),
         Seq("--dialect=java", "--usage=full-match") -> Dialect.Java(Dialect.Java.Usage.FullMatch),
         Seq("--dialect=python", "--python-type=bytes", "--usage=prefix-match") ->
           Dialect.Python(Dialect.Python.Type.Bytes, Dialect.Python.Usage.PrefixMatch),
@@ -137,7 +141,7 @@ class MainSuite extends munit.FunSuite:
         Seq("--dialect=python", "--python-regex-type=str") -> "--python-regex-type is not an option of python",
         Seq("--dialect=ruby", "--usage=full-match") -> "unknown value of --usage for ruby: full-match",
         Seq("--dialect=java", "--usage=search") -> "unknown value of --usage for java: search",
-        Seq("--usage=match") -> "--usage is not an option of javascript",
+        Seq("--usage=prefix-match") -> "unknown value of --usage for javascript: prefix-match",
         Seq("--dialect=perl", "--usage=match") -> "--usage is not an option of perl",
         Seq("--runtime-attack-command=rb:ruby") -> "unknown key of --runtime-attack-command: rb",
         Seq("--runtime-attack-command=ruby") -> "invalid value of --runtime-attack-command: ruby"

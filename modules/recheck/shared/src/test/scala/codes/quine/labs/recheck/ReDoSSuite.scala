@@ -36,21 +36,21 @@ class ReDoSSuite extends munit.FunSuite with SnapshotHelper:
 
   testDiagnostics("ReDoS.check"):
     Seq(
-      check("^foo$", JavaScript),
-      check("^foo$", JavaScript, checker = Checker.Automaton),
-      check("^foo$", JavaScript, checker = Checker.Fuzz),
-      check("^.*$", JavaScript),
-      check("(?:a|a|a)*", JavaScript, "y"),
-      check("", JavaScript, "x"),
+      check("^foo$", JavaScript()),
+      check("^foo$", JavaScript(), checker = Checker.Automaton),
+      check("^foo$", JavaScript(), checker = Checker.Fuzz),
+      check("^.*$", JavaScript()),
+      check("(?:a|a|a)*", JavaScript(), "y"),
+      check("", JavaScript(), "x"),
       ReDoS.check("^foo$", "", params.copy(timeout = Duration.MinusInf))
     )
 
   test("ReDoS.check: the default parameters"):
-    assertEquals(ReDoS.check("^foo$", ""), check("^foo$", JavaScript))
+    assertEquals(ReDoS.check("^foo$", ""), check("^foo$", JavaScript()))
 
   test("ReDoS.check: a quantifier is checked by its meaning, not by how it is written"):
     def result(source: String): Option[(AttackComplexity, AttackPattern)] =
-      check(source, JavaScript) match
+      check(source, JavaScript()) match
         case d: Diagnostics.Vulnerable => Some((d.complexity, d.attack))
         case _                         => None
 
@@ -81,10 +81,10 @@ class ReDoSSuite extends munit.FunSuite with SnapshotHelper:
       check("^a(?:\u0301|\\B\u0301)*$", Java()),
       check("^a(?:\u0301|\\b\u0301)*$", Java()),
       // PCRE without `u` reads bytes; PCRE2 without JIT doubles its time for each `é`.
-      check("^(?:é|é)*$", PCRE),
-      check("^(?:é|é)*$", PCRE, "u"),
+      check("^(?:é|é)*$", PCRE()),
+      check("^(?:é|é)*$", PCRE(), "u"),
       // PCRE2's `.` with `(*CRLF)` fails only at `\r` before `\n`, as on `'a'.repeat(n) + '\r\nx'`.
-      check("(*CRLF)^(?:a|.)*$", PCRE)
+      check("(*CRLF)^(?:a|.)*$", PCRE())
     )
 
   testDiagnostics("ReDoS.check: usages"):
@@ -118,6 +118,29 @@ class ReDoSSuite extends munit.FunSuite with SnapshotHelper:
       check("(a|a)*", BoostRegex(usage = BoostRegex.Usage.FullMatch), "p")
     )
 
+  testDiagnostics("ReDoS.check: match loops"):
+    Seq(
+      // The search succeeds with `a` at once, but the loop tries `a*b` again from each `a`.
+      check("a*b|a", JavaScript()),
+      check("a*b|a", JavaScript(JavaScript.Usage.MatchLoop)),
+      check("a*b|a", DotNet(DotNet.Usage.MatchLoop)),
+      check("a*b|a", PCRE(PCRE.Usage.MatchLoop)),
+      check("a*b|a", Java(Java.Usage.MatchLoop)),
+      check("a*b|a", Python(usage = Python.Usage.PrefixMatchLoop)),
+      check("a*b|a", Ruby(usage = Ruby.Usage.PrefixMatchLoop)),
+      check("a*b|a", ICU(ICU.Usage.PrefixMatchLoop)),
+      check("a*b|a", Perl()),
+      check("a*b|a", Perl(), "g"),
+      // The loop of a prefix match ends at a failure.
+      check("[^;=]*=[^;]*;", BoostRegex(usage = BoostRegex.Usage.MatchLoop)),
+      check("[^;=]*=[^;]*;", BoostRegex(usage = BoostRegex.Usage.PrefixMatchLoop)),
+      // The capture of the last match is unset, so `\1` fails without reading `a*`.
+      check("\\1a*b|(a)", PCRE(PCRE.Usage.MatchLoop)),
+      // The fuzz checker takes the longest match.
+      check("a*b|a", PythonRegex(usage = Python.Usage.MatchLoop), "p"),
+      check("a+", PythonRegex(usage = Python.Usage.MatchLoop), "p")
+    )
+
   testDiagnostics("ReDoS.check: surrogates"):
     // Node and Java read a high surrogate followed by a low surrogate as one character, so the alternatives do not
     // overlap, unlike Python and Node without `u`, which double their time for each pair.
@@ -127,27 +150,27 @@ class ReDoSSuite extends munit.FunSuite with SnapshotHelper:
     val onePair =
       for
         checker <- Seq(Checker.Automaton, Checker.Fuzz)
-        (dialect, flags) <- Seq(JavaScript -> "u", Java() -> "")
+        (dialect, flags) <- Seq(JavaScript() -> "u", Java() -> "")
       yield ReDoS.check(pairs, flags, params.copy(dialect = dialect, checker = checker, maxIteration = 2))
     // A failing suffix is never a high surrogate followed by a low surrogate, which is one character that `[^…]` matches.
     val lead = "^(?:\\uD800|\\uD800)*(?:[^\\uDC00-\\uDFFF]|$)"
     // A high surrogate, any surrogate and a low surrogate in a row have a pair in any case.
     val triple = "^(?:\\uD800[\\uD800-\\uDFFF]\\uDFFF|\\uD800[\\uD800-\\uDFFF]\\uDFFF)*$"
     onePair ++ Seq(
-      check(pairs, JavaScript),
+      check(pairs, JavaScript()),
       check(pairs, Python()),
-      check(lead, JavaScript, "u"),
+      check(lead, JavaScript(), "u"),
       check(lead, Java()),
-      check(triple, JavaScript, "u"),
+      check(triple, JavaScript(), "u"),
       check(triple, Python()),
       // An attack takes a character other than a surrogate from a set having one, which Ruby's and PCRE's input cannot
       // have.
-      check("^(?:[\\uD800-\\uFFFF]|[\\uD800-\\uFFFF])*$", JavaScript, "u"),
+      check("^(?:[\\uD800-\\uFFFF]|[\\uD800-\\uFFFF])*$", JavaScript(), "u"),
       check("^(?:[\\uD800-\\uFFFF]|[\\uD800-\\uFFFF])*$", Java()),
       check("\\A(?:[^\\u0000-\\u{D7FF}]|[^\\u0000-\\u{D7FF}])*\\z", Ruby()),
-      check("^(?:[^\\x00-\\x{D7FF}]|[^\\x00-\\x{D7FF}])*$", PCRE, "u"),
+      check("^(?:[^\\x00-\\x{D7FF}]|[^\\x00-\\x{D7FF}])*$", PCRE(), "u"),
       check("\\A(?:\\p{Cs}|\\p{Cs})*\\z", Ruby()),
-      check("^(?:\\p{Cs}|\\p{Cs})*$", PCRE, "u")
+      check("^(?:\\p{Cs}|\\p{Cs})*$", PCRE(), "u")
     )
 
   testDiagnostics("ReDoS.check: classes folded to several characters"):
@@ -177,15 +200,15 @@ class ReDoSSuite extends munit.FunSuite with SnapshotHelper:
   testDiagnostics("ReDoS.check: \\G and \\K"):
     Seq(
       // PCRE2 doubles its time for each `a` on these.
-      check("\\G(?:a|a)*$", PCRE),
-      check("^a\\K(?:a|a)*$", PCRE)
+      check("\\G(?:a|a)*$", PCRE()),
+      check("^a\\K(?:a|a)*$", PCRE())
     )
 
   testDiagnostics("ReDoS.check: conditionals"):
     Seq(
       // PCRE2 doubles its time for each `a`.
-      check("^(?(?=a)(?:a|a)*$|b)", PCRE),
-      check("^(?(?=a)a+|b+)$", PCRE),
+      check("^(?(?=a)(?:a|a)*$|b)", PCRE()),
+      check("^(?(?=a)a+|b+)$", PCRE()),
       // The upper bound, a choice of the branches, is linear.
       check("^(a)?(?(1)b+|c)$", Python())
     )
@@ -193,13 +216,13 @@ class ReDoSSuite extends munit.FunSuite with SnapshotHelper:
   testDiagnostics("ReDoS.check: backtracking control verbs"):
     Seq(
       // `(*FAIL)` is the empty set, which makes the match fail after the repetition.
-      check("^(?:a|a)*(*F)", PCRE),
-      check("^(?:a|a)*", PCRE),
+      check("^(?:a|a)*(*F)", PCRE()),
+      check("^(?:a|a)*", PCRE()),
       // The verbs cut the backtracking of an exponential pattern.
-      check("^(?:a|a)*$", PCRE),
-      check("^(?:a|a)*(*COMMIT)$", PCRE),
-      check("^(?:(?:a|a)(*PRUNE))*$", PCRE),
-      check("^(?:(?:a|a)*(*THEN)b|c)", PCRE),
+      check("^(?:a|a)*$", PCRE()),
+      check("^(?:a|a)*(*COMMIT)$", PCRE()),
+      check("^(?:(?:a|a)(*PRUNE))*$", PCRE()),
+      check("^(?:(?:a|a)*(*THEN)b|c)", PCRE()),
       check("(?:a|a)*(*SKIP)b", Perl()),
       check("(?:a|a)*b", Perl())
     )
@@ -207,10 +230,10 @@ class ReDoSSuite extends munit.FunSuite with SnapshotHelper:
   testDiagnostics("ReDoS.check: non-atomic look-arounds"):
     Seq(
       // Backtracking enters the look-ahead again, which an atomic one does not.
-      check("^(?*(?:a|a)*)c", PCRE),
-      check("^(?=(?:a|a)*)c", PCRE),
+      check("^(?*(?:a|a)*)c", PCRE()),
+      check("^(?=(?:a|a)*)c", PCRE()),
       // The simplified automata of a non-atomic look-around bound nothing, though their cost is linear here.
-      check("^(?*a+)b+$", PCRE)
+      check("^(?*a+)b+$", PCRE())
     )
 
   testDiagnostics("ReDoS.check: upper bounds"):
@@ -221,9 +244,9 @@ class ReDoSSuite extends munit.FunSuite with SnapshotHelper:
       ReDoS.check("^([a-z]+)=\\1$", "", bound),
       ReDoS.check("^(['\"])[^'\"]*\\1$", "", bound),
       // A match ends at its first success, so the bound counts nothing after the end of the pattern.
-      check("^a+", JavaScript, checker = Checker.Fuzz),
-      check(".", JavaScript, checker = Checker.Fuzz),
-      check("^\\w+@", JavaScript, checker = Checker.Fuzz),
+      check("^a+", JavaScript(), checker = Checker.Fuzz),
+      check(".", JavaScript(), checker = Checker.Fuzz),
+      check("^\\w+@", JavaScript(), checker = Checker.Fuzz),
       // The fuzz checker bounds it alone too, while the automaton checker does not.
       ReDoS.check("^([a-z]+)=\\1$", "", bound.copy(checker = Checker.Fuzz)),
       ReDoS.check("^([a-z]+)=\\1$", "", bound.copy(checker = Checker.Automaton)),
@@ -237,17 +260,17 @@ class ReDoSSuite extends munit.FunSuite with SnapshotHelper:
   testDiagnostics("ReDoS.check: expanded back-references"):
     Seq(
       // The referred groups match finite languages, so the automaton checker decides them exactly.
-      check("^(['\"])[^'\"]*\\1$", JavaScript),
-      check("^(a|aa)\\1*$", JavaScript),
-      check("^(?:-(\\ba)\\1|-aa)*$", JavaScript),
+      check("^(['\"])[^'\"]*\\1$", JavaScript()),
+      check("^(a|aa)\\1*$", JavaScript()),
+      check("^(?:-(\\ba)\\1|-aa)*$", JavaScript()),
       // Each `_` scans to the end for the same `_` after a non-space, which a space before each `_` prevents.
-      check("(\\*|_)(?=\\S)([^\\r]*?\\S)\\1", JavaScript),
+      check("(\\*|_)(?=\\S)([^\\r]*?\\S)\\1", JavaScript()),
       // `aA` matches `(a)\1` only case-insensitively.
-      check("^(?:(a)\\1|aA)*$", JavaScript),
-      check("^(?:(a)\\1|aA)*$", JavaScript, "i"),
+      check("^(?:(a)\\1|aA)*$", JavaScript()),
+      check("^(?:(a)\\1|aA)*$", JavaScript(), "i"),
       // A reference to an unset group matches the empty string in JavaScript, and fails in PCRE.
-      check("^(?:\\1a|a)*(b)$", JavaScript),
-      check("^(?:\\1a|a)*(b)$", PCRE),
+      check("^(?:\\1a|a)*(b)$", JavaScript()),
+      check("^(?:\\1a|a)*(b)$", PCRE()),
       // The groups matching more strings than `maxBackReferenceStrings` are not expanded.
       ReDoS.check("^(a|aa)\\1*$", "", params.copy(maxBackReferenceStrings = 1, maxIteration = 1))
     )
@@ -259,8 +282,8 @@ class ReDoSSuite extends munit.FunSuite with SnapshotHelper:
     val logger: Context.Logger = message => if message.startsWith("fuzz: start") then source.cancel()
     Seq(
       // The automaton checker finds no bound.
-      check("^(?:a|a)*$", JavaScript),
-      check("^([a-z]+)=\\1$", JavaScript),
+      check("^(?:a|a)*$", JavaScript()),
+      check("^([a-z]+)=\\1$", JavaScript()),
       // The attack of the fuzz checker comes with the bound.
       ReDoS.check("^(?:-(\\ba)\\1|-aa)*$", "", bound),
       // An error while fuzzing reports the bound too.
@@ -270,9 +293,9 @@ class ReDoSSuite extends munit.FunSuite with SnapshotHelper:
   testDiagnostics("ReDoS.check: too many repeats"):
     Seq(
       // The upper bound of `^[a-z]+@[a-z]+$` is linear.
-      check("^[a-z]{1,64}@[a-z]{1,255}$", JavaScript),
+      check("^[a-z]{1,64}@[a-z]{1,255}$", JavaScript()),
       // The upper bound of `^(?:a|a)+$` is exponential, so the fuzz checker decides it.
-      check("^(?:a|a){1,40}$", JavaScript)
+      check("^(?:a|a){1,40}$", JavaScript())
     )
 
   testDiagnostics("ReDoS.check: too large DFA"):
@@ -288,15 +311,15 @@ class ReDoSSuite extends munit.FunSuite with SnapshotHelper:
   testDiagnostics("ReDoS.check: look-behinds matched forward"):
     Seq(
       // PCRE matches the inner expression forward from the starts of its widths, which succeeds as matching it backward.
-      check("^(?:a|(?<=a)a)*$", PCRE),
-      check("^(?:(?<=a)b|a)*$", PCRE)
+      check("^(?:a|(?<=a)a)*$", PCRE()),
+      check("^(?:(?<=a)b|a)*$", PCRE())
     )
 
   testDiagnostics("ReDoS.check: (*NOTEMPTY)"):
     Seq(
       // An empty match is rejected, so the engine backtracks into the other alternative.
-      check("(*NOTEMPTY)(?:|(?:a|a)*c)", PCRE),
-      check("(?:|(?:a|a)*c)", PCRE),
+      check("(*NOTEMPTY)(?:|(?:a|a)*c)", PCRE()),
+      check("(?:|(?:a|a)*c)", PCRE()),
       // Boost.Regex's `E` (`match_not_null`) and `I` (`match_not_initial_null`) are the same, which reach the complexity
       // limit at n = 14.
       check("(?:|(?:a|a)*c)", BoostRegex(), "E"),
@@ -351,7 +374,15 @@ class ReDoSSuite extends munit.FunSuite with SnapshotHelper:
     )
 
   testDiagnostics("ReDoS.check: unsupported syntax"):
-    Seq(check("^(a|a)*(?R)?$", PCRE))
+    Seq(
+      check("^(a|a)*(?R)?$", PCRE()),
+      // Perl starts the next search before the last match, and takes quadratic time.
+      check("a|.\\G(?:b*c|b)", Perl(), "g"),
+      check("a|.\\Gb", Perl(), "g"),
+      // python-regex and Boost.Regex repeat the same match forever.
+      check("(?<=\\Ka)", PythonRegex(usage = Python.Usage.MatchLoop)),
+      check("(?=a\\K)", BoostRegex(usage = BoostRegex.Usage.MatchLoop))
+    )
 
   testDiagnostics("ReDoS.check: invalid patterns"):
     Seq(check("(?<=a+)", Python()))
@@ -376,33 +407,33 @@ class ReDoSSuite extends munit.FunSuite with SnapshotHelper:
 
   testDiagnostics("ReDoS.check: the styles of the attack strings"):
     Seq(
-      check("^(?:a|a)*$", JavaScript, checker = Checker.Automaton),
+      check("^(?:a|a)*$", JavaScript(), checker = Checker.Automaton),
       check("^(?:a|a)*$", Python(), checker = Checker.Automaton),
       check("^(?:a|a)*$", Python(Python.Type.Bytes), checker = Checker.Automaton),
       check("^(?:a|a)*$", Ruby(), "n", Checker.Automaton),
       check("^(?:a|a)*$", Java(), checker = Checker.Automaton),
-      check("^(?:a|a)*$", DotNet, checker = Checker.Automaton),
+      check("^(?:a|a)*$", DotNet(), checker = Checker.Automaton),
       check("^(?:a|a)*$", Perl(), checker = Checker.Automaton),
-      check("^(?:a|a)*$", PCRE, checker = Checker.Automaton),
+      check("^(?:a|a)*$", PCRE(), checker = Checker.Automaton),
       check("^(?:a|a)*$", Python(), checker = Checker.Fuzz)
     )
 
   testDiagnostics("ReDoS.check: the automaton checker"):
     Seq(
-      check("^(?:a|a)*$", JavaScript, checker = Checker.Automaton),
-      check("^(?:.|.)*$", JavaScript, "s", Checker.Automaton),
-      check("^.$", JavaScript, checker = Checker.Automaton)
+      check("^(?:a|a)*$", JavaScript(), checker = Checker.Automaton),
+      check("^(?:.|.)*$", JavaScript(), "s", Checker.Automaton),
+      check("^.$", JavaScript(), checker = Checker.Automaton)
     )
 
   testDiagnostics("ReDoS.check: the fuzz checker"):
     Seq(
-      check("^(?:a|a)*$", JavaScript, checker = Checker.Fuzz),
-      check(".", JavaScript, checker = Checker.Fuzz)
+      check("^(?:a|a)*$", JavaScript(), checker = Checker.Fuzz),
+      check(".", JavaScript(), checker = Checker.Fuzz)
     )
 
   testDiagnostics("ReDoS.check: the auto checker"):
     Seq(
-      check("^(?:a|a)*$", JavaScript),
+      check("^(?:a|a)*$", JavaScript()),
       // The bound of `^(?:a|a)+$` is exponential, though the fuzz checker finds no attack on the three repetitions.
       ReDoS.check("^(?:a|a){3}$", "", params.copy(maxRepeatCount = 3)),
       ReDoS.check("^(?:a|a){3,}", "", params.copy(maxNFASize = 3)),
@@ -413,12 +444,12 @@ class ReDoSSuite extends munit.FunSuite with SnapshotHelper:
 
   /** Patterns nested at the limit by each construct, which go through the deepest recursions of the analyses. */
   val deeplyNested: Seq[(String, Dialect, Int => String)] = Seq(
-    ("groups", Dialect.JavaScript, n => "(" * n + "a*" + ")" * n),
-    ("alternatives", Dialect.JavaScript, n => "(?:a|" * n + "a*" + ")" * n),
-    ("repeated groups", Dialect.JavaScript, n => "(?:" * n + "a" + ")*" * n),
-    ("look-aheads", Dialect.JavaScript, n => "(?=" * n + "a" + ")" * n + "a*"),
+    ("groups", Dialect.JavaScript(), n => "(" * n + "a*" + ")" * n),
+    ("alternatives", Dialect.JavaScript(), n => "(?:a|" * n + "a*" + ")" * n),
+    ("repeated groups", Dialect.JavaScript(), n => "(?:" * n + "a" + ")*" * n),
+    ("look-aheads", Dialect.JavaScript(), n => "(?=" * n + "a" + ")" * n + "a*"),
     ("look-behinds", Dialect.Java(), n => "(?<=" * n + "a" + ")" * n + "a*"),
-    ("conditionals", Dialect.PCRE, n => "(a)" + "(?(1)" * n + "a*" + ")" * n),
+    ("conditionals", Dialect.PCRE(), n => "(a)" + "(?(1)" * n + "a*" + ")" * n),
     ("Perl groups", Dialect.Perl(), n => "(?:" * n + "a*" + ")" * n),
     ("classes", Dialect.Java(), n => "[" * n + "a" + "]" * n + "*"),
     ("repeats", Dialect.Ruby(), n => "a" + "*" * (n + 1))
@@ -438,7 +469,7 @@ class ReDoSSuite extends munit.FunSuite with SnapshotHelper:
 
   testDiagnostics("ReDoS.check: a pattern nested beyond the limit"):
     val source = "(?:" * (MaxNestingDepth + 1) + "a" + ")" * (MaxNestingDepth + 1)
-    Seq(check(source, JavaScript))
+    Seq(check(source, JavaScript()))
 
   testDiagnostics("ReDoS.check: quotes of Perl nested beyond the limit"):
     Seq(check("\\Q" * 5 + ".", Perl()))

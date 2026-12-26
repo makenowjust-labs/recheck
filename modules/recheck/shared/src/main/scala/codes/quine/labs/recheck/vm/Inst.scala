@@ -33,7 +33,7 @@ object Inst:
     /** A successor block's labels. */
     def successors: Set[Label]
 
-  /** `ok`: Terminates a matching with a success.
+  /** `ok`: Terminates a matching with a success, after which a repeated search goes on from its end.
     *
     * In a longest-match search, it records the match instead, and backtracking continues.
     */
@@ -273,6 +273,13 @@ object Inst:
 
     override def toString: String = s"cap_open $index"
 
+  /** `match_reset`: Saves current position as the position where the capture `0` opens, or the one where the match is
+    * tried if current position is before it.
+    */
+  case object MatchReset extends NonTerminator:
+
+    override def toString: String = "match_reset"
+
   /** `cap_begin`: Closes a capture `index` matched backward, which spans from current position to the position where it
     * opens.
     */
@@ -312,7 +319,7 @@ object Inst:
     override def toString: String = s"verb $kind"
 
   /** `reject_empty`: Fails if the match from the position where the capture `0` opens is empty, only at the start of
-    * the input with `atStart`.
+    * the search with `atStart`.
     */
   final case class RejectEmpty(atStart: Boolean) extends NonTerminator:
 
@@ -397,6 +404,11 @@ object Inst:
     case object InputEnd extends AssertKind:
 
       override def toString: String = "input_end"
+
+    /** `\G` assertion in a repeated search. */
+    case object SearchBegin extends AssertKind:
+
+      override def toString: String = "search_begin"
 
     /** `$` assertion matching also before a line terminator at the end (e.g. Python's `$`). */
     final case class ChompInputEnd(terminators: LineTerminatorSet) extends AssertKind:

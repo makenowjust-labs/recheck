@@ -32,6 +32,7 @@ import codes.quine.labs.resyntax.ir.IRBackReferenceFolding
 import codes.quine.labs.resyntax.ir.IRCaseEquivalence
 import codes.quine.labs.resyntax.ir.IRLineBeginAtEnd
 import codes.quine.labs.resyntax.ir.IRLookBehindStartRange
+import codes.quine.labs.resyntax.ir.IRMatchLoop
 import codes.quine.labs.resyntax.ir.IRWordMarkSet
 
 /** Interpreter executes a program on an input. */
@@ -58,9 +59,10 @@ object Interpreter:
       ctx: Context
   ): Result =
     timeout match
-      case d if d < Duration.Zero => Result(Status.Timeout, None, 0, Seq.empty, Set.empty, Set.empty, Map.empty)
-      case _: Duration.Infinite   => run(program, input, options)
-      case d                      =>
+      case d if d < Duration.Zero =>
+        Result(Status.Timeout, None, Seq.empty, 0, Seq.empty, Set.empty, Set.empty, Map.empty)
+      case _: Duration.Infinite => run(program, input, options)
+      case d                    =>
         if (ctx.deadline ne null) && ctx.deadline.timeLeft < d then run(program, input, options)
         else
           val newCtx = Context(d, Option(ctx.token))
@@ -84,10 +86,13 @@ object Interpreter:
       accelerationHitRatio: Double
   )
 
-  /** Result is a matching result. */
+  /** Result is a matching result, which is a success if a repeated search has a match. */
   final case class Result(
       status: Status,
+      /** The captures of the last match. */
       captures: Option[Seq[Int]],
+      /** The begin and the end of each match. */
+      matches: Seq[(Int, Int)],
       steps: Int,
       loops: Seq[(Int, Int)],
       failedPoints: Set[FailedPoint],
@@ -229,8 +234,8 @@ private[vm] class Interpreter(program: Program, input: UString, options: Options
       val c = currentCode
       c >= 0 && f(c)
 
-    /** Opens a capture of the index at the current position. */
-    def capOpen(index: Int): Unit =
+    /** Opens a capture of the index at the position. */
+    def capOpen(index: Int, pos: Int): Unit =
       opens = opens.updated(index, pos)
 
     /** Closes a capture of the index, which spans from the current position to the position where it opens. */
@@ -366,6 +371,21 @@ private[vm] class Interpreter(program: Program, input: UString, options: Options
   /** The captures held by `cap_hold`, with the time holding them, by the index. */
   private val held: mutable.Map[Int, (Int, Int, Long)] = mutable.Map.empty
 
+  /** The begin and the end of each match. */
+  private val matches: mutable.Buffer[(Int, Int)] = mutable.Buffer.empty
+
+  /** The position that `\G` matches at. */
+  private var searchBegin: Int = 0
+
+  /** The position where the current match is tried, which `match_reset` takes. */
+  private var attemptBegin: Int = 0
+
+  /** The position where a match must not end, since a match ending there is empty after an empty match, or `-1`. */
+  private var rejectedEnd: Int = -1
+
+  /** The iterations of the run loop. */
+  private var iterations: Int = 0
+
   private def tick(): Long =
     clock += 1
     clock
@@ -401,13 +421,64 @@ private[vm] class Interpreter(program: Program, input: UString, options: Options
     val heatmap =
       heats.indices.iterator.collect { case k if heats(k) > 0 => program.heatLocations(k) -> heats(k) }.toMap
     val coverage = this.coverage.toSet ++ coveredInsts.iterator.map(program.coverageItems(_))
-    Result(status, captures, steps, loops, failedPoints.toSet, coverage, heatmap.withDefaultValue(0))
+    Result(status, captures, matches.toSeq, steps, loops, failedPoints.toSet, coverage, heatmap.withDefaultValue(0))
 
   /** Runs matching from the start of the input. */
   def run(): Result =
+    val main = program.blocks.head._1
+    try
+      program.meta.matchLoop match
+        case Some(matchLoop) => runMatchLoop(matchLoop, main, 0, None)
+        case None            =>
+          val (status, captures) = search(main, 0)
+          for captures <- captures do matches.addOne((captures(0), captures(1)))
+          result(status, captures)
+    catch case _: ArithmeticException => result(Status.Limit, None)
+
+  /** Repeats the search, whose next one starts from the label and the position, where `last` is the captures of the
+    * last match.
+    */
+  @tailrec
+  private def runMatchLoop(matchLoop: IRMatchLoop, label: Label, pos: Int, last: Option[Vector[Int]]): Result =
+    val main = program.blocks.head._1
+    if !program.meta.keepsMemoOnRepeat then memoTable.clear()
+    search(label, pos) match
+      case (Status.Ok, Some(captures)) =>
+        val end = captures(1)
+        matches.addOne((captures(0), end))
+        searchBegin = end
+        rejectedEnd = -1
+        // A match emptied by `\K` advances, and `Stop` goes on after it.
+        val isEmpty = pos == end || captures(0) == end && matchLoop != IRMatchLoop.Stop
+        if !isEmpty then runMatchLoop(matchLoop, main, end, Some(captures))
+        else
+          matchLoop match
+            case IRMatchLoop.Stop  => result(Status.Ok, Some(captures))
+            case IRMatchLoop.Retry =>
+              rejectedEnd = end
+              runMatchLoop(matchLoop, main, end, Some(captures))
+            case IRMatchLoop.RetryAndAdvance =>
+              rejectedEnd = end
+              runMatchLoop(matchLoop, program.meta.attempt, end, Some(captures))
+            case IRMatchLoop.Advance(_) if end == input.length => result(Status.Ok, Some(captures))
+            case IRMatchLoop.Advance(movesSearchStart)         =>
+              if movesSearchStart then searchBegin = end + 1
+              runMatchLoop(matchLoop, main, end + 1, Some(captures))
+      case (Status.Fail, _) if matchLoop == IRMatchLoop.RetryAndAdvance && rejectedEnd == pos && pos < input.length =>
+        searchBegin = pos + 1
+        rejectedEnd = -1
+        runMatchLoop(matchLoop, main, pos + 1, last)
+      case (Status.Fail, _) => result(if last.isDefined then Status.Ok else Status.Fail, last)
+      case (status, _)      => result(status, None)
+
+  /** Runs a search from the label and the position, and returns its status and the captures of its match. */
+  private def search(label: Label, pos: Int): (Status, Option[Vector[Int]]) =
+    failedCaptures = Vector.empty
+    longestCaptures = None
+    held.clear()
     val frame = Frame(
-      program.blocks.head._1,
-      0,
+      label,
+      pos,
       Vector.fill((program.meta.capturesSize + 1) * 2)(-1),
       Vector.fill(program.meta.capturesSize + 1)(-1),
       Vector.fill(program.meta.countersSize)(0),
@@ -417,9 +488,7 @@ private[vm] class Interpreter(program: Program, input: UString, options: Options
       None,
       Nil
     )
-
-    try runLoop(frame)
-    catch case _: ArithmeticException => result(Status.Limit, None)
+    runLoop(frame)
 
   /** Runs the body with checking interruption on some of the iterations of the run loop, whose iterations are too short
     * to read the clock in each.
@@ -429,9 +498,8 @@ private[vm] class Interpreter(program: Program, input: UString, options: Options
     body
 
   /** Runs matching loop. */
-  private def runLoop(initialFrame: Frame): Result =
+  private def runLoop(initialFrame: Frame): (Status, Option[Vector[Int]]) =
     var frame = initialFrame
-    var iterations = 0
 
     // $COVERAGE-OFF$
     while true do
@@ -439,7 +507,7 @@ private[vm] class Interpreter(program: Program, input: UString, options: Options
       interruptPeriodically(iterations):
         // $COVERAGE-ON$
 
-        if options.limit <= steps then return result(Status.Limit, None)
+        if options.limit <= steps then return (Status.Limit, None)
 
         // When acceleration mode is enabled and current block is junction,
         // it tries to retrieve a result from memoization table, or adds a junction information.
@@ -468,12 +536,13 @@ private[vm] class Interpreter(program: Program, input: UString, options: Options
 
         val failed = memoized || !block(frame, frame.label.block) ||
           (frame.label.block.terminator match
-            case Inst.Ok =>
+            case Inst.Ok if frame.pos == rejectedEnd => true
+            case Inst.Ok                             =>
               // Ruby's `\K` in a look-ahead may set the start after the end, and Ruby reports the start as the end.
               val captures =
                 if frame.captures(0) > frame.captures(1) then frame.captures.updated(0, frame.captures(1))
                 else frame.captures
-              if !program.meta.longestMatch then return result(Status.Ok, Some(captures))
+              if !program.meta.longestMatch then return (Status.Ok, Some(captures))
               if longestCaptures.forall(_(1) < captures(1)) then longestCaptures = Some(captures)
               true
             case Inst.Jmp(next) =>
@@ -636,7 +705,7 @@ private[vm] class Interpreter(program: Program, input: UString, options: Options
               frame = fallback
               if held.nonEmpty then restoreHeld(frame)
             case None =>
-              return longestCaptures.fold(result(Status.Fail, None))(captures => result(Status.Ok, Some(captures)))
+              return (if longestCaptures.isDefined then Status.Ok else Status.Fail, longestCaptures)
 
     // $COVERAGE-OFF$
     sys.error("unreachable")
@@ -749,6 +818,8 @@ private[vm] class Interpreter(program: Program, input: UString, options: Options
             frame.pos == 0
           case AssertKind.InputEnd =>
             frame.pos == input.length
+          case AssertKind.SearchBegin =>
+            frame.pos == searchBegin
           case AssertKind.ChompInputEnd(terminators) =>
             frame.pos == input.length || beforeTerminator(frame.pos, terminators).contains(input.length)
           case AssertKind.LookBehindEnd(end) =>
@@ -767,7 +838,11 @@ private[vm] class Interpreter(program: Program, input: UString, options: Options
         countReads(frame, read, read.kind, n, n == read.n)
         n == read.n
       case Inst.CapOpen(index) =>
-        frame.capOpen(index)
+        if index == 0 then attemptBegin = frame.pos
+        frame.capOpen(index, frame.pos)
+        true
+      case Inst.MatchReset =>
+        frame.capOpen(0, Math.max(frame.pos, attemptBegin))
         true
       case Inst.CapBegin(index) =>
         frame.capBegin(index)
@@ -788,7 +863,7 @@ private[vm] class Interpreter(program: Program, input: UString, options: Options
         frame.fallback = Some(verbFrame)
         true
       case Inst.RejectEmpty(atStart) =>
-        frame.opens(0) != frame.pos || atStart && frame.pos != 0
+        frame.opens(0) != frame.pos || atStart && frame.pos != searchBegin
       case Inst.TxDrop =>
         frame.rollback = frame.rollback.get match
           case Rollback.HasSuccessor(_, _, rollback, _, _) => rollback

@@ -1,5 +1,5 @@
 Input     : /^(?:a|a)*$/
-Dialect   : javascript
+Dialect   : javascript (usage: match)
 Status    : safe
 Complexity: linear
 Checker   : automaton

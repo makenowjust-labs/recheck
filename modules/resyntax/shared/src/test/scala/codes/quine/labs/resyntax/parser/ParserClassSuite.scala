@@ -28,46 +28,46 @@ class ParserClassSuite extends munit.FunSuite with ParserHelper:
       false,
       ClassRange(ClassBackslashValue(Escape(Single('n'), '\n')), ClassBackslashValue(Escape(Single('r'), '\r')))
     )
-  check("[a-\\w]", "", JavaScript, Perl()):
+  check("[a-\\w]", "", JavaScript(), Perl()):
     Class(false, ClassUnion(ClassLiteral('a'), ClassLiteral('-'), ClassBackslashClass(Word)))
-  error("[a-\\w]", "", DotNet, Java(), PCRE, Python(), Ruby())("Invalid class range at 1")
-  error("[a-\\w]", "u", JavaScript)("Invalid class range at 1")
-  check("[\\w-z]", "", DotNet, Java(), JavaScript, Perl()):
+  error("[a-\\w]", "", DotNet(), Java(), PCRE(), Python(), Ruby())("Invalid class range at 1")
+  error("[a-\\w]", "u", JavaScript())("Invalid class range at 1")
+  check("[\\w-z]", "", DotNet(), Java(), JavaScript(), Perl()):
     Class(false, ClassUnion(ClassBackslashClass(Word), ClassLiteral('-'), ClassLiteral('z')))
-  error("[\\w-z]", "", PCRE, Python(), Ruby())("Invalid class range at 1")
-  error("[\\w-z]", "u", JavaScript)("Invalid class range at 1")
-  check("[\\d-a-c]", "", JavaScript):
+  error("[\\w-z]", "", PCRE(), Python(), Ruby())("Invalid class range at 1")
+  error("[\\w-z]", "u", JavaScript())("Invalid class range at 1")
+  check("[\\d-a-c]", "", JavaScript()):
     Class(
       false,
       ClassUnion(ClassBackslashClass(Digit), ClassLiteral('-'), ClassLiteral('a'), ClassLiteral('-'), ClassLiteral('c'))
     )
-  check("[\\d-a-c]", "", DotNet, Java(), Perl()):
+  check("[\\d-a-c]", "", DotNet(), Java(), Perl()):
     Class(
       false,
       ClassUnion(ClassBackslashClass(Digit), ClassLiteral('-'), ClassRange(ClassLiteral('a'), ClassLiteral('c')))
     )
   check("[a-[:digit:]]", "", Perl()):
     Class(false, ClassUnion(ClassLiteral('a'), ClassLiteral('-'), ClassPOSIX(false, "digit")))
-  error("[a-[:digit:]]", "", PCRE, Ruby())("Invalid class range at 1")
+  error("[a-[:digit:]]", "", PCRE(), Ruby())("Invalid class range at 1")
   check("[[:digit:]-z]", "", Perl()):
     Class(false, ClassUnion(ClassPOSIX(false, "digit"), ClassLiteral('-'), ClassLiteral('z')))
-  error("[[:digit:]-z]", "", PCRE, Ruby())("Invalid class range at 1")
+  error("[[:digit:]-z]", "", PCRE(), Ruby())("Invalid class range at 1")
   check("[a-[b]]", "", Java(), Ruby()):
     Class(false, ClassUnion(ClassLiteral('a'), ClassLiteral('-'), ClassNest(false, ClassLiteral('b'))))
   check("[[a]-z]", "", Java(), Ruby()):
     Class(false, ClassUnion(ClassNest(false, ClassLiteral('a')), ClassLiteral('-'), ClassLiteral('z')))
   error("[z-a]", "", All*)("Out of order class range at 1")
-  error("[a-[b]]", "", JavaScript, PCRE, Perl(), Python())("Out of order class range at 1")
-  check("[\\b]", "", DotNet, JavaScript, PCRE, Perl(), Python(), Ruby())(
+  error("[a-[b]]", "", JavaScript(), PCRE(), Perl(), Python())("Out of order class range at 1")
+  check("[\\b]", "", DotNet(), JavaScript(), PCRE(), Perl(), Python(), Ruby())(
     Class(false, ClassBackslashValue(Escape(Single('b'), 0x08)))
   )
   error("[\\b]", "", Java())("Invalid backslash escape at 2")
   check("[\\A\\z\\Z\\G\\K\\R\\X]", "", Perl(), Ruby()):
     Class(false, ClassUnion("AzZGKRX".map(c => ClassBackslashValue(Unknown(c)))*))
-  error("[\\A]", "", DotNet, Java(), PCRE, Python())("Invalid escape sequence at 1")
-  error("[\\R]", "", Java(), PCRE)("Invalid escape sequence at 1")
-  error("[\\N]", "", PCRE, Perl())("Invalid escape sequence at 1")
-  check("[\\g\\k]", "", PCRE, Perl(), Ruby())(
+  error("[\\A]", "", DotNet(), Java(), PCRE(), Python())("Invalid escape sequence at 1")
+  error("[\\R]", "", Java(), PCRE())("Invalid escape sequence at 1")
+  error("[\\N]", "", PCRE(), Perl())("Invalid escape sequence at 1")
+  check("[\\g\\k]", "", PCRE(), Perl(), Ruby())(
     Class(false, ClassUnion(ClassBackslashValue(Unknown('g')), ClassBackslashValue(Unknown('k'))))
   )
   // Perl's lexer applies the case commands of a regex literal to its text, even inside a class.
@@ -97,13 +97,13 @@ class ParserClassSuite extends munit.FunSuite with ParserHelper:
   error("[\\E]", "", Perl())("Unclosed ']' at 4")
   error("[\\Q]", "", Perl())("Unclosed ']' at 4")
   // Java and PCRE read `\Q...\E` as the regex syntax, whose characters are literals.
-  check("[\\Qa]\\E]", "", Java(), PCRE)(Class(false, ClassUnion(ClassLiteral('a'), ClassLiteral(']'))))
-  check("[\\Q]\\E]", "", Java(), PCRE)(Class(false, ClassLiteral(']')))
+  check("[\\Qa]\\E]", "", Java(), PCRE())(Class(false, ClassUnion(ClassLiteral('a'), ClassLiteral(']'))))
+  check("[\\Q]\\E]", "", Java(), PCRE())(Class(false, ClassLiteral(']')))
   // A character of a quote is an end of a range.
-  checkSameTree("[a-\\Qz\\E]", "[a-z]", "", Java(), PCRE, Perl())(
+  checkSameTree("[a-\\Qz\\E]", "[a-z]", "", Java(), PCRE(), Perl())(
     Class(false, ClassRange(ClassLiteral('a'), ClassLiteral('z')))
   )
-  checkSameTree("[\\Qa\\E-z]", "[a-z]", "", Java(), PCRE, Perl())(
+  checkSameTree("[\\Qa\\E-z]", "[a-z]", "", Java(), PCRE(), Perl())(
     Class(false, ClassRange(ClassLiteral('a'), ClassLiteral('z')))
   )
   test("Parser.parse: a range between quotes is from its begin to its end, and the commands are trivia"):
@@ -114,7 +114,7 @@ class ParserClassSuite extends munit.FunSuite with ParserHelper:
         (SourceLocation(3, 4), SourceLocation(9, 10), SourceLocation(3, 10))
       )
   // The last character of a quote at the end of a range begins another one.
-  checkSameTree("[a-\\Qbx\\E-z]", "[a-bx-z]", "", Java(), PCRE, Perl()):
+  checkSameTree("[a-\\Qbx\\E-z]", "[a-bx-z]", "", Java(), PCRE(), Perl()):
     Class(
       false,
       ClassUnion(
@@ -122,26 +122,30 @@ class ParserClassSuite extends munit.FunSuite with ParserHelper:
         ClassRange(ClassLiteral('x'), ClassLiteral('z'))
       )
     )
-  checkSameTree("[\\Qxy\\E-\\Qza\\E]", "[xy-za]", "", Java(), PCRE, Perl()):
+  checkSameTree("[\\Qxy\\E-\\Qza\\E]", "[xy-za]", "", Java(), PCRE(), Perl()):
     Class(false, ClassUnion(ClassLiteral('x'), ClassRange(ClassLiteral('y'), ClassLiteral('z')), ClassLiteral('a')))
-  error("[\\Qxz\\E-y]", "", Java(), PCRE)("Out of order class range at 4")
+  error("[\\Qxz\\E-y]", "", Java(), PCRE())("Out of order class range at 4")
   error("[\\Qxz\\E-y]", "", Perl())("Out of order class range at 4")
-  checkSameTree("[a-\\Q\\Ez]", "[a-z]", "", Java(), PCRE, Perl()):
+  checkSameTree("[a-\\Q\\Ez]", "[a-z]", "", Java(), PCRE(), Perl()):
     Class(false, ClassRange(ClassLiteral('a'), ClassLiteral('z')))
-  checkSameTree("[a-\\Q\\E]", "[a-]", "", Java(), PCRE)(Class(false, ClassUnion(ClassLiteral('a'), ClassLiteral('-'))))
-  checkSameTree("[\\Q\\E-z]", "[-z]", "", Java(), PCRE)(Class(false, ClassUnion(ClassLiteral('-'), ClassLiteral('z'))))
+  checkSameTree("[a-\\Q\\E]", "[a-]", "", Java(), PCRE())(
+    Class(false, ClassUnion(ClassLiteral('a'), ClassLiteral('-')))
+  )
+  checkSameTree("[\\Q\\E-z]", "[-z]", "", Java(), PCRE())(
+    Class(false, ClassUnion(ClassLiteral('-'), ClassLiteral('z')))
+  )
   // A quote next to a hyphen that makes no range is its characters.
-  checkSameTree("[\\Qab\\E-\\Q\\E]", "[ab-]", "", Java(), PCRE):
+  checkSameTree("[\\Qab\\E-\\Q\\E]", "[ab-]", "", Java(), PCRE()):
     Class(false, ClassUnion(ClassLiteral('a'), ClassLiteral('b'), ClassLiteral('-')))
   checkSameTree("[\\w-\\Qab\\E]", "[\\w-ab]", "", Java()):
     Class(false, ClassUnion(ClassBackslashClass(Word), ClassLiteral('-'), ClassLiteral('a'), ClassLiteral('b')))
-  checkSameTree("[a\\Q\\E-z]", "[a-z]", "", Java(), PCRE, Perl()):
+  checkSameTree("[a\\Q\\E-z]", "[a-z]", "", Java(), PCRE(), Perl()):
     Class(false, ClassRange(ClassLiteral('a'), ClassLiteral('z')))
-  check("[\\Q\\E]a]", "", Java(), PCRE)(Class(false, ClassUnion(ClassLiteral(']'), ClassLiteral('a'))))
+  check("[\\Q\\E]a]", "", Java(), PCRE())(Class(false, ClassUnion(ClassLiteral(']'), ClassLiteral('a'))))
   check("[\\Q\\E \\Q\\E]]", "x", Java())(Class(false, ClassLiteral(']')))
   checkSameTree("[a\\Q\\E -z]", "[a-z]", "x", Java())(Class(false, ClassRange(ClassLiteral('a'), ClassLiteral('z'))))
   checkSameTree("[a\\Q\\E b]", "[ab]", "x", Java())(Class(false, ClassUnion(ClassLiteral('a'), ClassLiteral('b'))))
-  error("[\\Q\\E]", "", Java(), PCRE)("Unclosed ']' at 6")
+  error("[\\Q\\E]", "", Java(), PCRE())("Unclosed ']' at 6")
   // A pattern from a runtime string reads the commands as letters, which the regex engine passes through.
   checkPerlString("[\\Ua-z]", "")(
     Class(false, ClassUnion(ClassBackslashValue(Unknown('U')), ClassRange(ClassLiteral('a'), ClassLiteral('z'))))
@@ -159,12 +163,12 @@ class ParserClassSuite extends munit.FunSuite with ParserHelper:
     Class(false, ClassRange(ClassBackslashValue(Unknown('E')), ClassBackslashValue(Unknown('Q'))))
   )
   checkPerlString("[\\C]", "")(Class(false, ClassBackslashValue(Unknown('C'))))
-  check("[]", "", JavaScript)(Class(false, ClassUnion()))
-  check("[[:alnum:]]", "", PCRE, Perl(), Ruby())(Class(false, ClassPOSIX(false, "alnum")))
-  check("[[:^alnum:]]", "", PCRE, Perl(), Ruby())(Class(false, ClassPOSIX(true, "alnum")))
-  error("[[:foo:]]", "", PCRE, Perl(), Ruby())("Unknown POSIX class at 1")
-  error("[[:^foo:]]", "", PCRE, Perl(), Ruby())("Unknown POSIX class at 1")
-  error("[[:FOO:]]", "", PCRE, Ruby())("Unknown POSIX class at 1")
+  check("[]", "", JavaScript())(Class(false, ClassUnion()))
+  check("[[:alnum:]]", "", PCRE(), Perl(), Ruby())(Class(false, ClassPOSIX(false, "alnum")))
+  check("[[:^alnum:]]", "", PCRE(), Perl(), Ruby())(Class(false, ClassPOSIX(true, "alnum")))
+  error("[[:foo:]]", "", PCRE(), Perl(), Ruby())("Unknown POSIX class at 1")
+  error("[[:^foo:]]", "", PCRE(), Perl(), Ruby())("Unknown POSIX class at 1")
+  error("[[:FOO:]]", "", PCRE(), Ruby())("Unknown POSIX class at 1")
   check("[[:FOO:]]", "", Perl()):
     Sequence(
       Class(
@@ -180,7 +184,7 @@ class ParserClassSuite extends munit.FunSuite with ParserHelper:
       ),
       Literal(']')
     )
-  error("[[:ab:]]", "", PCRE, Ruby())("Unknown POSIX class at 1")
+  error("[[:ab:]]", "", PCRE(), Ruby())("Unknown POSIX class at 1")
   check("[[:ab:]]", "", Perl()):
     Sequence(
       Class(
@@ -189,7 +193,7 @@ class ParserClassSuite extends munit.FunSuite with ParserHelper:
       ),
       Literal(']')
     )
-  error("[[:a:b:]]", "", PCRE, Perl())("Unknown POSIX class at 1")
+  error("[[:a:b:]]", "", PCRE(), Perl())("Unknown POSIX class at 1")
   check("[[:a:b:]]", "", Ruby()):
     Sequence(
       Class(
@@ -205,40 +209,40 @@ class ParserClassSuite extends munit.FunSuite with ParserHelper:
       ),
       Literal(']')
     )
-  error("[[:alpha:b:]]", "", PCRE, Perl(), Ruby())("Unknown POSIX class at 1")
+  error("[[:alpha:b:]]", "", PCRE(), Perl(), Ruby())("Unknown POSIX class at 1")
   for name <- Seq("abc", "abcdefghijklmn", "fo_o", "a.b.c", "abcdefghijklm\u00e9") do
-    error(s"[[:$name:]]", "", PCRE, Perl(), Ruby())("Unknown POSIX class at 1")
+    error(s"[[:$name:]]", "", PCRE(), Perl(), Ruby())("Unknown POSIX class at 1")
   for name <- Seq("abcdefghijklmno", "a b", "a.b.c.d", "alphaxyzalphaxyzalphaxyz") do
-    error(s"[[:$name:]]", "", PCRE, Ruby())("Unknown POSIX class at 1")
+    error(s"[[:$name:]]", "", PCRE(), Ruby())("Unknown POSIX class at 1")
     check(s"[[:$name:]]", "", Perl())(classPOSIXLiteral(name))
   for name <- Seq("al:pha", ":ab") do
-    error(s"[[:$name:]]", "", PCRE, Perl())("Unknown POSIX class at 1")
+    error(s"[[:$name:]]", "", PCRE(), Perl())("Unknown POSIX class at 1")
     check(s"[[:$name:]]", "", Ruby())(classPOSIXLiteral(name))
-  error("[[:abcdefghijklmnopqrst:]]", "", PCRE, Ruby())("Unknown POSIX class at 1")
+  error("[[:abcdefghijklmnopqrst:]]", "", PCRE(), Ruby())("Unknown POSIX class at 1")
   check("[[:abcdefghijklmnopqrst:]]", "", Perl())(classPOSIXLiteral("abcdefghijklmnopqrst"))
-  error("[[:abcdefghijklmnopqrstu:]]", "", PCRE)("Unknown POSIX class at 1")
+  error("[[:abcdefghijklmnopqrstu:]]", "", PCRE())("Unknown POSIX class at 1")
   check("[[:abcdefghijklmnopqrstu:]]", "", Perl(), Ruby())(classPOSIXLiteral("abcdefghijklmnopqrstu"))
   check("[[:]]", "", Ruby())(Class(false, ClassNest(false, ClassLiteral(':'))))
-  check("[[:]]", "", PCRE, Perl()):
+  check("[[:]]", "", PCRE(), Perl()):
     Sequence(Class(false, ClassUnion(ClassLiteral('['), ClassLiteral(':'))), Literal(']'))
-  error("[[.a.]]", "", PCRE, Perl())("Unsupported POSIX collating element at 1")
-  error("[[=a=]]", "", PCRE, Perl())("Unsupported POSIX collating element at 1")
+  error("[[.a.]]", "", PCRE(), Perl())("Unsupported POSIX collating element at 1")
+  error("[[=a=]]", "", PCRE(), Perl())("Unsupported POSIX collating element at 1")
   check("[[.a.]]", "", Ruby()):
     Class(false, ClassNest(false, ClassUnion(ClassLiteral('.'), ClassLiteral('a'), ClassLiteral('.'))))
-  error("[:alpha:]", "", PCRE)("POSIX class outside class at 0")
-  error("[.a.]", "", PCRE)("Unsupported POSIX collating element at 0")
-  check("[:a:]", "", DotNet, Java(), JavaScript, Perl(), Python(), Ruby()):
+  error("[:alpha:]", "", PCRE())("POSIX class outside class at 0")
+  error("[.a.]", "", PCRE())("Unsupported POSIX collating element at 0")
+  check("[:a:]", "", DotNet(), Java(), JavaScript(), Perl(), Python(), Ruby()):
     Class(false, ClassUnion(ClassLiteral(':'), ClassLiteral('a'), ClassLiteral(':')))
-  check("[[:<:]]", "", PCRE)(Class(false, ClassPOSIX(false, "<")))
-  check("[[:>:]]", "", PCRE)(Class(false, ClassPOSIX(false, ">")))
+  check("[[:<:]]", "", PCRE())(Class(false, ClassPOSIX(false, "<")))
+  check("[[:>:]]", "", PCRE())(Class(false, ClassPOSIX(false, ">")))
   // The class context ends with the POSIX word boundary, so `\B` after it is an assertion.
-  check("[[:<:]]\\B", "", PCRE):
+  check("[[:<:]]\\B", "", PCRE()):
     Sequence(Class(false, ClassPOSIX(false, "<")), Backslash(Assert(NonBoundary(None))))
-  error("[[:<:]a]", "", PCRE)("Unknown POSIX class at 1")
+  error("[[:<:]a]", "", PCRE())("Unknown POSIX class at 1")
   check("[[a]]", "", Java(), Ruby())(Class(false, ClassNest(false, ClassLiteral('a'))))
-  check("[[a]]", "v", JavaScript)(Class(false, ClassNest(false, ClassLiteral('a'))))
+  check("[[a]]", "v", JavaScript())(Class(false, ClassNest(false, ClassLiteral('a'))))
   check("[[^a]]", "", Java(), Ruby())(Class(false, ClassNest(true, ClassLiteral('a'))))
-  check("[[^a]]", "v", JavaScript)(Class(false, ClassNest(true, ClassLiteral('a'))))
+  check("[[^a]]", "v", JavaScript())(Class(false, ClassNest(true, ClassLiteral('a'))))
   check("[[a-z]&&[a-c]]", "", Java(), Ruby()):
     Class(
       false,
@@ -247,7 +251,7 @@ class ParserClassSuite extends munit.FunSuite with ParserHelper:
         ClassNest(false, ClassRange(ClassLiteral('a'), ClassLiteral('c')))
       )
     )
-  check("[[a-z]&&[a-c]]", "v", JavaScript):
+  check("[[a-z]&&[a-c]]", "v", JavaScript()):
     Class(
       false,
       ClassIntersection(
@@ -255,7 +259,7 @@ class ParserClassSuite extends munit.FunSuite with ParserHelper:
         ClassNest(false, ClassRange(ClassLiteral('a'), ClassLiteral('c')))
       )
     )
-  check("[[a-z]--[a-c]]", "v", JavaScript):
+  check("[[a-z]--[a-c]]", "v", JavaScript()):
     Class(
       false,
       ClassDiff(
@@ -264,7 +268,7 @@ class ParserClassSuite extends munit.FunSuite with ParserHelper:
       )
     )
   checkSameTree("[a b]", "[ab]", "x", Java())(Class(false, ClassUnion(ClassLiteral('a'), ClassLiteral('b'))))
-  check("[a b]", "x", DotNet, PCRE, Perl(), Python(), Ruby()):
+  check("[a b]", "x", DotNet(), PCRE(), Perl(), Python(), Ruby()):
     Class(false, ClassUnion(ClassLiteral('a'), ClassLiteral(' '), ClassLiteral('b')))
   // The blanks in a range and in `&&` are not kept.
   checkSameTree("[a - z]", "[a-z]", "x", Java())(Class(false, ClassRange(ClassLiteral('a'), ClassLiteral('z'))))
@@ -303,26 +307,26 @@ class ParserClassSuite extends munit.FunSuite with ParserHelper:
   checkSameTree("[a- ]", "[a-]", "xx", Perl())(Class(false, ClassUnion(ClassLiteral('a'), ClassLiteral('-'))))
   checkSameTree("[ ]a]", "[]a]", "xx", Perl())(Class(false, ClassUnion(ClassLiteral(']'), ClassLiteral('a'))))
   error("[ ]", "xx", Perl())("Unclosed ']' at 3")
-  checkSameTree("(?xx)[a b]", "(?xx)[ab]", "", PCRE, Perl()):
+  checkSameTree("(?xx)[a b]", "(?xx)[ab]", "", PCRE(), Perl()):
     Sequence(
       Command(InlineFlag(FlagSetDiff(FlagSet(verbose = true, verboseMore = true), None))),
       Class(false, ClassUnion(ClassLiteral('a'), ClassLiteral('b')))
     )
-  check("(?xx)(?x)[a b]", "", PCRE, Perl()):
+  check("(?xx)(?x)[a b]", "", PCRE(), Perl()):
     Sequence(
       Command(InlineFlag(FlagSetDiff(FlagSet(verbose = true, verboseMore = true), None))),
       Command(InlineFlag(FlagSetDiff(FlagSet(verbose = true), None))),
       Class(false, ClassUnion(ClassLiteral('a'), ClassLiteral(' '), ClassLiteral('b')))
     )
-  check("(?xx)(?-x)[a b]", "", PCRE, Perl()):
+  check("(?xx)(?-x)[a b]", "", PCRE(), Perl()):
     Sequence(
       Command(InlineFlag(FlagSetDiff(FlagSet(verbose = true, verboseMore = true), None))),
       Command(InlineFlag(FlagSetDiff(FlagSet(), Some(FlagSet(verbose = true))))),
       Class(false, ClassUnion(ClassLiteral('a'), ClassLiteral(' '), ClassLiteral('b')))
     )
-  check("[a&&b]", "", DotNet, JavaScript, PCRE, Perl(), Python()):
+  check("[a&&b]", "", DotNet(), JavaScript(), PCRE(), Perl(), Python()):
     Class(false, ClassUnion(ClassLiteral('a'), ClassLiteral('&'), ClassLiteral('&'), ClassLiteral('b')))
-  check("[[a]", "", DotNet, JavaScript, PCRE, Perl(), Python())(
+  check("[[a]", "", DotNet(), JavaScript(), PCRE(), Perl(), Python())(
     Class(false, ClassUnion(ClassLiteral('['), ClassLiteral('a')))
   )
   check("[!--b]", "", All*)(
@@ -333,9 +337,9 @@ class ParserClassSuite extends munit.FunSuite with ParserHelper:
   check("[a&&]", "", Java(), Ruby())(Class(false, ClassIntersection(ClassLiteral('a'), ClassUnion())))
   check("[&&]", "", Ruby())(Class(false, ClassIntersection(ClassUnion(), ClassUnion())))
   error("[&&]", "", Java())("Invalid class set operation at 1")
-  check("[&&]", "", DotNet, JavaScript, PCRE, Perl(), Python()):
+  check("[&&]", "", DotNet(), JavaScript(), PCRE(), Perl(), Python()):
     Class(false, ClassUnion(ClassLiteral('&'), ClassLiteral('&')))
-  check("[a-z-[aeiou]]", "", DotNet):
+  check("[a-z-[aeiou]]", "", DotNet()):
     Class(
       false,
       ClassDiff(
@@ -346,46 +350,46 @@ class ParserClassSuite extends munit.FunSuite with ParserHelper:
         )
       )
     )
-  check("[a-[^b]]", "", DotNet)(Class(false, ClassDiff(ClassLiteral('a'), ClassNest(true, ClassLiteral('b')))))
+  check("[a-[^b]]", "", DotNet())(Class(false, ClassDiff(ClassLiteral('a'), ClassNest(true, ClassLiteral('b')))))
   // .NET's `e` reads `[^]` as an empty negated class, but `[]` is still not empty.
-  check("[^]a]", "", DotNet)(Class(true, ClassUnion(ClassLiteral(']'), ClassLiteral('a'))))
-  check("[^]a]", "e", DotNet)(Sequence(Class(true, ClassUnion()), Literal('a'), Literal(']')))
-  check("[]a]", "e", DotNet)(Class(false, ClassUnion(ClassLiteral(']'), ClassLiteral('a'))))
-  check("[a-[^]]", "e", DotNet)(Class(false, ClassDiff(ClassLiteral('a'), ClassNest(true, ClassUnion()))))
-  check("[\\w-[\\d]]", "", DotNet):
+  check("[^]a]", "", DotNet())(Class(true, ClassUnion(ClassLiteral(']'), ClassLiteral('a'))))
+  check("[^]a]", "e", DotNet())(Sequence(Class(true, ClassUnion()), Literal('a'), Literal(']')))
+  check("[]a]", "e", DotNet())(Class(false, ClassUnion(ClassLiteral(']'), ClassLiteral('a'))))
+  check("[a-[^]]", "e", DotNet())(Class(false, ClassDiff(ClassLiteral('a'), ClassNest(true, ClassUnion()))))
+  check("[\\w-[\\d]]", "", DotNet()):
     Class(false, ClassDiff(ClassBackslashClass(Word), ClassNest(false, ClassBackslashClass(Digit))))
-  check("[]-[a]]", "", DotNet)(Class(false, ClassDiff(ClassLiteral(']'), ClassNest(false, ClassLiteral('a')))))
-  check("[a-[b-[c]]]", "", DotNet):
+  check("[]-[a]]", "", DotNet())(Class(false, ClassDiff(ClassLiteral(']'), ClassNest(false, ClassLiteral('a')))))
+  check("[a-[b-[c]]]", "", DotNet()):
     Class(
       false,
       ClassDiff(ClassLiteral('a'), ClassNest(false, ClassDiff(ClassLiteral('b'), ClassNest(false, ClassLiteral('c')))))
     )
-  check("[-[a]]", "", DotNet):
+  check("[-[a]]", "", DotNet()):
     Sequence(Class(false, ClassUnion(ClassLiteral('-'), ClassLiteral('['), ClassLiteral('a'))), Literal(']'))
-  error("[a-z-[aeiou]b]", "", DotNet)("Class subtraction must be last at 12")
-  error("[\\w-[\\d]]", "", PCRE, Python(), Ruby())("Invalid class range at 1")
-  check("[a&&b]", "v", JavaScript)(Class(false, ClassIntersection(ClassLiteral('a'), ClassLiteral('b'))))
-  check("[a--b--c]", "v", JavaScript):
+  error("[a-z-[aeiou]b]", "", DotNet())("Class subtraction must be last at 12")
+  error("[\\w-[\\d]]", "", PCRE(), Python(), Ruby())("Invalid class range at 1")
+  check("[a&&b]", "v", JavaScript())(Class(false, ClassIntersection(ClassLiteral('a'), ClassLiteral('b'))))
+  check("[a--b--c]", "v", JavaScript()):
     Class(false, ClassDiff(ClassDiff(ClassLiteral('a'), ClassLiteral('b')), ClassLiteral('c')))
-  error("[ab&&c]", "v", JavaScript)("Invalid class set operation at 1")
-  error("[a&&bc]", "v", JavaScript)("Invalid class set operation at 1")
-  error("[a&&b--c]", "v", JavaScript)("Invalid class set operation at 1")
-  error("[a-z&&b]", "v", JavaScript)("Invalid class set operation at 1")
-  error("[&&a]", "v", JavaScript)("Invalid class set operation at 1")
-  error("[a--]", "v", JavaScript)("Invalid class set operation at 1")
-  error("[a&&&b]", "v", JavaScript)("Invalid class set character at 4")
-  error("[a!!b]", "v", JavaScript)("Invalid class set character at 2")
-  check("[a!b]", "v", JavaScript)(Class(false, ClassUnion(ClassLiteral('a'), ClassLiteral('!'), ClassLiteral('b'))))
-  error("[(]", "v", JavaScript)("Invalid class set character at 1")
-  error("[a-]", "v", JavaScript)("Invalid class set character at 2")
-  error("[-a]", "v", JavaScript)("Invalid class set character at 1")
-  error("[a-[b]]", "v", JavaScript)("Invalid class set character at 2")
-  error("[\\w-a]", "v", JavaScript)("Invalid class range at 1")
-  error("[^\\q{ab}]", "v", JavaScript)("Negated class may contain strings at 0")
-  error("[^[\\q{ab}]]", "v", JavaScript)("Negated class may contain strings at 0")
-  error("[[^\\q{ab}]]", "v", JavaScript)("Negated class may contain strings at 1")
-  check("[^\\q{a}]", "v", JavaScript)(Class(true, ClassBackslashClass(QuoteSet(Seq(Seq(QuoteValue('a')))))))
-  check("[^\\q{ab}&&a]", "v", JavaScript):
+  error("[ab&&c]", "v", JavaScript())("Invalid class set operation at 1")
+  error("[a&&bc]", "v", JavaScript())("Invalid class set operation at 1")
+  error("[a&&b--c]", "v", JavaScript())("Invalid class set operation at 1")
+  error("[a-z&&b]", "v", JavaScript())("Invalid class set operation at 1")
+  error("[&&a]", "v", JavaScript())("Invalid class set operation at 1")
+  error("[a--]", "v", JavaScript())("Invalid class set operation at 1")
+  error("[a&&&b]", "v", JavaScript())("Invalid class set character at 4")
+  error("[a!!b]", "v", JavaScript())("Invalid class set character at 2")
+  check("[a!b]", "v", JavaScript())(Class(false, ClassUnion(ClassLiteral('a'), ClassLiteral('!'), ClassLiteral('b'))))
+  error("[(]", "v", JavaScript())("Invalid class set character at 1")
+  error("[a-]", "v", JavaScript())("Invalid class set character at 2")
+  error("[-a]", "v", JavaScript())("Invalid class set character at 1")
+  error("[a-[b]]", "v", JavaScript())("Invalid class set character at 2")
+  error("[\\w-a]", "v", JavaScript())("Invalid class range at 1")
+  error("[^\\q{ab}]", "v", JavaScript())("Negated class may contain strings at 0")
+  error("[^[\\q{ab}]]", "v", JavaScript())("Negated class may contain strings at 0")
+  error("[[^\\q{ab}]]", "v", JavaScript())("Negated class may contain strings at 1")
+  check("[^\\q{a}]", "v", JavaScript())(Class(true, ClassBackslashClass(QuoteSet(Seq(Seq(QuoteValue('a')))))))
+  check("[^\\q{ab}&&a]", "v", JavaScript()):
     Class(
       true,
       ClassIntersection(
@@ -393,7 +397,7 @@ class ParserClassSuite extends munit.FunSuite with ParserHelper:
         ClassLiteral('a')
       )
     )
-  check("[\\q{abc|def}]", "v", JavaScript):
+  check("[\\q{abc|def}]", "v", JavaScript()):
     Class(
       false,
       ClassBackslashClass(
@@ -405,7 +409,7 @@ class ParserClassSuite extends munit.FunSuite with ParserHelper:
         )
       )
     )
-  check("[\\q{\\n}]", "v", JavaScript):
+  check("[\\q{\\n}]", "v", JavaScript()):
     Class(
       false,
       ClassBackslashClass(
@@ -416,9 +420,9 @@ class ParserClassSuite extends munit.FunSuite with ParserHelper:
         )
       )
     )
-  error("[\\q{(}]", "v", JavaScript)("Invalid set operation at 4")
-  error("[\\q{a!!}]", "v", JavaScript)("Invalid set operation at 5")
-  check("[\\q{\\0\\(}]", "v", JavaScript):
+  error("[\\q{(}]", "v", JavaScript())("Invalid set operation at 4")
+  error("[\\q{a!!}]", "v", JavaScript())("Invalid set operation at 5")
+  check("[\\q{\\0\\(}]", "v", JavaScript()):
     Class(
       false,
       ClassBackslashClass(
@@ -428,16 +432,16 @@ class ParserClassSuite extends munit.FunSuite with ParserHelper:
   error("[", "", All*)("Unclosed ']' at 1")
   check("]", "", All*)(Literal(']'))
   error("[[a]", "", Java())("Unclosed ']' at 4")
-  error("]", "u", JavaScript)("Unclosed ']' at 0")
+  error("]", "u", JavaScript())("Unclosed ']' at 0")
   error("[[a]", "", Java(), Ruby())("Unclosed ']' at 4")
   error("[[]", "", Java(), Ruby())("Unclosed ']' at 3")
   error("[^[]a]", "", Java(), Ruby())("Unclosed ']' at 6")
-  error("[[]", "v", JavaScript)("Unclosed ']' at 3")
-  error("[\\q{\\d}]", "v", JavaScript)("Invalid backslash escape at 4")
-  error("[^a\\q{bc}]", "v", JavaScript)("Negated class may contain strings at 0")
-  error("[^\\q{bc}--a]", "v", JavaScript)("Negated class may contain strings at 0")
+  error("[[]", "v", JavaScript())("Unclosed ']' at 3")
+  error("[\\q{\\d}]", "v", JavaScript())("Invalid backslash escape at 4")
+  error("[^a\\q{bc}]", "v", JavaScript())("Negated class may contain strings at 0")
+  error("[^\\q{bc}--a]", "v", JavaScript())("Negated class may contain strings at 0")
   // PCRE ignores `\E` without `\Q` also in a class.
-  checkSameTree("[a\\Eb]", "[ab]", "", PCRE)(Class(false, ClassUnion(ClassLiteral('a'), ClassLiteral('b'))))
+  checkSameTree("[a\\Eb]", "[ab]", "", PCRE())(Class(false, ClassUnion(ClassLiteral('a'), ClassLiteral('b'))))
 
   // python-regex's classes (`parse_set` of `_regex_core.py`), whose `V1` has the set operators and nested classes.
   check("[a-\\d]", "", PythonRegex()):

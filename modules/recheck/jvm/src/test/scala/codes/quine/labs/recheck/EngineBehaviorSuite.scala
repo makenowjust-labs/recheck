@@ -64,9 +64,9 @@ class EngineBehaviorSuite extends munit.FunSuite with RuntimeHelper:
     for flags <- Seq("", "u") do
       val inputs = surrogateInputs.map(style.literal).mkString(", ")
       val script = s"for (const s of [$inputs]) console.log('case:' + /$surrogates/$flags.test(s));"
-      val mode = ReDoS.parse(surrogates, flags, Dialect.JavaScript).mode
+      val mode = ReDoS.parse(surrogates, flags, Dialect.JavaScript()).mode
       val model = surrogateInputs.map: s =>
-        matches(surrogates, flags, Dialect.JavaScript, mode.decode(UnitMode.UTF16.encode(s))).toString
+        matches(surrogates, flags, Dialect.JavaScript(), mode.decode(UnitMode.UTF16.encode(s))).toString
       assertEquals(cases(NodeExecutor, script), model, flags)
 
   // Checked with Python.
@@ -151,7 +151,7 @@ class EngineBehaviorSuite extends munit.FunSuite with RuntimeHelper:
           |}
           |""".stripMargin
     val model = names.map: name =>
-      val set = chars(s"\\p{Is$name}", "", Dialect.DotNet)
+      val set = chars(s"\\p{Is$name}", "", Dialect.DotNet())
       val ranges = set.intervals.map((start, end) => s"${Integer.toHexString(start)}-${Integer.toHexString(end - 1)}")
       s"$name ${ranges.mkString(",")}"
     assertEquals(cases(DotNetExecutor(SourceFile("Main.cs", program))), model)
@@ -319,7 +319,7 @@ class EngineBehaviorSuite extends munit.FunSuite with RuntimeHelper:
     // `r` (PCRE2_EXTRA_CASELESS_RESTRICT) keeps an ASCII letter from matching a non-ASCII one.
     val patterns = for source <- Seq("k", "s"); flags <- Seq("iu", "iur") yield (source, flags)
     val subjects = UString(0x4b, 0x6b, 0x212a, 0x53, 0x73, 0x17f)
-    val model = patterns.map((source, flags) => marks(subjects, chars(source, flags, Dialect.PCRE)))
+    val model = patterns.map((source, flags) => marks(subjects, chars(source, flags, Dialect.PCRE())))
     val regexes = patterns.map((source, flags) => s"/\\A$source\\z/$flags")
     assertEquals(cases(PHPExecutor, php(regexes, subjects)), model)
 
@@ -328,8 +328,8 @@ class EngineBehaviorSuite extends munit.FunSuite with RuntimeHelper:
     // A subject with a surrogate is invalid UTF-8, which `preg_match` rejects.
     val source = "[^\\x00-\\x{D7FF}]"
     val subjects = UString(0xd7ff, 0xd800, 0xdbff, 0xdc00, 0xdfff, 0xe000, 0x10000)
-    val universe = ReDoS.parse(source, "u", Dialect.PCRE).universe
-    val set = chars(source, "u", Dialect.PCRE)
+    val universe = ReDoS.parse(source, "u", Dialect.PCRE()).universe
+    val set = chars(source, "u", Dialect.PCRE())
     val model = subjects.iterator.map: c =>
       if !universe.contains(c) then "false" else if set.contains(c) then "1" else "0"
     assertEquals(cases(PHPExecutor, php(Seq(s"/\\A$source\\z/u"), subjects)), Seq(model.mkString(" ")))
@@ -457,7 +457,7 @@ class EngineBehaviorSuite extends munit.FunSuite with RuntimeHelper:
           |""".stripMargin
     assertEquals(
       cases(DotNetExecutor(SourceFile("Main.cs", program))),
-      extendedModel(extendedCases, "x", Dialect.DotNet)
+      extendedModel(extendedCases, "x", Dialect.DotNet())
     )
 
   // Checked with Java.
@@ -565,7 +565,7 @@ class EngineBehaviorSuite extends munit.FunSuite with RuntimeHelper:
           |}
           |${runs.mkString("\n")}
           |""".stripMargin
-    assertEquals(cases(PHPExecutor, script), extendedModel(all, "xu", Dialect.PCRE))
+    assertEquals(cases(PHPExecutor, script), extendedModel(all, "xu", Dialect.PCRE()))
 
   /** The cases of back-references in an open capture: a pattern, and the subjects. */
   val openCaptureCases: Seq[(String, Seq[String])] = Seq(
@@ -606,7 +606,7 @@ class EngineBehaviorSuite extends munit.FunSuite with RuntimeHelper:
           |}
           |${runs.mkString("\n")}
           |""".stripMargin
-    assertEquals(cases(NodeExecutor, script), openCaptureModel(all, Dialect.JavaScript))
+    assertEquals(cases(NodeExecutor, script), openCaptureModel(all, Dialect.JavaScript()))
 
   // Checked with PHP and PCRE2.
   runtimeTest("PCRE: back-references in an open capture", "php"):
@@ -625,7 +625,7 @@ class EngineBehaviorSuite extends munit.FunSuite with RuntimeHelper:
           |}
           |${runs.mkString("\n")}
           |""".stripMargin
-    assertEquals(cases(PHPExecutor, script), openCaptureModel(all, Dialect.PCRE))
+    assertEquals(cases(PHPExecutor, script), openCaptureModel(all, Dialect.PCRE()))
 
   // Checked with Perl.
   runtimeTest("Perl: back-references in an open capture", "perl"):
@@ -704,7 +704,7 @@ class EngineBehaviorSuite extends munit.FunSuite with RuntimeHelper:
           |    }
           |}
           |""".stripMargin
-    assertEquals(cases(DotNetExecutor(SourceFile("Main.cs", program))), openCaptureModel(all, Dialect.DotNet))
+    assertEquals(cases(DotNetExecutor(SourceFile("Main.cs", program))), openCaptureModel(all, Dialect.DotNet()))
 
   /** The cases of .NET's syntax and matching: the pattern, the flags and the subject. */
   val dotNetCases: Seq[(String, String, String)] = Seq(
@@ -797,7 +797,7 @@ class EngineBehaviorSuite extends munit.FunSuite with RuntimeHelper:
   def dotNetModel(patterns: Seq[(String, String, String)]): Seq[String] =
     patterns.map: (source, flags, subject) =>
       try
-        val ir = ReDoS.parse(source, flags, Dialect.DotNet)
+        val ir = ReDoS.parse(source, flags, Dialect.DotNet())
         val result = Interpreter.run(ProgramBuilder.build(ir, false), ir.mode.decode(subject), options)
         result.captures.filter(_ => result.status == Interpreter.Status.Ok) match
           case Some(captures) => captures.grouped(2).map(g => s"${g(0)},${g(1)}").mkString(" ")
@@ -2215,67 +2215,204 @@ class EngineBehaviorSuite extends munit.FunSuite with RuntimeHelper:
     assertEquals(cases(executor, input, boostRegexCommand), model)
 
   /** The cases of the usages: a pattern and a subject. */
-  val usageCases: Seq[(String, String)] = Seq(("a|ab", "ab"), ("a$", "a\n"), ("a(?=b)", "ab"), ("b", "ab"))
+  val usageCases: Seq[(String, String)] = Seq(
+    ("a|ab", "ab"),
+    ("a$", "a\n"),
+    ("a(?=b)", "ab"),
+    ("b", "ab"),
+    // The loops go on after an empty match.
+    ("", "ab"),
+    ("a*", "baac"),
+    ("a*?", "aa"),
+    ("|a", "aab"),
+    ("|a|ab", "abab"),
+    ("(?=a)|b", "aab"),
+    ("$", "a\n"),
+    // The assertions look at the characters before the search.
+    ("^a", "aa"),
+    ("\\b", "ab cd"),
+    ("\\Ba|b", "aab"),
+    ("(?<=a)b?", "abab"),
+    ("(?<!a)b|a", "abb")
+  )
 
-  /** Returns recheck's results of the cases of the usages: for each case, the span of the match or `none` in each
+  /** The cases of `\G` before any character, which Perl takes too. */
+  val leadingSearchBeginCases: Seq[(String, String)] =
+    Seq(
+      ("\\Ga", "aaba"),
+      ("\\Ga|b", "aaxba"),
+      ("\\Ga?", "aaba"),
+      ("\\G(?:|a)", "aab"),
+      ("b|\\G", "abb"),
+      ("a|(?=b)\\Gb", "abbb"),
+      ("a|(?:c|\\Gb)+", "accbcb")
+    )
+
+  /** The cases of `\G`. */
+  val searchBeginCases: Seq[(String, String)] =
+    leadingSearchBeginCases ++ Seq(("a?\\G", "aab"), ("a|.\\Gb", "abbbb"))
+
+  /** The cases of `\K`. */
+  val resetMatchStartCases: Seq[(String, String)] =
+    Seq(("a\\Kb", "abab"), ("a\\K", "aaba"), ("a\\K|b", "aab"), ("a\\Kb?", "aabab"))
+
+  /** Returns recheck's results of the cases of the usages: for each case, the spans of the matches or `none` in each
     * dialect.
     */
-  def usageModel(dialects: Seq[Dialect]): Seq[String] =
+  def usageModel(usageCases: Seq[(String, String)], dialects: Seq[Dialect], flags: String = ""): Seq[String] =
     usageCases.map: (source, subject) =>
       dialects
         .map: dialect =>
-          val ir = ReDoS.parse(source, "", dialect)
+          val ir = ReDoS.parse(source, flags, dialect)
           val program = ProgramBuilder.build(ir, false)
           val result = Interpreter.run(program, ir.mode.decode(subject), options)
-          result.captures.filter(_ => result.status == Interpreter.Status.Ok) match
-            case Some(captures) => s"${captures(0)},${captures(1)}"
-            case None           => "none"
+          if result.matches.isEmpty then "none" else result.matches.map((s, e) => s"$s,$e").mkString(";")
         .mkString(" ")
 
+  /** Returns the pairs of the literals of the cases of the usages. */
+  def usageLiterals(style: AttackPatternStyle, usageCases: Seq[(String, String)]): Seq[String] =
+    usageCases.map((source, subject) => literals(style, UnitMode.CodePoint, Seq(source, subject)))
+
+  // Checked with Node.js.
+  runtimeTest("JavaScript: the usages", "node"):
+    val pairs = usageLiterals(AttackPatternStyle.JavaScript(unicode = false), usageCases)
+    val script =
+      s"""|const spans = ms => ms.map(m => m.index + ',' + (m.index + m[0].length)).join(';') || 'none';
+          |for (const [p, s] of [${pairs.map(p => s"[$p]").mkString(", ")}]) {
+          |  const m = new RegExp(p).exec(s);
+          |  console.log('case:' + spans(m ? [m] : []) + ' ' + spans([...s.matchAll(new RegExp(p, 'g'))]));
+          |}
+          |""".stripMargin
+    val dialects = Dialect.JavaScript.Usage.values.toSeq.map(Dialect.JavaScript(_))
+    assertEquals(cases(NodeExecutor, script), usageModel(usageCases, dialects))
+
   /** Returns the program running the cases of the usages on Python's `re` or `regex` module. */
-  def pythonUsageScript(module: String): String =
-    val style = AttackPatternStyle.Python(bytes = false)
-    val pairs = usageCases.map: (source, subject) =>
-      s"(${style.literal(UnitMode.CodePoint.decode(source))}, ${style.literal(UnitMode.CodePoint.decode(subject))})"
+  def pythonUsageScript(module: String, usageCases: Seq[(String, String)]): String =
+    val pairs = usageLiterals(AttackPatternStyle.Python(bytes = false), usageCases)
     s"""|import $module
-        |for p, s in [${pairs.mkString(", ")}]:
+        |def prefix_loop(r, s):
+        |    pos, m = 0, r.match(s)
+        |    while m:
+        |        yield m
+        |        if m.end() == pos: break
+        |        pos = m.end()
+        |        m = r.match(s, pos)
+        |for p, s in [${pairs.map(p => s"($p)").mkString(", ")}]:
         |    r = $module.compile(p)
         |    ms = [r.search(s), r.match(s), r.fullmatch(s)]
-        |    print('case:' + ' '.join('none' if m is None else '%d,%d' % m.span() for m in ms))
+        |    usages = [[m] if m else [] for m in ms] + [r.finditer(s), prefix_loop(r, s)]
+        |    print('case:' + ' '.join(';'.join('%d,%d' % m.span() for m in ms) or 'none' for ms in usages))
         |""".stripMargin
 
   // Checked with Python.
   runtimeTest("Python: the usages", "python3"):
     val dialects = Dialect.Python.Usage.values.toSeq.map(usage => Dialect.Python(usage = usage))
-    assertEquals(cases(PythonExecutor, pythonUsageScript("re")), usageModel(dialects))
+    assertEquals(cases(PythonExecutor, pythonUsageScript("re", usageCases)), usageModel(usageCases, dialects))
 
   // Checked with Python's regex package.
   runtimeTest("python-regex: the usages", "python3"):
+    val all = usageCases ++ searchBeginCases ++ resetMatchStartCases
     val dialects = Dialect.Python.Usage.values.toSeq.map(usage => Dialect.PythonRegex(usage = usage))
-    assertEquals(cases(PythonRegexExecutor, pythonUsageScript("regex")), usageModel(dialects))
+    assertEquals(cases(PythonRegexExecutor, pythonUsageScript("regex", all)), usageModel(all, dialects))
 
   // Checked with Ruby.
   runtimeTest("Ruby: the usages", "ruby"):
-    val style = AttackPatternStyle.Ruby(bytes = false)
-    val pairs = usageCases.map: (source, subject) =>
-      s"[${style.literal(UnitMode.CodePoint.decode(source))}, ${style.literal(UnitMode.CodePoint.decode(subject))}]"
+    // `\K` in a look-behind does not start the match before the position where it is tried.
+    val lookAroundCases = Seq(
+      ("(?<=\\Ka)", "aab"),
+      ("(?<=\\Ka)b?", "aab"),
+      ("(?<=\\Ka)|b", "abab"),
+      ("(?<=\\Ka)a|a", "aaaa"),
+      ("b(?<=\\Kab)|a", "abab"),
+      ("ab\\K(?<=\\Kb)", "abab"),
+      ("(?=a\\K)", "aab")
+    )
+    val all = usageCases ++ searchBeginCases ++ resetMatchStartCases ++ lookAroundCases
+    val pairs = usageLiterals(AttackPatternStyle.Ruby(bytes = false), all)
     val script =
-      s"""|[${pairs.mkString(", ")}].each do |p, s|
+      s"""|require 'strscan'
+          |def span(m) = "#{m.begin(0)},#{m.end(0)}"
+          |[${pairs.map(p => s"[$p]").mkString(", ")}].each do |p, s|
           |  r = Regexp.new(p)
-          |  ms = [r.match(s), s.start_with?(r) ? $$~ : nil]
-          |  puts 'case:' + ms.map { |m| m ? "#{m.begin(0)},#{m.end(0)}" : 'none' }.join(' ')
+          |  usages = [r.match(s), s.start_with?(r) ? $$~ : nil].map { |m| m ? [span(m)] : [] }
+          |  usages << [].tap { |spans| s.scan(r) { spans << span($$~) } }
+          |  scanner = StringScanner.new(s, fixed_anchor: true)
+          |  usages << []
+          |  while (size = scanner.skip(r))
+          |    usages.last << "#{scanner.pos - scanner.matched_size},#{scanner.pos}"
+          |    break if size == 0
+          |  end
+          |  puts 'case:' + usages.map { |spans| spans.empty? ? 'none' : spans.join(';') }.join(' ')
           |end
           |""".stripMargin
     val dialects = Dialect.Ruby.Usage.values.toSeq.map(usage => Dialect.Ruby(usage = usage))
-    assertEquals(cases(RubyExecutor, script), usageModel(dialects))
+    assertEquals(cases(RubyExecutor, script), usageModel(all, dialects))
+
+  // Checked with .NET.
+  runtimeTest(".NET: the usages", "dotnet"):
+    val all = usageCases ++ searchBeginCases
+    val pairs = usageLiterals(AttackPatternStyle.CSharp, all)
+    val program =
+      s"""|using System;
+          |using System.Linq;
+          |using System.Text.RegularExpressions;
+          |
+          |static string Span(Match m) => m.Index + "," + (m.Index + m.Length);
+          |
+          |foreach (var (p, s) in new[] { ${pairs.map(p => s"($p)").mkString(", ")} })
+          |{
+          |    var match = Regex.Match(s, p);
+          |    var matches = Regex.Matches(s, p);
+          |    Console.Write("case:" + (match.Success ? Span(match) : "none") + " ");
+          |    Console.WriteLine(matches.Count == 0 ? "none" : string.Join(";", matches.Select(Span)));
+          |}
+          |""".stripMargin
+    val dialects = Dialect.DotNet.Usage.values.toSeq.map(Dialect.DotNet(_))
+    assertEquals(cases(DotNetExecutor(SourceFile("Main.cs", program))), usageModel(all, dialects))
+
+  // Checked with Perl.
+  runtimeTest("Perl: the g modifier", "perl"):
+    val all = usageCases ++ leadingSearchBeginCases ++ resetMatchStartCases
+    val pairs = usageLiterals(AttackPatternStyle.Perl, all)
+    val script =
+      s"""|for (${pairs.map(p => s"[$p]").mkString(", ")}) {
+          |  my ($$p, $$s) = @$$_;
+          |  my ($$r, @spans) = qr/$$p/;
+          |  push @spans, "$$-[0],$$+[0]" while $$s =~ /$$r/g;
+          |  print "case:", (join(";", @spans) || "none"), "\\n";
+          |}
+          |""".stripMargin
+    assertEquals(cases(PerlExecutor, script), usageModel(all, Seq(Dialect.Perl()), "g"))
+
+  // Checked with PHP and PCRE2.
+  runtimeTest("PCRE: the usages", "php"):
+    // `(*NOTEMPTY_ATSTART)` rejects an empty match at the begin of each search. The JIT compiler ignores the options.
+    val notEmptyCases = Seq(("(*NOTEMPTY)a*", "baab"), ("(*NOTEMPTY_ATSTART)a*", "baab"))
+    val all = usageCases ++ searchBeginCases ++ resetMatchStartCases ++ notEmptyCases
+    val pairs = usageLiterals(AttackPatternStyle.PHP(bytes = false), all)
+    val script =
+      s"""|<?php
+          |function span($$m) {
+          |  return $$m[0][1] . ',' . ($$m[0][1] + strlen($$m[0][0]));
+          |}
+          |foreach ([${pairs.map(p => s"[$p]").mkString(", ")}] as [$$p, $$s]) {
+          |  ini_set('pcre.jit', str_starts_with($$p, '(*NOTEMPTY') ? '0' : '1');
+          |  $$one = preg_match("/$$p/", $$s, $$m, PREG_OFFSET_CAPTURE) ? span($$m) : 'none';
+          |  preg_match_all("/$$p/", $$s, $$ms, PREG_OFFSET_CAPTURE | PREG_SET_ORDER);
+          |  echo "case:$$one ", implode(';', array_map('span', $$ms)) ?: 'none', "\\n";
+          |}
+          |""".stripMargin
+    val dialects = Dialect.PCRE.Usage.values.toSeq.map(Dialect.PCRE(_))
+    assertEquals(cases(PHPExecutor, script), usageModel(all, dialects))
 
   // Checked with Java.
   runtimeTest("Java: the usages", "java"):
-    val pairs = usageCases.map: (source, subject) =>
-      s"{${AttackPatternStyle.Java.literal(UnitMode.CodePoint.decode(source))}, " +
-        s"${AttackPatternStyle.Java.literal(UnitMode.CodePoint.decode(subject))}}"
+    val all = usageCases ++ searchBeginCases
+    val pairs = usageLiterals(AttackPatternStyle.Java, all).map(p => s"{$p}")
     val program =
-      s"""|import java.util.regex.Matcher;
+      s"""|import java.util.ArrayList;
+          |import java.util.List;
+          |import java.util.regex.Matcher;
           |import java.util.regex.Pattern;
           |
           |class Main {
@@ -2283,18 +2420,38 @@ class EngineBehaviorSuite extends munit.FunSuite with RuntimeHelper:
           |    return found ? m.start() + "," + m.end() : "none";
           |  }
           |
+          |  static String loop(Matcher m) {
+          |    List<String> spans = new ArrayList<>();
+          |    while (m.find()) spans.add(span(m, true));
+          |    return spans.isEmpty() ? "none" : String.join(";", spans);
+          |  }
+          |
+          |  static String prefixLoop(Matcher m, int length) {
+          |    List<String> spans = new ArrayList<>();
+          |    m.useAnchoringBounds(false).useTransparentBounds(true);
+          |    int pos = 0;
+          |    while (m.region(pos, length).lookingAt()) {
+          |      spans.add(span(m, true));
+          |      if (m.end() == pos) break;
+          |      pos = m.end();
+          |    }
+          |    return spans.isEmpty() ? "none" : String.join(";", spans);
+          |  }
+          |
           |  public static void main(String[] args) {
           |    String[][] cases = {${pairs.mkString(", ")}};
           |    for (String[] c : cases) {
           |      Pattern p = Pattern.compile(c[0]);
           |      Matcher f = p.matcher(c[1]), l = p.matcher(c[1]), m = p.matcher(c[1]);
-          |      System.out.println("case:" + span(f, f.find()) + " " + span(l, l.lookingAt()) + " " + span(m, m.matches()));
+          |      System.out.println(
+          |          "case:" + span(f, f.find()) + " " + span(l, l.lookingAt()) + " " + span(m, m.matches()) + " "
+          |              + loop(p.matcher(c[1])) + " " + prefixLoop(p.matcher(c[1]), c[1].length()));
           |    }
           |  }
           |}
           |""".stripMargin
     val dialects = Dialect.Java.Usage.values.toSeq.map(Dialect.Java(_))
-    assertEquals(cases(JavaExecutor(SourceFile("Main.java", program))), usageModel(dialects))
+    assertEquals(cases(JavaExecutor(SourceFile("Main.java", program))), usageModel(all, dialects))
 
   // Checked with ICU.
   runtimeTest("ICU: the usages", "c++"):
@@ -2308,67 +2465,110 @@ class EngineBehaviorSuite extends munit.FunSuite with RuntimeHelper:
            |    static const UChar empty[1] = {0};
            |    UErrorCode status = U_ZERO_ERROR;
            |    uregex_setText(regex, s.empty() ? empty : s.data(), static_cast<int32_t>(s.size()), &status);
+           |    std::vector<std::string> usages(5);
+           |    auto add = [&](int i) {
+           |      if (!usages[i].empty()) usages[i] += ";";
+           |      usages[i] += std::to_string(uregex_start(regex, 0, &status)) + ",";
+           |      usages[i] += std::to_string(uregex_end(regex, 0, &status));
+           |    };
+           |    if (uregex_find(regex, 0, &status)) add(0);
+           |    if (uregex_lookingAt(regex, 0, &status)) add(1);
+           |    if (uregex_matches(regex, 0, &status)) add(2);
+           |    uregex_reset(regex, 0, &status);
+           |    while (uregex_findNext(regex, &status)) add(3);
+           |    uregex_useAnchoringBounds(regex, false, &status);
+           |    uregex_useTransparentBounds(regex, true, &status);
+           |    for (int32_t pos = 0, end = 0;; pos = end) {
+           |      uregex_setRegion(regex, pos, static_cast<int32_t>(s.size()), &status);
+           |      if (!uregex_lookingAt(regex, -1, &status)) break;
+           |      add(4);
+           |      end = uregex_end(regex, 0, &status);
+           |      if (end == pos) break;
+           |    }
            |    std::printf("case:");
-           |    for (int i = 0; i < 3; i++) {
-           |      UBool found = i == 0 ? uregex_find(regex, 0, &status)
-           |                    : i == 1 ? uregex_lookingAt(regex, 0, &status)
-           |                             : uregex_matches(regex, 0, &status);
-           |      if (i > 0) std::printf(" ");
-           |      if (found) std::printf("%d,%d", uregex_start(regex, 0, &status), uregex_end(regex, 0, &status));
-           |      else std::printf("none");
+           |    for (size_t i = 0; i < usages.size(); i++) {
+           |      std::printf("%s%s", i == 0 ? "" : " ", usages[i].empty() ? "none" : usages[i].c_str());
            |    }
            |    std::printf("\n");
            |    uregex_close(regex);
            |  }
            |}
            |""".stripMargin
-    val input = usageCases.map((source, subject) => s"\n${utf16Hex(source)}\n${utf16Hex(subject)}\n").mkString
+    val all = usageCases ++ searchBeginCases
+    val input = all.map((source, subject) => s"\n${utf16Hex(source)}\n${utf16Hex(subject)}\n").mkString
     val dialects = Dialect.ICU.Usage.values.toSeq.map(Dialect.ICU(_))
-    assertEquals(cases(ICUExecutor(SourceFile("Usages.cpp", program)), input, icuCommand), usageModel(dialects))
+    assertEquals(cases(ICUExecutor(SourceFile("Usages.cpp", program)), input, icuCommand), usageModel(all, dialects))
 
   // Checked with Boost.Regex and ICU.
   runtimeTest("Boost.Regex: the usages", "c++"):
     val program =
       boostRegexPrelude +
-        """|template <class Iterator>
-           |static void print(bool found, const boost::match_results<Iterator> &match) {
-           |  if (!found) {
-           |    std::printf("none");
-           |    return;
+        """|typedef boost::match_flag_type Flags;
+           |
+           |template <class I>
+           |static bool search(I pos, I end, boost::match_results<I> &m, const boost::regex &r, Flags flags, I begin) {
+           |  return boost::regex_search(pos, end, m, r, flags, begin);
+           |}
+           |
+           |template <class I>
+           |static bool search(I pos, I end, boost::match_results<I> &m, const boost::u32regex &r, Flags flags, I begin) {
+           |  return boost::u32regex_search(pos, end, m, r, flags, begin);
+           |}
+           |
+           |template <class I>
+           |static bool match(I begin, I end, boost::match_results<I> &m, const boost::regex &r) {
+           |  return boost::regex_match(begin, end, m, r);
+           |}
+           |
+           |template <class I>
+           |static bool match(I begin, I end, boost::match_results<I> &m, const boost::u32regex &r) {
+           |  return boost::u32regex_match(begin, end, m, r);
+           |}
+           |
+           |template <class I>
+           |static boost::regex_iterator<I> iterate(I begin, I end, const boost::regex &r) {
+           |  return boost::regex_iterator<I>(begin, end, r);
+           |}
+           |
+           |template <class I>
+           |static boost::u32regex_iterator<I> iterate(I begin, I end, const boost::u32regex &r) {
+           |  return boost::u32regex_iterator<I>(begin, end, r);
+           |}
+           |
+           |template <class I, class R>
+           |static void print(I begin, I end, const R &r) {
+           |  std::vector<std::string> usages(5);
+           |  auto add = [&](int i, const boost::match_results<I> &m) {
+           |    if (!usages[i].empty()) usages[i] += ";";
+           |    usages[i] += std::to_string(m[0].first - begin) + "," + std::to_string(m[0].second - begin);
+           |  };
+           |  boost::match_results<I> m;
+           |  if (search(begin, end, m, r, boost::match_default, begin)) add(0, m);
+           |  if (search(begin, end, m, r, boost::match_continuous, begin)) add(1, m);
+           |  if (match(begin, end, m, r)) add(2, m);
+           |  auto it = iterate(begin, end, r);
+           |  for (decltype(it) last; it != last; ++it) add(3, *it);
+           |  for (I pos = begin; search(pos, end, m, r, boost::match_continuous, begin); pos = m[0].second) {
+           |    add(4, m);
+           |    if (m[0].second == pos) break;
            |  }
-           |  long begin = static_cast<long>(match.position());
-           |  std::printf("%ld,%ld", begin, begin + static_cast<long>(match.length()));
+           |  for (const std::string &usage : usages) std::printf(" %s", usage.empty() ? "none" : usage.c_str());
            |}
            |
            |int main() {
            |  std::string pattern, subject;
            |  while (std::getline(std::cin, pattern) && std::getline(std::cin, subject)) {
            |    Units p = decode(pattern), s = decode(subject);
-           |    boost::regex narrow(std::string(p.begin(), p.end()), options(""));
-           |    boost::u32regex wide = boost::make_u32regex(p.begin(), p.end(), options(""));
            |    std::string string(s.begin(), s.end());
            |    std::printf("case:");
-           |    for (int i = 0; i < 3; i++) {
-           |      boost::smatch match;
-           |      bool found = i == 0 ? boost::regex_search(string, match, narrow)
-           |                   : i == 1 ? boost::regex_search(string, match, narrow, boost::match_continuous)
-           |                            : boost::regex_match(string, match, narrow);
-           |      if (i > 0) std::printf(" ");
-           |      print(found, match);
-           |    }
-           |    for (int i = 0; i < 3; i++) {
-           |      boost::match_results<Units::const_iterator> match;
-           |      bool found = i == 0 ? boost::u32regex_search(s.cbegin(), s.cend(), match, wide)
-           |                   : i == 1 ? boost::u32regex_search(s.cbegin(), s.cend(), match, wide, boost::match_continuous)
-           |                            : boost::u32regex_match(s.cbegin(), s.cend(), match, wide);
-           |      std::printf(" ");
-           |      print(found, match);
-           |    }
+           |    print(string.cbegin(), string.cend(), boost::regex(std::string(p.begin(), p.end()), options("")));
+           |    print(s.cbegin(), s.cend(), boost::make_u32regex(p.begin(), p.end(), options("")));
            |    std::printf("\n");
            |  }
            |}
            |""".stripMargin
-    val input = usageCases
+    val all = usageCases ++ searchBeginCases ++ resetMatchStartCases
+    val input = all
       .map: (source, subject) =>
         s"${boostRegexHex(boostRegexUnits("char", source))}\n${boostRegexHex(boostRegexUnits("char", subject))}\n"
       .mkString
@@ -2377,4 +2577,4 @@ class EngineBehaviorSuite extends munit.FunSuite with RuntimeHelper:
       usage <- Dialect.BoostRegex.Usage.values.toSeq
     yield Dialect.BoostRegex(tpe, usage)
     val executor = BoostRegexExecutor(SourceFile("Usages.cpp", program), hasICU = true)
-    assertEquals(cases(executor, input, boostRegexCommand), usageModel(dialects))
+    assertEquals(cases(executor, input, boostRegexCommand).map(_.trim), usageModel(all, dialects))

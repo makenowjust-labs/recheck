@@ -90,14 +90,16 @@ given encodeDiagnostics: Encoder[Diagnostics] with
 given encodeDialect: Encoder[Dialect] with
   def apply(d: Dialect): Json =
     val settings = d match
+      case Dialect.JavaScript(usage)       => Seq("usage" := usage.name)
       case Dialect.Java(usage)             => Seq("usage" := usage.name)
+      case Dialect.DotNet(usage)           => Seq("usage" := usage.name)
+      case Dialect.PCRE(usage)             => Seq("usage" := usage.name)
       case Dialect.Python(tpe, usage)      => Seq("type" := tpe.name, "usage" := usage.name)
       case Dialect.PythonRegex(tpe, usage) => Seq("type" := tpe.name, "usage" := usage.name)
       case Dialect.Ruby(encoding, usage)   => Seq("encoding" := encoding.name, "usage" := usage.name)
       case Dialect.Perl(utf8, source)      => Seq("utf8" := utf8, "source" := source.name)
       case Dialect.ICU(usage)              => Seq("usage" := usage.name)
       case Dialect.BoostRegex(tpe, usage)  => Seq("type" := tpe.name, "usage" := usage.name)
-      case _                               => Seq.empty
     Json.obj(("name" := d.name) +: settings*)
 
 /** A `Decoder` for `Dialect`, which is the name of the language, or an object of the name and the settings.
@@ -124,17 +126,24 @@ given decodeDialect: Decoder[Dialect] with
               case Some(dialect) =>
                 val keys = c.keys.toSeq.flatten.filter(_ != "name")
                 val allowed = dialect match
-                  case _: Dialect.Java | _: Dialect.ICU                                   => Seq("usage")
+                  case _: Dialect.JavaScript | _: Dialect.Java | _: Dialect.DotNet | _: Dialect.PCRE | _: Dialect.ICU =>
+                    Seq("usage")
                   case _: Dialect.Python | _: Dialect.PythonRegex | _: Dialect.BoostRegex => Seq("type", "usage")
                   case _: Dialect.Ruby                                                    => Seq("encoding", "usage")
                   case _: Dialect.Perl                                                    => Seq("utf8", "source")
-                  case _                                                                  => Seq.empty
                 keys.find(!allowed.contains(_)) match
                   case Some(key) => fail(s"Unknown setting of $name: $key")
                   case None      =>
                     dialect match
+                      case javascript: Dialect.JavaScript =>
+                        setting(javascript, "usage", javascript.usage)(Dialect.JavaScript.Usage.of)
+                          .map(Dialect.JavaScript(_))
                       case java: Dialect.Java =>
                         setting(java, "usage", java.usage)(Dialect.Java.Usage.of).map(Dialect.Java(_))
+                      case dotnet: Dialect.DotNet =>
+                        setting(dotnet, "usage", dotnet.usage)(Dialect.DotNet.Usage.of).map(Dialect.DotNet(_))
+                      case pcre: Dialect.PCRE =>
+                        setting(pcre, "usage", pcre.usage)(Dialect.PCRE.Usage.of).map(Dialect.PCRE(_))
                       case python: Dialect.Python =>
                         for
                           tpe <- setting(python, "type", python.`type`)(Dialect.Python.Type.of)
@@ -162,7 +171,6 @@ given decodeDialect: Decoder[Dialect] with
                           utf8 <- c.get[Option[Boolean]]("utf8")
                           source <- setting(perl, "source", perl.source)(PerlSource.of)
                         yield Dialect.Perl(utf8.getOrElse(perl.utf8), source)
-                      case dialect => Right(dialect)
 
 /** An `Encoder` for `UnitMode`. */
 given encodeUnitMode: Encoder[UnitMode] with

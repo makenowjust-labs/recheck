@@ -11,7 +11,7 @@ import codes.quine.labs.resyntax.parser.Parser
 trait IRHelper:
   self: munit.FunSuite =>
 
-  val All: Seq[Dialect] = Seq(DotNet, Java(), JavaScript, PCRE, Perl(), Python(), Ruby())
+  val All: Seq[Dialect] = Seq(DotNet(), Java(), JavaScript(), PCRE(), Perl(), Python(), Ruby())
 
   def build(s: String, flags: String, dialect: Dialect): IRPattern =
     val flagSet = FlagSet.parse(flags, dialect)

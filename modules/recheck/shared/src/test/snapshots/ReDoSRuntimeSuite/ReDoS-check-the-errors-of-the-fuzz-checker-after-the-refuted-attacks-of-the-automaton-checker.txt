@@ -1,5 +1,5 @@
 Input     : /form.*edit_profile/
-Dialect   : javascript
+Dialect   : javascript (usage: match)
 Status    : safe
 Complexity: linear
 Checker   : automaton
@@ -10,7 +10,7 @@ Refuted attacks:
   Runtime attack: refuted (finished in <time> ms on fake, timeout: 1000 ms)
 ---
 Input  : /form.*edit_profile/
-Dialect: javascript
+Dialect: javascript (usage: match)
 Status : unknown
 Error  : cancel
 Checker: fuzz

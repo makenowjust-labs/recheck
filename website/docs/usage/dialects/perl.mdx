@@ -64,22 +64,23 @@ The matching unit is `code-point` with `utf8: true` (the default), and `byte` wi
 
 `recheck` supports all the modifiers of `m//`, `qr//` and `s///`.
 
-| Flag      | Modifier    | Inline          | Notes                                                                                      |
-| --------- | ----------- | --------------- | ------------------------------------------------------------------------------------------ |
-| `a`       | `/a`        | `(?a)`          | The ASCII rules.                                                                           |
-| `aa`      | `/aa`       | `(?aa)`         | The ASCII rules, and no case-insensitive match between an ASCII and a non-ASCII character. |
-| `d`       | `/d`        | `(?d)`          | The default rules.                                                                         |
-| `l`       | `/l`        | `(?l)`          | The rules of the C locale.                                                                 |
-| `u`       | `/u`        | `(?u)`          | The Unicode rules.                                                                         |
-| `i`       | `/i`        | `(?i)`          |                                                                                            |
-| `m`       | `/m`        | `(?m)`          |                                                                                            |
-| `n`       | `/n`        | `(?n)`          |                                                                                            |
-| `s`       | `/s`        | `(?s)`          |                                                                                            |
-| `x`, `xx` | `/x`, `/xx` | `(?x)`, `(?xx)` |                                                                                            |
-| `p`       | `/p`        | `(?p)`          | No effect on matching.                                                                     |
-| `o`       | `/o`        |                 | No effect on matching.                                                                     |
-| `g`, `c`  | `/g`, `/c`  |                 | No effect on matching, since `recheck` models a search from the start.                     |
-| `e`, `r`  | `/e`, `/r`  |                 | The modifiers of `s///`, no effect on matching.                                            |
+| Flag      | Modifier    | Inline          | Notes                                                                                        |
+| --------- | ----------- | --------------- | -------------------------------------------------------------------------------------------- |
+| `a`       | `/a`        | `(?a)`          | The ASCII rules.                                                                             |
+| `aa`      | `/aa`       | `(?aa)`         | The ASCII rules, and no case-insensitive match between an ASCII and a non-ASCII character.   |
+| `d`       | `/d`        | `(?d)`          | The default rules.                                                                           |
+| `l`       | `/l`        | `(?l)`          | The rules of the C locale.                                                                   |
+| `u`       | `/u`        | `(?u)`          | The Unicode rules.                                                                           |
+| `i`       | `/i`        | `(?i)`          |                                                                                              |
+| `m`       | `/m`        | `(?m)`          |                                                                                              |
+| `n`       | `/n`        | `(?n)`          |                                                                                              |
+| `s`       | `/s`        | `(?s)`          |                                                                                              |
+| `x`, `xx` | `/x`, `/xx` | `(?x)`, `(?xx)` |                                                                                              |
+| `p`       | `/p`        | `(?p)`          | No effect on matching.                                                                       |
+| `o`       | `/o`        |                 | No effect on matching.                                                                       |
+| `g`       | `/g`        |                 | The search repeats from the end of the last match, as in `while (/.../g)` and `s/.../.../g`. |
+| `c`       | `/c`        |                 | No effect on matching.                                                                       |
+| `e`, `r`  | `/e`, `/r`  |                 | The modifiers of `s///`, no effect on matching.                                              |
 
 ## Syntax Limitations
 
@@ -91,10 +92,11 @@ The following constructs are not supported.
 - `\N{name}` (e.g. `\N{EM DASH}`) and word boundaries of a kind (e.g. `\b{wb}` and `\b{gcb}`) are reported as `unsupported`.
 - Under `i`, more than six places in a run of literals that match a folding to several characters, such as `ß` or `ss`, which matches `ß`, are reported as `unsupported` (e.g. `ssssssss` gives `Too many multi-character case foldings in a literal (limit 6) at 0`).
 - `\Q` nested deeper than four levels is reported as `unsupported`, since each level doubles the length of the pattern (e.g. `\Q\Q\Q\Q\Q.` gives `Too deeply nested (limit 4) at 8`).
+- With the `g` flag, `\G` after something that may read a character (e.g. `a|.\Gb`) is reported as `unsupported`, since Perl may start the next search before the end of the last match for it.
 
 ## Approximations
 
-- `\G` matches only at the start of the input, since `recheck` models a search from there, not one from a later position (e.g. the second match of `m//g`).
+- `\G` without the `g` flag matches only at the start of the input, since `recheck` models a search from there, not one from a later position (e.g. after assigning to `pos`).
 - Under `i`, Perl matches a character against its folding to several characters (e.g. `ß` against `ss`).
   Whether several nodes together match such a character depends on how Perl joins the nodes into a string on compiling, and `recheck` does not reproduce it.
   A non-capturing group and a class of one character or of a character and its case variants join (e.g. `(?:s)s`, `s[s]` and `[sS]s` match `ß`).
@@ -132,7 +134,7 @@ Enable the [runtime-attack verification](../runtime-attack-verification.mdx) to 
 ## Runtime-Attack Verification
 
 - Command: `perl -`.
-- Matching: `=~`.
+- Matching: `=~`, or a loop of `=~` with `/g` for the `g` flag.
 - Engine limits: none.
 - Engine errors: none.
 

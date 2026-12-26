@@ -14,13 +14,19 @@ Describes how `recheck` checks a regular expression of the `pcre` dialect.
 
 ## Settings
 
-The `pcre` dialect has no settings.
+- `usage` is how the program uses the pattern (see [Usage of the Pattern](../dialects.mdx#usage-of-the-pattern)), one of the following.
+
+| `usage`           | API                                                                     |
+| ----------------- | ----------------------------------------------------------------------- |
+| `match` (default) | `preg_match`                                                            |
+| `match-loop`      | `preg_match_all`, `preg_replace`, `preg_replace_callback`, `preg_split` |
 
 <Tabs>
 <TabItem value="cli" label="CLI">
 
 ```console
 $ recheck --dialect=pcre '/^(a|a)*$/'
+$ recheck --dialect=pcre --usage=match-loop '/a*b|a/'
 ```
 
 </TabItem>
@@ -30,6 +36,7 @@ $ recheck --dialect=pcre '/^(a|a)*$/'
 import { check } from "recheck";
 
 await check("^(a|a)*$", "", { dialect: "pcre" });
+await check("a*b|a", "", { dialect: { name: "pcre", usage: "match-loop" } });
 ```
 
 </TabItem>
@@ -40,7 +47,8 @@ import codes.quine.labs.recheck.ReDoS
 import codes.quine.labs.recheck.parameters.Parameters
 import codes.quine.labs.resyntax.dialect.Dialect
 
-ReDoS.check("^(a|a)*$", "", Parameters(dialect = Dialect.PCRE))
+ReDoS.check("^(a|a)*$", "", Parameters(dialect = Dialect.PCRE()))
+ReDoS.check("a*b|a", "", Parameters(dialect = Dialect.PCRE(Dialect.PCRE.Usage.MatchLoop)))
 ```
 
 </TabItem>
@@ -52,21 +60,21 @@ The matching unit is `byte`, or `scalar-value` with the `u` flag or `(*UTF)` (se
 
 `recheck` supports the following pattern modifiers of PHP.
 
-| Flag | PCRE2 option                    | Inline         | Notes                                                                     |
-| ---- | ------------------------------- | -------------- | ------------------------------------------------------------------------- |
-| `i`  | `PCRE2_CASELESS`                | `(?i)`         |                                                                           |
-| `m`  | `PCRE2_MULTILINE`               | `(?m)`         |                                                                           |
-| `n`  | `PCRE2_NO_AUTO_CAPTURE`         | `(?n)`         | PHP 8.2 or later.                                                         |
-| `r`  | `PCRE2_EXTRA_CASELESS_RESTRICT` | `(?r)`         | PHP 8.4 or later.                                                         |
-| `s`  | `PCRE2_DOTALL`                  | `(?s)`         |                                                                           |
-| `u`  | `PCRE2_UTF` and `PCRE2_UCP`     | `(*UTF)(*UCP)` |                                                                           |
-| `x`  | `PCRE2_EXTENDED`                | `(?x)`         | `xx` is `x` too, while `(?xx)` is `PCRE2_EXTENDED_MORE`.                  |
-| `A`  | `PCRE2_ANCHORED`                |                | The match starts at the start of the input.                               |
-| `D`  | `PCRE2_DOLLAR_ENDONLY`          |                | `$` matches only at the end of the input, unless with `m`.                |
-| `J`  | `PCRE2_DUPNAMES`                | `(?J)`         |                                                                           |
-| `U`  | `PCRE2_UNGREEDY`                | `(?U)`         |                                                                           |
-| `S`  |                                 |                | No effect (PHP 7.3 or later).                                             |
-| `X`  |                                 |                | No effect (PHP 7.3 or later, where an unknown escape is always an error). |
+| Flag | PCRE2 option                    | Inline         | Notes                                                                                        |
+| ---- | ------------------------------- | -------------- | -------------------------------------------------------------------------------------------- |
+| `i`  | `PCRE2_CASELESS`                | `(?i)`         |                                                                                              |
+| `m`  | `PCRE2_MULTILINE`               | `(?m)`         |                                                                                              |
+| `n`  | `PCRE2_NO_AUTO_CAPTURE`         | `(?n)`         | PHP 8.2 or later.                                                                            |
+| `r`  | `PCRE2_EXTRA_CASELESS_RESTRICT` | `(?r)`         | PHP 8.4 or later.                                                                            |
+| `s`  | `PCRE2_DOTALL`                  | `(?s)`         |                                                                                              |
+| `u`  | `PCRE2_UTF` and `PCRE2_UCP`     | `(*UTF)(*UCP)` |                                                                                              |
+| `x`  | `PCRE2_EXTENDED`                | `(?x)`         | `xx` is `x` too, while `(?xx)` is `PCRE2_EXTENDED_MORE`.                                     |
+| `A`  | `PCRE2_ANCHORED`                |                | The match starts at the start of the input, or at the end of the last match in `match-loop`. |
+| `D`  | `PCRE2_DOLLAR_ENDONLY`          |                | `$` matches only at the end of the input, unless with `m`.                                   |
+| `J`  | `PCRE2_DUPNAMES`                | `(?J)`         |                                                                                              |
+| `U`  | `PCRE2_UNGREEDY`                | `(?U)`         |                                                                                              |
+| `S`  |                                 |                | No effect (PHP 7.3 or later).                                                                |
+| `X`  |                                 |                | No effect (PHP 7.3 or later, where an unknown escape is always an error).                    |
 
 ## Syntax Limitations
 
@@ -78,7 +86,7 @@ The following constructs are not supported.
 
 ## Approximations
 
-- `\G` matches only at the start of the input, since `recheck` models a search from there, not one from a later position (e.g. the second match of `preg_match_all`).
+- `\G` in the `match` usage matches only at the start of the input, since `recheck` models a search from there, not one from a later position (e.g. `preg_match` with `$offset`).
 
 ### Optimizations
 
@@ -94,7 +102,7 @@ The result depends on the settings of PHP, so run it with the ones of your envir
 ## Runtime-Attack Verification
 
 - Command: `php`.
-- Matching: `preg_match`.
+- Matching: `preg_match` or `preg_match_all`, as `usage` tells.
 - Engine limits: the backtrack limit.
 - Engine errors: the recursion limit and the JIT stack limit.
 

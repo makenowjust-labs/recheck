@@ -13,7 +13,7 @@ class StaticSeederSuite extends munit.FunSuite:
   given ctx: Context = Context()
 
   test("StaticSeeder.seed"):
-    def seed(source: String, flags: String, dialect: Dialect = Dialect.JavaScript): Set[String] =
+    def seed(source: String, flags: String, dialect: Dialect = Dialect.JavaScript()): Set[String] =
       val result =
         for ir <- Try(ReDoS.parse(source, flags, dialect))
         yield StaticSeeder.seed(
@@ -48,7 +48,7 @@ class StaticSeederSuite extends munit.FunSuite:
 
     assertEquals(seed("^(fizz)*(fizz)*$", ""), Set("'fizz'.repeat(112) + 'i'"))
     // An atomic group is a choice of its alternatives.
-    assertEquals(seed("^(?>a+)a+$", "", Dialect.PCRE), seed("^a+a+$", "", Dialect.PCRE))
+    assertEquals(seed("^(?>a+)a+$", "", Dialect.PCRE()), seed("^a+a+$", "", Dialect.PCRE()))
 
     // A dead suffix is not `,`, which lets the look-ahead succeed and the match end.
     assertEquals(seed("^a+a+(?=,)", ""), Set("'a' + 'a'.repeat(224) + 'あ'", "'a' + 'a'.repeat(15) + 'あ'"))

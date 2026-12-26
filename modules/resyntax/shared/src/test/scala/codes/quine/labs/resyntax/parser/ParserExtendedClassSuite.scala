@@ -228,7 +228,7 @@ class ParserExtendedClassSuite extends munit.FunSuite with ParserHelper:
   error("(?[(?^:(?[\\q]))])", "", Perl())("Unrecognized escape at 11")
 
   // The other dialects read `(?[` as an inline flag group.
-  error("(?[a])", "", PCRE)("Invalid flag at 2")
+  error("(?[a])", "", PCRE())("Invalid flag at 2")
 
   // Perl's lexer applies the case commands to the text of a regex literal up to its end.
   check("(?[ !([\\Ua]) + (?^:(?[[b]])) ])", "", Perl())(

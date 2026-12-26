@@ -24,7 +24,7 @@ class EpsNFABuilderSuite extends munit.FunSuite:
   def build(
       source: String,
       flags: String = "",
-      dialect: Dialect = Dialect.JavaScript,
+      dialect: Dialect = Dialect.JavaScript(),
       isSimplified: Boolean = false,
       lookBehindsAsLookAheads: Boolean = false
   ): EpsNFA[Int] =
@@ -228,21 +228,21 @@ class EpsNFABuilderSuite extends munit.FunSuite:
       build(source, "", dialect).tau.values.toSeq.collect { case IterationEnd(_, _, empty) => empty.isDefined }.sorted
 
     // An empty iteration of `*` fails in JavaScript, and ends it in the others.
-    assertEquals(ends("^(?:a|)*$", Dialect.JavaScript), Seq.empty)
+    assertEquals(ends("^(?:a|)*$", Dialect.JavaScript()), Seq.empty)
     assertEquals(ends("^(?:a|)*$", Dialect.Python()), Seq(true))
     // A mandatory one ends it in Java, and only the last one in PCRE.
-    assertEquals(ends("^(?:a|){2,}$", Dialect.JavaScript), Seq.empty)
+    assertEquals(ends("^(?:a|){2,}$", Dialect.JavaScript()), Seq.empty)
     assertEquals(ends("^(?:a|){2,}$", Dialect.Java()), Seq(true, true, true))
-    assertEquals(ends("^(?:a|){2,}$", Dialect.PCRE), Seq(true, true))
+    assertEquals(ends("^(?:a|){2,}$", Dialect.PCRE()), Seq(true, true))
     assertEquals(ends("^(?:a|){2}$", Dialect.Java()), Seq(true, true))
     assertEquals(ends("^(?:a|){2}$", Dialect.Perl()), Seq.empty)
     // An optional one fails in JavaScript, ends it in Python, and counts as the others in PCRE.
-    assertEquals(ends("^(?:a|){1,2}$", Dialect.JavaScript), Seq(false))
+    assertEquals(ends("^(?:a|){1,2}$", Dialect.JavaScript()), Seq(false))
     assertEquals(ends("^(?:a|){1,2}$", Dialect.Python()), Seq(true))
-    assertEquals(ends("^(?:a|){1,2}$", Dialect.PCRE), Seq.empty)
+    assertEquals(ends("^(?:a|){1,2}$", Dialect.PCRE()), Seq.empty)
     // The copies for `(*NOTEMPTY)` and the tests of an atomic group check them too.
-    assertEquals(ends("(*NOTEMPTY)(?:a|)*", Dialect.PCRE), Seq(true, true))
-    assertEquals(ends("(?>(?:a|)*)", Dialect.PCRE), Seq(true, true))
+    assertEquals(ends("(*NOTEMPTY)(?:a|)*", Dialect.PCRE()), Seq(true, true))
+    assertEquals(ends("(?>(?:a|)*)", Dialect.PCRE()), Seq(true, true))
 
   test("EpsNFABuilder.build: Capture, NamedCapture, Group"):
     val nfaA = single(buildAlphabet(utf16, Seq(CharSet.single('a'))), CharSet.single('a'))
@@ -253,7 +253,7 @@ class EpsNFABuilderSuite extends munit.FunSuite:
     assertEquals(build("^[\\q{ab|c}d]$", "v"), build("^(?:ab|[cd])$", "u"))
 
   test("EpsNFABuilder: marks"):
-    def countMarks(source: String, marks: Set[Int], dialect: Dialect = Dialect.JavaScript): Map[CaptureMark, Int] =
+    def countMarks(source: String, marks: Set[Int], dialect: Dialect = Dialect.JavaScript()): Map[CaptureMark, Int] =
       val ir = ReDoS.parse(source, "", dialect)
       val nfa = new EpsNFABuilder(ir, PatternAlphabet.of(ir), false, false, marks, false, Int.MaxValue).build()
       nfa.tau.values.toSeq.collect { case MarkCapture(mark, _) => mark }.groupMapReduce(identity)(_ => 1)(_ + _)
@@ -266,10 +266,19 @@ class EpsNFABuilderSuite extends munit.FunSuite:
       Map(Unset(1) -> 1, Unset(2) -> 1, Begin(1) -> 1, End(1) -> 1, Begin(2) -> 1, End(2) -> 1)
     )
     assertEquals(countMarks("^(?:(a)|b)*$", Set(1), Dialect.Perl()), Map(Begin(1) -> 1, End(1) -> 1))
-    assertEquals(countMarks("a\\Kb", Set(0), Dialect.PCRE), Map(Begin(0) -> 2, End(0) -> 1))
+    assertEquals(countMarks("a\\Kb", Set(0), Dialect.PCRE()), Map(Begin(0) -> 2, End(0) -> 1))
+    // Each search of a loop begins with the captures unset, where `Retry` has another one after an empty match.
+    assertEquals(
+      countMarks("^(a)(b)$", Set(1, 2), Dialect.PythonRegex(usage = Dialect.Python.Usage.PrefixMatchLoop)),
+      Map(Unset(1) -> 1, Unset(2) -> 1, Begin(1) -> 1, End(1) -> 1, Begin(2) -> 1, End(2) -> 1)
+    )
+    assertEquals(
+      countMarks("^(a)$", Set(1), Dialect.PythonRegex(usage = Dialect.Python.Usage.MatchLoop)),
+      Map(Unset(1) -> 2, Begin(1) -> 1, End(1) -> 1)
+    )
     // The copies for `(*NOTEMPTY)` have the marks too, but the tests of an atomic group do not.
-    assertEquals(countMarks("(*NOTEMPTY)(a)", Set(1), Dialect.PCRE), Map(Begin(1) -> 2, End(1) -> 2))
-    assertEquals(countMarks("(?>(a))", Set(1), Dialect.PCRE), Map(Begin(1) -> 1, End(1) -> 1))
+    assertEquals(countMarks("(*NOTEMPTY)(a)", Set(1), Dialect.PCRE()), Map(Begin(1) -> 2, End(1) -> 2))
+    assertEquals(countMarks("(?>(a))", Set(1), Dialect.PCRE()), Map(Begin(1) -> 1, End(1) -> 1))
     interceptMessage[UnsupportedException]("capture in look-around assertion")(countMarks("(?=(a))", Set(1)))
     assertEquals(countMarks("(?=a\\K)", Set.empty, Dialect.Ruby()), Map.empty)
     interceptMessage[UnsupportedException]("\\K in look-around assertion")(
@@ -320,21 +329,21 @@ class EpsNFABuilderSuite extends munit.FunSuite:
     )
     interceptMessage[UnsupportedException]("look-ahead assertion in look-behind assertion")(build("(?<=(?=.))"))
     // The inner expression of a look-behind reads the input backward, where the assertions can look only at the kinds of characters.
-    interceptMessage[UnsupportedException]("assertion in look-behind assertion")(build("(?<=a$)", "", Dialect.DotNet))
+    interceptMessage[UnsupportedException]("assertion in look-behind assertion")(build("(?<=a$)", "", Dialect.DotNet()))
 
   test("EpsNFABuilder.build: conditionals on look-arounds"):
     // A conditional is a choice of the assertion followed by the yes-branch and its negation followed by the no-branch.
-    assertEquals(build("(?(?=a)b|c)", "", Dialect.PCRE), build("(?:(?=a)b|(?!a)c)", "", Dialect.PCRE))
-    assertEquals(build("(?(?!a)b|c)", "", Dialect.PCRE), build("(?:(?!a)b|(?=a)c)", "", Dialect.PCRE))
-    assertEquals(build("(?(?<=a)b|c)", "", Dialect.PCRE), build("(?:(?<=a)b|(?<!a)c)", "", Dialect.PCRE))
+    assertEquals(build("(?(?=a)b|c)", "", Dialect.PCRE()), build("(?:(?=a)b|(?!a)c)", "", Dialect.PCRE()))
+    assertEquals(build("(?(?!a)b|c)", "", Dialect.PCRE()), build("(?:(?!a)b|(?=a)c)", "", Dialect.PCRE()))
+    assertEquals(build("(?(?<=a)b|c)", "", Dialect.PCRE()), build("(?:(?<=a)b|(?<!a)c)", "", Dialect.PCRE()))
     // In a look-behind, the branches read the input backward before the assertion.
     assertEquals(
-      build("(?<=(?(?<=a)bc|d))", "", Dialect.PCRE),
-      build("(?<=(?:(?<=a)bc|(?<!a)d))", "", Dialect.PCRE)
+      build("(?<=(?(?<=a)bc|d))", "", Dialect.PCRE()),
+      build("(?<=(?:(?<=a)bc|(?<!a)d))", "", Dialect.PCRE())
     )
 
   test("EpsNFABuilder.buildSimplified"):
-    val PCRE = Dialect.PCRE
+    val PCRE = Dialect.PCRE()
     // A back-reference is a choice of the bodies of the referred groups and the empty string.
     assertEquals(build("^(a)\\1$", isSimplified = true), build("^(a)(?:a|)$"))
     assertEquals(build("^(a)\\1$", "i", isSimplified = true), build("^(a)(?:a|)$", "i"))
@@ -370,8 +379,8 @@ class EpsNFABuilderSuite extends munit.FunSuite:
     // In a look-behind, a look-ahead and an assertion looking at more than the kinds of characters are ε.
     assertEquals(build("(?<=(?=a)b)", isSimplified = true).lookBehind, build("(?<=(?:)b)").lookBehind)
     assertEquals(
-      build("(?<=a$)", "", Dialect.DotNet, isSimplified = true).lookBehind,
-      build("(?<=a(?:))", "", Dialect.DotNet).lookBehind
+      build("(?<=a$)", "", Dialect.DotNet(), isSimplified = true).lookBehind,
+      build("(?<=a(?:))", "", Dialect.DotNet()).lookBehind
     )
     // A look-behind matched forward with an unbounded repetition reads the input backward.
     assertEquals(build("(?<=a*b)", "", Dialect.Java(), isSimplified = true).lookBehind, build("(?<=a*b)").lookBehind)
@@ -387,46 +396,54 @@ class EpsNFABuilderSuite extends munit.FunSuite:
     )
     // The copies of the referred groups make the ε-NFA large.
     interceptMessage[UnsupportedException]("EpsNFA size is too large")(
-      EpsNFABuilder.buildSimplified(ReDoS.parse("(a{10})\\1\\1", "", Dialect.JavaScript), false, 30)
+      EpsNFABuilder.buildSimplified(ReDoS.parse("(a{10})\\1\\1", "", Dialect.JavaScript()), false, 30)
     )
 
   test("EpsNFABuilder.buildSimplified: upper bound"):
-    def isUpperBound(source: String, flags: String = "", dialect: Dialect = Dialect.JavaScript): Boolean =
+    def isUpperBound(source: String, flags: String = "", dialect: Dialect = Dialect.JavaScript()): Boolean =
       EpsNFABuilder.buildSimplified(ReDoS.parse(source, flags, dialect), false, Int.MaxValue).isUpperBound
     assert(isUpperBound("^(a)\\1$"))
-    assert(isUpperBound("(a)?(?(1)b|c)", "", Dialect.PCRE))
-    assert(isUpperBound("a(*PRUNE)b", "", Dialect.PCRE))
-    assert(isUpperBound("(?<=a$)", "", Dialect.DotNet))
+    assert(isUpperBound("(a)?(?(1)b|c)", "", Dialect.PCRE()))
+    assert(isUpperBound("a(*PRUNE)b", "", Dialect.PCRE()))
+    assert(isUpperBound("(?<=a$)", "", Dialect.DotNet()))
     // The approximations that may cost less bound nothing.
-    assert(!isUpperBound("(?*a)b", "", Dialect.PCRE))
-    assert(!isUpperBound("(?<*a)b", "", Dialect.PCRE))
+    assert(!isUpperBound("(?*a)b", "", Dialect.PCRE()))
+    assert(!isUpperBound("(?<*a)b", "", Dialect.PCRE()))
     assert(!isUpperBound("(a)\\1", "i"))
     assert(!isUpperBound("(a\\1)"))
     assert(!isUpperBound("(?<=(?=a)b)"))
     assert(!isUpperBound("(?<=a*b)", "", Dialect.Java()))
     assert(isUpperBound("(?<=a)b"))
     assert(
-      !EpsNFABuilder.buildSimplified(ReDoS.parse("(?<=a)b", "", Dialect.JavaScript), true, Int.MaxValue).isUpperBound
+      !EpsNFABuilder.buildSimplified(ReDoS.parse("(?<=a)b", "", Dialect.JavaScript()), true, Int.MaxValue).isUpperBound
     )
 
   test("EpsNFABuilder.build: unsupported"):
     interceptMessage[UnsupportedException]("back-reference")(build("(.)\\1"))
     interceptMessage[UnsupportedException]("back-reference")(build("(?<foo>.)\\k<foo>"))
     interceptMessage[UnsupportedException]("unsupported syntax (RCall) at 1")(
-      build("a(?R)?", "", Dialect.PCRE)
+      build("a(?R)?", "", Dialect.PCRE())
     )
-    interceptMessage[UnsupportedException]("conditional")(build("(a)?(?(1)b|c)", "", Dialect.PCRE))
-    interceptMessage[UnsupportedException]("look-ahead assertion")(build("(?*a)", "", Dialect.PCRE))
-    interceptMessage[UnsupportedException]("look-behind assertion")(build("(?<*a)", "", Dialect.PCRE))
+    interceptMessage[UnsupportedException]("conditional")(build("(a)?(?(1)b|c)", "", Dialect.PCRE()))
+    interceptMessage[UnsupportedException]("look-ahead assertion")(build("(?*a)", "", Dialect.PCRE()))
+    interceptMessage[UnsupportedException]("look-behind assertion")(build("(?<*a)", "", Dialect.PCRE()))
     for verb <- Seq("ACCEPT", "COMMIT", "PRUNE", "SKIP", "SKIP:x", "THEN") do
-      interceptMessage[UnsupportedException]("backtracking control verb")(build(s"a(*$verb)b", "", Dialect.PCRE))
+      interceptMessage[UnsupportedException]("backtracking control verb")(build(s"a(*$verb)b", "", Dialect.PCRE()))
+    // A repeated search tells where the last match ends, and whether it is empty.
+    val matchLoop = Dialect.PythonRegex(usage = Dialect.Python.Usage.MatchLoop)
+    val rubyLoop = Dialect.Ruby(usage = Dialect.Ruby.Usage.MatchLoop)
+    interceptMessage[UnsupportedException]("longest match in repeated search")(build("a", "p", matchLoop))
+    interceptMessage[UnsupportedException]("\\K in look-around assertion")(build("(?=a\\K)", "", rubyLoop))
+    interceptMessage[UnsupportedException]("assertion in look-behind assertion")(build("(?<=\\Ga)", "", rubyLoop))
+    // The loop of a prefix match goes on after a match that advances, wherever `\K` is.
+    build("(?=a\\K)a", "", Dialect.Ruby(usage = Dialect.Ruby.Usage.PrefixMatchLoop))
 
   test("EpsNFABuilder.build: assertions of other dialects"):
     // `$` before a final line terminator at an end point is the end after an optional line terminator.
     assertEquals(build("^a$", "", Dialect.Python()), build("^a(?:|\\n)\\Z", "", Dialect.Python()))
     assertEquals(
-      build("(*ANYCRLF)^a$", "", Dialect.PCRE),
-      build("(*ANYCRLF)^a(?:|[\\n\\r]|\\r\\n)\\z", "", Dialect.PCRE)
+      build("(*ANYCRLF)^a$", "", Dialect.PCRE()),
+      build("(*ANYCRLF)^a(?:|[\\n\\r]|\\r\\n)\\z", "", Dialect.PCRE())
     )
     // Java's `$` before a final line terminator is guarded against the position between `\r` and `\n`.
     val java = build("^a$", "", Dialect.Java())
@@ -437,7 +454,7 @@ class EpsNFABuilderSuite extends munit.FunSuite:
 
     import IRLineBeginAtEnd.*
     assertEquals(
-      kinds("^a$", "m", Dialect.JavaScript),
+      kinds("^a$", "m", Dialect.JavaScript()),
       Set[AssertKind](AssertKind.LineBegin(0, AfterTerminator, false, false), AssertKind.LineEnd(0, false, false))
     )
     assertEquals(
@@ -449,7 +466,7 @@ class EpsNFABuilderSuite extends munit.FunSuite:
       Set[AssertKind](AssertKind.LineBegin(0, Never, false, true), AssertKind.LineBegin(1, Never, false, false))
     )
     assertEquals(
-      kinds("(*CRLF)(?m)^a$", "", Dialect.PCRE),
+      kinds("(*CRLF)(?m)^a$", "", Dialect.PCRE()),
       Set[AssertKind](AssertKind.LineBegin(0, InputBegin, true, false), AssertKind.LineEnd(0, true, false))
     )
     assertEquals(
@@ -489,7 +506,7 @@ class EpsNFABuilderSuite extends munit.FunSuite:
 
   test("EpsNFABuilder.build: LookBehind with assertions"):
     // The inner expression of a look-behind reads the input backward, so its assertions see the characters the other way around.
-    val js = Dialect.JavaScript
+    val js = Dialect.JavaScript()
     assert(matches("(?<=^a)b", "", js, "ab"))
     assert(!matches("(?<=^a)b", "", js, "cab"))
     assert(matches("(?<=^a)b", "m", js, "c\nab"))
@@ -509,7 +526,7 @@ class EpsNFABuilderSuite extends munit.FunSuite:
     assert(matches("(?<=\\uD83D)x", "u", js, "\uD83Dx"))
 
   test("EpsNFABuilder.build: LookBehind with captures and strings"):
-    val js = Dialect.JavaScript
+    val js = Dialect.JavaScript()
     assert(matches("(?<=(ab))c", "", js, "abc"))
     assert(!matches("(?<=(ab))c", "", js, "bbc"))
     assert(matches("(?<=[\\q{ab}])c", "v", js, "abc"))
@@ -520,9 +537,9 @@ class EpsNFABuilderSuite extends munit.FunSuite:
     assert(matches("(?<=ab|b)c", "", Dialect.Java(), "abc"))
     assert(matches("(?<=ab|b)c", "", Dialect.Java(), "xbc"))
     assert(!matches("(?<=ab|b)c", "", Dialect.Java(), "xc"))
-    assert(matches("(?<=a|bc)d", "", Dialect.PCRE, "bcd"))
-    assert(matches("(?<=a|bc)d", "", Dialect.PCRE, "ad"))
-    assert(!matches("(?<=a|bc)d", "", Dialect.PCRE, "cd"))
+    assert(matches("(?<=a|bc)d", "", Dialect.PCRE(), "bcd"))
+    assert(matches("(?<=a|bc)d", "", Dialect.PCRE(), "ad"))
+    assert(!matches("(?<=a|bc)d", "", Dialect.PCRE(), "cd"))
     assert(matches("(?<=a|bc)d", "", Dialect.Perl(), "bcd"))
     assert(!matches("(?<=a|bc)d", "", Dialect.Perl(), "cd"))
     assert(matches("(?<=ab)c", "", Dialect.Python(), "abc"))
@@ -533,7 +550,7 @@ class EpsNFABuilderSuite extends munit.FunSuite:
     )
     // PCRE starts always 4 characters before, even when the conditional matches nothing.
     interceptMessage[UnsupportedException]("look-behind assertion matched forward")(
-      build("(?<=(?(?<=b)a{4}))x", "", Dialect.PCRE)
+      build("(?<=(?(?<=b)a{4}))x", "", Dialect.PCRE())
     )
     assert(matches("(?<=(?(?<=b)a{4}))x", "", Dialect.Perl(), "x"))
 
@@ -558,10 +575,10 @@ class EpsNFABuilderSuite extends munit.FunSuite:
     assert(!matches("(?>(?>a|ab)|abc)c", "", Dialect.Java(), "abcc"))
     assert(matches("(?>(?>a|ab)|abc)c", "", Dialect.Java(), "ac"))
     // .NET matches the inner expression of a look-behind backward, where an atomic group finds its first success.
-    assert(matches("(?<=(?>a|ab)c)d", "", Dialect.DotNet, "abcd"))
+    assert(matches("(?<=(?>a|ab)c)d", "", Dialect.DotNet(), "abcd"))
     // An atomic group in the inner expression of a look-behind matched forward finds its first success forward.
     interceptMessage[UnsupportedException]("look-behind assertion matched forward")(
-      build("(?<=(?>a|ab)c)d", "", Dialect.PCRE)
+      build("(?<=(?>a|ab)c)d", "", Dialect.PCRE())
     )
 
   test("EpsNFABuilder.build: longest match"):
@@ -602,7 +619,7 @@ class EpsNFABuilderSuite extends munit.FunSuite:
     // The pattern is not built twice.
     assertEquals(build("(?:ab|c)*d", "p", pr).stateSet.size, build("(?:ab|c)*d", "", pr).stateSet.size)
     // The copy rejecting an empty match keeps the choice, though no dialect has both.
-    val notEmpty = ReDoS.parse("(*NOTEMPTY)a|", "", Dialect.PCRE).copy(longestMatch = true)
+    val notEmpty = ReDoS.parse("(*NOTEMPTY)a|", "", Dialect.PCRE()).copy(longestMatch = true)
     val notEmptyNFA = EpsNFABuilder.build(
       notEmpty,
       maxBackReferenceStrings = Parameters.DefaultMaxBackReferenceStrings,
@@ -621,33 +638,33 @@ class EpsNFABuilderSuite extends munit.FunSuite:
     assert(matches("(?!a$)a", "", python, "a\nb"))
 
   test("EpsNFABuilder.build: verbs and assertions without effect on the language"):
-    assert(!searches("a(*FAIL)|(*F)", "", Dialect.PCRE, "a"))
-    assert(searches("a(*MARK:x)b", "", Dialect.PCRE, "ab"))
-    assert(searches("a\\Kb", "", Dialect.PCRE, "ab"))
-    assert(searches("\\Ga", "", Dialect.PCRE, "ab"))
-    assert(!searches("\\Gb", "", Dialect.PCRE, "ab"))
+    assert(!searches("a(*FAIL)|(*F)", "", Dialect.PCRE(), "a"))
+    assert(searches("a(*MARK:x)b", "", Dialect.PCRE(), "ab"))
+    assert(searches("a\\Kb", "", Dialect.PCRE(), "ab"))
+    assert(searches("\\Ga", "", Dialect.PCRE(), "ab"))
+    assert(!searches("\\Gb", "", Dialect.PCRE(), "ab"))
 
   test("EpsNFABuilder.build: (*NOTEMPTY) and (*NOTEMPTY_ATSTART)"):
-    assert(searches("a*", "", Dialect.PCRE, ""))
-    assert(!searches("(*NOTEMPTY)a*", "", Dialect.PCRE, "b"))
-    assert(searches("(*NOTEMPTY)a*", "", Dialect.PCRE, "ba"))
-    assert(!searches("(*NOTEMPTY_ATSTART)a*", "", Dialect.PCRE, ""))
-    assert(searches("(*NOTEMPTY_ATSTART)a*", "", Dialect.PCRE, "b"))
-    assert(!searches("(*NOTEMPTY_ATSTART)^a*", "", Dialect.PCRE, "b"))
+    assert(searches("a*", "", Dialect.PCRE(), ""))
+    assert(!searches("(*NOTEMPTY)a*", "", Dialect.PCRE(), "b"))
+    assert(searches("(*NOTEMPTY)a*", "", Dialect.PCRE(), "ba"))
+    assert(!searches("(*NOTEMPTY_ATSTART)a*", "", Dialect.PCRE(), ""))
+    assert(searches("(*NOTEMPTY_ATSTART)a*", "", Dialect.PCRE(), "b"))
+    assert(!searches("(*NOTEMPTY_ATSTART)^a*", "", Dialect.PCRE(), "b"))
     // The match is the reported one, which starts at `\K`.
-    assert(!searches("(*NOTEMPTY)a\\K", "", Dialect.PCRE, "a"))
-    assert(searches("(*NOTEMPTY)a\\Kb", "", Dialect.PCRE, "ab"))
-    assert(searches("(*NOTEMPTY_ATSTART)a\\K", "", Dialect.PCRE, "a"))
-    assert(!searches("(*NOTEMPTY_ATSTART)\\Ka*", "", Dialect.PCRE, ""))
+    assert(!searches("(*NOTEMPTY)a\\K", "", Dialect.PCRE(), "a"))
+    assert(searches("(*NOTEMPTY)a\\Kb", "", Dialect.PCRE(), "ab"))
+    assert(searches("(*NOTEMPTY_ATSTART)a\\K", "", Dialect.PCRE(), "a"))
+    assert(!searches("(*NOTEMPTY_ATSTART)\\Ka*", "", Dialect.PCRE(), ""))
     // The look-aheads are copied with the other states.
-    assert(!matches("(*NOTEMPTY)(?=a)", "", Dialect.PCRE, "a"))
-    assert(matches("(*NOTEMPTY)(?=a)a", "", Dialect.PCRE, "a"))
+    assert(!matches("(*NOTEMPTY)(?=a)", "", Dialect.PCRE(), "a"))
+    assert(matches("(*NOTEMPTY)(?=a)a", "", Dialect.PCRE(), "a"))
     // The copy after a character has the look-behinds too.
-    assert(matches("(*NOTEMPTY)(?<=a)b", "", Dialect.PCRE, "ab"))
-    assert(!matches("(*NOTEMPTY)(?<=c)b", "", Dialect.PCRE, "ab"))
+    assert(matches("(*NOTEMPTY)(?<=a)b", "", Dialect.PCRE(), "ab"))
+    assert(!matches("(*NOTEMPTY)(?<=c)b", "", Dialect.PCRE(), "ab"))
     // The tests of an atomic group have `\K` and the choices too.
-    assert(!matches("(*NOTEMPTY)(?>a\\K)", "", Dialect.PCRE, "a"))
-    assert(matches("(*NOTEMPTY)(?>a|b)", "", Dialect.PCRE, "b"))
+    assert(!matches("(*NOTEMPTY)(?>a\\K)", "", Dialect.PCRE(), "a"))
+    assert(matches("(*NOTEMPTY)(?>a|b)", "", Dialect.PCRE(), "b"))
 
   test("EpsNFABuilder.build: line, text and word boundary assertions"):
     for c <- AssertionCases.cases; dialect <- c.dialects do

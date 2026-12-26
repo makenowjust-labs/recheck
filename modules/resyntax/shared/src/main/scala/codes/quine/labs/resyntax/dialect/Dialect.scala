@@ -5,19 +5,21 @@ package codes.quine.labs.resyntax.dialect
   */
 enum Dialect:
 
-  /** JavaScript specifies JavaScript (ECMA-262) dialect. */
-  case JavaScript
+  /** JavaScript specifies JavaScript (ECMA-262) dialect, whose `usage` is how the program uses the pattern. */
+  case JavaScript(usage: JavaScript.Usage = JavaScript.Usage.Match)
 
   /** Java specifies Java dialect, whose `usage` is how the program uses the pattern. */
   case Java(usage: Java.Usage = Java.Usage.Match)
 
-  case DotNet
+  /** DotNet specifies .NET dialect, whose `usage` is how the program uses the pattern. */
+  case DotNet(usage: DotNet.Usage = DotNet.Usage.Match)
 
-  /** PCRE specifies PCRE dialect, as PHP's `preg_*` functions use it.
+  /** PCRE specifies PCRE dialect, as PHP's `preg_*` functions use it, whose `usage` is how the program uses the
+    * pattern.
     *
     * It has no encoding: `u` or `(*UTF)` reads UTF-8, and the others read bytes.
     */
-  case PCRE
+  case PCRE(usage: PCRE.Usage = PCRE.Usage.Match)
 
   /** Python specifies Python dialect, whose `type` is the string type of the pattern and its input, and `usage` is how
     * the program uses the pattern.
@@ -52,10 +54,10 @@ enum Dialect:
   case BoostRegex(`type`: BoostRegex.Type = BoostRegex.Type.Char, usage: BoostRegex.Usage = BoostRegex.Usage.Match)
 
   def name: String = this match
-    case JavaScript     => "javascript"
+    case _: JavaScript  => "javascript"
     case _: Java        => "java"
-    case DotNet         => "dotnet"
-    case PCRE           => "pcre"
+    case _: DotNet      => "dotnet"
+    case _: PCRE        => "pcre"
     case _: Python      => "python"
     case _: PythonRegex => "python-regex"
     case _: Ruby        => "ruby"
@@ -65,23 +67,32 @@ enum Dialect:
 
   /** Returns the kind of the `usage` setting, or `Match` for a dialect without the setting. */
   def usageKind: UsageKind = this match
-    case Java(usage)                          => usage.kind
-    case Python(_, usage)                     => usage.kind
-    case PythonRegex(_, usage)                => usage.kind
-    case Ruby(_, usage)                       => usage.kind
-    case ICU(usage)                           => usage.kind
-    case BoostRegex(_, usage)                 => usage.kind
-    case JavaScript | DotNet | PCRE | _: Perl => UsageKind.Match
+    case JavaScript(usage)     => usage.kind
+    case Java(usage)           => usage.kind
+    case DotNet(usage)         => usage.kind
+    case PCRE(usage)           => usage.kind
+    case Python(_, usage)      => usage.kind
+    case PythonRegex(_, usage) => usage.kind
+    case Ruby(_, usage)        => usage.kind
+    case ICU(usage)            => usage.kind
+    case BoostRegex(_, usage)  => usage.kind
+    case _: Perl               => UsageKind.Match
 
-  def isJavaScript: Boolean = this == JavaScript
+  def isJavaScript: Boolean = this match
+    case _: JavaScript => true
+    case _             => false
 
   def isJava: Boolean = this match
     case _: Java => true
     case _       => false
 
-  def isDotNet: Boolean = this == DotNet
+  def isDotNet: Boolean = this match
+    case _: DotNet => true
+    case _         => false
 
-  def isPCRE: Boolean = this == PCRE
+  def isPCRE: Boolean = this match
+    case _: PCRE => true
+    case _       => false
 
   def isPython: Boolean = this match
     case _: Python => true
@@ -111,10 +122,10 @@ object Dialect:
 
   /** Returns the dialect with its default settings. */
   def of(name: String): Option[Dialect] = name match
-    case "javascript"   => Some(JavaScript)
+    case "javascript"   => Some(JavaScript())
     case "java"         => Some(Java())
-    case "dotnet"       => Some(DotNet)
-    case "pcre"         => Some(PCRE)
+    case "dotnet"       => Some(DotNet())
+    case "pcre"         => Some(PCRE())
     case "python"       => Some(Python())
     case "python-regex" => Some(PythonRegex())
     case "ruby"         => Some(Ruby())
@@ -122,6 +133,27 @@ object Dialect:
     case "icu"          => Some(ICU())
     case "boost-regex"  => Some(BoostRegex())
     case _              => None
+
+  object JavaScript:
+
+    /** Usage is how a JavaScript program uses the pattern. */
+    enum Usage:
+
+      /** Match is `RegExp#exec` (and `RegExp#test`). */
+      case Match
+
+      /** MatchLoop is `String#matchAll` (and `String#replaceAll` and the other methods with the `g` flag). */
+      case MatchLoop
+
+      def kind: UsageKind = this match
+        case Match     => UsageKind.Match
+        case MatchLoop => UsageKind.MatchLoop
+
+      def name: String = kind.name
+
+    object Usage:
+
+      def of(name: String): Option[Usage] = values.find(_.name == name)
 
   object Java:
 
@@ -137,10 +169,60 @@ object Dialect:
       /** FullMatch is `Matcher#matches` (and `String#matches`). */
       case FullMatch
 
+      /** MatchLoop is a loop of `Matcher#find` (and `Matcher#replaceAll` and `Pattern#split`). */
+      case MatchLoop
+
+      /** PrefixMatchLoop is a loop of `Matcher#lookingAt` from the end of the last match. */
+      case PrefixMatchLoop
+
       def kind: UsageKind = this match
-        case Match       => UsageKind.Match
-        case PrefixMatch => UsageKind.PrefixMatch
-        case FullMatch   => UsageKind.FullMatch
+        case Match           => UsageKind.Match
+        case PrefixMatch     => UsageKind.PrefixMatch
+        case FullMatch       => UsageKind.FullMatch
+        case MatchLoop       => UsageKind.MatchLoop
+        case PrefixMatchLoop => UsageKind.PrefixMatchLoop
+
+      def name: String = kind.name
+
+    object Usage:
+
+      def of(name: String): Option[Usage] = values.find(_.name == name)
+
+  object DotNet:
+
+    /** Usage is how a .NET program uses the pattern. */
+    enum Usage:
+
+      /** Match is `Regex.Match` (and `Regex.IsMatch`). */
+      case Match
+
+      /** MatchLoop is `Regex.Matches` (and `Regex.Replace` and `Regex.Split`). */
+      case MatchLoop
+
+      def kind: UsageKind = this match
+        case Match     => UsageKind.Match
+        case MatchLoop => UsageKind.MatchLoop
+
+      def name: String = kind.name
+
+    object Usage:
+
+      def of(name: String): Option[Usage] = values.find(_.name == name)
+
+  object PCRE:
+
+    /** Usage is how a PHP program uses the pattern. */
+    enum Usage:
+
+      /** Match is `preg_match`. */
+      case Match
+
+      /** MatchLoop is `preg_match_all` (and `preg_replace` and `preg_split`). */
+      case MatchLoop
+
+      def kind: UsageKind = this match
+        case Match     => UsageKind.Match
+        case MatchLoop => UsageKind.MatchLoop
 
       def name: String = kind.name
 
@@ -179,10 +261,18 @@ object Dialect:
       /** FullMatch is `fullmatch`. */
       case FullMatch
 
+      /** MatchLoop is `finditer` (and `findall`, `sub` and `split`). */
+      case MatchLoop
+
+      /** PrefixMatchLoop is a loop of `match` from the end of the last match. */
+      case PrefixMatchLoop
+
       def kind: UsageKind = this match
-        case Match       => UsageKind.Match
-        case PrefixMatch => UsageKind.PrefixMatch
-        case FullMatch   => UsageKind.FullMatch
+        case Match           => UsageKind.Match
+        case PrefixMatch     => UsageKind.PrefixMatch
+        case FullMatch       => UsageKind.FullMatch
+        case MatchLoop       => UsageKind.MatchLoop
+        case PrefixMatchLoop => UsageKind.PrefixMatchLoop
 
       def name: String = kind.name
 
@@ -218,9 +308,17 @@ object Dialect:
       /** PrefixMatch is `String#start_with?`. */
       case PrefixMatch
 
+      /** MatchLoop is `String#scan` (and `String#gsub` and `String#split`). */
+      case MatchLoop
+
+      /** PrefixMatchLoop is a loop of `StringScanner#scan`. */
+      case PrefixMatchLoop
+
       def kind: UsageKind = this match
-        case Match       => UsageKind.Match
-        case PrefixMatch => UsageKind.PrefixMatch
+        case Match           => UsageKind.Match
+        case PrefixMatch     => UsageKind.PrefixMatch
+        case MatchLoop       => UsageKind.MatchLoop
+        case PrefixMatchLoop => UsageKind.PrefixMatchLoop
 
       def name: String = kind.name
 
@@ -242,10 +340,18 @@ object Dialect:
       /** FullMatch is `uregex_matches`. */
       case FullMatch
 
+      /** MatchLoop is a loop of `uregex_findNext` (and `uregex_replaceAll` and `uregex_split`). */
+      case MatchLoop
+
+      /** PrefixMatchLoop is a loop of `uregex_lookingAt` from the end of the last match. */
+      case PrefixMatchLoop
+
       def kind: UsageKind = this match
-        case Match       => UsageKind.Match
-        case PrefixMatch => UsageKind.PrefixMatch
-        case FullMatch   => UsageKind.FullMatch
+        case Match           => UsageKind.Match
+        case PrefixMatch     => UsageKind.PrefixMatch
+        case FullMatch       => UsageKind.FullMatch
+        case MatchLoop       => UsageKind.MatchLoop
+        case PrefixMatchLoop => UsageKind.PrefixMatchLoop
 
       def name: String = kind.name
 
@@ -284,10 +390,18 @@ object Dialect:
       /** FullMatch is `regex_match` (and `u32regex_match`). */
       case FullMatch
 
+      /** MatchLoop is `regex_iterator` (and `regex_replace` and `regex_token_iterator`). */
+      case MatchLoop
+
+      /** PrefixMatchLoop is a loop of `regex_search` with `match_continuous` from the end of the last match. */
+      case PrefixMatchLoop
+
       def kind: UsageKind = this match
-        case Match       => UsageKind.Match
-        case PrefixMatch => UsageKind.PrefixMatch
-        case FullMatch   => UsageKind.FullMatch
+        case Match           => UsageKind.Match
+        case PrefixMatch     => UsageKind.PrefixMatch
+        case FullMatch       => UsageKind.FullMatch
+        case MatchLoop       => UsageKind.MatchLoop
+        case PrefixMatchLoop => UsageKind.PrefixMatchLoop
 
       def name: String = kind.name
 

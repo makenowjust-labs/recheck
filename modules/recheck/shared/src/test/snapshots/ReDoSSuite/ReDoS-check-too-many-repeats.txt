@@ -1,5 +1,5 @@
 Input     : /^[a-z]{1,64}@[a-z]{1,255}$/
-Dialect   : javascript
+Dialect   : javascript (usage: match)
 Status    : safe
 Complexity: safe
 Checker   : fuzz
@@ -8,7 +8,7 @@ Upper bound:
 - Complexity: linear
 ---
 Input         : /^(?:a|a){1,40}$/
-Dialect       : javascript
+Dialect       : javascript (usage: match)
 Status        : vulnerable
 Complexity    : exponential (fuzz)
 Attack string : 'a'.repeat(32) + 'あ'

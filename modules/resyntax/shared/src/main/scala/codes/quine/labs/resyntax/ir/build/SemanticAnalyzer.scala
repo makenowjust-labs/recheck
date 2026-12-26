@@ -23,6 +23,9 @@ private[build] final class SemanticAnalyzer(
 
   private val backReferences = mutable.Map.empty[SyntaxNode, Seq[Int]]
 
+  /** The first `\K` in a look-around of the analyzed pattern. */
+  private[build] var cutInLookAround: Option[SyntaxNode] = None
+
   /** Analyzes the pattern, and returns the resolved indices of each back-reference node and each conditional node
     * testing captures.
     */
@@ -70,6 +73,7 @@ private[build] final class SemanticAnalyzer(
       case NodeData.Backslash(BackslashKind.Assert(AssertKind.Cut)) =>
         if inLookAround && featureSet.rejectsCutInLookAround then
           throw new IRBuildingException("\\K is not allowed in a look-around", node.loc)
+        if inLookAround && cutInLookAround.isEmpty then cutInLookAround = Some(node)
       case _ => for child <- node.patternChildren do walk(child, inLookAround)
 
   private def walkTest(node: SyntaxNode, test: ConditionalTest): Unit = test match

@@ -1,5 +1,29 @@
 Input  : /^(a|a)*(?R)?$/
-Dialect: pcre
+Dialect: pcre (usage: match)
 Status : unknown
 Error  : unsupported (unsupported syntax (RCall) at 7)
+Checker: fuzz
+---
+Input  : /a|.\G(?:b*c|b)/g
+Dialect: perl (utf8: true, source: literal)
+Status : unknown
+Error  : unsupported (unsupported syntax (Sticky) at 3)
+Checker: fuzz
+---
+Input  : /a|.\Gb/g
+Dialect: perl (utf8: true, source: literal)
+Status : unknown
+Error  : unsupported (unsupported syntax (Sticky) at 3)
+Checker: fuzz
+---
+Input  : /(?<=\Ka)/
+Dialect: python-regex (type: str, usage: match-loop)
+Status : unknown
+Error  : unsupported (unsupported syntax (Cut) at 4)
+Checker: fuzz
+---
+Input  : /(?=a\K)/
+Dialect: boost-regex (type: char, usage: match-loop)
+Status : unknown
+Error  : unsupported (unsupported syntax (Cut) at 4)
 Checker: fuzz

@@ -40,9 +40,9 @@ class IRBuilderSuite extends munit.FunSuite with IRHelper:
   check("ab", "", All*)(Sequence(char('a'), char('b')))
 
   // Blank
-  check(" ", "x", DotNet, Java(), PCRE, Perl(), Python(), Ruby())(Empty)
-  check(" a # b", "x", DotNet, Java(), PCRE, Perl(), Python(), Ruby())(char('a'))
-  check("a b", "x", DotNet, Java(), PCRE, Perl(), Python(), Ruby())(Sequence(char('a'), char('b')))
+  check(" ", "x", DotNet(), Java(), PCRE(), Perl(), Python(), Ruby())(Empty)
+  check(" a # b", "x", DotNet(), Java(), PCRE(), Perl(), Python(), Ruby())(char('a'))
+  check("a b", "x", DotNet(), Java(), PCRE(), Perl(), Python(), Ruby())(Sequence(char('a'), char('b')))
   check("[ a]", "x", Java())(char('a'))
   check("[a b]", "x", Java())(Chars(CharSet.of('a', 'b')))
   check("[a&& ]", "x", Java())(Chars(CharSet.empty))
@@ -50,140 +50,142 @@ class IRBuilderSuite extends munit.FunSuite with IRHelper:
   // Repeat
   check("(?:)*", "", All*)(Repeat(Empty, Unbounded(0, Greedy)))
   check("(?:)*?", "", All*)(Repeat(Empty, Unbounded(0, Lazy)))
-  check("(?:)*+", "", Java(), PCRE, Perl(), Python(), Ruby())(Atomic(Repeat(Empty, Unbounded(0, Greedy))))
+  check("(?:)*+", "", Java(), PCRE(), Perl(), Python(), Ruby())(Atomic(Repeat(Empty, Unbounded(0, Greedy))))
   check("(?:)+", "", All*)(Repeat(Empty, Unbounded(1, Greedy)))
   check("(?:)+?", "", All*)(Repeat(Empty, Unbounded(1, Lazy)))
-  check("(?:)++", "", Java(), PCRE, Perl(), Python(), Ruby())(Atomic(Repeat(Empty, Unbounded(1, Greedy))))
+  check("(?:)++", "", Java(), PCRE(), Perl(), Python(), Ruby())(Atomic(Repeat(Empty, Unbounded(1, Greedy))))
   check("(?:)?", "", All*)(Repeat(Empty, Bounded(0, 1, Greedy)))
   check("(?:)??", "", All*)(Repeat(Empty, Bounded(0, 1, Lazy)))
-  check("(?:)?+", "", Java(), PCRE, Perl(), Python(), Ruby())(Atomic(Repeat(Empty, Bounded(0, 1, Greedy))))
+  check("(?:)?+", "", Java(), PCRE(), Perl(), Python(), Ruby())(Atomic(Repeat(Empty, Bounded(0, 1, Greedy))))
   check("(?:){4}", "", All*)(Repeat(Empty, Exact(4)))
-  check("(?:){4}?", "", DotNet, Java(), JavaScript, PCRE, Perl(), Python())(Repeat(Empty, Exact(4)))
+  check("(?:){4}?", "", DotNet(), Java(), JavaScript(), PCRE(), Perl(), Python())(Repeat(Empty, Exact(4)))
   check("(?:){4}?", "", Ruby())(Repeat(Repeat(Empty, Exact(4)), Bounded(0, 1, Greedy)))
   // `^(?:a|ab){1}+c` does not match `abc` in Java, PCRE, Perl and Python, so a possessive exact count is atomic.
-  check("(?:){4}+", "", Java(), PCRE, Perl(), Python())(Atomic(Repeat(Empty, Exact(4))))
+  check("(?:){4}+", "", Java(), PCRE(), Perl(), Python())(Atomic(Repeat(Empty, Exact(4))))
   check("(?:){4}+", "", Ruby())(Repeat(Repeat(Empty, Exact(4)), Unbounded(1, Greedy)))
   check("(?:){2,3}", "", All*)(Repeat(Empty, Bounded(2, 3, Greedy)))
   check("(?:){2,2}", "", All*)(Repeat(Empty, Exact(2)))
   check("(?:){2,3}?", "", All*)(Repeat(Empty, Bounded(2, 3, Lazy)))
   check("(?:){2,2}?", "", All*)(Repeat(Empty, Exact(2)))
-  check("(?:){2,3}+", "", Java(), PCRE, Perl(), Python())(Atomic(Repeat(Empty, Bounded(2, 3, Greedy))))
+  check("(?:){2,3}+", "", Java(), PCRE(), Perl(), Python())(Atomic(Repeat(Empty, Bounded(2, 3, Greedy))))
   checkPattern("(?:(a)b)*\\1", "", All*): pattern =>
     val Sequence(Seq(IRNode(Repeat(body, _), _), _)) = pattern.node.data: @unchecked
     assert(body.data.isInstanceOf[Sequence], body)
   // `^(?:a|ab){0,1}+c` matches `abc` in Ruby, so `+` after an interval is another repeat.
   check("(?:){2,3}+", "", Ruby())(Repeat(Repeat(Empty, Bounded(2, 3, Greedy)), Unbounded(1, Greedy)))
-  check("(?:){2,2}+", "", Java(), PCRE, Perl(), Python())(Atomic(Repeat(Empty, Exact(2))))
-  check("(?:){,1}", "", PCRE, Perl(), Python(), Ruby())(Repeat(Empty, Bounded(0, 1, Greedy)))
-  check("(?:){,0}", "", PCRE, Perl(), Python(), Ruby())(Repeat(Empty, Exact(0)))
-  check("(?:){,1}?", "", PCRE, Perl(), Python(), Ruby())(Repeat(Empty, Bounded(0, 1, Lazy)))
-  check("(?:){,0}?", "", PCRE, Perl(), Python(), Ruby())(Repeat(Empty, Exact(0)))
-  check("(?:){,1}+", "", PCRE, Perl(), Python())(Atomic(Repeat(Empty, Bounded(0, 1, Greedy))))
+  check("(?:){2,2}+", "", Java(), PCRE(), Perl(), Python())(Atomic(Repeat(Empty, Exact(2))))
+  check("(?:){,1}", "", PCRE(), Perl(), Python(), Ruby())(Repeat(Empty, Bounded(0, 1, Greedy)))
+  check("(?:){,0}", "", PCRE(), Perl(), Python(), Ruby())(Repeat(Empty, Exact(0)))
+  check("(?:){,1}?", "", PCRE(), Perl(), Python(), Ruby())(Repeat(Empty, Bounded(0, 1, Lazy)))
+  check("(?:){,0}?", "", PCRE(), Perl(), Python(), Ruby())(Repeat(Empty, Exact(0)))
+  check("(?:){,1}+", "", PCRE(), Perl(), Python())(Atomic(Repeat(Empty, Bounded(0, 1, Greedy))))
   check("(?:){,1}+", "", Ruby())(Repeat(Repeat(Empty, Bounded(0, 1, Greedy)), Unbounded(1, Greedy)))
   check("(?:){2,}", "", All*)(Repeat(Empty, Unbounded(2, Greedy)))
   check("(?:){2,}?", "", All*)(Repeat(Empty, Unbounded(2, Lazy)))
-  check("(?:){2,}+", "", Java(), PCRE, Perl(), Python())(Atomic(Repeat(Empty, Unbounded(2, Greedy))))
+  check("(?:){2,}+", "", Java(), PCRE(), Perl(), Python())(Atomic(Repeat(Empty, Unbounded(2, Greedy))))
 
   // PCRE's `U` swaps greedy and lazy: `^(?U)a+` matches `a` and `^(?U)a+?` matches `aaa` in `aaa`.
-  check("(?:)*", "U", PCRE)(Repeat(Empty, Unbounded(0, Lazy)))
-  check("(?:)*?", "U", PCRE)(Repeat(Empty, Unbounded(0, Greedy)))
-  check("(?:)*+", "U", PCRE)(Atomic(Repeat(Empty, Unbounded(0, Greedy))))
-  check("(?U)(?:)*(?-U)(?:)*", "", PCRE):
+  check("(?:)*", "U", PCRE())(Repeat(Empty, Unbounded(0, Lazy)))
+  check("(?:)*?", "U", PCRE())(Repeat(Empty, Unbounded(0, Greedy)))
+  check("(?:)*+", "U", PCRE())(Atomic(Repeat(Empty, Unbounded(0, Greedy))))
+  check("(?U)(?:)*(?-U)(?:)*", "", PCRE()):
     Sequence(Empty, Repeat(Empty, Unbounded(0, Lazy)), Empty, Repeat(Empty, Unbounded(0, Greedy)))
-  check("(?U:(?:)*)(?:)*", "", PCRE)(Sequence(Repeat(Empty, Unbounded(0, Lazy)), Repeat(Empty, Unbounded(0, Greedy))))
+  check("(?U:(?:)*)(?:)*", "", PCRE())(Sequence(Repeat(Empty, Unbounded(0, Lazy)), Repeat(Empty, Unbounded(0, Greedy))))
   // `^(?U)(?^)a+` matches `a` in `aaa`, so `(?^)` keeps `U`.
-  check("(?U)(?^)(?:)*", "", PCRE)(Sequence(Empty, Empty, Repeat(Empty, Unbounded(0, Lazy))))
+  check("(?U)(?^)(?:)*", "", PCRE())(Sequence(Empty, Empty, Repeat(Empty, Unbounded(0, Lazy))))
   // Java's `U` is UNICODE_CHARACTER_CLASS: `^a+` matches `aaa` with it.
   check("(?:)*", "U", Java())(Repeat(Empty, Unbounded(0, Greedy)))
 
   // Group
   check("()", "", All*)(Capture(1, None, Empty))
   check("(?:)", "", All*)(Empty)
-  check("(?<x>)", "", DotNet, Java(), JavaScript, PCRE, Perl(), Ruby())(Capture(1, Some("x"), Empty))
-  check("(?'x')", "", DotNet, PCRE, Perl(), Ruby())(Capture(1, Some("x"), Empty))
-  check("(?P<x>)", "", PCRE, Perl(), Python())(Capture(1, Some("x"), Empty))
+  check("(?<x>)", "", DotNet(), Java(), JavaScript(), PCRE(), Perl(), Ruby())(Capture(1, Some("x"), Empty))
+  check("(?'x')", "", DotNet(), PCRE(), Perl(), Ruby())(Capture(1, Some("x"), Empty))
+  check("(?P<x>)", "", PCRE(), Perl(), Python())(Capture(1, Some("x"), Empty))
   check("(?=a)", "", All*)(LookAhead(false, char('a')))
   check("(?!a)", "", All*)(LookAhead(true, char('a')))
-  check("(?<=a)", "", DotNet, JavaScript, Ruby())(LookBehind(false, char('a')))
-  check("(?<=a)", "", PCRE, Perl(), Python())(LookBehind(false, char('a'), Forward(Seq(IRLookBehindStartRange(1, 1)))))
+  check("(?<=a)", "", DotNet(), JavaScript(), Ruby())(LookBehind(false, char('a')))
+  check("(?<=a)", "", PCRE(), Perl(), Python())(
+    LookBehind(false, char('a'), Forward(Seq(IRLookBehindStartRange(1, 1))))
+  )
   check("(?<=a)", "", Java())(LookBehind(false, char('a'), Forward(Seq(IRLookBehindStartRange(1, 1)))))
-  check("(?<!a)", "", DotNet, JavaScript, Ruby())(LookBehind(true, char('a')))
-  check("(?<!a)", "", PCRE, Perl(), Python())(LookBehind(true, char('a'), Forward(Seq(IRLookBehindStartRange(1, 1)))))
+  check("(?<!a)", "", DotNet(), JavaScript(), Ruby())(LookBehind(true, char('a')))
+  check("(?<!a)", "", PCRE(), Perl(), Python())(LookBehind(true, char('a'), Forward(Seq(IRLookBehindStartRange(1, 1)))))
   check("(?<!a)", "", Java())(LookBehind(true, char('a'), Forward(Seq(IRLookBehindStartRange(1, 1)))))
-  check("(*pla:a)", "", PCRE, Perl())(LookAhead(false, char('a')))
-  check("(*negative_lookbehind:a)", "", PCRE, Perl())(
+  check("(*pla:a)", "", PCRE(), Perl())(LookAhead(false, char('a')))
+  check("(*negative_lookbehind:a)", "", PCRE(), Perl())(
     LookBehind(true, char('a'), Forward(Seq(IRLookBehindStartRange(1, 1))))
   )
-  check("(?>a)", "", DotNet, Java(), PCRE, Perl(), Python(), Ruby())(Atomic(char('a')))
-  check("(*atomic:a)", "", PCRE, Perl())(Atomic(char('a')))
-  check("(?<x>)(?<-x>)", "", DotNet)(
+  check("(?>a)", "", DotNet(), Java(), PCRE(), Perl(), Python(), Ruby())(Atomic(char('a')))
+  check("(*atomic:a)", "", PCRE(), Perl())(Atomic(char('a')))
+  check("(?<x>)(?<-x>)", "", DotNet())(
     Sequence(
       Capture(1, Some("x"), Empty),
       Unsupported(ExpectedNodes.Group(GroupKind.Balance(NameStyle.Angle, None, "x"), ExpectedNodes.Sequence()))
     )
   )
-  check("(?*a)", "", PCRE)(NonAtomicLookAhead(IRNode(char('a'))))
-  check("(*napla:a)", "", PCRE)(NonAtomicLookAhead(IRNode(char('a'))))
-  check("(?<*a)", "", PCRE)(NonAtomicLookBehind(IRNode(char('a')), Forward(Seq(IRLookBehindStartRange(1, 1)))))
-  check("(*non_atomic_positive_lookbehind:a)", "", PCRE)(
+  check("(?*a)", "", PCRE())(NonAtomicLookAhead(IRNode(char('a'))))
+  check("(*napla:a)", "", PCRE())(NonAtomicLookAhead(IRNode(char('a'))))
+  check("(?<*a)", "", PCRE())(NonAtomicLookBehind(IRNode(char('a')), Forward(Seq(IRLookBehindStartRange(1, 1)))))
+  check("(*non_atomic_positive_lookbehind:a)", "", PCRE())(
     NonAtomicLookBehind(IRNode(char('a')), Forward(Seq(IRLookBehindStartRange(1, 1))))
   )
-  check("(*script_run:)", "", PCRE, Perl())(
+  check("(*script_run:)", "", PCRE(), Perl())(
     Unsupported(ExpectedNodes.Group(GroupKind.ScriptRun(AssertNameStyle.Alphabetic), ExpectedNodes.Sequence()))
   )
-  check("(*atomic_script_run:)", "", PCRE, Perl())(
+  check("(*atomic_script_run:)", "", PCRE(), Perl())(
     Unsupported(ExpectedNodes.Group(GroupKind.AtomicScriptRun(AssertNameStyle.Alphabetic), ExpectedNodes.Sequence()))
   )
   check("(?~)", "", Ruby())(Unsupported(ExpectedNodes.Group(GroupKind.Absence, ExpectedNodes.Sequence())))
 
   // Command
-  check("(?R)", "", PCRE, Perl())(Unsupported(ExpectedNodes.Command(CommandKind.RCall)))
-  check("()(?1)", "", PCRE, Perl())(
+  check("(?R)", "", PCRE(), Perl())(Unsupported(ExpectedNodes.Command(CommandKind.RCall)))
+  check("()(?1)", "", PCRE(), Perl())(
     Sequence(Capture(1, None, Empty), Unsupported(ExpectedNodes.Command(CommandKind.IndexedCall(1))))
   )
-  check("()(?-1)", "", PCRE, Perl())(
+  check("()(?-1)", "", PCRE(), Perl())(
     Sequence(Capture(1, None, Empty), Unsupported(ExpectedNodes.Command(CommandKind.RelativeCall(-1))))
   )
-  check("(?<x>)(?&x)", "", PCRE, Perl())(
+  check("(?<x>)(?&x)", "", PCRE(), Perl())(
     Sequence(Capture(1, Some("x"), Empty), Unsupported(ExpectedNodes.Command(CommandKind.NamedCall("x"))))
   )
-  check("(?P<x>)(?P>x)", "", PCRE, Perl())(
+  check("(?P<x>)(?P>x)", "", PCRE(), Perl())(
     Sequence(Capture(1, Some("x"), Empty), Unsupported(ExpectedNodes.Command(CommandKind.PNamedCall("x"))))
   )
-  check("()\\g<1>", "", PCRE, Ruby())(
+  check("()\\g<1>", "", PCRE(), Ruby())(
     Sequence(
       Capture(1, None, Empty),
       Unsupported(ExpectedNodes.Backslash(BackslashKind.EscapeCall(NameStyle.Angle, Reference.IndexedReference(1))))
     )
   )
-  check("(?#)", "", DotNet, PCRE, Perl(), Python(), Ruby())(Empty)
+  check("(?#)", "", DotNet(), PCRE(), Perl(), Python(), Ruby())(Empty)
   check("(?{})", "", Perl())(Unsupported(ExpectedNodes.Command(CommandKind.InlineCode(""))))
   check("(??{})", "", Perl())(Unsupported(ExpectedNodes.Command(CommandKind.EmbedCode(""))))
-  check("(?C)", "", PCRE)(Unsupported(ExpectedNodes.Command(CommandKind.Callout)))
-  check("(?C{x})", "", PCRE)(Unsupported(ExpectedNodes.Command(CommandKind.CalloutString('{', '}', "x"))))
-  check("(?C1)", "", PCRE)(Unsupported(ExpectedNodes.Command(CommandKind.CalloutInt(1))))
-  check("(?|)", "", PCRE, Perl())(Empty)
-  check("(?|(a)|(b)(c))", "", PCRE, Perl())(
+  check("(?C)", "", PCRE())(Unsupported(ExpectedNodes.Command(CommandKind.Callout)))
+  check("(?C{x})", "", PCRE())(Unsupported(ExpectedNodes.Command(CommandKind.CalloutString('{', '}', "x"))))
+  check("(?C1)", "", PCRE())(Unsupported(ExpectedNodes.Command(CommandKind.CalloutInt(1))))
+  check("(?|)", "", PCRE(), Perl())(Empty)
+  check("(?|(a)|(b)(c))", "", PCRE(), Perl())(
     Disjunction(Capture(1, None, char('a')), Sequence(Capture(1, None, char('b')), Capture(2, None, char('c'))))
   )
 
   // Conditionals
-  check("()(?(1)a|b)", "", DotNet, PCRE, Perl(), Python(), Ruby())(
+  check("()(?(1)a|b)", "", DotNet(), PCRE(), Perl(), Python(), Ruby())(
     Sequence(Capture(1, None, Empty), Conditional(IRCondition.Captured(Seq(1)), char('a'), char('b')))
   )
-  check("()(?(1)a)", "", DotNet, PCRE, Perl(), Python(), Ruby())(
+  check("()(?(1)a)", "", DotNet(), PCRE(), Perl(), Python(), Ruby())(
     Sequence(Capture(1, None, Empty), Conditional(IRCondition.Captured(Seq(1)), char('a'), Empty))
   )
-  check("(?<n>)(?(<n>)a|b)", "", PCRE, Perl(), Ruby())(
+  check("(?<n>)(?(<n>)a|b)", "", PCRE(), Perl(), Ruby())(
     Sequence(Capture(1, Some("n"), Empty), Conditional(IRCondition.Captured(Seq(1)), char('a'), char('b')))
   )
-  check("(?<n>)(?('n')a|b)", "", PCRE, Perl(), Ruby())(
+  check("(?<n>)(?('n')a|b)", "", PCRE(), Perl(), Ruby())(
     Sequence(Capture(1, Some("n"), Empty), Conditional(IRCondition.Captured(Seq(1)), char('a'), char('b')))
   )
-  check("(?P<n>)(?(n)a|b)", "", PCRE, Python())(
+  check("(?P<n>)(?(n)a|b)", "", PCRE(), Python())(
     Sequence(Capture(1, Some("n"), Empty), Conditional(IRCondition.Captured(Seq(1)), char('a'), char('b')))
   )
-  check("()(?(-1)a|b)()(?(+1)c)()", "", PCRE)(
+  check("()(?(-1)a|b)()(?(+1)c)()", "", PCRE())(
     Sequence(
       Capture(1, None, Empty),
       Conditional(IRCondition.Captured(Seq(1)), char('a'), char('b')),
@@ -196,7 +198,7 @@ class IRBuilderSuite extends munit.FunSuite with IRHelper:
     Sequence(Capture(1, None, Empty), Conditional(IRCondition.Captured(Seq(1)), char('a'), char('b')))
   )
   // A name shared by groups holds if one of them is set, but Ruby tests only the first one.
-  check("(?J)(?<n>)(?<n>)(?(<n>)a)", "", PCRE)(
+  check("(?J)(?<n>)(?<n>)(?(<n>)a)", "", PCRE())(
     Sequence(
       Empty,
       Capture(1, Some("n"), Empty),
@@ -220,24 +222,24 @@ class IRBuilderSuite extends munit.FunSuite with IRHelper:
   )
   // Perl's test of a missing group never holds, and .NET's group 0 is not set during the match.
   check("(?(2)a|b)", "", Perl())(char('b'))
-  check("(?(0)a|b)", "", DotNet)(char('b'))
+  check("(?(0)a|b)", "", DotNet())(char('b'))
   // .NET reads a group name as a capture test, and any other text as a look-ahead.
-  check("(?<x>)(?(x)a|b)", "", DotNet)(
+  check("(?<x>)(?(x)a|b)", "", DotNet())(
     Sequence(Capture(1, Some("x"), Empty), Conditional(IRCondition.Captured(Seq(1)), char('a'), char('b')))
   )
-  check("(?(x)a|b)", "", DotNet)(Conditional(IRCondition.LookAhead(false, char('x')), char('a'), char('b')))
-  check("(?([x])a|b)", "", DotNet)(Conditional(IRCondition.LookAhead(false, char('x')), char('a'), char('b')))
-  check("(?(?=x)a|b)", "", DotNet, PCRE, Perl())(
+  check("(?(x)a|b)", "", DotNet())(Conditional(IRCondition.LookAhead(false, char('x')), char('a'), char('b')))
+  check("(?([x])a|b)", "", DotNet())(Conditional(IRCondition.LookAhead(false, char('x')), char('a'), char('b')))
+  check("(?(?=x)a|b)", "", DotNet(), PCRE(), Perl())(
     Conditional(IRCondition.LookAhead(false, char('x')), char('a'), char('b'))
   )
-  check("(?(?!x)a|b)", "", DotNet, PCRE, Perl())(
+  check("(?(?!x)a|b)", "", DotNet(), PCRE(), Perl())(
     Conditional(IRCondition.LookAhead(true, char('x')), char('a'), char('b'))
   )
-  check("(?(?<=x)a|b)", "", DotNet)(
+  check("(?(?<=x)a|b)", "", DotNet())(
     Conditional(IRCondition.LookBehind(false, char('x')), char('a'), char('b'))
   )
   // An inline flag in a branch lasts until the end of the conditional, also in the next branch.
-  check("(?(?=x)(?i)a|b)c", "", DotNet, PCRE, Perl())(
+  check("(?(?=x)(?i)a|b)c", "", DotNet(), PCRE(), Perl())(
     Sequence(
       Conditional(
         IRCondition.LookAhead(false, char('x')),
@@ -247,21 +249,21 @@ class IRBuilderSuite extends munit.FunSuite with IRHelper:
       char('c')
     )
   )
-  check("(?(?<=x)a|b)", "", PCRE, Perl())(
+  check("(?(?<=x)a|b)", "", PCRE(), Perl())(
     Conditional(
       IRCondition.LookBehind(false, char('x'), Forward(Seq(IRLookBehindStartRange(1, 1)))),
       char('a'),
       char('b')
     )
   )
-  check("(?(*nlb:x)a|b)", "", PCRE, Perl())(
+  check("(?(*nlb:x)a|b)", "", PCRE(), Perl())(
     Conditional(
       IRCondition.LookBehind(true, char('x'), Forward(Seq(IRLookBehindStartRange(1, 1)))),
       char('a'),
       char('b')
     )
   )
-  check("(?(?C1)(?=x)a|b)", "", PCRE)(
+  check("(?(?C1)(?=x)a|b)", "", PCRE())(
     Unsupported(
       ExpectedNodes.Command(
         CommandKind.Conditional(
@@ -277,21 +279,21 @@ class IRBuilderSuite extends munit.FunSuite with IRHelper:
     )
   )
   // A constant condition leaves the chosen branch, by the version of `IRBuilder.PCREVersion`.
-  check("(?(VERSION>=10.49)a|b)", "", PCRE)(char('a'))
-  check("(?(VERSION>=10.5)a|b)", "", PCRE)(char('a'))
-  check("(?(VERSION>=10.50)a|b)", "", PCRE)(char('b'))
-  check("(?(VERSION=10.49)a|b)", "", PCRE)(char('a'))
-  check("(?(VERSION=10)a|b)", "", PCRE)(char('b'))
-  check("(?(DEFINE)(a))b", "", PCRE, Perl())(Sequence(Empty, char('b')))
-  check("(?(R)a|b)", "", PCRE, Perl())(char('b'))
-  check("()(?(R1)a|b)", "", PCRE, Perl())(Sequence(Capture(1, None, Empty), char('b')))
-  check("(?<x>)(?(R&x)a|b)", "", PCRE, Perl())(Sequence(Capture(1, Some("x"), Empty), char('b')))
+  check("(?(VERSION>=10.49)a|b)", "", PCRE())(char('a'))
+  check("(?(VERSION>=10.5)a|b)", "", PCRE())(char('a'))
+  check("(?(VERSION>=10.50)a|b)", "", PCRE())(char('b'))
+  check("(?(VERSION=10.49)a|b)", "", PCRE())(char('a'))
+  check("(?(VERSION=10)a|b)", "", PCRE())(char('b'))
+  check("(?(DEFINE)(a))b", "", PCRE(), Perl())(Sequence(Empty, char('b')))
+  check("(?(R)a|b)", "", PCRE(), Perl())(char('b'))
+  check("()(?(R1)a|b)", "", PCRE(), Perl())(Sequence(Capture(1, None, Empty), char('b')))
+  check("(?<x>)(?(R&x)a|b)", "", PCRE(), Perl())(Sequence(Capture(1, Some("x"), Empty), char('b')))
   // PCRE reads `(R1)` as a capture test when a group has the name.
-  check("(?<R1>)(?(R1)a|b)", "", PCRE)(
+  check("(?<R1>)(?(R1)a|b)", "", PCRE())(
     Sequence(Capture(1, Some("R1"), Empty), Conditional(IRCondition.Captured(Seq(1)), char('a'), char('b')))
   )
   // Recursion tests and `(DEFINE)` depend on calls, which are unsupported.
-  check("(?(R)a|b)(?R)", "", PCRE)(
+  check("(?(R)a|b)(?R)", "", PCRE())(
     Sequence(
       Unsupported(
         ExpectedNodes.Command(
@@ -301,7 +303,7 @@ class IRBuilderSuite extends munit.FunSuite with IRHelper:
       Unsupported(ExpectedNodes.Command(CommandKind.RCall))
     )
   )
-  check("(?(DEFINE)(a))(?1)", "", PCRE)(
+  check("(?(DEFINE)(a))(?1)", "", PCRE())(
     Sequence(
       Unsupported(
         ExpectedNodes.Command(
@@ -330,18 +332,18 @@ class IRBuilderSuite extends munit.FunSuite with IRHelper:
   )
 
   // Backtracking control verbs
-  check("(*FAIL)", "", PCRE, Perl())(Chars(CharSet.empty))
-  check("(*F)", "", PCRE, Perl())(Chars(CharSet.empty))
-  check("(*FAIL:x)", "", PCRE, Perl())(Chars(CharSet.empty))
-  check("(*ACCEPT)", "", PCRE, Perl())(BacktrackControl(IRBacktrackControl.Accept))
-  check("(*ACCEPT:x)", "", PCRE, Perl())(BacktrackControl(IRBacktrackControl.Accept))
-  check("(*COMMIT)", "", PCRE, Perl())(BacktrackControl(IRBacktrackControl.Commit))
-  check("(*PRUNE:x)", "", PCRE, Perl())(BacktrackControl(IRBacktrackControl.Prune))
-  check("(*SKIP)", "", PCRE, Perl())(BacktrackControl(IRBacktrackControl.Skip(None)))
-  check("(*SKIP:x)", "", PCRE, Perl())(BacktrackControl(IRBacktrackControl.Skip(Some("x"))))
-  check("(*THEN)", "", PCRE, Perl())(BacktrackControl(IRBacktrackControl.Then))
-  check("(*MARK:x)", "", PCRE, Perl())(BacktrackControl(IRBacktrackControl.Mark("x")))
-  check("(*:x)", "", PCRE, Perl())(BacktrackControl(IRBacktrackControl.Mark("x")))
+  check("(*FAIL)", "", PCRE(), Perl())(Chars(CharSet.empty))
+  check("(*F)", "", PCRE(), Perl())(Chars(CharSet.empty))
+  check("(*FAIL:x)", "", PCRE(), Perl())(Chars(CharSet.empty))
+  check("(*ACCEPT)", "", PCRE(), Perl())(BacktrackControl(IRBacktrackControl.Accept))
+  check("(*ACCEPT:x)", "", PCRE(), Perl())(BacktrackControl(IRBacktrackControl.Accept))
+  check("(*COMMIT)", "", PCRE(), Perl())(BacktrackControl(IRBacktrackControl.Commit))
+  check("(*PRUNE:x)", "", PCRE(), Perl())(BacktrackControl(IRBacktrackControl.Prune))
+  check("(*SKIP)", "", PCRE(), Perl())(BacktrackControl(IRBacktrackControl.Skip(None)))
+  check("(*SKIP:x)", "", PCRE(), Perl())(BacktrackControl(IRBacktrackControl.Skip(Some("x"))))
+  check("(*THEN)", "", PCRE(), Perl())(BacktrackControl(IRBacktrackControl.Then))
+  check("(*MARK:x)", "", PCRE(), Perl())(BacktrackControl(IRBacktrackControl.Mark("x")))
+  check("(*:x)", "", PCRE(), Perl())(BacktrackControl(IRBacktrackControl.Mark("x")))
   check("(?~|a|b)", "", Ruby())(
     Unsupported(
       ExpectedNodes.Command(CommandKind.AbsenceExpression(ExpectedNodes.Literal('a'), ExpectedNodes.Literal('b')))
@@ -351,21 +353,21 @@ class IRBuilderSuite extends munit.FunSuite with IRHelper:
     Unsupported(ExpectedNodes.Command(CommandKind.AbsenceStopper(ExpectedNodes.Literal('a'))))
   )
   check("(?~|)", "", Ruby())(Unsupported(ExpectedNodes.Command(CommandKind.AbsenceRangeClear)))
-  check("(*CRLF)(*UTF)(*LIMIT_MATCH=1)", "", PCRE)(Sequence(Empty, Empty, Empty))
-  check("(*NOTEMPTY)", "", PCRE)(Empty)
+  check("(*CRLF)(*UTF)(*LIMIT_MATCH=1)", "", PCRE())(Sequence(Empty, Empty, Empty))
+  check("(*NOTEMPTY)", "", PCRE())(Empty)
 
   // Caret
-  check("^", "", DotNet, Java(), JavaScript, PCRE, Perl(), Python())(Assert(IRAssertKind.TextBegin))
+  check("^", "", DotNet(), Java(), JavaScript(), PCRE(), Perl(), Python())(Assert(IRAssertKind.TextBegin))
 
   // Backslash assertions
-  check("\\A", "", DotNet, Java(), PCRE, Perl(), Python(), Ruby())(Assert(IRAssertKind.TextBegin))
-  check("\\z", "", DotNet, Java(), PCRE, Perl(), Ruby())(Assert(IRAssertKind.TextEnd))
+  check("\\A", "", DotNet(), Java(), PCRE(), Perl(), Python(), Ruby())(Assert(IRAssertKind.TextBegin))
+  check("\\z", "", DotNet(), Java(), PCRE(), Perl(), Ruby())(Assert(IRAssertKind.TextEnd))
   // `a\Z` does not match `a\n` in Python, where `\Z` is the end of the text.
   check("\\Z", "", Python())(Assert(IRAssertKind.TextEnd))
-  check("\\b", "", JavaScript, PCRE)(Assert(IRAssertKind.WordBoundary(ASCIIWord)))
-  check("\\B", "", JavaScript, PCRE)(Assert(IRAssertKind.NotWordBoundary(ASCIIWord)))
+  check("\\b", "", JavaScript(), PCRE())(Assert(IRAssertKind.WordBoundary(ASCIIWord)))
+  check("\\B", "", JavaScript(), PCRE())(Assert(IRAssertKind.NotWordBoundary(ASCIIWord)))
   // .NET's `e` takes `İ` as a word character too.
-  check("\\b", "e", DotNet)(Assert(IRAssertKind.WordBoundary(ASCIIWord.union(CharSet.single(0x130)))))
+  check("\\b", "e", DotNet())(Assert(IRAssertKind.WordBoundary(ASCIIWord.union(CharSet.single(0x130)))))
   // Java's `\b` without `U` takes a non-spacing mark after a letter or a digit as a word character.
   locally:
     val marks = IRClassLookup.javaWordMarks
@@ -377,7 +379,7 @@ class IRBuilderSuite extends munit.FunSuite with IRHelper:
       assert(!marks.bases.contains(0x1d400) && !marks.bases.contains(0x2160))
   checkWith("\\b", "U", Java())(_ => Assert(IRAssertKind.WordBoundary(IRClassLookup.Java.word(flagsOf(Java(), "U")))))
   // ECMAScript's WordCharacters with `u` and `i` includes U+017F and U+212A, which fold to `s` and `k`.
-  check("\\b", "iu", JavaScript)(Assert(IRAssertKind.WordBoundary(ASCIIWord.union(CharSet.of(0x17f, 0x212a)))))
+  check("\\b", "iu", JavaScript())(Assert(IRAssertKind.WordBoundary(ASCIIWord.union(CharSet.of(0x17f, 0x212a)))))
   check("\\b{wb}", "", Perl())(
     Unsupported(ExpectedNodes.Backslash(BackslashKind.Assert(AssertKind.Boundary(Some(BoundaryModifier.WbModifier)))))
   )
@@ -390,8 +392,59 @@ class IRBuilderSuite extends munit.FunSuite with IRHelper:
     Unsupported(ExpectedNodes.Backslash(BackslashKind.Assert(AssertKind.Boundary(Some(BoundaryModifier.GModifier)))))
   )
   // The checkers search once from the start of the input, where `\G` is.
-  check("\\G", "", DotNet, Java(), PCRE, Perl(), Ruby())(Assert(IRAssertKind.TextBegin))
-  check("\\K", "", PCRE, Perl(), Ruby())(ResetMatchStart)
+  check("\\G", "", DotNet(), Java(), PCRE(), Perl(), Ruby())(Assert(IRAssertKind.TextBegin))
+  check("\\G", "", Java(Java.Usage.MatchLoop), Java(Java.Usage.PrefixMatchLoop), PCRE(PCRE.Usage.MatchLoop))(
+    Assert(IRAssertKind.SearchBegin)
+  )
+  check("\\G", "g", Perl())(Assert(IRAssertKind.SearchBegin))
+  // Perl starts the next search before the last match for `\G` after a character.
+  for source <- Seq(
+      "a|.\\Gb",
+      "a?\\G",
+      "(?:a|b)*(\\G)",
+      "(a)?\\1\\G",
+      "(?>a)(?:b|\\G)",
+      "(?=a\\G)",
+      "(?<!a\\G)",
+      "a(?<=\\G)",
+      "(?(?=a)b|c)\\G",
+      "(?(?<=a\\G)b|c)"
+    )
+  do check(source, "g", Perl())(Unsupported(ExpectedNodes.Backslash(BackslashKind.Assert(AssertKind.Sticky))))
+  check("a\\G", "", Perl())(Sequence(char('a'), Assert(IRAssertKind.TextBegin)))
+  check("a\\G", "", PCRE(PCRE.Usage.MatchLoop), Java(Java.Usage.MatchLoop))(
+    Sequence(char('a'), Assert(IRAssertKind.SearchBegin))
+  )
+  check("(?=a)\\G|b", "g", Perl())(
+    Disjunction(Sequence(LookAhead(false, char('a')), Assert(IRAssertKind.SearchBegin)), char('b'))
+  )
+  check("(?<=a)\\G", "g", Perl())(
+    Sequence(
+      LookBehind(false, IRNode(char('a')), Forward(Seq(IRLookBehindStartRange(1, 1)))),
+      Assert(IRAssertKind.SearchBegin)
+    )
+  )
+  check("(?:\\G|a)+", "g", Perl())(
+    Repeat(Disjunction(Assert(IRAssertKind.SearchBegin), char('a')), Unbounded(1, Greedy))
+  )
+  check("\\K", "", PCRE(), Perl(), Ruby())(ResetMatchStart)
+  // Boost.Regex and python-regex repeat the same match forever for `\K` in a look-around.
+  for source <- Seq("(?<=\\Ka)", "(?=a\\K)", "(?<!\\Ka)b", "(?!a\\K)b", "a|(?:(?=(?>a\\K))b)*", "(?(?=a\\K)a|b)") do
+    check(source, "", BoostRegex(usage = BoostRegex.Usage.MatchLoop), PythonRegex(usage = Python.Usage.MatchLoop))(
+      Unsupported(ExpectedNodes.Backslash(BackslashKind.Assert(AssertKind.Cut)))
+    )
+  check("a\\K", "", BoostRegex(usage = BoostRegex.Usage.MatchLoop), PythonRegex(usage = Python.Usage.MatchLoop))(
+    Sequence(char('a'), ResetMatchStart)
+  )
+  check(
+    "(?=a\\K)",
+    "",
+    BoostRegex(),
+    BoostRegex(usage = BoostRegex.Usage.PrefixMatchLoop),
+    PythonRegex(),
+    PythonRegex(usage = Python.Usage.PrefixMatchLoop),
+    Ruby(usage = Ruby.Usage.MatchLoop)
+  )(LookAhead(false, Sequence(char('a'), ResetMatchStart)))
 
   // Back-reference
   /** Returns a back-reference to the capture `1` at the flags, where Perl's `/d` is `/u` under Unicode rules. */
@@ -408,7 +461,7 @@ class IRBuilderSuite extends munit.FunSuite with IRHelper:
     )
 
   checkWith("(a)\\1", "", All*)(d => Sequence(Capture(1, None, char('a')), referenceOf(d)))
-  checkWith("(a)(?i)\\1", "", DotNet, Java(), PCRE, Perl(), Ruby()): d =>
+  checkWith("(a)(?i)\\1", "", DotNet(), Java(), PCRE(), Perl(), Ruby()): d =>
     Sequence(Capture(1, None, char('a')), Empty, referenceOf(d, "i"))
   checkWith("(a)\\1", "", Perl(utf8 = false))(d =>
     Sequence(Capture(1, None, char('a')), referenceOf(d, unicode = false))
@@ -453,15 +506,17 @@ class IRBuilderSuite extends munit.FunSuite with IRHelper:
   check("[\\xC3\\xA9-\\u{E9 EA}]", "", Ruby())(Chars(CharSet.range(0xe9, 0xea)))
 
   // Quoting and case commands are their nodes, and a quantifier after `\E` repeats the last one.
-  check("\\Qa\\E", "", Java(), PCRE, Perl())(char('a'))
-  check("x\\Qab\\E*", "", Java(), PCRE, Perl())(Sequence(char('x'), char('a'), Repeat(char('b'), Unbounded(0, Greedy))))
-  check("a\\Q\\Eb", "", Java(), PCRE)(Sequence(char('a'), char('b')))
+  check("\\Qa\\E", "", Java(), PCRE(), Perl())(char('a'))
+  check("x\\Qab\\E*", "", Java(), PCRE(), Perl())(
+    Sequence(char('x'), char('a'), Repeat(char('b'), Unbounded(0, Greedy)))
+  )
+  check("a\\Q\\Eb", "", Java(), PCRE())(Sequence(char('a'), char('b')))
   check("\\Ua\\E", "", Perl())(char('A'))
   check("\\Uab\\E", "", Perl())(Sequence(char('A'), char('B')))
-  check("[\\Qa\\E]", "", Java(), PCRE, Perl())(char('a'))
-  check("[\\Qab\\E]", "", Java(), PCRE, Perl())(Chars(CharSet.of('a', 'b')))
-  check("[x\\Qab\\E]", "", Java(), PCRE, Perl())(Chars(CharSet.of('a', 'b', 'x')))
-  check("[\\Qa\\E-\\Qc\\E]", "", Java(), PCRE, Perl())(Chars(CharSet.range('a', 'c')))
+  check("[\\Qa\\E]", "", Java(), PCRE(), Perl())(char('a'))
+  check("[\\Qab\\E]", "", Java(), PCRE(), Perl())(Chars(CharSet.of('a', 'b')))
+  check("[x\\Qab\\E]", "", Java(), PCRE(), Perl())(Chars(CharSet.of('a', 'b', 'x')))
+  check("[\\Qa\\E-\\Qc\\E]", "", Java(), PCRE(), Perl())(Chars(CharSet.range('a', 'c')))
   check("[A-\\LC\\E]", "", Perl())(Chars(CharSet.range('A', 'c')))
 
   // Java's CANON_EQ makes a character-level node unsupported.
@@ -472,8 +527,8 @@ class IRBuilderSuite extends munit.FunSuite with IRHelper:
   checkPattern("(a)", "", All*): pattern =>
     assertEquals(pattern.captureCount, 1)
     assertEquals(pattern.anchored, false)
-  checkPattern("", "y", JavaScript)(pattern => assertEquals(pattern.anchored, true))
-  checkPattern("", "A", PCRE)(pattern => assertEquals(pattern.anchored, true))
+  checkPattern("", "y", JavaScript())(pattern => assertEquals(pattern.anchored, true))
+  checkPattern("", "A", PCRE())(pattern => assertEquals(pattern.anchored, true))
   // A prefix match is the match of `\A(?:P)`, and a full match is the match of `\A(?:P)\z`.
   val prefixMatches: Seq[Dialect] = Seq(
     Java(Java.Usage.PrefixMatch),
@@ -493,6 +548,41 @@ class IRBuilderSuite extends munit.FunSuite with IRHelper:
   check("a|b", "", prefixMatches*)(Disjunction(char('a'), char('b')))
   check("a|b", "", fullMatches*)(Sequence(Disjunction(char('a'), char('b')), Assert(IRAssertKind.TextEnd)))
   checkPattern("", "", prefixMatches ++ fullMatches*)(pattern => assertEquals(pattern.anchored, true))
+  // The loops differ in the search after an empty match.
+  checkPattern("", "", All ++ prefixMatches ++ fullMatches*)(pattern => assertEquals(pattern.matchLoop, None))
+  val prefixMatchLoops: Seq[Dialect] = Seq(
+    Java(Java.Usage.PrefixMatchLoop),
+    Python(usage = Python.Usage.PrefixMatchLoop),
+    PythonRegex(usage = Python.Usage.PrefixMatchLoop),
+    Ruby(usage = Ruby.Usage.PrefixMatchLoop),
+    ICU(ICU.Usage.PrefixMatchLoop),
+    BoostRegex(usage = BoostRegex.Usage.PrefixMatchLoop)
+  )
+  val matchLoops: Seq[(Dialect, IRMatchLoop)] = Seq(
+    JavaScript(JavaScript.Usage.MatchLoop) -> IRMatchLoop.Advance(movesSearchStart = true),
+    Ruby(usage = Ruby.Usage.MatchLoop) -> IRMatchLoop.Advance(movesSearchStart = true),
+    Java(Java.Usage.MatchLoop) -> IRMatchLoop.Advance(movesSearchStart = false),
+    DotNet(DotNet.Usage.MatchLoop) -> IRMatchLoop.Advance(movesSearchStart = false),
+    ICU(ICU.Usage.MatchLoop) -> IRMatchLoop.Advance(movesSearchStart = false),
+    Python(usage = Python.Usage.MatchLoop) -> IRMatchLoop.Retry,
+    PythonRegex(usage = Python.Usage.MatchLoop) -> IRMatchLoop.Retry,
+    BoostRegex(usage = BoostRegex.Usage.MatchLoop) -> IRMatchLoop.Retry,
+    PCRE(PCRE.Usage.MatchLoop) -> IRMatchLoop.RetryAndAdvance
+  )
+  check("a|b", "", prefixMatchLoops ++ matchLoops.map(_._1)*)(Disjunction(char('a'), char('b')))
+  checkPattern("", "", prefixMatchLoops*): pattern =>
+    assertEquals(pattern.anchored, true)
+    assertEquals(pattern.matchLoop, Some(IRMatchLoop.Stop))
+  for (dialect, matchLoop) <- matchLoops do
+    checkPattern("", "", dialect): pattern =>
+      assertEquals(pattern.anchored, false)
+      assertEquals(pattern.matchLoop, Some(matchLoop))
+  // Perl's `g` makes the loop.
+  checkPattern("", "g", Perl())(pattern => assertEquals(pattern.matchLoop, Some(IRMatchLoop.Retry)))
+  // JavaScript's `y` makes each search a prefix match, but the loop goes on after an empty match.
+  checkPattern("", "y", JavaScript(JavaScript.Usage.MatchLoop)): pattern =>
+    assertEquals(pattern.anchored, true)
+    assertEquals(pattern.matchLoop, Some(IRMatchLoop.Advance(movesSearchStart = true)))
   // `p` takes the longest match of a prefix match and of a full match too.
   locally:
     val longestMatches = Seq(
@@ -508,19 +598,19 @@ class IRBuilderSuite extends munit.FunSuite with IRHelper:
     Sequence(Disjunction(char('a'), char('b')), Assert(IRAssertKind.TextEnd))
   )
   checkPattern("", "", All*)(pattern => assertEquals(pattern.notEmpty, IRNotEmpty.Never))
-  checkPattern("(*NOTEMPTY)", "", PCRE)(pattern => assertEquals(pattern.notEmpty, IRNotEmpty.Anywhere))
-  checkPattern("(*NOTEMPTY_ATSTART)", "", PCRE)(pattern => assertEquals(pattern.notEmpty, IRNotEmpty.AtStart))
-  checkPattern("(*NOTEMPTY)a|b", "", PCRE)(pattern => assertEquals(pattern.notEmpty, IRNotEmpty.Anywhere))
-  checkPattern("(*NOTEMPTY_ATSTART)(*NOTEMPTY)", "", PCRE)(pattern =>
+  checkPattern("(*NOTEMPTY)", "", PCRE())(pattern => assertEquals(pattern.notEmpty, IRNotEmpty.Anywhere))
+  checkPattern("(*NOTEMPTY_ATSTART)", "", PCRE())(pattern => assertEquals(pattern.notEmpty, IRNotEmpty.AtStart))
+  checkPattern("(*NOTEMPTY)a|b", "", PCRE())(pattern => assertEquals(pattern.notEmpty, IRNotEmpty.Anywhere))
+  checkPattern("(*NOTEMPTY_ATSTART)(*NOTEMPTY)", "", PCRE())(pattern =>
     assertEquals(pattern.notEmpty, IRNotEmpty.Anywhere)
   )
   // `(?:(a)|b)\1c` matches `bc` only in JavaScript.
-  checkPattern("", "", JavaScript): pattern =>
+  checkPattern("", "", JavaScript()): pattern =>
     assertEquals(pattern.backReference, IRBackReferenceSemantics(true, IRBackReferenceChoice.FirstSet))
   // .NET's `e` matches `(?:(a)|b)\1c` to `bc` too.
-  checkPattern("", "e", DotNet): pattern =>
+  checkPattern("", "e", DotNet()): pattern =>
     assertEquals(pattern.backReference, IRBackReferenceSemantics(true, IRBackReferenceChoice.FirstSet))
-  checkPattern("", "", DotNet, Java(), PCRE, Perl(), Python()): pattern =>
+  checkPattern("", "", DotNet(), Java(), PCRE(), Perl(), Python()): pattern =>
     assertEquals(pattern.backReference, IRBackReferenceSemantics(false, IRBackReferenceChoice.FirstSet))
   // `^(?<n>a)(?<n>ab)\k<n>b` does not match `aabab` in Ruby, which takes `ab` and does not backtrack to `a`.
   checkPattern("", "", Ruby()): pattern =>
@@ -538,19 +628,20 @@ class IRBuilderSuite extends munit.FunSuite with IRHelper:
       case data => fail(s"Unexpected: $data")
 
   test("IRBuilder.build: resolves character-level nodes into character sets"):
-    val pattern = IRBuilder.build(Parser.parse("a", FlagSet(), JavaScript), FlagSet(), JavaScript)
+    val pattern = IRBuilder.build(Parser.parse("a", FlagSet(), JavaScript()), FlagSet(), JavaScript())
     assertEquals(pattern.node.data, Chars(CharSet.single('a')))
 
   test("IRBuilder.build: the semantics of the dialect"):
     def patternOf(dialect: Dialect): IRPattern = build("a", "", dialect)
 
-    assert(patternOf(JavaScript).captures.resetsEachIteration)
+    assert(patternOf(JavaScript()).captures.resetsEachIteration)
     assert(patternOf(Perl()).captures.keptOnBacktracking)
     assert(patternOf(Java()).captures.heldAfterAtomicMatch)
-    assert(patternOf(DotNet).captures.restoredByNegativeCondition)
+    assert(patternOf(DotNet()).captures.restoredByNegativeCondition)
     assert(patternOf(Ruby()).captures.unsetWhileOpen)
+    assert(patternOf(Ruby()).captures.startsFromAttempt)
     assertEquals(
-      patternOf(PCRE).emptyIteration,
+      patternOf(PCRE()).emptyIteration,
       IREmptyIterationSemantics(IREmptyIteration.ExitFromMin, IREmptyIteration.Ignore, countsReferencedCaptures = false)
     )
     assertEquals(patternOf(Python()).emptyIteration.bounded, IREmptyIteration.ExitOptional)
@@ -559,7 +650,7 @@ class IRBuilderSuite extends munit.FunSuite with IRHelper:
       IREmptyIterationSemantics(IREmptyIteration.ExitAll, IREmptyIteration.ExitAll, countsReferencedCaptures = true)
     )
     assertEquals(patternOf(Perl()).backtrackControl, IRBacktrackControlSemantics(true, true))
-    assertEquals(patternOf(PCRE).backtrackControl, IRBacktrackControlSemantics(false, false))
+    assertEquals(patternOf(PCRE()).backtrackControl, IRBacktrackControlSemantics(false, false))
 
   // python-regex validates the versions anywhere, and the encodings at the end of the pattern out of groups.
   error("(?V0)(?V1)a", "", PythonRegex())("VERSION0 and VERSION1 flags are incompatible")
@@ -688,7 +779,7 @@ class IRBuilderSuite extends munit.FunSuite with IRHelper:
     error(s, "", PythonRegex())("Reference to non-existent group at 0")
     error(s, "V1", PythonRegex())("Reference to non-existent group at 0")
   error("(?(x)a)", "", PythonRegex())("Reference to non-existent named group at 0")
-  error("(?(1))", "", PCRE, Python())("Reference to non-existent group at 0")
+  error("(?(1))", "", PCRE(), Python())("Reference to non-existent group at 0")
 
   // ICU's `\b` skips the characters of `Grapheme_Extend` and `Cf`, and `(?w)` makes it UAX #29's.
   locally:

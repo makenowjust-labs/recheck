@@ -17,11 +17,13 @@ Describes how `recheck` checks a regular expression of the `python-regex` dialec
 - `type` is the string type of the pattern and its input, `str` (default) or `bytes`.
 - `usage` is how the program uses the pattern (see [Usage of the Pattern](../dialects.mdx#usage-of-the-pattern)), one of the following.
 
-| `usage`           | API         |
-| ----------------- | ----------- |
-| `match` (default) | `search`    |
-| `prefix-match`    | `match`     |
-| `full-match`      | `fullmatch` |
+| `usage`             | API                                                       |
+| ------------------- | --------------------------------------------------------- |
+| `match` (default)   | `search`                                                  |
+| `prefix-match`      | `match`                                                   |
+| `full-match`        | `fullmatch`                                               |
+| `match-loop`        | `finditer`, `findall`, `sub`, `split`                     |
+| `prefix-match-loop` | A loop of `match` with `pos` of the end of the last match |
 
 <Tabs>
 <TabItem value="cli" label="CLI">
@@ -101,6 +103,7 @@ The following constructs are not supported, and they are reported as `unsupporte
 - The backtracking control verbs `(*PRUNE)` and `(*SKIP)`.
 - The flag `r` (`REVERSE`), and `w` (`WORD`) with `\b`, `\B`, `\m`, `\M`, `.`, `^` or `$`.
 - `\N{...}` (e.g. `\N{EM DASH}`), as in the other dialects having it.
+- `\K` in a look-around (e.g. `(?<=\Ka)`) with the usage `match-loop`, since `regex` may repeat the same match forever for it.
 
 ## Approximations
 
@@ -131,7 +134,7 @@ The following constructs are not supported, and they are reported as `unsupporte
 ## Runtime-Attack Verification
 
 - Command: `python3 -I -`, with the `regex` package installed.
-- Matching: `search`, `match` or `fullmatch` of a compiled pattern, as `usage` tells.
+- Matching: `search`, `match` or `fullmatch` of a compiled pattern, or a loop over `finditer` or of `match`, as `usage` tells.
 - Engine limits: none.
 - Engine errors: `RecursionError`, `MemoryError`.
 

@@ -10,7 +10,7 @@ class FuzzProgramSuite extends munit.FunSuite:
   /** A default context. */
   given ctx: Context = Context()
 
-  def from(source: String, flags: String, dialect: Dialect = Dialect.JavaScript): FuzzProgram =
+  def from(source: String, flags: String, dialect: Dialect = Dialect.JavaScript()): FuzzProgram =
     FuzzProgram.from(ReDoS.parse(source, flags, dialect))
 
   test("FuzzProgram#usesAcceleration"):
@@ -24,7 +24,7 @@ class FuzzProgramSuite extends munit.FunSuite:
     assertEquals(fuzz2.usesAcceleration(AccelerationMode.Off), false)
     // The verbs and the non-atomic look-arounds do not allow memoization.
     for source <- Seq("a(*PRUNE)b", "(*napla:a)a"); mode <- AccelerationMode.values do
-      assertEquals(from(source, "", Dialect.PCRE).usesAcceleration(mode), false, s"$source in $mode")
+      assertEquals(from(source, "", Dialect.PCRE()).usesAcceleration(mode), false, s"$source in $mode")
 
   test("FuzzProgram#usesAccelerationOnAttack"):
     val fuzz = from("(foo)\\1", "")
@@ -33,4 +33,4 @@ class FuzzProgramSuite extends munit.FunSuite:
     assertEquals(fuzz.usesAccelerationOnAttack(AccelerationMode.On), true)
     assertEquals(fuzz.usesAccelerationOnAttack(AccelerationMode.Off), false)
     for source <- Seq("a(*PRUNE)b", "(*napla:a)a"); mode <- AccelerationMode.values do
-      assertEquals(from(source, "", Dialect.PCRE).usesAccelerationOnAttack(mode), false, s"$source in $mode")
+      assertEquals(from(source, "", Dialect.PCRE()).usesAccelerationOnAttack(mode), false, s"$source in $mode")

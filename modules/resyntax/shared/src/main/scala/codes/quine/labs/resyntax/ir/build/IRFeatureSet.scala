@@ -118,6 +118,8 @@ final case class IRFeatureSet(
     restoresCapturesByNegativeCondition: Boolean,
     // Ruby
     unsetsCapturesWhileOpen: Boolean,
+    // Ruby
+    startsMatchFromAttempt: Boolean,
     // JavaScript: Reject, Boost.Regex, Java, python-regex: ExitAll, Python, Ruby: ExitOptional, the others: ExitFromMin
     unboundedEmptyIteration: IREmptyIteration,
     // JavaScript: Reject, Boost.Regex, Java, python-regex: ExitAll, ICU, PCRE: Ignore, Python, Ruby: ExitOptional, .NET, Perl: ExitFromMin
@@ -203,10 +205,16 @@ final case class IRFeatureSet(
     // ICU, Java, Python, python-regex
     validatesCharName: Boolean,
     // JavaScript (with `y`), PCRE (with `A`), Boost.Regex, ICU, Java, Python, python-regex, Ruby (with the usage
-    // `PrefixMatch` or `FullMatch`)
+    // `PrefixMatch`, `FullMatch` or `PrefixMatchLoop`)
     anchored: Boolean,
     // Boost.Regex, ICU, Java, Python, python-regex (with the usage `FullMatch`)
     endAnchored: Boolean,
+    // The usage `PrefixMatchLoop`: Stop, the usage `MatchLoop` and Perl (with `g`): Boost.Regex, Perl, Python, python-regex: Retry, PCRE: RetryAndAdvance, the others: Advance, the other usages: None
+    matchLoop: Option[IRMatchLoop],
+    // Perl (with `g`)
+    startsBeforeSticky: Boolean,
+    // Boost.Regex, python-regex (with the usage `MatchLoop`)
+    repeatsMatchByCutInLookAround: Boolean,
     // Boost.Regex (with `p`), python-regex (with `p`)
     longestMatch: Boolean,
     // Boost.Regex (with `E`): Anywhere, Boost.Regex (with `I`): AtStart, PCRE (with `(*NOTEMPTY)`): Anywhere, PCRE (with `(*NOTEMPTY_ATSTART)`): AtStart, the others: Never
@@ -511,6 +519,8 @@ object IRFeatureSet:
       case "BSR_ANYCRLF" => true
       case "BSR_UNICODE" => false
 
+    val usageKind = if isPerl && flagSet.global then UsageKind.MatchLoop else dialect.usageKind
+
     IRFeatureSet(
       caretIsLineBegin = isRuby,
       dollarIsLineEnd = isRuby,
@@ -578,6 +588,7 @@ object IRFeatureSet:
       holdsCapturesAfterAtomicMatch = isJava,
       restoresCapturesByNegativeCondition = isDotNet,
       unsetsCapturesWhileOpen = isRuby,
+      startsMatchFromAttempt = isRuby,
       unboundedEmptyIteration =
         if isJavaScript then IREmptyIteration.Reject
         // Boost.Regex ends a repetition after an empty iteration, as `check_null_repeat` sets the count to the maximum.
@@ -599,24 +610,24 @@ object IRFeatureSet:
       ignoresEmptyConditional = isPythonRegex,
       rejectsBacktrackControlInLongestMatch = isBoostRegex && flagSet.preserve,
       lookBehindRule = dialect match
-        case Dialect.DotNet | Dialect.JavaScript | _: Dialect.PythonRegex => IRLookBehindRule.Unrestricted
-        case _: Dialect.Java                                              => IRLookBehindRule.Java
-        case Dialect.PCRE                                                 => IRLookBehindRule.PCRE
-        case _: Dialect.Perl                                              => IRLookBehindRule.Perl
-        case _: Dialect.Python                                            => IRLookBehindRule.Python
-        case _: Dialect.Ruby                                              => IRLookBehindRule.Ruby
-        case _: Dialect.ICU                                               => IRLookBehindRule.ICU
-        case _: Dialect.BoostRegex                                        => IRLookBehindRule.BoostRegex,
+        case _: Dialect.DotNet | _: Dialect.JavaScript | _: Dialect.PythonRegex => IRLookBehindRule.Unrestricted
+        case _: Dialect.Java                                                    => IRLookBehindRule.Java
+        case _: Dialect.PCRE                                                    => IRLookBehindRule.PCRE
+        case _: Dialect.Perl                                                    => IRLookBehindRule.Perl
+        case _: Dialect.Python                                                  => IRLookBehindRule.Python
+        case _: Dialect.Ruby                                                    => IRLookBehindRule.Ruby
+        case _: Dialect.ICU                                                     => IRLookBehindRule.ICU
+        case _: Dialect.BoostRegex                                              => IRLookBehindRule.BoostRegex,
       hasNativeString = isPerl,
       matchesUTF8String = dialect match
         case Dialect.Perl(utf8, _) => utf8
         case _                     => false,
       hasUTF8Source = dialect == Dialect.Perl(true, PerlSource.String),
       caseEquivalenceKind = dialect match
-        case Dialect.DotNet         => IRCaseEquivalenceKind.DotNet
+        case _: Dialect.DotNet      => IRCaseEquivalenceKind.DotNet
         case _: Dialect.Java        => IRCaseEquivalenceKind.Java
-        case Dialect.JavaScript     => IRCaseEquivalenceKind.JavaScript
-        case Dialect.PCRE           => IRCaseEquivalenceKind.PCRE
+        case _: Dialect.JavaScript  => IRCaseEquivalenceKind.JavaScript
+        case _: Dialect.PCRE        => IRCaseEquivalenceKind.PCRE
         case _: Dialect.Perl        => IRCaseEquivalenceKind.Perl
         case _: Dialect.Python      => IRCaseEquivalenceKind.Python
         case _: Dialect.PythonRegex => IRCaseEquivalenceKind.PythonRegex
@@ -632,22 +643,22 @@ object IRFeatureSet:
       joinsLiteralsAsUTF16 = isICU,
       readsByteEscapesAsUTF8 = isRuby,
       classLookupKind = dialect match
-        case Dialect.DotNet if flagSet.evaluate => IRClassLookupKind.DotNetECMAScript
-        case Dialect.DotNet                     => IRClassLookupKind.DotNet
-        case _: Dialect.Java                    => IRClassLookupKind.Java
-        case Dialect.JavaScript                 => IRClassLookupKind.JavaScript
-        case Dialect.PCRE                       => IRClassLookupKind.PCRE
-        case _: Dialect.Perl                    => IRClassLookupKind.Perl
-        case _: Dialect.Python                  => IRClassLookupKind.Python
-        case _: Dialect.PythonRegex             => IRClassLookupKind.PythonRegex
-        case _: Dialect.Ruby                    => IRClassLookupKind.Ruby
-        case _: Dialect.ICU                     => IRClassLookupKind.ICU
-        case _: Dialect.BoostRegex              => IRClassLookupKind.BoostRegex,
+        case _: Dialect.DotNet if flagSet.evaluate => IRClassLookupKind.DotNetECMAScript
+        case _: Dialect.DotNet                     => IRClassLookupKind.DotNet
+        case _: Dialect.Java                       => IRClassLookupKind.Java
+        case _: Dialect.JavaScript                 => IRClassLookupKind.JavaScript
+        case _: Dialect.PCRE                       => IRClassLookupKind.PCRE
+        case _: Dialect.Perl                       => IRClassLookupKind.Perl
+        case _: Dialect.Python                     => IRClassLookupKind.Python
+        case _: Dialect.PythonRegex                => IRClassLookupKind.PythonRegex
+        case _: Dialect.Ruby                       => IRClassLookupKind.Ruby
+        case _: Dialect.ICU                        => IRClassLookupKind.ICU
+        case _: Dialect.BoostRegex                 => IRClassLookupKind.BoostRegex,
       propertyLookupKind = dialect match
-        case Dialect.DotNet         => Some(IRPropertyLookupKind.DotNet)
+        case _: Dialect.DotNet      => Some(IRPropertyLookupKind.DotNet)
         case _: Dialect.Java        => Some(IRPropertyLookupKind.Java)
-        case Dialect.JavaScript     => Some(IRPropertyLookupKind.JavaScript)
-        case Dialect.PCRE           => Some(IRPropertyLookupKind.PCRE)
+        case _: Dialect.JavaScript  => Some(IRPropertyLookupKind.JavaScript)
+        case _: Dialect.PCRE        => Some(IRPropertyLookupKind.PCRE)
         case _: Dialect.Perl        => Some(IRPropertyLookupKind.Perl)
         case _: Dialect.Python      => None
         case _: Dialect.PythonRegex => Some(IRPropertyLookupKind.PythonRegex)
@@ -686,8 +697,17 @@ object IRFeatureSet:
       dotAllMatchesCRLF = isICU,
       validatesCharName = isICU || isJava || isPython || isPythonRegex,
       anchored = isJavaScript && flagSet.sticky || isPCRE && flagSet.anchored ||
-        dialect.usageKind != UsageKind.Match,
-      endAnchored = dialect.usageKind == UsageKind.FullMatch,
+        usageKind != UsageKind.Match && usageKind != UsageKind.MatchLoop,
+      endAnchored = usageKind == UsageKind.FullMatch,
+      matchLoop = usageKind match
+        case UsageKind.PrefixMatchLoop => Some(IRMatchLoop.Stop)
+        case UsageKind.MatchLoop       =>
+          if isPCRE then Some(IRMatchLoop.RetryAndAdvance)
+          else if isBoostRegex || isPerl || isPython || isPythonRegex then Some(IRMatchLoop.Retry)
+          else Some(IRMatchLoop.Advance(movesSearchStart = isJavaScript || isRuby))
+        case UsageKind.Match | UsageKind.PrefixMatch | UsageKind.FullMatch => None,
+      startsBeforeSticky = isPerl && flagSet.global,
+      repeatsMatchByCutInLookAround = (isBoostRegex || isPythonRegex) && usageKind == UsageKind.MatchLoop,
       longestMatch = (isBoostRegex || isPythonRegex) && flagSet.preserve,
       notEmpty =
         if isBoostRegex && flagSet.notEmpty || isPCRE && startOptions.contains("NOTEMPTY") then IRNotEmpty.Anywhere

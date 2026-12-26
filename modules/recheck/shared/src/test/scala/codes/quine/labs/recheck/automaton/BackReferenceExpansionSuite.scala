@@ -10,7 +10,7 @@ class BackReferenceExpansionSuite extends munit.FunSuite:
   given ctx: Context = Context()
 
   test("BackReferenceExpansion.groups"):
-    def groups(source: String, flags: String = "", dialect: Dialect = Dialect.JavaScript): Option[Set[Int]] =
+    def groups(source: String, flags: String = "", dialect: Dialect = Dialect.JavaScript()): Option[Set[Int]] =
       BackReferenceExpansion.groups(ReDoS.parse(source, flags, dialect), 100)
 
     assertEquals(groups("^(a|b)\\1$"), Some(Set(1)))
@@ -22,13 +22,13 @@ class BackReferenceExpansionSuite extends munit.FunSuite:
     assertEquals(groups("^([a-z]{2})\\1$"), None)
     assertEquals(groups("^(a+)\\1$"), None)
     assertEquals(groups("^(a(?=b))\\1$"), None)
-    assertEquals(groups("^(?>(a))\\1$", "", Dialect.PCRE), None)
+    assertEquals(groups("^(?>(a))\\1$", "", Dialect.PCRE()), None)
     // python-regex's iteration changing the group is not empty.
     assertEquals(groups("^(?:(a|)\\1)*$", "", Dialect.PythonRegex()), None)
-    assertEquals(groups("^(?:(a|)\\1)+$", "", Dialect.PCRE), Some(Set(1)))
+    assertEquals(groups("^(?:(a|)\\1)+$", "", Dialect.PCRE()), Some(Set(1)))
     assertEquals(groups("^(a|)\\1(?:b|)*$", "", Dialect.PythonRegex()), Some(Set(1)))
 
   test("BackReferenceExpansion.refinements"):
-    val pattern = ReDoS.parse("^([\\q{ab}c])\\1$", "v", Dialect.JavaScript)
+    val pattern = ReDoS.parse("^([\\q{ab}c])\\1$", "v", Dialect.JavaScript())
     val sets = BackReferenceExpansion.refinements(pattern, Set(1))
     assertEquals(sets.toSet, Set(CharSet.single('a'), CharSet.single('b'), CharSet.single('c')))

@@ -19,7 +19,7 @@ class WitnessSeederSuite extends munit.FunSuite:
   def seed(source: String, complexities: Seq[Complexity.Vulnerable[UChar]]): Seq[FString] =
     import Parameters.*
     WitnessSeeder.seed(
-      FuzzProgram.from(ReDoS.parse(source, "", Dialect.JavaScript)),
+      FuzzProgram.from(ReDoS.parse(source, "", Dialect.JavaScript())),
       complexities,
       limit = DefaultIncubationLimit,
       timeout = DefaultIncubationTimeout,
@@ -33,7 +33,7 @@ class WitnessSeederSuite extends munit.FunSuite:
   /** Checks the upper bound of the pattern, which has some. */
   def upperBound(source: String): Seq[Complexity.Vulnerable[UChar]] =
     import Parameters.*
-    val ir = ReDoS.parse(source, "", Dialect.JavaScript)
+    val ir = ReDoS.parse(source, "", Dialect.JavaScript())
     val bound = FuzzChecker.upperBound(
       ir,
       alphabetRepresentative = DefaultAlphabetRepresentative,
@@ -82,7 +82,7 @@ class WitnessSeederSuite extends munit.FunSuite:
   test("WitnessSeeder.suffixedSeed"):
     import Parameters.*
     def suffixedSeed(source: String): Seq[FString] =
-      val fuzz = FuzzProgram.from(ReDoS.parse(source, "", Dialect.JavaScript))
+      val fuzz = FuzzProgram.from(ReDoS.parse(source, "", Dialect.JavaScript()))
       val seeds = upperBound(source).flatMap:
         WitnessSeeder.buildSeeds(_, DefaultIncubationLimit, DefaultMaxGeneStringSize, DefaultMaxDegree)
       WitnessSeeder.suffixedSeed(

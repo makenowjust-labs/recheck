@@ -32,7 +32,7 @@ class DiagnosticsStateSuite extends munit.FunSuite:
 
   /** Returns the state of a checking by the fuzz checker with a refuted attack and an upper bound. */
   def fuzzState(): DiagnosticsState =
-    val state = new DiagnosticsState("a", "i", Dialect.JavaScript)
+    val state = new DiagnosticsState("a", "i", Dialect.JavaScript())
     state.unitMode = Some(UnitMode.UTF16)
     state.checker = Some(Diagnostics.Checker.Fuzz)
     state.upperBound = Some(upperBound)
@@ -45,7 +45,7 @@ class DiagnosticsStateSuite extends munit.FunSuite:
       Diagnostics.Safe(
         "a",
         "i",
-        Dialect.JavaScript,
+        Dialect.JavaScript(),
         UnitMode.UTF16,
         AttackComplexity.Safe(true),
         Seq(refutedAttack),
@@ -60,7 +60,7 @@ class DiagnosticsStateSuite extends munit.FunSuite:
       Diagnostics.Vulnerable(
         "a",
         "i",
-        Dialect.JavaScript,
+        Dialect.JavaScript(),
         UnitMode.UTF16,
         AttackComplexity.Exponential(true),
         attack,
@@ -77,7 +77,7 @@ class DiagnosticsStateSuite extends munit.FunSuite:
       Diagnostics.Unknown(
         "a",
         "i",
-        Dialect.JavaScript,
+        Dialect.JavaScript(),
         Some(UnitMode.UTF16),
         error,
         Seq(refutedAttack),
@@ -97,11 +97,11 @@ class DiagnosticsStateSuite extends munit.FunSuite:
 
     // Before the pattern is parsed and any checker runs, the diagnostics have neither the unit mode nor the checker.
     assertEquals(
-      new DiagnosticsState("a", "i", Dialect.JavaScript).unknown(new InvalidRegExpException("foo")),
+      new DiagnosticsState("a", "i", Dialect.JavaScript()).unknown(new InvalidRegExpException("foo")),
       Diagnostics.Unknown(
         "a",
         "i",
-        Dialect.JavaScript,
+        Dialect.JavaScript(),
         None,
         Diagnostics.ErrorKind.InvalidRegExp("foo"),
         Seq.empty,

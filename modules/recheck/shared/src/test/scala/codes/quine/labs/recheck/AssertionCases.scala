@@ -11,34 +11,34 @@ object AssertionCases:
   /** A case of a search of the source in the input, which matches in the dialects of `matches` among `dialects`. */
   final case class Case(source: String, flags: String, input: String, dialects: Seq[Dialect], matches: Set[Dialect])
 
-  private val all = Seq(JavaScript, Python(), Ruby(), Java(), DotNet, Perl(), PCRE)
-  private val noJS = all.filter(_ != JavaScript)
+  private val all = Seq(JavaScript(), Python(), Ruby(), Java(), DotNet(), Perl(), PCRE())
+  private val noJS = all.filter(_ != JavaScript())
 
   // Checked with Node, Python, Ruby, Java, .NET, Perl and PHP with PCRE2.
   val cases: Seq[Case] = Seq(
     // `^` does not match at the end after a final line terminator in Java, Perl, PCRE and Ruby, and Java's `^` never
     // matches at the end, even in the empty input.
-    Case("^", "m", "", all, Set(JavaScript, Python(), Ruby(), DotNet, Perl(), PCRE)),
-    Case("a\\n^", "m", "a\n", all, Set(JavaScript, Python(), DotNet)),
-    Case("\\n^\\z", "m", "\n", noJS, Set(Python(), DotNet)),
-    Case("^\\z", "m", "", noJS, Set(Python(), Ruby(), DotNet, Perl(), PCRE)),
-    Case("^$", "m", "\r\n", all, Set(JavaScript, Python(), Java(), DotNet)),
+    Case("^", "m", "", all, Set(JavaScript(), Python(), Ruby(), DotNet(), Perl(), PCRE())),
+    Case("a\\n^", "m", "a\n", all, Set(JavaScript(), Python(), DotNet())),
+    Case("\\n^\\z", "m", "\n", noJS, Set(Python(), DotNet())),
+    Case("^\\z", "m", "", noJS, Set(Python(), Ruby(), DotNet(), Perl(), PCRE())),
+    Case("^$", "m", "\r\n", all, Set(JavaScript(), Python(), Java(), DotNet())),
     // Java's `\r\n` is one line terminator, and no line assertion matches between `\r` and `\n`.
-    Case("\\r^\\n", "m", "\r\n", all, Set(JavaScript)),
-    Case("\\r^a", "m", "\ra", all, Set(JavaScript, Java())),
-    Case("\\r$\\n", "m", "\r\n", all, Set(JavaScript, Python(), Ruby(), DotNet, Perl(), PCRE)),
-    Case("a$\\r", "m", "a\r", all, Set(JavaScript, Java())),
-    Case("a\\r$", "", "a\r\n", all, Set(Python(), Ruby(), DotNet, Perl(), PCRE)),
+    Case("\\r^\\n", "m", "\r\n", all, Set(JavaScript())),
+    Case("\\r^a", "m", "\ra", all, Set(JavaScript(), Java())),
+    Case("\\r$\\n", "m", "\r\n", all, Set(JavaScript(), Python(), Ruby(), DotNet(), Perl(), PCRE())),
+    Case("a$\\r", "m", "a\r", all, Set(JavaScript(), Java())),
+    Case("a\\r$", "", "a\r\n", all, Set(Python(), Ruby(), DotNet(), Perl(), PCRE())),
     Case("a$", "", "a\r\n", all, Set(Java())),
-    Case("a\\r\\Z", "", "a\r\n", noJS, Set(Ruby(), DotNet, Perl(), PCRE)),
+    Case("a\\r\\Z", "", "a\r\n", noJS, Set(Ruby(), DotNet(), Perl(), PCRE())),
     // Line assertions and text assertions together.
     Case("\\A^a", "m", "a", noJS, noJS.toSet),
-    Case("a$\\Z", "m", "a\n", noJS, Set(Ruby(), Java(), DotNet, Perl(), PCRE)),
+    Case("a$\\Z", "m", "a\n", noJS, Set(Ruby(), Java(), DotNet(), Perl(), PCRE())),
     // PCRE's `(*ANYCRLF)` has `\r`, `\n` and `\r\n`, where `^` and `$` see `\r` and `\n` alone.
-    Case("(*ANYCRLF)\\r^\\n", "m", "\r\n", Seq(PCRE), Set(PCRE)),
-    Case("(*ANYCRLF)\\r\\n^", "m", "\r\n", Seq(PCRE), Set.empty),
-    Case("(*ANYCRLF)a$", "", "a\r\n", Seq(PCRE), Set(PCRE)),
-    Case("(*CR)a$", "", "a\r", Seq(PCRE), Set(PCRE)),
+    Case("(*ANYCRLF)\\r^\\n", "m", "\r\n", Seq(PCRE()), Set(PCRE())),
+    Case("(*ANYCRLF)\\r\\n^", "m", "\r\n", Seq(PCRE()), Set.empty),
+    Case("(*ANYCRLF)a$", "", "a\r\n", Seq(PCRE()), Set(PCRE())),
+    Case("(*CR)a$", "", "a\r", Seq(PCRE()), Set(PCRE())),
     // Java's `d` (UNIX_LINES) has `\n` only.
     Case("(?d)a$", "", "a\r\n", Seq(Java()), Set.empty),
     Case("(?md)\\r^\\n", "", "\r\n", Seq(Java()), Set.empty),
@@ -49,40 +49,40 @@ object AssertionCases:
     Case("a$\\n", "", "a\n\n", noJS, Set(Ruby())),
     Case("a$\\nb", "", "a\nb", noJS, Set(Ruby())),
     Case("(?:a$|b)\\n", "", "a\n", noJS, noJS.toSet),
-    Case("a\\Z\\n", "", "a\n", noJS.filter(_ != Python()), Set(Ruby(), Java(), DotNet, Perl(), PCRE)),
+    Case("a\\Z\\n", "", "a\n", noJS.filter(_ != Python()), Set(Ruby(), Java(), DotNet(), Perl(), PCRE())),
     Case("a$\\r\\n", "", "a\r\n", noJS, Set(Java())),
-    Case("a\\r$\\n", "", "a\r\n", noJS, Set(Python(), Ruby(), DotNet, Perl(), PCRE)),
+    Case("a\\r$\\n", "", "a\r\n", noJS, Set(Python(), Ruby(), DotNet(), Perl(), PCRE())),
     Case("a$\\r", "", "a\r\n", noJS, Set(Java())),
     // PCRE's `(*CRLF)` has only `\r\n`.
-    Case("(*CRLF)(?m)^a", "", "\r\na", Seq(PCRE), Set(PCRE)),
-    Case("(*CRLF)(?m)^a", "", "\na", Seq(PCRE), Set.empty),
-    Case("(*CRLF)(?m)^a", "", "\ra", Seq(PCRE), Set.empty),
-    Case("(*CRLF)(?m)\\r^\\na", "", "\r\na", Seq(PCRE), Set.empty),
-    Case("(*CRLF)(?m)a$", "", "a\r\nb", Seq(PCRE), Set(PCRE)),
-    Case("(*CRLF)(?m)a$", "", "a\rb", Seq(PCRE), Set.empty),
-    Case("(*CRLF)a$\\r\\n", "", "a\r\n", Seq(PCRE), Set(PCRE)),
-    Case("(*CRLF)a$\\n", "", "a\n", Seq(PCRE), Set.empty),
-    Case("(*CRLF)a\\r$\\n", "", "a\r\n", Seq(PCRE), Set.empty),
-    Case("(*ANYCRLF)a$\\r\\n", "", "a\r\n", Seq(PCRE), Set(PCRE)),
-    Case("(*ANYCRLF)a\\r$\\n", "", "a\r\n", Seq(PCRE), Set(PCRE)),
+    Case("(*CRLF)(?m)^a", "", "\r\na", Seq(PCRE()), Set(PCRE())),
+    Case("(*CRLF)(?m)^a", "", "\na", Seq(PCRE()), Set.empty),
+    Case("(*CRLF)(?m)^a", "", "\ra", Seq(PCRE()), Set.empty),
+    Case("(*CRLF)(?m)\\r^\\na", "", "\r\na", Seq(PCRE()), Set.empty),
+    Case("(*CRLF)(?m)a$", "", "a\r\nb", Seq(PCRE()), Set(PCRE())),
+    Case("(*CRLF)(?m)a$", "", "a\rb", Seq(PCRE()), Set.empty),
+    Case("(*CRLF)a$\\r\\n", "", "a\r\n", Seq(PCRE()), Set(PCRE())),
+    Case("(*CRLF)a$\\n", "", "a\n", Seq(PCRE()), Set.empty),
+    Case("(*CRLF)a\\r$\\n", "", "a\r\n", Seq(PCRE()), Set.empty),
+    Case("(*ANYCRLF)a$\\r\\n", "", "a\r\n", Seq(PCRE()), Set(PCRE())),
+    Case("(*ANYCRLF)a\\r$\\n", "", "a\r\n", Seq(PCRE()), Set(PCRE())),
     // Java's line assertions with and without `d` in a pattern.
     Case("(?m)a(?d:$)\\r", "", "a\r", Seq(Java()), Set.empty),
     Case("(?m)a$\\r(?d:^)b", "", "a\rb", Seq(Java()), Set.empty),
     Case("(?m)a$\\n(?d:^)b", "", "a\nb", Seq(Java()), Set(Java())),
     Case("a(?d:$)\\r\\n", "", "a\r\n", Seq(Java()), Set.empty),
     // PCRE's `.` does not match a newline character, and with `(*CRLF)`, only `\r` before `\n`.
-    Case("(*CRLF)^.$", "", "\r", Seq(PCRE), Set(PCRE)),
-    Case("(*CRLF)^.$", "", "\n", Seq(PCRE), Set(PCRE)),
-    Case("(*CRLF)^.", "", "\r\n", Seq(PCRE), Set.empty),
-    Case("(*CRLF)^(?s:.).", "", "\r\n", Seq(PCRE), Set(PCRE)),
-    Case("(*CRLF)^.(?s:.)$", "", "\n\r", Seq(PCRE), Set(PCRE)),
-    Case("(*ANYCRLF)^.", "", "\r", Seq(PCRE), Set.empty),
-    Case("(*ANYCRLF)^.", "", "\n", Seq(PCRE), Set.empty),
-    Case("(*ANY)^.", "", "\u000b", Seq(PCRE), Set.empty),
-    Case("(*CR)^.", "", "\r", Seq(PCRE), Set.empty),
-    Case("(*CR)^.", "", "\n", Seq(PCRE), Set(PCRE)),
-    Case("(*NUL)^.", "", "\u0000", Seq(PCRE), Set.empty),
-    Case("(*NUL)^.", "", "\n", Seq(PCRE), Set(PCRE)),
+    Case("(*CRLF)^.$", "", "\r", Seq(PCRE()), Set(PCRE())),
+    Case("(*CRLF)^.$", "", "\n", Seq(PCRE()), Set(PCRE())),
+    Case("(*CRLF)^.", "", "\r\n", Seq(PCRE()), Set.empty),
+    Case("(*CRLF)^(?s:.).", "", "\r\n", Seq(PCRE()), Set(PCRE())),
+    Case("(*CRLF)^.(?s:.)$", "", "\n\r", Seq(PCRE()), Set(PCRE())),
+    Case("(*ANYCRLF)^.", "", "\r", Seq(PCRE()), Set.empty),
+    Case("(*ANYCRLF)^.", "", "\n", Seq(PCRE()), Set.empty),
+    Case("(*ANY)^.", "", "\u000b", Seq(PCRE()), Set.empty),
+    Case("(*CR)^.", "", "\r", Seq(PCRE()), Set.empty),
+    Case("(*CR)^.", "", "\n", Seq(PCRE()), Set(PCRE())),
+    Case("(*NUL)^.", "", "\u0000", Seq(PCRE()), Set.empty),
+    Case("(*NUL)^.", "", "\n", Seq(PCRE()), Set(PCRE())),
     // Java's `\b` without `U` takes a non-spacing mark as a word character after a letter or a digit of the BMP, with
     // non-spacing marks of the BMP between them (`Pattern.hasBaseCharacter`).
     Case("a\\b\u0301", "", "a\u0301", Seq(Java()), Set.empty),

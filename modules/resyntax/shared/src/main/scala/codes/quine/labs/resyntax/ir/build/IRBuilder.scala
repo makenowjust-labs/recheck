@@ -76,9 +76,16 @@ object IRBuilder:
         charWidth(table, chars, featureSet.lookBehindRule, mode, perlUTF8Pattern),
         node => table.charFlagsOf(node).flatMap(chars.rubyClassWidths(node, _))
       )
-    val backReferences = new SemanticAnalyzer(table, resolver, lookBehindAnalyzer, featureSet).analyze(node)
+    val semanticAnalyzer = new SemanticAnalyzer(table, resolver, lookBehindAnalyzer, featureSet)
+    val backReferences = semanticAnalyzer.analyze(node)
     val builder = new IRBuilder(context, table, backReferences, chars, lookBehindAnalyzer, hasCall(node))
-    val root = unsupportedGlobalFlag(node, globalFlagSet, featureSet).getOrElse(builder.build(node))
+    val root = unsupportedGlobalFlag(node, globalFlagSet, featureSet).getOrElse:
+      val ir = builder.build(node)
+      if featureSet.startsBeforeSticky then unsupportedSticky(node, ir).getOrElse(ir)
+      // The engines may repeat the same match forever, since `\K` makes it not empty without advancing.
+      else if featureSet.repeatsMatchByCutInLookAround then
+        semanticAnalyzer.cutInLookAround.fold(ir)(cut => IRNode(IRNodeData.Unsupported(cut.data), cut.loc))
+      else ir
     IRPattern(
       // A full match is the match of `\A(?:P)\z`, whose `\A` is `anchored`.
       if featureSet.endAnchored then
@@ -91,7 +98,8 @@ object IRBuilder:
         keptOnBacktracking = featureSet.keepsCapturesOnBacktracking,
         heldAfterAtomicMatch = featureSet.holdsCapturesAfterAtomicMatch,
         restoredByNegativeCondition = featureSet.restoresCapturesByNegativeCondition,
-        unsetWhileOpen = featureSet.unsetsCapturesWhileOpen
+        unsetWhileOpen = featureSet.unsetsCapturesWhileOpen,
+        startsFromAttempt = featureSet.startsMatchFromAttempt
       ),
       IREmptyIterationSemantics(
         featureSet.unboundedEmptyIteration,
@@ -102,7 +110,8 @@ object IRBuilder:
       featureSet.anchored,
       featureSet.longestMatch,
       mode,
-      featureSet.notEmpty
+      featureSet.notEmpty,
+      featureSet.matchLoop
     )
 
   /** Checks whether Perl takes the full case folding of the character under the flags (e.g. `ß` as `ss`). */
@@ -264,6 +273,34 @@ object IRBuilder:
       find(node) match
         case Some(flag) => IRNode(IRNodeData.Unsupported(flag.data), flag.loc)
         case None       => IRNode(IRNodeData.UnsupportedFlag("r"))
+
+  /** Returns an unsupported node for the first `\G` that may come after a read character, whose IR is `ir`.
+    *
+    * Perl starts the next search before the end of the last match for such a `\G`, by the length before it that the
+    * optimizer computes, or from the start of the input if the length varies.
+    */
+  private def unsupportedSticky(node: SyntaxNode, ir: IRNode): Option[IRNode] =
+    val locs = mutable.Buffer.empty[SourceLocation]
+
+    // Returns whether a character may have been read after the node.
+    def loop(node: IRNode, hasRead: Boolean): Boolean = node.data match
+      case IRNodeData.Assert(IRAssertKind.SearchBegin) =>
+        if hasRead then locs.addOne(node.loc)
+        hasRead
+      case IRNodeData.Sequence(ns) => ns.foldLeft(hasRead)((r, n) => loop(n, r))
+      case IRNodeData.Chars(_) | IRNodeData.Strings(_) | IRNodeData.BackReference(_, _, _) => true
+      case data                                                                            =>
+        val reads = node.children.map(loop(_, hasRead))
+        data match
+          case IRNodeData.LookAhead(_, _) | IRNodeData.LookBehind(_, _, _) => hasRead
+          case _                                                           => hasRead || reads.contains(true)
+
+    def find(node: SyntaxNode): Option[SyntaxNode] = node.data match
+      case NodeData.Backslash(BackslashKind.Assert(AssertKind.Sticky)) if locs.contains(node.loc) => Some(node)
+      case _ => node.patternChildren.iterator.flatMap(find).nextOption()
+
+    loop(ir, false)
+    find(node).map(sticky => IRNode(IRNodeData.Unsupported(sticky.data), sticky.loc))
 
   /** Validates Python's flags with the global inline flags, which `re` validates together. */
   private def validatePythonGlobalFlags(node: SyntaxNode, flagSet: FlagSet): Unit =
@@ -759,8 +796,9 @@ private[build] class IRBuilder(
         val rest = IRNodeData.Repeat(IRNode(terminators), IRQuantifier.Unbounded(0, BacktrackStrategy.Greedy))
         IRNodeData.LookAhead(false, IRNodeData.Sequence(rest, IRNodeData.Assert(IRAssertKind.TextEnd)))
       else IRNodeData.Assert(IRAssertKind.ChompTextEnd(context.lineTerminators))
-    // `\G` is the start of the search, and the checkers search from the start of the input.
-    case AssertKind.Sticky                                              => IRNodeData.Assert(IRAssertKind.TextBegin)
+    // `\G` is the start of the search, and the checkers start the first search from the start of the input.
+    case AssertKind.Sticky =>
+      IRNodeData.Assert(if featureSet.matchLoop.isDefined then IRAssertKind.SearchBegin else IRAssertKind.TextBegin)
     case AssertKind.Cut                                                 => IRNodeData.ResetMatchStart
     case AssertKind.Boundary(Some(_)) | AssertKind.NonBoundary(Some(_)) =>
       IRNodeData.Unsupported(node.data)

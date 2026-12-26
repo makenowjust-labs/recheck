@@ -54,7 +54,7 @@ class RuntimeAttackProgramSuite extends munit.FunSuite:
     program.script.linesIterator.find(_.startsWith(prefix)).getOrElse(fail(s"no line: $prefix\n${program.script}"))
 
   test("RuntimeAttackProgram.generate: JavaScript"):
-    val program = generate("foo", "i", Dialect.JavaScript)
+    val program = generate("foo", "i", Dialect.JavaScript())
     assertEquals(program.executor, NodeExecutor)
     assertEquals(
       program.script,
@@ -74,6 +74,11 @@ class RuntimeAttackProgramSuite extends munit.FunSuite:
          |writeSync(1, 'recheck:time ' + Math.floor(performance.now() - start) + '\n');
          |""".stripMargin
     )
+    // `matchAll` needs the `g` flag, which the program adds.
+    for (flags, expected) <- Seq("i" -> "ig", "gi" -> "gi") do
+      val loop = generate("a", flags, Dialect.JavaScript(Dialect.JavaScript.Usage.MatchLoop))
+      assertEquals(line(loop, "const re"), s"const re = new RegExp('a', '$expected');")
+      assertEquals(line(loop, "  for"), "  for (const _ of input.matchAll(re));")
 
   test("RuntimeAttackProgram.generate: Python"):
     val program = generate("f'o\\.", "im", Dialect.Python())
@@ -107,6 +112,19 @@ class RuntimeAttackProgramSuite extends munit.FunSuite:
 
     assertEquals(call(Dialect.Python.Usage.PrefixMatch), "    regex.match(string)")
     assertEquals(call(Dialect.Python.Usage.FullMatch), "    regex.fullmatch(string)")
+    val loop = generate("a", "", Dialect.Python(usage = Dialect.Python.Usage.MatchLoop))
+    assertEquals(line(loop, "    for"), "    for _ in regex.finditer(string): pass")
+    val prefixLoop = generate("a", "", Dialect.Python(usage = Dialect.Python.Usage.PrefixMatchLoop))
+    assert(
+      clue(prefixLoop.script).contains(
+        """|try:
+           |    pos, match = 0, regex.match(string)
+           |    while match and match.end() > pos:
+           |        pos = match.end()
+           |        match = regex.match(string, pos)
+           |except""".stripMargin
+      )
+    )
 
   test("RuntimeAttackProgram.generate: python-regex"):
     val program = generate("f'o\\.", "iV1x", Dialect.PythonRegex())
@@ -143,11 +161,13 @@ class RuntimeAttackProgramSuite extends munit.FunSuite:
     val bytes = generate("éa", "", Dialect.PythonRegex(Dialect.Python.Type.Bytes), nonASCII)
     assertEquals(line(bytes, "pattern"), "pattern = regex.compile(b'\\xe9a', 0)")
     assertEquals(line(bytes, "string"), "string = b'\\xe9' * 3 + b'\\x00'")
-    def call(usage: Dialect.Python.Usage): String =
-      line(generate("a", "", Dialect.PythonRegex(usage = usage)), "    pattern.")
+    def call(usage: Dialect.Python.Usage, prefix: String = "    pattern."): String =
+      line(generate("a", "", Dialect.PythonRegex(usage = usage)), prefix)
 
     assertEquals(call(Dialect.Python.Usage.PrefixMatch), "    pattern.match(string)")
     assertEquals(call(Dialect.Python.Usage.FullMatch), "    pattern.fullmatch(string)")
+    assertEquals(call(Dialect.Python.Usage.MatchLoop, "    for"), "    for _ in pattern.finditer(string): pass")
+    assertEquals(call(Dialect.Python.Usage.PrefixMatchLoop, "    pos"), "    pos, match = 0, pattern.match(string)")
     // `p` is the flag of the compiled pattern, which the function of the usage takes.
     val posixFull = generate("a", "p", Dialect.PythonRegex(usage = Dialect.Python.Usage.FullMatch))
     assertEquals(line(posixFull, "pattern"), "pattern = regex.compile('a', regex.P)")
@@ -190,6 +210,13 @@ class RuntimeAttackProgramSuite extends munit.FunSuite:
     // A prefix match is `String#start_with?`.
     val prefix = generate("a", "", Dialect.Ruby(usage = Dialect.Ruby.Usage.PrefixMatch))
     assertEquals(line(prefix, "  string."), "  string.start_with?(regex)")
+    val loop = generate("a", "", Dialect.Ruby(usage = Dialect.Ruby.Usage.MatchLoop))
+    assertEquals(line(loop, "  string."), "  string.scan(regex) {}")
+    // `StringScanner` matches at its position.
+    val prefixLoop = generate("a", "", Dialect.Ruby(usage = Dialect.Ruby.Usage.PrefixMatchLoop))
+    assert(clue(prefixLoop.script).startsWith("require \"strscan\"\n$stdout.sync = true\n"))
+    assertEquals(line(prefixLoop, "  scanner"), "  scanner = StringScanner.new(string, fixed_anchor: true)")
+    assertEquals(line(prefixLoop, "  nil"), "  nil while scanner.skip(regex).to_i > 0")
 
   test("RuntimeAttackProgram.generate: Java"):
     val program = generate("f\"oo\\d\r", "iU", Dialect.Java())
@@ -211,17 +238,27 @@ class RuntimeAttackProgramSuite extends munit.FunSuite:
     assertEquals(full.executor, program.executor)
     assertEquals(full.script, "full-match\n-\n0066006f006f\n1:0078\n2:0079\n1:007a\n")
     assert(programFile(full).content.contains("        case \"full-match\" -> matcher.matches();\n"))
+    for usage <- Seq(Dialect.Java.Usage.MatchLoop, Dialect.Java.Usage.PrefixMatchLoop) do
+      val loop = javaProgram(usage)
+      assertEquals(loop.executor, program.executor)
+      assertEquals(loop.script, s"${usage.name}\n-\n0066006f006f\n1:0078\n2:0079\n1:007a\n")
+      assert(programFile(loop).content.contains(s"        case \"${usage.name}\" -> {\n"))
 
   test("RuntimeAttackProgram.generate: .NET"):
-    val program = generate("foo", "in", Dialect.DotNet)
+    val program = generate("foo", "in", Dialect.DotNet())
     assertEquals(program.executor, DotNetExecutor(programFile(program)))
     assertEquals(programFile(program).name, "RecheckRuntimeAttack.cs")
-    assertEquals(program.script, "in\n0066006f006f\n1:0078\n2:0079\n1:007a\n")
+    assertEquals(program.script, "match\nin\n0066006f006f\n1:0078\n2:0079\n1:007a\n")
     assert(programFile(program).content.contains("\nCultureInfo.CurrentCulture = CultureInfo.InvariantCulture;\n"))
-    assertEquals(generate("", "ilmnsx", Dialect.DotNet).script.linesIterator.next(), "ilmnsx")
+    assertEquals(generate("", "ilmnsx", Dialect.DotNet()).script.linesIterator.drop(1).next(), "ilmnsx")
     assert(programFile(program).content.contains("'l' => RegexOptions.AnyNewLine,"))
-    assertEquals(generate("", "eim", Dialect.DotNet).script.linesIterator.next(), "eim")
+    assertEquals(generate("", "eim", Dialect.DotNet()).script.linesIterator.drop(1).next(), "eim")
     assert(programFile(program).content.contains("'e' => RegexOptions.ECMAScript,"))
+    // The usages share the program, whose data tells the usage.
+    val loop = generate("foo", "", Dialect.DotNet(Dialect.DotNet.Usage.MatchLoop))
+    assertEquals(loop.executor, program.executor)
+    assertEquals(loop.script, "match-loop\n-\n0066006f006f\n1:0078\n2:0079\n1:007a\n")
+    assert(programFile(loop).content.contains("while (match.Success) match = match.NextMatch();\n"))
 
   test("RuntimeAttackProgram.generate: ICU"):
     val program = generate("f\"oo\\d\r", "dimswx", Dialect.ICU())
@@ -239,6 +276,18 @@ class RuntimeAttackProgramSuite extends munit.FunSuite:
            |    uregex_lookingAt(regex, 0, &status);
            |  } else if (usage == "full-match") {
            |    uregex_matches(regex, 0, &status);
+           |  } else if (usage == "match-loop") {
+           |    while (uregex_findNext(regex, &status)) {
+           |    }
+           |  } else if (usage == "prefix-match-loop") {
+           |    int32_t length = static_cast<int32_t>(input.size()), pos = 0, end = 0;
+           |    uregex_useAnchoringBounds(regex, false, &status);
+           |    uregex_useTransparentBounds(regex, true, &status);
+           |    do {
+           |      pos = end;
+           |      uregex_setRegion(regex, pos, length, &status);
+           |      if (uregex_lookingAt(regex, -1, &status)) end = uregex_end(regex, 0, &status);
+           |    } while (U_SUCCESS(status) && end > pos);
            |  } else {
            |    uregex_find(regex, 0, &status);
            |  }
@@ -282,13 +331,21 @@ class RuntimeAttackProgramSuite extends munit.FunSuite:
     assert(u32Content.contains("boost::u32regex_search(input.cbegin(), input.cend(), match, regex, flags);"))
     // A prefix match is a search starting with `match_continuous`, and a full match is `regex_match`, which add the
     // match flags (e.g. `match_posix` of `p`).
-    val initialFlags = "flags = usage == \"prefix-match\" ? boost::match_continuous : boost::match_default;\n"
+    val initialFlags = "flags = isPrefix ? boost::match_continuous : boost::match_default;\n"
     assert(content.contains(initialFlags))
     assert(u32Content.contains(initialFlags))
     assert(
       content.contains(
         """|    if (usage == "full-match") {
            |      boost::regex_match(subject, match, regex, flags);
+           |    } else if (usage == "match-loop") {
+           |      boost::regex_iterator<decltype(subject.cbegin())> it(subject.cbegin(), subject.cend(), regex, flags), end;
+           |      while (it != end) ++it;
+           |    } else if (usage == "prefix-match-loop") {
+           |      auto begin = subject.cbegin(), pos = begin;
+           |      while (boost::regex_search(pos, subject.cend(), match, regex, flags, begin) && match[0].second > pos) {
+           |        pos = match[0].second;
+           |      }
            |    } else {
            |      boost::regex_search(subject, match, regex, flags);
            |    }
@@ -316,7 +373,7 @@ class RuntimeAttackProgramSuite extends munit.FunSuite:
     val astral = AttackPattern(Seq((UString.empty, UnitMode.CodePoint.decode("😀"), 0)), UString.empty, 2)
     assertEquals(generate("😀", "", Dialect.Java(), astral).script, "match\n-\nd83dde00\n2:d83dde00\n")
     val utf16 = AttackPattern(Seq((UString.empty, UString(0xd83d, 0xde00), 0)), UString.empty, 2)
-    assertEquals(generate("😀", "", Dialect.DotNet, utf16).script, "-\nd83dde00\n2:d83dde00\n")
+    assertEquals(generate("😀", "", Dialect.DotNet(), utf16).script, "match\n-\nd83dde00\n2:d83dde00\n")
     assertEquals(generate("", "", Dialect.Java(), AttackPattern(Seq.empty, UString.empty, 0)).script, "match\n-\n-\n")
     // A negative repeat count is zero.
     val negative = AttackPattern(Seq((UString.empty, UnitMode.CodePoint.decode("a"), -3)), UString.empty, 2)
@@ -346,8 +403,10 @@ class RuntimeAttackProgramSuite extends munit.FunSuite:
       line(generate("a", "", Dialect.Perl(), nonASCII), "my $input"),
       "my $input = \"\\xE9\" x 3 . \"\\x00\";"
     )
-    // Modifiers that `qr` does not take are dropped.
-    assertEquals(line(generate("a", "gi", Dialect.Perl()), "my $regex"), "my $regex = qr/a/i;")
+    // Modifiers that `qr` does not take are dropped, and `g` repeats the search.
+    val loop = generate("a", "gi", Dialect.Perl())
+    assertEquals(line(loop, "my $regex"), "my $regex = qr/a/i;")
+    assertEquals(line(loop, "1 while"), "1 while $input =~ /$regex/g;")
 
   test("RuntimeAttackProgram.generate: Perl unsafe patterns"):
     def generate(source: String): Either[String, RuntimeAttackProgram] =
@@ -410,7 +469,7 @@ class RuntimeAttackProgramSuite extends munit.FunSuite:
     assert(!isGenerated("(*{ 1 })"))
 
   test("RuntimeAttackProgram.generate: PCRE"):
-    val program = generate("/#é$", "iu", Dialect.PCRE)
+    val program = generate("/#é$", "iu", Dialect.PCRE())
     assertEquals(program.executor, PHPExecutor)
     assertEquals(
       program.script,
@@ -442,29 +501,31 @@ class RuntimeAttackProgramSuite extends munit.FunSuite:
          |""".stripMargin
     )
     assertEquals(
-      line(generate("é", "u", Dialect.PCRE, nonASCII), "$input"),
+      line(generate("é", "u", Dialect.PCRE(), nonASCII), "$input"),
       "$input = str_repeat(\"é\", 3) . \"\\x00\";"
     )
     // Without `u`, the input is bytes.
     assertEquals(
-      line(generate("é", "", Dialect.PCRE, nonASCII), "$input"),
+      line(generate("é", "", Dialect.PCRE(), nonASCII), "$input"),
       "$input = str_repeat(\"\\xE9\", 3) . \"\\x00\";"
     )
     // The modifiers pass through.
-    assertEquals(line(generate("a", "ADJSUXimnrsux", Dialect.PCRE), "$regex"), "$regex = '/a/ADJSUXimnrsux';")
+    assertEquals(line(generate("a", "ADJSUXimnrsux", Dialect.PCRE()), "$regex"), "$regex = '/a/ADJSUXimnrsux';")
+    val loop = generate("a", "", Dialect.PCRE(Dialect.PCRE.Usage.MatchLoop))
+    assertEquals(line(loop, "$result"), "$result = preg_match_all($regex, $input);")
     // It falls back to a control character for the delimiter.
-    assertEquals(line(generate("/#~!%@;,|=:", "", Dialect.PCRE), "$regex"), "$regex = \"\\x01/#~!%@;,|=:\\x01\";")
+    assertEquals(line(generate("/#~!%@;,|=:", "", Dialect.PCRE()), "$regex"), "$regex = \"\\x01/#~!%@;,|=:\\x01\";")
 
   test("RuntimeAttackProgram.generate: the commands of the runtimes"):
     val dialects = Seq(
-      Dialect.JavaScript,
+      Dialect.JavaScript(),
       Dialect.Python(Dialect.Python.Type.Bytes),
       Dialect.PythonRegex(),
       Dialect.Ruby(),
       Dialect.Java(),
-      Dialect.DotNet,
+      Dialect.DotNet(),
       Dialect.Perl(utf8 = false, source = PerlSource.String),
-      Dialect.PCRE,
+      Dialect.PCRE(),
       Dialect.ICU(),
       Dialect.BoostRegex()
     )
@@ -476,4 +537,4 @@ class RuntimeAttackProgramSuite extends munit.FunSuite:
   test("RuntimeAttackProgram.generate: empty attack string"):
     val empty = AttackPattern(Seq.empty, UString.empty, 0)
     assertEquals(line(generate("a", "", Dialect.Python(), empty), "string"), "string = ''")
-    assertEquals(line(generate("a", "", Dialect.PCRE, empty), "$input"), "$input = '';")
+    assertEquals(line(generate("a", "", Dialect.PCRE(), empty), "$input"), "$input = '';")

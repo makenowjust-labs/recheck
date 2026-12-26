@@ -5,7 +5,7 @@ import codes.quine.labs.resyntax.parser.Parser
 
 class SyntaxNodeSuite extends munit.FunSuite:
 
-  def parse(source: String): SyntaxNode = Parser.parse(source, FlagSet(), Dialect.JavaScript).root
+  def parse(source: String): SyntaxNode = Parser.parse(source, FlagSet(), Dialect.JavaScript()).root
 
   test("SyntaxNode#ancestors"):
     val root = parse("a(b*)")

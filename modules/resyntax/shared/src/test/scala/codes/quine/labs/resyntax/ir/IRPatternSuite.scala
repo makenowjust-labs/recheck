@@ -18,16 +18,16 @@ import codes.quine.labs.resyntax.parser.Parser
 
 class IRPatternSuite extends munit.FunSuite:
 
-  def parse(source: String, flags: String = "", dialect: Dialect = Dialect.JavaScript): IRPattern =
+  def parse(source: String, flags: String = "", dialect: Dialect = Dialect.JavaScript()): IRPattern =
     val flagSet = FlagSet.parse(flags, dialect)
     IRBuilder.build(Parser.parse(source, flagSet, dialect), flagSet, dialect)
 
   /** Checks a property of patterns, given as pairs of a source and the expected value. */
-  def check[A](name: String, flags: String = "", dialect: Dialect = Dialect.JavaScript)(f: IRPattern => A)(
+  def check[A](name: String, flags: String = "", dialect: Dialect = Dialect.JavaScript())(f: IRPattern => A)(
       cases: (String, A)*
   )(using loc: munit.Location): Unit =
     test(s"$name${if flags.isEmpty then "" else s" /$flags"}${
-        if dialect == Dialect.JavaScript then "" else s" in $dialect"
+        if dialect == Dialect.JavaScript() then "" else s" in $dialect"
       }"):
       for (source, expected) <- cases do assertEquals(f(parse(source, flags, dialect)), expected, source)
 
@@ -230,7 +230,7 @@ class IRPatternSuite extends munit.FunSuite:
     "." -> 1
   )
 
-  check("IRPattern#size", dialect = Dialect.PCRE)(_.size)(
+  check("IRPattern#size", dialect = Dialect.PCRE())(_.size)(
     "(*napla:.)" -> 2,
     "(?<*.)" -> 2
   )
@@ -282,7 +282,7 @@ class IRPatternSuite extends munit.FunSuite:
     "(?=a{6})(b{6})|c{6}" -> Seq(Unbounded(1, Greedy), Unbounded(1, Greedy), Unbounded(1, Greedy))
   )
 
-  check("IRPattern#approximateRepeats", dialect = Dialect.PCRE)(approximated)(
+  check("IRPattern#approximateRepeats", dialect = Dialect.PCRE())(approximated)(
     "(?>a{6})(?*b{6})(?<*c{4})d{3}" -> Seq(Unbounded(1, Greedy), Unbounded(1, Greedy), Exact(4), Unbounded(1, Greedy)),
     "(?(?=a{6})b{6}|c)(?(?<=d{4})e{3})(f)(?(1)g{6})" ->
       Seq(Unbounded(1, Greedy), Unbounded(1, Greedy), Exact(4), Unbounded(1, Greedy), Unbounded(1, Greedy))
@@ -379,7 +379,7 @@ class IRPatternSuite extends munit.FunSuite:
   check("IRPattern#needsSigmaStarAtBegin", "m")(_.needsSigmaStarAtBegin)("." -> true, "^" -> true)
   check("IRPattern#needsSigmaStarAtBegin")(_.needsSigmaStarAtBegin)("." -> true, "^" -> false)
   check("IRPattern#needsSigmaStarAtBegin", "y")(_.needsSigmaStarAtBegin)("." -> false)
-  check("IRPattern#needsSigmaStarAtBegin", "A", Dialect.PCRE)(_.needsSigmaStarAtBegin)("." -> false)
+  check("IRPattern#needsSigmaStarAtBegin", "A", Dialect.PCRE())(_.needsSigmaStarAtBegin)("." -> false)
   check("IRPattern#needsSigmaStarAtBegin", dialect = Dialect.Ruby())(_.needsSigmaStarAtBegin)(
     "^" -> true,
     "\\A" -> false
@@ -394,13 +394,45 @@ class IRPatternSuite extends munit.FunSuite:
     "a" -> true
   )
 
+  // The searches after the first one of a loop start in the middle of the input, and only the last one reaches the end.
+  locally:
+    val matchLoop = Dialect.Java(Dialect.Java.Usage.MatchLoop)
+    val prefixMatchLoop = Dialect.Java(Dialect.Java.Usage.PrefixMatchLoop)
+    check("IRPattern#needsInputTerminatorDistinction", dialect = matchLoop)(_.needsInputTerminatorDistinction)(
+      "." -> false,
+      "^.$" -> true,
+      "^." -> true,
+      ".$" -> true
+    )
+    check("IRPattern#needsSigmaStarAtBegin", dialect = matchLoop)(_.needsSigmaStarAtBegin)(
+      "." -> true,
+      "\\A." -> false,
+      "\\G." -> false,
+      "\\A.|\\G." -> false
+    )
+    check("IRPattern#needsSigmaStarAtBegin", dialect = prefixMatchLoop)(_.needsSigmaStarAtBegin)("." -> false)
+    for dialect <- Seq(matchLoop, prefixMatchLoop) do
+      check("IRPattern#startsAfterInputBegin", dialect = dialect)(_.startsAfterInputBegin)(
+        "." -> true,
+        "\\A." -> false,
+        "\\G." -> true
+      )
+      check("IRPattern#needsSigmaStarAtEnd", dialect = dialect)(_.needsSigmaStarAtEnd)("." -> true, ".\\z" -> true)
+      check("IRPattern#chompTextEndsInMiddle", dialect = dialect)(_.chompTextEndsInMiddle.size)(".\\Z" -> 1)
+    check("IRPattern#startsAfterInputBegin", dialect = Dialect.Java())(_.startsAfterInputBegin)(
+      "." -> true,
+      "\\A." -> false,
+      "\\G." -> false
+    )
+    check("IRPattern#chompTextEndsInMiddle", dialect = Dialect.Java())(_.chompTextEndsInMiddle.size)(".\\Z" -> 0)
+
   test("IRPattern#universe"):
     assertEquals(parse("a").universe, UnitMode.UTF16.universe)
     assertEquals(parse("a", "u").universe, UnitMode.CodePoint.universe)
     assertEquals(parse("a", "", Dialect.Python()).universe, UnitMode.CodePoint.universe)
     assertEquals(parse("a", "", Dialect.Ruby()).universe, UnitMode.CodePoint.universe.diff(UTF16Encoding.Surrogates))
-    assertEquals(parse("a", "u", Dialect.PCRE).universe, UnitMode.CodePoint.universe.diff(UTF16Encoding.Surrogates))
-    assertEquals(parse("a", "", Dialect.PCRE).universe, UnitMode.Byte.universe)
+    assertEquals(parse("a", "u", Dialect.PCRE()).universe, UnitMode.CodePoint.universe.diff(UTF16Encoding.Surrogates))
+    assertEquals(parse("a", "", Dialect.PCRE()).universe, UnitMode.Byte.universe)
 
   test("IRPattern#assertionLineTerminators"):
     assertEquals(parse("^a$|\\b", "m").assertionLineTerminators, Seq(LineTerminatorSet.JavaScript))
@@ -466,13 +498,13 @@ class IRPatternSuite extends munit.FunSuite:
   )
 
   // A look-around of a condition reads as one outside a condition does, and the branches read as the outside does.
-  check("IRPattern#readStartLocations", "", Dialect.DotNet)(_.readStartLocations(1))(
+  check("IRPattern#readStartLocations", "", Dialect.DotNet())(_.readStartLocations(1))(
     "(?(?=ab)cd|ef)" -> Set(SourceLocation(5, 6), SourceLocation(8, 9), SourceLocation(11, 12)),
     "(?<=(?(?<=ab)cd|ef))" -> Set(SourceLocation(11, 12), SourceLocation(14, 15), SourceLocation(17, 18))
   )
 
   // A non-atomic look-around reads as an atomic one does.
-  check("IRPattern#readStartLocations", "", Dialect.PCRE)(_.readStartLocations(1))(
+  check("IRPattern#readStartLocations", "", Dialect.PCRE())(_.readStartLocations(1))(
     "(?*xy)" -> Set(SourceLocation(3, 4)),
     "(?<*xy)" -> Set(SourceLocation(4, 5))
   )
