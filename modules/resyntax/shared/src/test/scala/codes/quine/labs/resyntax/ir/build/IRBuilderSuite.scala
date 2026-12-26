@@ -397,6 +397,36 @@ class IRBuilderSuite extends munit.FunSuite with IRHelper:
     Assert(IRAssertKind.SearchBegin)
   )
   check("\\G", "g", Perl())(Assert(IRAssertKind.SearchBegin))
+  // Perl starts the next search before the last match for `\G` after a character.
+  for source <- Seq(
+      "a|.\\Gb",
+      "a?\\G",
+      "(?:a|b)*(\\G)",
+      "(a)?\\1\\G",
+      "(?>a)(?:b|\\G)",
+      "(?=a\\G)",
+      "(?<!a\\G)",
+      "a(?<=\\G)",
+      "(?(?=a)b|c)\\G",
+      "(?(?<=a\\G)b|c)"
+    )
+  do check(source, "g", Perl())(Unsupported(ExpectedNodes.Backslash(BackslashKind.Assert(AssertKind.Sticky))))
+  check("a\\G", "", Perl())(Sequence(char('a'), Assert(IRAssertKind.TextBegin)))
+  check("a\\G", "", PCRE(PCRE.Usage.MatchLoop), Java(Java.Usage.MatchLoop))(
+    Sequence(char('a'), Assert(IRAssertKind.SearchBegin))
+  )
+  check("(?=a)\\G|b", "g", Perl())(
+    Disjunction(Sequence(LookAhead(false, char('a')), Assert(IRAssertKind.SearchBegin)), char('b'))
+  )
+  check("(?<=a)\\G", "g", Perl())(
+    Sequence(
+      LookBehind(false, IRNode(char('a')), Forward(Seq(IRLookBehindStartRange(1, 1)))),
+      Assert(IRAssertKind.SearchBegin)
+    )
+  )
+  check("(?:\\G|a)+", "g", Perl())(
+    Repeat(Disjunction(Assert(IRAssertKind.SearchBegin), char('a')), Unbounded(1, Greedy))
+  )
   check("\\K", "", PCRE(), Perl(), Ruby())(ResetMatchStart)
 
   // Back-reference

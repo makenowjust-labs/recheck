@@ -92,6 +92,7 @@ The following constructs are not supported.
 - `\N{name}` (e.g. `\N{EM DASH}`) and word boundaries of a kind (e.g. `\b{wb}` and `\b{gcb}`) are reported as `unsupported`.
 - Under `i`, more than six places in a run of literals that match a folding to several characters, such as `ß` or `ss`, which matches `ß`, are reported as `unsupported` (e.g. `ssssssss` gives `Too many multi-character case foldings in a literal (limit 6) at 0`).
 - `\Q` nested deeper than four levels is reported as `unsupported`, since each level doubles the length of the pattern (e.g. `\Q\Q\Q\Q\Q.` gives `Too deeply nested (limit 4) at 8`).
+- With the `g` flag, `\G` after something that may read a character (e.g. `a|.\Gb`) is reported as `unsupported`, since Perl may start the next search before the end of the last match for it.
 
 ## Approximations
 

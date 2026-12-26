@@ -2236,16 +2236,21 @@ class EngineBehaviorSuite extends munit.FunSuite with RuntimeHelper:
     ("(?<!a)b|a", "abb")
   )
 
-  /** The cases of `\G`. */
-  val searchBeginCases: Seq[(String, String)] =
+  /** The cases of `\G` before any character, which Perl takes too. */
+  val leadingSearchBeginCases: Seq[(String, String)] =
     Seq(
       ("\\Ga", "aaba"),
       ("\\Ga|b", "aaxba"),
       ("\\Ga?", "aaba"),
       ("\\G(?:|a)", "aab"),
-      ("a?\\G", "aab"),
-      ("b|\\G", "abb")
+      ("b|\\G", "abb"),
+      ("a|(?=b)\\Gb", "abbb"),
+      ("a|(?:c|\\Gb)+", "accbcb")
     )
+
+  /** The cases of `\G`. */
+  val searchBeginCases: Seq[(String, String)] =
+    leadingSearchBeginCases ++ Seq(("a?\\G", "aab"), ("a|.\\Gb", "abbbb"))
 
   /** The cases of `\K`. */
   val resetMatchStartCases: Seq[(String, String)] =
@@ -2357,7 +2362,7 @@ class EngineBehaviorSuite extends munit.FunSuite with RuntimeHelper:
 
   // Checked with Perl.
   runtimeTest("Perl: the g modifier", "perl"):
-    val all = usageCases ++ searchBeginCases ++ resetMatchStartCases
+    val all = usageCases ++ leadingSearchBeginCases ++ resetMatchStartCases
     val pairs = usageLiterals(AttackPatternStyle.Perl, all)
     val script =
       s"""|for (${pairs.map(p => s"[$p]").mkString(", ")}) {

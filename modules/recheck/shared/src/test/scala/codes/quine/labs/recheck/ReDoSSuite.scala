@@ -372,7 +372,12 @@ class ReDoSSuite extends munit.FunSuite with SnapshotHelper:
     )
 
   testDiagnostics("ReDoS.check: unsupported syntax"):
-    Seq(check("^(a|a)*(?R)?$", PCRE()))
+    Seq(
+      check("^(a|a)*(?R)?$", PCRE()),
+      // Perl starts the next search before the last match, and takes quadratic time.
+      check("a|.\\G(?:b*c|b)", Perl(), "g"),
+      check("a|.\\Gb", Perl(), "g")
+    )
 
   testDiagnostics("ReDoS.check: invalid patterns"):
     Seq(check("(?<=a+)", Python()))
