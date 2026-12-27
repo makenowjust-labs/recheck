@@ -4,11 +4,12 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.Paths
 import scala.collection.concurrent.TrieMap
-import scala.concurrent.duration.Duration
+import scala.concurrent.duration.*
 import scala.sys.process.Process
 import scala.sys.process.ProcessLogger
 
 import codes.quine.labs.recheck.context.Context
+import codes.quine.labs.recheck.exception.TimeoutException
 import codes.quine.labs.recheck.exec.ExecResult
 import codes.quine.labs.recheck.exec.Executor
 
@@ -80,8 +81,13 @@ trait RuntimeHelper:
     * output.
     */
   def run(executor: Executor, input: String = "", command: Option[String] = None)(using munit.Location): String =
-    given Context = Context()
-    executor.exec(input, "", None, Duration.Inf, command) match
+    given Context = Context(timeout = RuntimeHelper.RunTimeout)
+    val result =
+      try executor.exec(input, "", None, RuntimeHelper.CompileTimeout, command)
+      catch
+        case _: TimeoutException =>
+          fail(s"`${executor.commandLine(command)}` did not finish in ${RuntimeHelper.RunTimeout}\n$input")
+    result match
       case ExecResult.Exit(0, out, _) => out
       case result                     => fail(s"`${executor.commandLine(command)}` failed: $result\n$input")
 
@@ -102,6 +108,12 @@ trait RuntimeHelper:
   def boostRegexCommand: Option[String] = sys.env.get("RECHECK_TEST_BOOST_REGEX")
 
 private object RuntimeHelper:
+
+  /** The timeout of a run of a runtime, which does not count the compilation. */
+  val RunTimeout: FiniteDuration = 30.seconds
+
+  /** The timeout of the compilation of a program. */
+  val CompileTimeout: FiniteDuration = 60.seconds
 
   /** Output is the standard output and the standard error of a command line. */
   final case class Output(out: String, err: String)
