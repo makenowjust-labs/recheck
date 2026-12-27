@@ -2,8 +2,6 @@ import scala.scalanative.build.BuildTarget
 import scala.scalanative.build.Mode
 
 Global / onChangedBuildSource := ReloadOnSourceChanges
-Global / excludeLintKeys += nativeImageVersion
-Global / excludeLintKeys += nativeImageJvm
 
 ThisBuild / organization := "codes.quine.labs"
 ThisBuild / homepage := Some(uri("https://github.com/makenowjust-labs/recheck"))
@@ -50,6 +48,9 @@ val generateVersion = taskKey[Seq[File]]("Generate the Scala source of the versi
 
 val updateSnapshots = taskKey[Unit]("Replace the snapshots of the tests with the ones that the tests wrote")
 
+/** The target of zig to build the native CLI for, or none to build it for this machine by clang. */
+val nativeTarget = sys.env.get("RECHECK_NATIVE_TARGET")
+
 def parametersGenerator(targets: ParametersGen.Target*): Seq[Def.Setting[?]] = Seq(
   Compile / sourceGenerators += generateParameters.taskValue,
   generateParameters := Def.uncached {
@@ -76,7 +77,7 @@ lazy val root = project
     resyntaxJVM,
     resyntaxJS,
     js,
-    cli
+    cliJVM
   )
 
 /** The projects of Scala Native, which `root` leaves out since linking them takes long. */
@@ -89,7 +90,8 @@ lazy val native = project
   .aggregate(
     recheckNative,
     resyntaxNative,
-    c
+    c,
+    cliNative
   )
 
 lazy val recheck = crossProject(JVMPlatform, JSPlatform, NativePlatform)
@@ -337,31 +339,13 @@ lazy val c = project
   )
   .dependsOn(recheckNative)
 
-lazy val cli = project
+lazy val cli = crossProject(JVMPlatform, NativePlatform)
   .in(file("modules/recheck-cli"))
-  .enablePlugins(NativeImagePlugin)
   .settings(
     name := "recheck-cli",
     parametersGenerator(ParametersGen.Target.CLI),
-    NativeImage / name := "recheck",
     publish / skip := true,
     Compile / mainClass := Some("codes.quine.labs.recheck.cli.Main"),
-    assembly / mainClass := (Compile / mainClass).value,
-    assembly / assemblyJarName := "recheck.jar",
-    // Output `recheck.jar` to a path independent of the Scala version.
-    assembly / assemblyOutputPath := (ThisBuild / baseDirectory).value / "target" / (assembly / assemblyJarName).value,
-    NativeImage / target := (ThisBuild / baseDirectory).value / "target" / "native-image",
-    nativeImageJvm := "graalvm-community",
-    nativeImageVersion := "25.0.1",
-    nativeImageOptions += "--no-fallback",
-    // `scala.runtime.LazyVals` uses `sun.misc.Unsafe`, and JDK 24+ warns on its first use (JEP 471).
-    nativeImageOptions += "-Dsun.misc.unsafe.memory.access=allow",
-    // The minimum macOS version of the binary is the build machine's version by default.
-    nativeImageOptions ++= (
-      if scala.util.Properties.isMac then
-        Seq("-H:+UnlockExperimentalVMOptions", "-H:NativeLinkerOption=-mmacosx-version-min=15.0")
-      else Seq.empty
-    ),
     console / initialCommands := """
       |import io.circe.*
       |import io.circe.parser.*
@@ -378,4 +362,29 @@ lazy val cli = project
     libraryDependencies += "org.scalameta" %% "munit" % "1.3.7" % Test,
     testFrameworks += new TestFramework("munit.Framework")
   )
-  .dependsOn(recheckJVM)
+  .jvmSettings(
+    assembly / mainClass := (Compile / mainClass).value,
+    assembly / assemblyJarName := "recheck.jar",
+    // Output `recheck.jar` to a path independent of the Scala version.
+    assembly / assemblyOutputPath := (ThisBuild / baseDirectory).value / "target" / (assembly / assemblyJarName).value
+  )
+  .nativeSettings(
+    coverageEnabled := false,
+    nativeConfig ~= (_.withMultithreading(true).withBaseName("recheck")),
+    Compile / nativeConfig := Def.uncached {
+      val config = (Compile / nativeConfig).value.withMode(Mode.releaseFull)
+      val zig = (ThisBuild / baseDirectory).value.toPath.resolve("project/zig")
+      nativeTarget.fold(config): target =>
+        config
+          .withClang(zig.resolve("clang"))
+          .withClangPP(zig.resolve("clang++"))
+          .withCompileOptions(Seq(s"--target=$target"))
+          .withLinkingOptions(Seq(s"--target=$target", "-s"))
+    },
+    // Output `recheck` to a path independent of the Scala version.
+    Compile / crossTarget := (ThisBuild / baseDirectory).value / "target" / "recheck-native"
+  )
+  .dependsOn(recheck)
+
+lazy val cliJVM = cli.jvm
+lazy val cliNative = cli.native

@@ -6,7 +6,7 @@ const RECHECK_JAR = fileURLToPath(
   new URL("../../../target/recheck.jar", import.meta.url),
 );
 const RECHECK_BIN = fileURLToPath(
-  new URL("../../../target/native-image/recheck", import.meta.url),
+  new URL("../../../target/recheck-native/recheck", import.meta.url),
 );
 
 jest.setTimeout(30 * 1000);

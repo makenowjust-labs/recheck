@@ -4,7 +4,6 @@ import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
 import java.io.InputStreamReader
-import java.io.SequenceInputStream
 import java.nio.charset.StandardCharsets
 import java.util.concurrent.Semaphore
 import java.util.concurrent.TimeUnit
@@ -222,13 +221,10 @@ class MainSuite extends munit.FunSuite:
     // The input is closed after the response is written.
     // Otherwise, the check would be canceled on closing the input before it finishes.
     val responded = new Semaphore(0)
-    val agentIn = new SequenceInputStream(
-      new ByteArrayInputStream(s"$request\n".getBytes(StandardCharsets.UTF_8)),
-      new InputStream:
-        def read(): Int =
-          responded.tryAcquire(30, TimeUnit.SECONDS)
-          -1
-    )
+    val agentIn = new ByteArrayInputStream(s"$request\n".getBytes(StandardCharsets.UTF_8)):
+      override def read(bytes: Array[Byte], offset: Int, length: Int): Int =
+        if available() == 0 then responded.tryAcquire(30, TimeUnit.SECONDS)
+        super.read(bytes, offset, length)
     val agentOut = new ByteArrayOutputStream:
       override def flush(): Unit = responded.release()
     val (out, err, status) = runMain(Seq("agent"), agentIn, agentOut)
