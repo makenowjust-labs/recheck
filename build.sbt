@@ -40,6 +40,9 @@ val generateUnicodeData = taskKey[Seq[File]]("Generate the Scala sources of the 
 
 val generateSnapshots = taskKey[Seq[File]]("Generate the Scala source of the snapshots of the tests")
 
+val generateRuntimeVersions =
+  taskKey[Seq[File]]("Generate the Scala source of the versions of the runtimes that the tests run")
+
 val updateSnapshots = taskKey[Unit]("Replace the snapshots of the tests with the ones that the tests wrote")
 
 def parametersGenerator(targets: ParametersGen.Target*): Seq[Def.Setting[?]] = Seq(
@@ -208,6 +211,12 @@ lazy val recheck = crossProject(JVMPlatform, JSPlatform)
     // Settings for test:
     libraryDependencies += "org.scalameta" %% "munit" % "1.3.7" % Test,
     testFrameworks += new TestFramework("munit.Framework")
+  )
+  .jvmSettings(
+    Test / sourceGenerators += generateRuntimeVersions.taskValue,
+    generateRuntimeVersions := Def.uncached(
+      Seq(RuntimeVersionsGen.generate((ThisBuild / baseDirectory).value, (Test / sourceManaged).value))
+    )
   )
   .jsSettings(
     // `coverage` is not supported in Scala.js with Scala 3 yet.

@@ -143,7 +143,7 @@ class RuntimeAttackExecutorRuntimeSuite extends munit.FunSuite with RuntimeHelpe
     )
 
   // Checked with Python's regex package.
-  runtimeTest("python-regex", "python3"):
+  runtimeTest("python-regex", "python-regex"):
     val r = execute("^(a|a)*$", "", Dialect.PythonRegex(), attack("a", 31, "\u0000"))
     assertEquals(r.result, RuntimeAttackResult.Timeout)
     assert(clue(r.runtime).startsWith("python-regex "))
@@ -155,7 +155,7 @@ class RuntimeAttackExecutorRuntimeSuite extends munit.FunSuite with RuntimeHelpe
       RuntimeAttackResult.Timeout
     )
 
-  runtimeTest("python-regex: the usages", "python3"):
+  runtimeTest("python-regex: the usages", "python-regex"):
     val prefixMatch = Dialect.PythonRegex(usage = Dialect.Python.Usage.PrefixMatch)
     assertPrefixMatch("b(a|a)*$", Dialect.PythonRegex(), prefixMatch)
     assertFullMatch("(a|a)*", Dialect.PythonRegex(), Dialect.PythonRegex(usage = Dialect.Python.Usage.FullMatch))
@@ -268,7 +268,7 @@ class RuntimeAttackExecutorRuntimeSuite extends munit.FunSuite with RuntimeHelpe
     assertMatchLoops(Dialect.PCRE())(Dialect.PCRE(Dialect.PCRE.Usage.MatchLoop))
 
   // Checked with ICU, which has no time limit and a backtrack stack of 8,000,000 bytes by default.
-  runtimeTest("ICU", "c++"):
+  runtimeTest("ICU", "icu"):
     val r = execute("^(a|a)*$", "", Dialect.ICU(), attack("a", 31, "\u0000"), command = icuCommand)
     assertEquals(r.result, RuntimeAttackResult.Timeout)
     assert(clue(r.runtime).matches("icu [0-9.]+ \\(Unicode [0-9.]+\\)"))
@@ -280,7 +280,7 @@ class RuntimeAttackExecutorRuntimeSuite extends munit.FunSuite with RuntimeHelpe
     val overflow = execute("^(?:a|b)*$", "", Dialect.ICU(), attack("a", 1_000_000, "!"), 10.seconds, icuCommand)
     assertEquals(overflow.result, RuntimeAttackResult.EngineError("U_REGEX_STACK_OVERFLOW"))
 
-  runtimeTest("ICU: the usages", "c++"):
+  runtimeTest("ICU: the usages", "icu"):
     assertPrefixMatch("b(a|a)*$", Dialect.ICU(), Dialect.ICU(Dialect.ICU.Usage.PrefixMatch), icuCommand)
     assertFullMatch("(a|a)*", Dialect.ICU(), Dialect.ICU(Dialect.ICU.Usage.FullMatch), icuCommand)
     assertMatchLoops(Dialect.ICU(), icuCommand)(
@@ -288,7 +288,7 @@ class RuntimeAttackExecutorRuntimeSuite extends munit.FunSuite with RuntimeHelpe
       Dialect.ICU(Dialect.ICU.Usage.PrefixMatchLoop)
     )
 
-  runtimeTest("ICU: the command of the runtime", "c++"):
+  runtimeTest("ICU: the command of the runtime", "icu"):
     // A failed compiler, which runs first for its version, tells its output.
     val command = Some("sh -c 'echo no ICU >&2; exit 1'")
     val ex = intercept[UnexpectedException](execute("a", "", Dialect.ICU(), attack("a", 3, ""), command = command))
@@ -299,7 +299,7 @@ class RuntimeAttackExecutorRuntimeSuite extends munit.FunSuite with RuntimeHelpe
     assertEquals(invalid.getMessage, "U_REGEX_INVALID_RANGE at 4")
 
   // Checked with Boost.Regex, whose complexity limit stops most attacks of short patterns within a second.
-  runtimeTest("Boost.Regex", "c++"):
+  runtimeTest("Boost.Regex", "boost-regex"):
     val r = execute("^(a|a)*$", "", Dialect.BoostRegex(), attack("a", 31, "\u0000"), command = boostRegexCommand)
     assert(clue(r.result).isInstanceOf[RuntimeAttackResult.EngineLimit])
     assert(r.isConfirmed)
@@ -342,7 +342,7 @@ class RuntimeAttackExecutorRuntimeSuite extends munit.FunSuite with RuntimeHelpe
 
   // Checked with Boost.Regex, whose complexity limit stops a search of `b(a|a)*$` and a full match of `(a|a)*`.
   for tpe <- Dialect.BoostRegex.Type.values do
-    runtimeTest(s"Boost.Regex: the usages of ${tpe.name}", "c++"):
+    runtimeTest(s"Boost.Regex: the usages of ${tpe.name}", "boost-regex"):
       def executeUsage(source: String, usage: Dialect.BoostRegex.Usage, attack: AttackPattern): RuntimeAttack =
         execute(source, "", Dialect.BoostRegex(tpe, usage), attack, command = boostRegexCommand)
 
@@ -357,7 +357,7 @@ class RuntimeAttackExecutorRuntimeSuite extends munit.FunSuite with RuntimeHelpe
         Dialect.BoostRegex(tpe, Dialect.BoostRegex.Usage.PrefixMatchLoop)
       )
 
-  runtimeTest("Boost.Regex: the command of the runtime", "c++"):
+  runtimeTest("Boost.Regex: the command of the runtime", "boost-regex"):
     // A failed compiler, which runs first for its version, tells its output.
     val command = Some("sh -c 'echo no Boost >&2; exit 1'")
     val ex =
