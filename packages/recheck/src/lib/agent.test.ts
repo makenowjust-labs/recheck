@@ -72,6 +72,14 @@ test("check: with large output", async () => {
   });
 });
 
+test("check: with error", async () => {
+  const agent = await start("node", [testAgent]);
+  await expect(checkAgent(agent, "test-error", "")).rejects.toThrow("error");
+  await expect(checkAgent(agent, "test", "")).resolves.toEqual({
+    status: "safe",
+  });
+});
+
 test("check: with logger", async () => {
   expect.assertions(2);
 

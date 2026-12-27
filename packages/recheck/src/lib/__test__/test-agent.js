@@ -54,6 +54,15 @@ process.stdin.on("data", (data) => {
                 }),
               );
               break;
+            case "test-error":
+              console.log(
+                JSON.stringify({
+                  jsonrpc: "2.0+push",
+                  id: json.id,
+                  error: { code: -32603, message: "error" },
+                }),
+              );
+              break;
             default:
               console.log(
                 JSON.stringify({
