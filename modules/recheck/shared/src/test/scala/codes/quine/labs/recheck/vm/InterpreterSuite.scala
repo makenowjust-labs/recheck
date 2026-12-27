@@ -1093,6 +1093,15 @@ class InterpreterSuite extends munit.FunSuite:
     // A longest match rejects the empty one, too.
     checkMatches("a*?", "aa", PythonRegex(usage = Python.Usage.MatchLoop), "p")((0, 2), (2, 2))
 
+  test("Interpreter.run: the limit exceeded by the last memoized state"):
+    val ir = ReDoS.parse("^(a|a){10}$", "", JavaScript())
+    val program = ProgramBuilder.build(ir, false)
+    val input = ir.mode.decode("a" * 10 + "b")
+    for usesAcceleration <- Seq(false, true) do
+      val opts = options(program, usesAcceleration)
+      assertEquals(Interpreter.run(program, input, opts).steps, 2046)
+      assertEquals(Interpreter.run(program, input, opts.copy(limit = 1500)).status, Status.Limit)
+
   test("Interpreter.run: the limit of a repeated search"):
     // The searches share the steps.
     val ir = ReDoS.parse("a*b|a", "", JavaScript(JavaScript.Usage.MatchLoop))

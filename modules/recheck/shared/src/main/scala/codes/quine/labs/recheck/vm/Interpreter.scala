@@ -526,6 +526,8 @@ private[vm] class Interpreter(program: Program, input: UString, options: Options
               if options.needsHeatmap then
                 val diffHeats = diff.heats.get
                 for k <- diffHeats.indices do heats(k) += diffHeats(k)
+              // No iteration follows if it is the last state to try.
+              if options.limit <= steps then return (Status.Limit, None)
             case None =>
               val junction = Junction(state, steps, Option.when(options.needsHeatmap)(IArray.from(heats)), tick())
               frame.junctions = junction :: frame.junctions
