@@ -1112,7 +1112,7 @@ class EngineBehaviorSuite extends munit.FunSuite with RuntimeHelper:
         |""".stripMargin
 
   // Checked with Python's regex package.
-  runtimeTest("python-regex: the syntax and the matching", "python3"):
+  runtimeTest("python-regex: the syntax and the matching", "python-regex"):
     val script = pythonRegexScript(pythonRegexCases, UnitMode.CodePoint)
     assertEquals(
       cases(PythonRegexExecutor, script),
@@ -1125,7 +1125,7 @@ class EngineBehaviorSuite extends munit.FunSuite with RuntimeHelper:
     )
 
   // Checked with Python's regex package.
-  runtimeTest("python-regex: back-references in an open capture", "python3"):
+  runtimeTest("python-regex: back-references in an open capture", "python-regex"):
     // python-regex refers to an open capture only in V1, and matches a look-behind backward.
     val all = openCaptureCases ++ openCaptureBacktrackCases ++ openCaptureLookBehindCases
     val patterns = for (source, subjects) <- all; subject <- subjects yield (source, "V1", subject)
@@ -1707,18 +1707,18 @@ class EngineBehaviorSuite extends munit.FunSuite with RuntimeHelper:
     cases(ICUExecutor(SourceFile("Cases.cpp", program)), input, icuCommand)
 
   // Checked with ICU.
-  runtimeTest("ICU: the syntax and the matching", "c++"):
+  runtimeTest("ICU: the syntax and the matching", "icu"):
     assertEquals(icuResults(icuCases), icuModel(icuCases))
 
   // Checked with ICU.
-  runtimeTest("ICU: back-references in an open capture", "c++"):
+  runtimeTest("ICU: back-references in an open capture", "icu"):
     val patterns =
       for (source, subjects) <- openCaptureCases ++ openCaptureBacktrackCases; subject <- subjects
       yield (source, "", subject)
     assertEquals(icuResults(patterns), icuModel(patterns))
 
   // Checked with ICU.
-  runtimeTest("ICU: the characters of the classes and the properties", "c++"):
+  runtimeTest("ICU: the characters of the classes and the properties", "icu"):
     val program =
       icuPrelude +
         """|int main() {
@@ -2118,7 +2118,7 @@ class EngineBehaviorSuite extends munit.FunSuite with RuntimeHelper:
       catch case _: InvalidRegExpException => "error"
 
   // Checked with Boost.Regex and ICU.
-  runtimeTest("Boost.Regex: the syntax and the matching", "c++"):
+  runtimeTest("Boost.Regex: the syntax and the matching", "boost-regex"):
     val program =
       boostRegexPrelude +
         """|template <class Iterator>
@@ -2171,7 +2171,7 @@ class EngineBehaviorSuite extends munit.FunSuite with RuntimeHelper:
     assertEquals(cases(executor, input, boostRegexCommand), boostRegexModel(boostRegexCases))
 
   // Checked with Boost.Regex and ICU.
-  runtimeTest("Boost.Regex: the characters of the classes and the properties", "c++"):
+  runtimeTest("Boost.Regex: the characters of the classes and the properties", "boost-regex"):
     val program =
       boostRegexPrelude +
         """|int main() {
@@ -2310,7 +2310,7 @@ class EngineBehaviorSuite extends munit.FunSuite with RuntimeHelper:
     assertEquals(cases(PythonExecutor, pythonUsageScript("re", usageCases)), usageModel(usageCases, dialects))
 
   // Checked with Python's regex package.
-  runtimeTest("python-regex: the usages", "python3"):
+  runtimeTest("python-regex: the usages", "python-regex"):
     val all = usageCases ++ searchBeginCases ++ resetMatchStartCases
     val dialects = Dialect.Python.Usage.values.toSeq.map(usage => Dialect.PythonRegex(usage = usage))
     assertEquals(cases(PythonRegexExecutor, pythonUsageScript("regex", all)), usageModel(all, dialects))
@@ -2454,7 +2454,7 @@ class EngineBehaviorSuite extends munit.FunSuite with RuntimeHelper:
     assertEquals(cases(JavaExecutor(SourceFile("Main.java", program))), usageModel(all, dialects))
 
   // Checked with ICU.
-  runtimeTest("ICU: the usages", "c++"):
+  runtimeTest("ICU: the usages", "icu"):
     val program =
       icuPrelude +
         """|int main() {
@@ -2500,7 +2500,7 @@ class EngineBehaviorSuite extends munit.FunSuite with RuntimeHelper:
     assertEquals(cases(ICUExecutor(SourceFile("Usages.cpp", program)), input, icuCommand), usageModel(all, dialects))
 
   // Checked with Boost.Regex and ICU.
-  runtimeTest("Boost.Regex: the usages", "c++"):
+  runtimeTest("Boost.Regex: the usages", "boost-regex"):
     val program =
       boostRegexPrelude +
         """|typedef boost::match_flag_type Flags;
