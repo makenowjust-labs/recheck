@@ -509,10 +509,9 @@ private final class AutomatonChecker[A, Q, P](
 
     // The parts that the matching goes through on the witness are cold, unless they are hot or warm.
     val attackGraph = partial.witnessGraph ++ Graph.line(partial.v, tail.map(_._2) ++ suffix)
-    val coldSpots = graph
-      .product(attackGraph, nfaWLA.initSet.toSet.map((_, 0)))
-      .edges
-      .iterator
+    val attackEdges = graph.product(attackGraph, nfaWLA.initSet.toSet.map((_, 0))).edges
+    log("automaton: build the hotspot")
+    val coldSpots = attackEdges.iterator
       .flatMap:
         case ((r1, _), b, (r2, _)) => interrupt(nfaWLA.sourcemap.getOrElse((r1, b, r2), Vector.empty))
       // A transition of many look-aheads has the same locations many times, which would not fit in the memory.
