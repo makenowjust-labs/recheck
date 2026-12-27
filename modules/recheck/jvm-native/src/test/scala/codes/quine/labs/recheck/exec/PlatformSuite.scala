@@ -60,12 +60,13 @@ class PlatformSuite extends munit.FunSuite:
     intercept[UnexpectedException]:
       Platform.run("recheck-missing-command", Seq.empty, None, Map.empty, "", "start", None)
 
-  test("Platform.run: a process exiting before reading the input"):
+  test("Platform.run: a process not reading the input"):
     val input = "a" * 1000000
-    assertEquals(
-      Platform.run("sh", Seq("-c", "exit 0"), None, Map.empty, input, "start", None),
-      ExecResult.Exit(0, "", "")
-    )
+    def run(script: String): ExecResult =
+      Platform.run("sh", Seq("-c", script), None, Map.empty, input, "start", Some(200.millis))
+
+    assertEquals(run("exit 0"), ExecResult.Exit(0, "", ""))
+    assertEquals(run("echo start; sleep 5; echo end"), ExecResult.Timeout("start\n"))
 
   test("Platform.run: shell"):
     val dir = Files.createTempDirectory("recheck exec ")

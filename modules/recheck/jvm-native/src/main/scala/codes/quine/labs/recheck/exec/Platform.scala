@@ -174,14 +174,26 @@ private[exec] object Platform:
       marker: String,
       timeout: Option[FiniteDuration],
       limit: Option[Deadline]
+  )(using Context): ExecResult =
+    try SourceDirectory.withFile(input)(execWithFile(argv, shown, env, _, marker, timeout, limit))
+    catch case ex: IOException => throw new UnexpectedException(s"cannot run `${shown}`: ${ex.getMessage}")
+
+  private def execWithFile(
+      argv: Seq[String],
+      shown: String,
+      env: Map[String, String],
+      input: Path,
+      marker: String,
+      timeout: Option[FiniteDuration],
+      limit: Option[Deadline]
   )(using ctx: Context): ExecResult =
     val builder = new ProcessBuilder(argv.asJava)
     builder.environment().putAll(env.asJava)
     // The working directory of this process could change a runtime (e.g. `global.json` of `dotnet`).
     builder.directory(SourceDirectory.directory.toFile)
-    val process =
-      try builder.start()
-      catch case ex: IOException => throw new UnexpectedException(s"cannot run `${shown}`: ${ex.getMessage}")
+    // Writing to a pipe of a process that exited kills this process by SIGPIPE on Scala Native.
+    builder.redirectInput(input.toFile)
+    val process = builder.start()
     ctx.log(s"exec: process (pid: ${process.pid()}, command: ${shown})")
 
     val started = new CountDownLatch(1)
@@ -198,11 +210,6 @@ private[exec] object Platform:
       err.append(new String(process.getErrorStream.readAllBytes(), StandardCharsets.UTF_8))
 
     try
-      try
-        process.getOutputStream.write(input.getBytes(StandardCharsets.UTF_8))
-        process.getOutputStream.close()
-      catch case _: IOException => () // The process exited before reading all the input.
-
       while !started.await(PollMillis, TimeUnit.MILLISECONDS) && process.isAlive && limit.forall(_.hasTimeLeft()) do
         ctx.interrupt(())
 

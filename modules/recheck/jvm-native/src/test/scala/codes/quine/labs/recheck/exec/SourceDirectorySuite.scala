@@ -32,6 +32,17 @@ class SourceDirectorySuite extends munit.FunSuite:
       assert(Files.isDirectory(young))
     finally SourceDirectory.delete(young)
 
+  test("SourceDirectory.hash"):
+    assertEquals(SourceDirectory.hash(Array.empty), 0xcbf29ce484222325L)
+    assertEquals(SourceDirectory.hash("foobar".getBytes), 0x85944171f73967e8L)
+
+  test("SourceDirectory.withFile"):
+    val file = SourceDirectory.withFile("é"): file =>
+      assertEquals(file.getParent, SourceDirectory.directory)
+      assertEquals(Files.readString(file), "é")
+      file
+    assert(!Files.exists(file))
+
   test("SourceDirectory.outputPath"):
     val source = SourceFile("Foo.cpp", "int main() {}")
     val output = SourceDirectory.outputPath(source, Seq("c++", "-lfoo"), "c++ 1")

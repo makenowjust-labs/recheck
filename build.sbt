@@ -233,7 +233,7 @@ lazy val recheck = crossProject(JVMPlatform, JSPlatform, NativePlatform)
   )
   .nativeSettings(
     coverageEnabled := false,
-    // The debug mode makes `ReDoSSuite` four times slower.
+    // `ReDoSSuite` takes too long in the debug mode.
     Test / nativeConfig ~= (_.withMode(Mode.releaseFast))
   )
   .dependsOn(resyntax)
