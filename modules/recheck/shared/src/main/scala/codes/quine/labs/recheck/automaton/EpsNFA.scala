@@ -1,6 +1,7 @@
 package codes.quine.labs.recheck
 package automaton
 
+import scala.annotation.tailrec
 import scala.collection.mutable
 import scala.util.hashing.MurmurHash3
 
@@ -509,59 +510,94 @@ object EpsNFA:
     private def accepts(k: AssertKind, s0: CharKindState, s1: CharKindState): Boolean =
       if isBackward then k.accepts(s1, s0) else k.accepts(s0, s1)
 
-    /** Skips ε-transitions from the state and collects not ε-transition or terminal state. */
-    private def buildClosure(s0: CharKindState, ss: Set[CharKindState], q: Q, loops: Set[Int]): Branch[Stop[Q]] =
-      ctx.interrupt:
-        if ss.isEmpty then Branch.Fail
-        else
-          transitions.get(q) match
-            case Some(Eps(qs))             => Branch.choice(qs.map(buildClosure(s0, ss, _, loops)))
-            case Some(LongestEps(qs))      => Branch.longestChoice(qs.map(buildClosure(s0, ss, _, loops)))
-            case Some(Assert(k, q1))       => buildClosure(s0, ss.filter(accepts(k, s0, _)), q1, loops)
-            case Some(LoopEnter(loop, q1)) =>
-              if loops.contains(loop) then Branch.Fail // An ε-loop is detected.
-              else buildClosure(s0, ss, q1, loops ++ Set(loop))
-            case Some(LoopExit(loop, q1)) =>
-              if loops.contains(loop) then Branch.Fail // An ε-loop is detected.
-              else buildClosure(s0, ss, q1, loops)
-            case Some(MarkCapture(_, q1))            => buildClosure(s0, ss, q1, loops)
-            case Some(IterationEnd(loop, q1, empty)) =>
-              // The iteration is empty if it entered the loop without consuming a character.
-              if !loops.contains(loop) then buildClosure(s0, ss, q1, loops)
-              else empty.fold(Branch.Fail)(buildClosure(s0, ss, _, loops))
-            case Some(SearchBegin(loops, q1))      => buildClosure(s0, ss, q1, loops)
-            case Some(MatchBegin(loop, q1))        => buildClosure(s0, ss, q1, loops + loop)
-            case Some(AssertSearchBegin(loop, q1)) =>
-              if loops.contains(loop) then buildClosure(s0, ss, q1, loops) else Branch.Fail
-            case Some(LookAheadAssert(_, init, q1)) if isSimplified =>
-              Branch.choice(Seq(buildClosure(s0, ss, init, loops), buildClosure(s0, ss, q1, loops)))
-            case Some(LookBehindAssert(_, _, q1)) if isSimplified =>
-              Branch.choice(Seq(Branch.Leaf(Stop.LookBehind(q, ss)), buildClosure(s0, ss, q1, loops)))
-            case Some(Accept()) if isSimplified                      => Branch.Leaf(Stop.End)
-            case Some(AtomicEps(alternatives, last)) if isSimplified =>
-              Branch.choice((alternatives.map(_._2) :+ last).map(buildClosure(s0, ss, _, loops)))
-            case Some(LookAheadAssert(negative, init, q1)) =>
-              Branch.lookAhead(negative, buildClosure(s0, ss, init, loops), buildClosure(s0, ss, q1, loops))
-            case Some(LookBehindAssert(negative, _, q1)) =>
-              Branch.lookAhead(negative, Branch.Leaf(Stop.LookBehind(q, ss)), buildClosure(s0, ss, q1, loops))
-            case Some(Accept())                      => Branch.Leaf(Stop.Accept(ss))
-            case Some(AtomicEps(alternatives, last)) =>
-              Branch.atomicChoice(
-                alternatives.map((t, q1) => (buildClosure(s0, ss, t, loops), buildClosure(s0, ss, q1, loops))),
-                buildClosure(s0, ss, last, loops)
-              )
-            case Some(Consume(chs, _, _)) =>
-              if chs.exists((_, k) => advance(s0, k).exists(ss.contains)) then Branch.Leaf(Stop.Read(q, ss))
-              else Branch.Fail
-            case None =>
-              if ss.contains(inputTerminator) then Branch.Leaf(Stop.End)
-              else Branch.Fail
+    /** Skips the ε-transition from the state, or stops at not ε-transition or terminal state. */
+    private def skip(s0: CharKindState, ss: Set[CharKindState], q: Q, loops: Set[Int]): ClosureStep[Q] =
+      import ClosureStep.*
+
+      def fork(qs: Seq[Q])(combine: Seq[Branch[Stop[Q]]] => Branch[Stop[Q]]): ClosureStep[Q] =
+        Fork(qs.map(Skip(ss, _, loops)).toList, Vector.empty, combine)
+
+      if ss.isEmpty then Done(Branch.Fail)
+      else
+        transitions.get(q) match
+          case Some(Eps(qs))             => fork(qs)(Branch.choice)
+          case Some(LongestEps(qs))      => fork(qs)(Branch.longestChoice)
+          case Some(Assert(k, q1))       => Skip(ss.filter(accepts(k, s0, _)), q1, loops)
+          case Some(LoopEnter(loop, q1)) =>
+            if loops.contains(loop) then Done(Branch.Fail) // An ε-loop is detected.
+            else Skip(ss, q1, loops + loop)
+          case Some(LoopExit(loop, q1)) =>
+            if loops.contains(loop) then Done(Branch.Fail) // An ε-loop is detected.
+            else Skip(ss, q1, loops)
+          case Some(MarkCapture(_, q1))            => Skip(ss, q1, loops)
+          case Some(IterationEnd(loop, q1, empty)) =>
+            // The iteration is empty if it entered the loop without consuming a character.
+            if !loops.contains(loop) then Skip(ss, q1, loops)
+            else empty.fold(Done(Branch.Fail))(Skip(ss, _, loops))
+          case Some(SearchBegin(loops, q1))      => Skip(ss, q1, loops)
+          case Some(MatchBegin(loop, q1))        => Skip(ss, q1, loops + loop)
+          case Some(AssertSearchBegin(loop, q1)) =>
+            if loops.contains(loop) then Skip(ss, q1, loops) else Done(Branch.Fail)
+          case Some(LookAheadAssert(_, init, q1)) if isSimplified => fork(Seq(init, q1))(Branch.choice)
+          case Some(LookBehindAssert(_, _, q1)) if isSimplified   =>
+            fork(Seq(q1))(bs => Branch.choice(Branch.Leaf(Stop.LookBehind(q, ss)) +: bs))
+          case Some(Accept()) if isSimplified                      => Done(Branch.Leaf(Stop.End))
+          case Some(AtomicEps(alternatives, last)) if isSimplified =>
+            fork(alternatives.map(_._2) :+ last)(Branch.choice)
+          case Some(LookAheadAssert(negative, init, q1)) =>
+            fork(Seq(init, q1))(bs => Branch.lookAhead(negative, bs(0), bs(1)))
+          case Some(LookBehindAssert(negative, _, q1)) =>
+            fork(Seq(q1))(bs => Branch.lookAhead(negative, Branch.Leaf(Stop.LookBehind(q, ss)), bs(0)))
+          case Some(Accept())                      => Done(Branch.Leaf(Stop.Accept(ss)))
+          case Some(AtomicEps(alternatives, last)) =>
+            val (tests, tos) = alternatives.unzip
+            fork((tests ++ tos) :+ last): bs =>
+              val (testBranches, toBranches) = bs.splitAt(tests.size)
+              Branch.atomicChoice(testBranches.zip(toBranches), toBranches.last)
+          case Some(Consume(chs, _, _)) =>
+            if chs.exists((_, k) => advance(s0, k).exists(ss.contains)) then Done(Branch.Leaf(Stop.Read(q, ss)))
+            else Done(Branch.Fail)
+          case None =>
+            if ss.contains(inputTerminator) then Done(Branch.Leaf(Stop.End))
+            else Done(Branch.Fail)
+
+    /** Builds the ε-closure from the step, where `forks` are the forks that wait for it from the inner one.
+      *
+      * It keeps the forks in the heap, because the ε-transitions are as deep as the pattern is long.
+      */
+    @tailrec
+    private def buildClosure(
+        s0: CharKindState,
+        step: ClosureStep[Q],
+        forks: List[ClosureStep.Fork[Q]]
+    ): Branch[Stop[Q]] =
+      import ClosureStep.*
+      step match
+        case Skip(ss, q, loops)              => buildClosure(s0, ctx.interrupt(skip(s0, ss, q, loops)), forks)
+        case Fork(next :: rest, bs, combine) => buildClosure(s0, next, Fork(rest, bs, combine) :: forks)
+        case Fork(Nil, bs, combine)          => buildClosure(s0, Done(combine(bs)), forks)
+        case Done(b)                         =>
+          forks match
+            case Fork(rest, bs, combine) :: outer => buildClosure(s0, Fork(rest, bs :+ b, combine), outer)
+            case Nil                              => b
 
     private val closureCache = mutable.Map.empty[(CharKindState, Q), Branch[Stop[Q]]]
 
     /** Returns the ε-closure of the state after the character of the state `s0`. */
     def closure(s0: CharKindState, q: Q): Branch[Stop[Q]] =
-      closureCache.getOrElseUpdate((s0, q), buildClosure(s0, nextStates(s0), q, Set.empty))
+      closureCache.getOrElseUpdate((s0, q), buildClosure(s0, ClosureStep.Skip(nextStates(s0), q, Set.empty), Nil))
+
+  /** ClosureStep is a step of building an ε-closure in [[Fragment]]. */
+  private enum ClosureStep[Q]:
+
+    /** Skip goes on from the state `q` in the loops, with the next states that the assertions on the way allow. */
+    case Skip(allowed: Set[CharKindState], q: Q, loops: Set[Int])
+
+    /** Fork builds the branches of `rest` after the built ones `bs`, and combines them all. */
+    case Fork(rest: List[ClosureStep[Q]], bs: Vector[Branch[Stop[Q]]], combine: Seq[Branch[Stop[Q]]] => Branch[Stop[Q]])
+
+    /** Done is an end with the built branch. */
+    case Done(b: Branch[Stop[Q]])
 
   /** Stop is a leaf of an ε-closure, where the matching reads a character, accepts, tries a look-behind, or ends. */
   enum Stop[+Q]:
