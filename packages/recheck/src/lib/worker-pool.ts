@@ -188,7 +188,7 @@ export class WorkerPool {
 
     // Sets a handler to the worker.
     worker.addEventListener("message", ({ data }) => {
-      const { id, message, result } = JSON.parse(data);
+      const { id, message, result, error } = JSON.parse(data);
 
       const ref = this.refs.get(id) ?? null;
       if (ref === null) {
@@ -200,8 +200,12 @@ export class WorkerPool {
         return;
       }
 
-      if (result !== undefined) {
-        ref.resolve(result);
+      if (result !== undefined || error !== undefined) {
+        if (error !== undefined) {
+          ref.reject(new Error(error.message));
+        } else {
+          ref.resolve(result);
+        }
         this.unregisterRef(ref);
 
         if ((worker as any).unref) {

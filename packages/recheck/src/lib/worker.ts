@@ -22,16 +22,21 @@ port.onMessage(async (message) => {
       port.postMessage(JSON.stringify({ id: request.id, message }));
     };
   }
-  if (runner !== null && request.params.runtimeAttack) {
-    await runner.start();
+  try {
+    if (runner !== null && request.params.runtimeAttack) {
+      await runner.start();
+    }
+    const result = pure.check(
+      request.source,
+      request.flags,
+      { ...request.params, logger },
+      runner ?? undefined,
+    );
+    port.postMessage(JSON.stringify({ id: request.id, result }));
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    port.postMessage(JSON.stringify({ id: request.id, error: { message } }));
   }
-  const result = pure.check(
-    request.source,
-    request.flags,
-    { ...request.params, logger },
-    runner ?? undefined,
-  );
-  port.postMessage(JSON.stringify({ id: request.id, result }));
 });
 
 // The beloe two lines are dummy to pass a type checking.
