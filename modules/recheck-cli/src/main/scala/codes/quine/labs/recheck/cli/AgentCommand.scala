@@ -8,6 +8,7 @@ import java.util.concurrent.TimeUnit
 import scala.annotation.nowarn
 import scala.collection.mutable
 import scala.concurrent.duration.*
+import scala.util.control.NonFatal
 
 import io.circe.Decoder
 import io.circe.generic.semiauto.*
@@ -86,9 +87,13 @@ class AgentCommand(threadSize: Int, io: RPC.IO = RPC.IO.stdio, gcDelay: FiniteDu
       val params =
         if check.params.logger.isDefined then check.params.copy(logger = Some(message => push(message)))
         else check.params
-      val diagnostics = ReDoS.check(check.source, check.flags, params, Some(token))
+      // A stack overflow is fatal for `NonFatal`, but it ends only this check.
+      val result =
+        try Right(ReDoS.check(check.source, check.flags, params, Some(token)))
+        catch
+          case ex @ (NonFatal(_) | _: StackOverflowError) => Left(RPC.Error(RPC.Error.InternalErrorCode, ex.toString))
       synchronized:
-        send(Right(diagnostics))
+        send(result)
         tokens.remove(id)
         if tokens.isEmpty then scheduleGC()
 
