@@ -254,6 +254,44 @@ jobs:
           path: ${{ steps.binary.outputs.path }}
           name: ${{ steps.binary.outputs.artifact }}
 
+  native-library:
+    needs: [build]
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(startsWith(github.ref, 'refs/tags/') && '["macos-26-intel", "macos-26", "ubuntu-24.04", "ubuntu-24.04-arm", "windows-2025"]' || '["ubuntu-24.04"]') }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    name: Scala Native Library
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/mise
+        with:
+          tools: java sbt
+      - uses: ./.github/actions/sbt-cache
+        with:
+          build: true
+      - if: runner.os == 'Windows'
+        name: Set up MSVC environment
+        uses: TheMrMilchmann/setup-msvc-dev@v4
+        with:
+          arch: x64
+      - if: matrix.os == 'ubuntu-24.04'
+        name: Lint and Test
+        run: sbt --server "native/scalafmtCheckAll; native/scalafixAll --check; native/test"
+      - name: Build
+        run: sbt --server c/nativeLink
+      - if: startsWith(github.ref, 'refs/tags/')
+        uses: actions/upload-artifact@v7
+        with:
+          path: |
+            target/out/native0.5/*/recheck-c/*recheck-c.*
+            modules/recheck-c/include/recheck.h
+          name: recheck-c-${{ runner.os }}-${{ runner.arch }}
+          if-no-files-found: error
+
   node-test-e2e-native:
     needs: [build, node-lint, native-build]
     strategy:

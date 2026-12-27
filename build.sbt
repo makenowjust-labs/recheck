@@ -73,13 +73,23 @@ lazy val root = project
   .aggregate(
     recheckJVM,
     recheckJS,
-    recheckNative,
     resyntaxJVM,
     resyntaxJS,
-    resyntaxNative,
     js,
-    c,
     cli
+  )
+
+/** The projects of Scala Native, which `root` leaves out since linking them takes long. */
+lazy val native = project
+  .in(file("modules"))
+  .settings(
+    publish / skip := true,
+    coverageEnabled := false
+  )
+  .aggregate(
+    recheckNative,
+    resyntaxNative,
+    c
   )
 
 lazy val recheck = crossProject(JVMPlatform, JSPlatform, NativePlatform)
