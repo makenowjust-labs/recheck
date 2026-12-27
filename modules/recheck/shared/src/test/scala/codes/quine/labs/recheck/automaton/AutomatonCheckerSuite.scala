@@ -84,6 +84,8 @@ class AutomatonCheckerSuite extends munit.FunSuite:
     assertEquals(check("^(?>a*)a*b", "", Dialect.PCRE()), Success(Linear))
     // A back-reference just after a look-ahead of its capture is an atomic group.
     assertEquals(check("^(?=(a*))\\1a*b", ""), Success(Linear))
+    // The capture is marked for the back-reference, which is not built.
+    assertEquals(check("^(a)(?:\\1){0}b*$", ""), Success(Linear))
 
   test("AutomatonChecker.check: polynomial"):
     val a = CharSet.single('a')
