@@ -2,25 +2,29 @@ package codes.quine.labs.resyntax.ir
 
 import scala.collection.mutable
 
+import codes.quine.labs.resyntax.charset.CharSet
+import codes.quine.labs.resyntax.charset.FullCaseFolding
 import codes.quine.labs.resyntax.ir.IRNodeData.*
 import codes.quine.labs.resyntax.ir.IRStepCounter.Count
 
 /** IRStepCounter counts the steps that a backtracking matcher takes at most to try every path of a node, where an
   * unbounded repetition iterates the least times, or once.
   */
-private[ir] final class IRStepCounter(root: IRNode):
+private[ir] final class IRStepCounter(root: IRNode, choice: IRBackReferenceChoice):
 
   /** The nodes of the captures by the indices, which a branch reset gives to more than one group. */
   private val captures: Map[Int, Seq[IRNode]] = root.collect { case Capture(i, _, n) => i -> n }.groupMap(_._1)(_._2)
 
-  /** The widths of the captures, where one being computed is the largest for a reference in the group itself. */
-  private val captureWidths: mutable.Map[Int, Double] = mutable.Map.empty
+  /** The widths of the captures by the indices and whether they are of the full case foldings, where one being computed
+    * is the largest for a reference in the group itself.
+    */
+  private val captureWidths: mutable.Map[(Int, Boolean), Double] = mutable.Map.empty
 
   /** Returns the steps to try every path from a position. */
   def steps: Double = count(root).steps
 
   /** Returns the largest number of the characters that a path reads, including the ones in look-arounds. */
-  def width: Double = widthOf(root)
+  def width: Double = widthOf(root, false)
 
   private def count(node: IRNode): Count = node.data match
     case Chars(_)                   => Count(1, 1)
@@ -40,29 +44,38 @@ private[ir] final class IRStepCounter(root: IRNode):
         case IRCondition.LookBehind(_, n, matching) => count(n).from(startCountOf(matching)).once
         case IRCondition.Captured(_)                => Count(1, 0)
       test.andThen(count(yes).max(count(no)))
-    case BackReference(indices, _, _) => Count(1, indices.map(captureWidth).maxOption.getOrElse(0.0))
-    case _                            => Count(1, 0)
+    case BackReference(indices, _, folding) =>
+      val widths = indices.map(captureWidth(_, folding != IRBackReferenceFolding.Simple))
+      val steps = choice match
+        case IRBackReferenceChoice.FirstSet => widths.maxOption.getOrElse(0.0)
+        // The captures that do not match are compared too.
+        case IRBackReferenceChoice.LastMatching => IRStepCounter.saturate(widths.sum)
+      Count(1, steps)
+    case _ => Count(1, 0)
 
-  private def widthOf(node: IRNode): Double = node.data match
-    case Chars(_)                        => 1
-    case Strings(set)                    => set.strings.iterator.map(_.length.toDouble).maxOption.getOrElse(0.0).max(1)
-    case Disjunction(ns)                 => ns.map(widthOf).maxOption.getOrElse(0)
-    case Repeat(n, q)                    => IRStepCounter.saturate(widthOf(n) * mostOf(q))
-    case BackReference(indices, _, _)    => indices.map(captureWidth).maxOption.getOrElse(0)
+  /** Returns the largest width of a path, which is the one of its full case folding if `folded`. */
+  private def widthOf(node: IRNode, folded: Boolean): Double = node.data match
+    case Chars(set) => if folded then IRStepCounter.foldedWidthOf(set) else 1
+    // Only JavaScript has strings in a class, and its references do not use the full case folding.
+    case Strings(set)    => set.strings.iterator.map(_.length.toDouble).maxOption.getOrElse(0.0).max(1)
+    case Disjunction(ns) => ns.map(widthOf(_, folded)).maxOption.getOrElse(0)
+    case Repeat(n, q)    => IRStepCounter.saturate(widthOf(n, folded) * mostOf(q))
+    case BackReference(indices, _, folding) =>
+      indices.map(captureWidth(_, folded || folding != IRBackReferenceFolding.Simple)).maxOption.getOrElse(0)
     case Conditional(condition, yes, no) =>
       val test = condition match
-        case IRCondition.LookAhead(_, n)     => widthOf(n)
-        case IRCondition.LookBehind(_, n, _) => widthOf(n)
+        case IRCondition.LookAhead(_, n)     => widthOf(n, folded)
+        case IRCondition.LookBehind(_, n, _) => widthOf(n, folded)
         case IRCondition.Captured(_)         => 0
-      IRStepCounter.saturate(test + widthOf(yes).max(widthOf(no)))
-    case _ => IRStepCounter.saturate(node.children.map(widthOf).sum)
+      IRStepCounter.saturate(test + widthOf(yes, folded).max(widthOf(no, folded)))
+    case _ => IRStepCounter.saturate(node.children.map(widthOf(_, folded)).sum)
 
-  private def captureWidth(index: Int): Double =
+  private def captureWidth(index: Int, folded: Boolean): Double =
     captureWidths.getOrElse(
-      index, {
-        captureWidths(index) = Double.MaxValue
-        val width = captures.getOrElse(index, Seq.empty).map(widthOf).maxOption.getOrElse(0.0)
-        captureWidths(index) = width
+      (index, folded), {
+        captureWidths((index, folded)) = Double.MaxValue
+        val width = captures.getOrElse(index, Seq.empty).map(widthOf(_, folded)).maxOption.getOrElse(0.0)
+        captureWidths((index, folded)) = width
         width
       }
     )
@@ -84,6 +97,14 @@ private[ir] object IRStepCounter:
 
   /** Returns the number, or the largest one instead of the infinity, whose product with `0` is not a number. */
   private def saturate(x: Double): Double = x.min(Double.MaxValue)
+
+  /** The widths of the full case foldings to several characters, with the characters folded to them. */
+  private lazy val foldedWidths: Map[Int, CharSet] =
+    FullCaseFolding.multiCodePointFoldings.toSeq.groupMap(_._1.length)(_._2).view.mapValues(CharSet.union).toMap
+
+  /** Returns the largest width of the full case foldings of the characters. */
+  private def foldedWidthOf(set: CharSet): Double =
+    foldedWidths.collect { case (width, chars) if chars.intersect(set).nonEmpty => width }.maxOption.getOrElse(1)
 
   /** Returns `1 + base + base^2 + ...` of `size` terms. */
   private def geometricSum(base: Double, size: Double): Double =

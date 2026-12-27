@@ -78,7 +78,7 @@ final case class IRPattern(
     * unbounded repetition iterates the least times, or once.
     */
   def stepCount: Double =
-    val counter = new IRStepCounter(node)
+    val counter = new IRStepCounter(node, backReference.choice)
     if startsAfterInputBegin then counter.steps * (counter.width + 1) else counter.steps
 
   /** Returns the pattern where repetitions become `*` or `+` from the largest count (the later first on a tie), until

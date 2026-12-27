@@ -285,17 +285,42 @@ class IRPatternSuite extends munit.FunSuite:
     "^(?:){2000}" -> 0.0
   )
 
-  check("IRPattern#stepCount", flags = "v")(_.stepCount)("^[\\q{abc|de}f]g" -> 9.0)
+  check("IRPattern#stepCount", flags = "v")(_.stepCount)(
+    "^[\\q{abc|de}f]g" -> 9.0,
+    "[\\q{abc|de}f]g" -> 45.0
+  )
 
   check("IRPattern#stepCount", dialect = Dialect.PCRE())(_.stepCount)(
     "^(?>a|a)b" -> 3.0,
     "^(*napla:a|a)b" -> 4.0,
+    "^(*naplb:(?:a|a))b" -> 4.0,
     // The branch of more steps counts.
     "^(a)(?(1)b|cd)" -> 3.0,
     "^(?(?=ab)c|d)" -> 3.0,
     "^(?(?<=ab)c|d)" -> 3.0,
+    // So does the width of the branch for a reference.
+    "^(a)((?(1)b|cd))\\2" -> 5.0,
+    "^((?(?=ab)c|d))\\1" -> 6.0,
+    "^((?(?<=ab)c|d))\\1" -> 6.0,
     // A reference to groups of the same index takes the widest one.
     "^(?|(a)|(bc))\\1" -> 7.0
+  )
+
+  check("IRPattern#stepCount", dialect = Dialect.Ruby())(_.stepCount)(
+    // A reference compares every capture of the name until one matches.
+    "\\A(?<x>aa)(?<x>ab)\\k<x>" -> 8.0,
+    "\\A(?<x>aa)(?<x>ab)(?<y>\\k<x>)\\k<y>" -> 10.0,
+    "\\A(.)\\1" -> 2.0
+  )
+
+  check("IRPattern#stepCount", dialect = Dialect.Ruby(), flags = "i")(_.stepCount)(
+    // A character folds to three characters at most (e.g. `ΐ`).
+    "\\A(.)\\1" -> 4.0,
+    "\\A(.)(\\1)\\2" -> 7.0,
+    "\\A(.)(?:\\1|\\1){2}" -> 19.0,
+    // `ß` is `(?:ss|ß)`, whose foldings are of two characters.
+    "\\A(ß)\\1" -> 7.0,
+    "\\A([a-z])\\1" -> 2.0
   )
 
   // The look-behind starts from one to three characters before.
