@@ -37,6 +37,8 @@ class WitnessSeederSuite extends munit.FunSuite:
     val bound = FuzzChecker.upperBound(
       ir,
       alphabetRepresentative = DefaultAlphabetRepresentative,
+      attackLimit = DefaultAttackLimit,
+      exponentialAttackLimit = DefaultExponentialAttackLimit,
       maxInitialGenerationSize = 100,
       maxNFASize = DefaultMaxNFASize,
       maxRepeatCount = DefaultMaxRepeatCount

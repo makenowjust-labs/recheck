@@ -436,6 +436,9 @@ class ReDoSSuite extends munit.FunSuite with SnapshotHelper:
       check("^(?:a|a)*$", JavaScript()),
       // The bound of `^(?:a|a)+$` is exponential, though the fuzz checker finds no attack on the three repetitions.
       ReDoS.check("^(?:a|a){3}$", "", params.copy(maxRepeatCount = 3)),
+      // The paths are few enough for no attack, and too many.
+      check("^(?:a|a|a){10}$", JavaScript()),
+      check("^(?:a|a|a){20}$", JavaScript()),
       ReDoS.check("^(?:a|a){3,}", "", params.copy(maxNFASize = 3)),
       ReDoS.check("^.*$", "", params.copy(maxPatternSize = 1))
     )

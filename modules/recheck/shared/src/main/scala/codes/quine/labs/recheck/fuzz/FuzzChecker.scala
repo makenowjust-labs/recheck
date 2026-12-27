@@ -60,6 +60,7 @@ object FuzzChecker:
       attackTimeout: Duration,
       boundedWidthRatio: Double,
       crossoverSize: Int,
+      exponentialAttackLimit: Int,
       incubationLimit: Int,
       incubationTimeout: Duration,
       maxAttackCandidates: Int,
@@ -89,6 +90,8 @@ object FuzzChecker:
           upperBound(
             pattern,
             alphabetRepresentative = alphabetRepresentative,
+            attackLimit = attackLimit,
+            exponentialAttackLimit = exponentialAttackLimit,
             maxInitialGenerationSize = maxInitialGenerationSize,
             maxNFASize = maxNFASize,
             maxRepeatCount = maxRepeatCount
@@ -106,6 +109,7 @@ object FuzzChecker:
           bound,
           attackLimit = attackLimit,
           boundedWidthRatio = boundedWidthRatio,
+          exponentialAttackLimit = exponentialAttackLimit,
           maxNFASize = maxNFASize,
           maxRepeatCount = maxRepeatCount
         )
@@ -124,6 +128,7 @@ object FuzzChecker:
           attackLimit = attackLimit,
           attackTimeout = attackTimeout,
           boundedWidthRatio = boundedWidthRatio,
+          exponentialAttackLimit = exponentialAttackLimit,
           incubationLimit = incubationLimit,
           incubationTimeout = incubationTimeout,
           maxAttackStringSize = maxAttackStringSize,
@@ -170,6 +175,8 @@ object FuzzChecker:
       pattern: IRPattern,
       // Parameters:
       alphabetRepresentative: AlphabetRepresentative,
+      attackLimit: Int,
+      exponentialAttackLimit: Int,
       maxInitialGenerationSize: Int,
       maxNFASize: Int,
       maxRepeatCount: Int
@@ -179,6 +186,8 @@ object FuzzChecker:
       approximated,
       maxInitialGenerationSize.max(1),
       alphabetRepresentative = alphabetRepresentative,
+      attackLimit = attackLimit,
+      exponentialAttackLimit = exponentialAttackLimit,
       maxNFASize = maxNFASize,
       maxRepeatCount = maxRepeatCount
     )
@@ -191,6 +200,8 @@ object FuzzChecker:
       pattern: IRPattern,
       // Parameters:
       alphabetRepresentative: AlphabetRepresentative,
+      attackLimit: Int,
+      exponentialAttackLimit: Int,
       maxNFASize: Int,
       maxRepeatCount: Int
   )(using ctx: Context): Option[Seq[Complexity.Vulnerable[UChar]]] =
@@ -199,6 +210,8 @@ object FuzzChecker:
       flattened,
       1,
       alphabetRepresentative = alphabetRepresentative,
+      attackLimit = attackLimit,
+      exponentialAttackLimit = exponentialAttackLimit,
       maxNFASize = maxNFASize,
       maxRepeatCount = maxRepeatCount
     )
@@ -212,6 +225,7 @@ object FuzzChecker:
       // Parameters:
       attackLimit: Int,
       boundedWidthRatio: Double,
+      exponentialAttackLimit: Int,
       maxNFASize: Int,
       maxRepeatCount: Int
   )(using ctx: Context): Boolean =
@@ -228,6 +242,8 @@ object FuzzChecker:
       upperBoundBeyondCounts(
         pattern,
         alphabetRepresentative = AlphabetRepresentative.Smallest,
+        attackLimit = attackLimit,
+        exponentialAttackLimit = exponentialAttackLimit,
         maxNFASize = maxNFASize,
         maxRepeatCount = maxRepeatCount
       ).exists(_.isEmpty)
@@ -240,6 +256,8 @@ object FuzzChecker:
       complexityCount: Int,
       // Parameters:
       alphabetRepresentative: AlphabetRepresentative,
+      attackLimit: Int,
+      exponentialAttackLimit: Int,
       maxNFASize: Int,
       maxRepeatCount: Int
   )(using ctx: Context): Option[Seq[Complexity.Vulnerable[UChar]]] =
@@ -248,23 +266,28 @@ object FuzzChecker:
       ctx.log("fuzz: no upper bound for too many repeats")
       None
     else
-      try
-        val simplified = EpsNFABuilder.buildSimplified(approximated, false, maxNFASize)
-        Option.when(simplified.isUpperBound):
-          val orderedNFA = simplified.epsNFA.restrictInputs(simplified.orderedNFA)
-          // The look-ahead DFA of the upper bound has the single state.
-          // The complexities are taken here, since the search for them may throw `UnsupportedException` too.
-          AutomatonChecker
-            .check(
-              orderedNFA.mapAlphabet(alphabetRepresentative.of),
-              true,
-              maxDFASize = Int.MaxValue,
-              maxNFASize = maxNFASize
-            )
-            .collect { case v: Complexity.Vulnerable[UChar] => v }
-            .take(complexityCount)
-            .toVector
-      catch case _: UnsupportedException => None
+      val bound =
+        try
+          val simplified = EpsNFABuilder.buildSimplified(approximated, false, maxNFASize)
+          Option.when(simplified.isUpperBound):
+            val orderedNFA = simplified.epsNFA.restrictInputs(simplified.orderedNFA)
+            // The look-ahead DFA of the upper bound has the single state.
+            // The complexities are taken here, since the search for them may throw `UnsupportedException` too.
+            AutomatonChecker
+              .check(
+                orderedNFA.mapAlphabet(alphabetRepresentative.of),
+                true,
+                maxDFASize = Int.MaxValue,
+                maxNFASize = maxNFASize
+              )
+              .collect { case v: Complexity.Vulnerable[UChar] => v }
+              .take(complexityCount)
+              .toVector
+        catch case _: UnsupportedException => None
+      if bound.exists(_.isEmpty) && approximated.stepCount >= attackLimit.min(exponentialAttackLimit) then
+        ctx.log("fuzz: no upper bound for too many steps")
+        None
+      else bound
 
   /** Trace is a summary of IR execution. */
   private[fuzz] final case class Trace(

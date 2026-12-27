@@ -47,6 +47,7 @@ class FuzzCheckerSuite extends munit.FunSuite with RuntimeAttackerHelper:
       attackTimeout = params.attackTimeout,
       boundedWidthRatio = params.boundedWidthRatio,
       crossoverSize = params.crossoverSize,
+      exponentialAttackLimit = params.exponentialAttackLimit,
       incubationLimit = params.incubationLimit,
       incubationTimeout = params.incubationTimeout,
       maxAttackCandidates = params.maxAttackCandidates,
@@ -83,6 +84,7 @@ class FuzzCheckerSuite extends munit.FunSuite with RuntimeAttackerHelper:
       seedingLimit = if quick then 1_00 else 1_000,
       incubationLimit = if quick then 1_000 else 10_000,
       attackLimit = if quick then 10_000 else Parameters.DefaultAttackLimit,
+      exponentialAttackLimit = if quick then 10_000 else Parameters.DefaultExponentialAttackLimit,
       attackTimeout = attackTimeout,
       maxIteration = maxIteration
     )
@@ -120,12 +122,24 @@ class FuzzCheckerSuite extends munit.FunSuite with RuntimeAttackerHelper:
     assert(check("^(a?){50}a{50}$", "", quick = true))
 
     // The checker can find an attack string on seeding phase.
-    val seeding = Parameters(seedingLimit = 10000, incubationLimit = 10000, attackLimit = 10000)
+    val seeding = Parameters(seedingLimit = 10000, incubationLimit = 10000, exponentialAttackLimit = 10000)
     assert(checkWith("^(a?){50}a{50}$", "", seeding))
 
     // The checker cannot find too small attack string
-    val small = Parameters(incubationLimit = 100, attackLimit = 100, maxGeneStringSize = 5, maxAttackStringSize = 5)
+    val small = Parameters(
+      incubationLimit = 100,
+      attackLimit = 100,
+      exponentialAttackLimit = 100,
+      maxGeneStringSize = 5,
+      maxAttackStringSize = 5
+    )
     assert(!checkWith("^(a|a)*$", "", small))
+
+  test("FuzzChecker.check: exponential up to the count"):
+    // The steps are `2^25 - 2` and `2^26 - 2`, between which the limit is.
+    assert(!check("^(?:a|a){24}$", ""))
+    assert(check("^(?:a|a){25}$", ""))
+    assert(check("^(?:a|a|a){20}$", ""))
 
   /** Builds a checker of the pattern with the default parameters, except the given ones. */
   def checkerOf(
@@ -147,6 +161,7 @@ class FuzzCheckerSuite extends munit.FunSuite with RuntimeAttackerHelper:
       attackLimit = DefaultAttackLimit,
       attackTimeout = DefaultAttackTimeout,
       boundedWidthRatio = DefaultBoundedWidthRatio,
+      exponentialAttackLimit = DefaultExponentialAttackLimit,
       incubationLimit = DefaultIncubationLimit,
       incubationTimeout = DefaultIncubationTimeout,
       maxAttackStringSize = DefaultMaxAttackStringSize,
@@ -187,6 +202,8 @@ class FuzzCheckerSuite extends munit.FunSuite with RuntimeAttackerHelper:
       FuzzChecker.upperBound(
         ir,
         alphabetRepresentative = DefaultAlphabetRepresentative,
+        attackLimit = DefaultAttackLimit,
+        exponentialAttackLimit = DefaultExponentialAttackLimit,
         maxInitialGenerationSize = maxInitialGenerationSize,
         maxNFASize = DefaultMaxNFASize,
         maxRepeatCount = DefaultMaxRepeatCount
@@ -208,6 +225,12 @@ class FuzzCheckerSuite extends munit.FunSuite with RuntimeAttackerHelper:
     assertEquals(upperBound("^(?*a+)b+$", Dialect.PCRE()), None)
     // Nor do the repetitions that stay with too many repeats, whose bound would hide the `2^50` paths of `(a?){50}`.
     assertEquals(upperBound("^(a?){50}a{50}$"), None)
+    // A linear bound would hide the `3^20` paths too, but the other bounds stay.
+    assertEquals(upperBound("^(?:a|a|a){20}b*$"), None)
+    assertEquals(
+      upperBound("^(?:a|a|a){20}b*b*$").get.head.toAttackComplexity,
+      AttackComplexity.Polynomial(2, false)
+    )
     // The repetition of any character at the end matches any rest, so it does not make the bound quadratic.
     val tail = ReDoS.parse("^.*?(?:ab).*$", "s", Dialect.JavaScript())
     assertEquals(upperBoundOf(tail, 100), Some(Seq.empty))
@@ -219,6 +242,8 @@ class FuzzCheckerSuite extends munit.FunSuite with RuntimeAttackerHelper:
       val bound = FuzzChecker.upperBound(
         ir,
         alphabetRepresentative = DefaultAlphabetRepresentative,
+        attackLimit = DefaultAttackLimit,
+        exponentialAttackLimit = DefaultExponentialAttackLimit,
         maxInitialGenerationSize = 100,
         maxNFASize = DefaultMaxNFASize,
         maxRepeatCount = DefaultMaxRepeatCount
@@ -228,6 +253,7 @@ class FuzzCheckerSuite extends munit.FunSuite with RuntimeAttackerHelper:
         bound,
         attackLimit = DefaultAttackLimit,
         boundedWidthRatio = boundedWidthRatio,
+        exponentialAttackLimit = DefaultExponentialAttackLimit,
         maxNFASize = DefaultMaxNFASize,
         maxRepeatCount = DefaultMaxRepeatCount
       )
@@ -282,6 +308,8 @@ class FuzzCheckerSuite extends munit.FunSuite with RuntimeAttackerHelper:
     val bound = FuzzChecker.upperBound(
       ir,
       alphabetRepresentative = DefaultAlphabetRepresentative,
+      attackLimit = DefaultAttackLimit,
+      exponentialAttackLimit = DefaultExponentialAttackLimit,
       maxInitialGenerationSize = 100,
       maxNFASize = DefaultMaxNFASize,
       maxRepeatCount = DefaultMaxRepeatCount

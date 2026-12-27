@@ -152,7 +152,10 @@ object ReDoS:
       if checker == Checker.Auto && ir.repeatCount >= maxRepeatCount then
         ctx.log("auto: exceed maxRepeatCount")
         throw UnsupportedException("The pattern contains too many repeat")
-      // When the pattern has no infinite repetition, then it is safe.
+      // The automaton checker does not tell a large constant (e.g. the `3^20` paths of `(?:a|a|a){20}`).
+      else if checker == Checker.Auto && ir.stepCount >= attackLimit.min(exponentialAttackLimit) then
+        ctx.log("auto: exceed the attack limit")
+        throw UnsupportedException("The pattern takes too many steps")
       else if ir.isBounded then
         ctx.log("automaton: constant pattern")
         Iterator.empty
@@ -217,6 +220,7 @@ object ReDoS:
       attackTimeout = attackTimeout,
       boundedWidthRatio = boundedWidthRatio,
       crossoverSize = crossoverSize,
+      exponentialAttackLimit = exponentialAttackLimit,
       incubationLimit = incubationLimit,
       incubationTimeout = incubationTimeout,
       maxAttackCandidates = maxAttackCandidates,

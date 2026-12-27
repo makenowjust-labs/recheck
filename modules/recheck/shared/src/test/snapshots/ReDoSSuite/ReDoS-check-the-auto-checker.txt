@@ -16,6 +16,20 @@ Upper bound:
 - Complexity: exponential
   Hotspot   : /^(?:<hot>a</>|<hot>a</>){3}$/
 ---
+Input     : /^(?:a|a|a){10}$/
+Dialect   : javascript (usage: match)
+Status    : safe
+Complexity: safe
+Checker   : automaton
+---
+Input         : /^(?:a|a|a){20}$/
+Dialect       : javascript (usage: match)
+Status        : vulnerable
+Complexity    : exponential (fuzz)
+Attack string : 'aaaaaaaaaaaaaaa'.repeat(27) + 'aあ'
+Hotspot       : /^(?:<hot>a</>|<hot>a</>|<hot>a</>){20}$/
+Checker       : fuzz
+---
 Input     : /^(?:a|a){3,}/
 Dialect   : javascript (usage: match)
 Status    : safe

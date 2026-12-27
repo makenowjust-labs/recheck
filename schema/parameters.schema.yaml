@@ -97,7 +97,7 @@ properties:
   attackLimit:
     title: "Attack Limit"
     description: |-
-      The upper limit of the VM's steps when the fuzz checker runs an attack string.
+      The upper limit of the VM's steps when the fuzz checker runs an attack string of polynomial growth.
 
       A step is a character that the VM reads, including each character that a back-reference compares.
       The fuzz checker also sizes the attack string to reach this number of steps.
@@ -393,6 +393,18 @@ properties:
     x-exclude: ["eslint-plugin"]
     x-since: "5.0.0"
 
+  exponentialAttackLimit:
+    title: "Exponential Attack Limit"
+    description: |-
+      The upper limit of the VM's steps when the fuzz checker runs an attack string of exponential growth.
+
+      It is smaller than `attackLimit`, since the engines take more time for a step on such a short string.
+    type: integer
+    default: 50000000
+    x-scala-type: "Int"
+    x-cli: "exponential-attack-limit"
+    x-since: "5.0.0-beta.4"
+
   incubationLimit:
     title: "Incubation Limit"
     description: |-
@@ -600,7 +612,7 @@ properties:
     title: "Max Repeat Count"
     description: "The maximum sum of the repeat counts of the repetition quantifiers to determine which algorithm is used."
     type: integer
-    default: 30
+    default: 25
     x-scala-type: "Int"
     x-cli: "max-repeat-count"
     x-since: "1.0.0"
