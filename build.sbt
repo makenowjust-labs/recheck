@@ -1,3 +1,5 @@
+import scala.scalanative.build.Mode
+
 Global / onChangedBuildSource := ReloadOnSourceChanges
 Global / excludeLintKeys += nativeImageVersion
 Global / excludeLintKeys += nativeImageJvm
@@ -68,13 +70,15 @@ lazy val root = project
   .aggregate(
     recheckJVM,
     recheckJS,
+    recheckNative,
     resyntaxJVM,
     resyntaxJS,
+    resyntaxNative,
     js,
     cli
   )
 
-lazy val recheck = crossProject(JVMPlatform, JSPlatform)
+lazy val recheck = crossProject(JVMPlatform, JSPlatform, NativePlatform)
   .in(file("modules/recheck"))
   .settings(
     name := "recheck",
@@ -225,12 +229,18 @@ lazy val recheck = crossProject(JVMPlatform, JSPlatform)
     libraryDependencies += ("org.scala-js" %% "scalajs-java-securerandom" % "1.0.0" % Test)
       .cross(CrossVersion.for3Use2_13)
   )
+  .nativeSettings(
+    coverageEnabled := false,
+    // The debug mode makes `ReDoSSuite` four times slower.
+    Test / nativeConfig ~= (_.withMode(Mode.releaseFast))
+  )
   .dependsOn(resyntax)
 
 lazy val recheckJVM = recheck.jvm
 lazy val recheckJS = recheck.js
+lazy val recheckNative = recheck.native
 
-lazy val resyntax = crossProject(JVMPlatform, JSPlatform)
+lazy val resyntax = crossProject(JVMPlatform, JSPlatform, NativePlatform)
   .in(file("modules/resyntax"))
   .settings(
     name := "resyntax",
@@ -258,9 +268,13 @@ lazy val resyntax = crossProject(JVMPlatform, JSPlatform)
     libraryDependencies += ("org.scala-js" %% "scalajs-java-securerandom" % "1.0.0" % Test)
       .cross(CrossVersion.for3Use2_13)
   )
+  .nativeSettings(
+    coverageEnabled := false
+  )
 
 lazy val resyntaxJVM = resyntax.jvm
 lazy val resyntaxJS = resyntax.js
+lazy val resyntaxNative = resyntax.native
 
 lazy val js = project
   .in(file("modules/recheck-js"))
