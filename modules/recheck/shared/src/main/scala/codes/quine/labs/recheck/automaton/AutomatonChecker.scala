@@ -512,8 +512,11 @@ private final class AutomatonChecker[A, Q, P](
     val coldSpots = graph
       .product(attackGraph, nfaWLA.initSet.toSet.map((_, 0)))
       .edges
+      .iterator
       .flatMap:
-        case ((r1, _), b, (r2, _)) => nfaWLA.sourcemap.getOrElse((r1, b, r2), Vector.empty)
+        case ((r1, _), b, (r2, _)) => interrupt(nfaWLA.sourcemap.getOrElse((r1, b, r2), Vector.empty))
+      // A transition of many look-aheads has the same locations many times, which would not fit in the memory.
+      .distinct
       .map { case SourceLocation(s, e) => Hotspot.Spot(s, e, Hotspot.Cold) }
 
     (Witness(partial.pumpPaths, (tail.map(_._2) ++ suffix).map(_._1)), Hotspot(partial.spots ++ coldSpots))
@@ -523,7 +526,7 @@ private final class AutomatonChecker[A, Q, P](
     path
       .foldRight((last, Vector.empty[SourceLocation])):
         case ((q1, a), (q2, spots)) =>
-          (q1, spots ++ nfaWLA.sourcemap.getOrElse((q1, a, q2), Vector.empty))
+          interrupt((q1, spots ++ nfaWLA.sourcemap.getOrElse((q1, a, q2), Vector.empty)))
       ._2
 
   /** Gets hotspots positions from a G2 path. */

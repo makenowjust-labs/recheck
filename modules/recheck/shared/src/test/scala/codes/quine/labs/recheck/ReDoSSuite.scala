@@ -467,6 +467,11 @@ class ReDoSSuite extends munit.FunSuite with SnapshotHelper:
       )
       assert(!clue(diagnostics).toString.contains("Too deeply nested"))
 
+  test("ReDoS.check: the timeout on many look-aheads"):
+    ReDoS.check("(?=x)" * 1000 + "x*", "", Parameters(timeout = 3.seconds)) match
+      case d: Diagnostics.Unknown => assertEquals(d.error, Diagnostics.ErrorKind.Timeout)
+      case d                      => fail("the check must time out", clues(d))
+
   testDiagnostics("ReDoS.check: a pattern nested beyond the limit"):
     val source = "(?:" * (MaxNestingDepth + 1) + "a" + ")" * (MaxNestingDepth + 1)
     Seq(check(source, JavaScript()))
