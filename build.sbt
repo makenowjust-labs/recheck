@@ -46,6 +46,8 @@ val generateSnapshots = taskKey[Seq[File]]("Generate the Scala source of the sna
 val generateRuntimeVersions =
   taskKey[Seq[File]]("Generate the Scala source of the versions of the runtimes that the tests run")
 
+val generateVersion = taskKey[Seq[File]]("Generate the Scala source of the version of recheck")
+
 val updateSnapshots = taskKey[Unit]("Replace the snapshots of the tests with the ones that the tests wrote")
 
 def parametersGenerator(targets: ParametersGen.Target*): Seq[Def.Setting[?]] = Seq(
@@ -309,6 +311,9 @@ lazy val c = project
   .settings(
     name := "recheck-c",
     publish / skip := true,
+    // Generators:
+    Compile / sourceGenerators += generateVersion.taskValue,
+    generateVersion := Def.uncached(Seq(VersionGen.generate(version.value, (Compile / sourceManaged).value))),
     // Dependencies:
     libraryDependencies += "io.circe" %% "circe-parser" % "0.14.17",
     // Settings for test:

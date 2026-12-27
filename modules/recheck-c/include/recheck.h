@@ -1,6 +1,8 @@
 #ifndef RECHECK_H
 #define RECHECK_H
 
+#include <stdint.h>
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -8,11 +10,25 @@ extern "C" {
 /* Initializes the runtime, and returns zero on success. Call it once before the other functions. */
 int ScalaNativeInit(void);
 
+/* Returns the version of recheck, which is not freed. */
+const char *recheck_version(void);
+
+/* A token cancels the checks that take it from another thread. Zero is no token. */
+typedef uint64_t recheck_token;
+
+recheck_token recheck_token_new(void);
+
+/* Cancels the checks taking the token, whose results have the error of the kind `cancel`. */
+void recheck_token_cancel(recheck_token token);
+
+/* Frees the token, which the running checks may still have. */
+void recheck_token_free(recheck_token token);
+
 /* Checks the pattern of the request, and returns the response, which `recheck_free` frees, or NULL without memory.
  *
  * Both are JSON in UTF-8. The request is `{"source": ..., "flags": ..., "params": {...}}`, and the response is
  * `{"result": ...}` with the diagnostics or `{"error": {"message": ...}}`. */
-char *recheck_check(const char *request);
+char *recheck_check(const char *request, recheck_token token);
 
 void recheck_free(char *response);
 

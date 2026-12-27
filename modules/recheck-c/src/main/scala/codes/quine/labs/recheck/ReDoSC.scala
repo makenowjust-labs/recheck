@@ -1,11 +1,13 @@
 package codes.quine.labs.recheck
 
 import java.nio.charset.StandardCharsets
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
+import scala.annotation.nowarn
 import scala.scalanative.libc.stdlib
 import scala.scalanative.libc.string.memcpy
 import scala.scalanative.unsafe.*
 import scala.scalanative.unsigned.*
-import scala.util.control.NonFatal
 
 import io.circe.Decoder
 import io.circe.Json
@@ -13,6 +15,8 @@ import io.circe.parser.decode
 import io.circe.syntax.*
 
 import codes.quine.labs.recheck.codec.given
+import codes.quine.labs.recheck.context.CancellationToken
+import codes.quine.labs.recheck.context.CancellationTokenSource
 import codes.quine.labs.recheck.context.Context
 import codes.quine.labs.recheck.parameters.Parameters
 
@@ -24,35 +28,72 @@ object ReDoSC:
     Decoder.decodeUnit.map(_ => null.asInstanceOf[Context.Logger])
 
   /** Request is a pattern to check with its parameters. */
-  private[recheck] final case class Request(source: String, flags: String, params: Parameters)
+  private final case class Request(source: String, flags: String, params: Parameters)
 
-  private[recheck] object Request:
+  private object Request:
     given decode: Decoder[Request] = Decoder.forProduct3("source", "flags", "params")(Request.apply)
 
-  /** Checks the pattern of the request in JSON, and returns the response in JSON. */
-  private[recheck] def respond(request: String): String =
+  /** The last token, where zero is no token. */
+  private val lastToken = new AtomicLong(0)
+
+  private val tokens = new ConcurrentHashMap[Long, CancellationTokenSource]
+
+  private lazy val versionCString: CString = allocate(Version.value)
+
+  @exported("recheck_version")
+  def version(): CString = versionCString
+
+  @exported("recheck_token_new")
+  def newToken(): Long =
+    val token = lastToken.incrementAndGet()
+    tokens.put(token, new CancellationTokenSource)
+    token
+
+  @exported("recheck_token_cancel")
+  def cancelToken(token: Long): Unit =
+    val source = tokens.get(token)
+    if source ne null then source.cancel()
+
+  @exported("recheck_token_free")
+  def freeToken(token: Long): Unit =
+    tokens.remove(token)
+    ()
+
+  /** Checks the pattern of the request, and returns the response, which [[free]] frees. */
+  @exported("recheck_check")
+  @nowarn("msg=Catching Throwable")
+  def check(request: CString, token: Long): CString =
     val response =
-      try
-        decode[Request](request) match
-          case Right(Request(source, flags, params)) =>
-            Json.obj("result" -> ReDoS.check(source, flags, params.copy(logger = None)).asJson)
-          case Left(ex) => error(ex)
-      // An exception must not go through the frames of C.
-      catch case ex if NonFatal(ex) || ex.isInstanceOf[StackOverflowError] => error(ex)
-    response.noSpaces
+      try respond(fromCString(request, StandardCharsets.UTF_8), token).noSpaces
+      // No exception must go through the frames of C, even a fatal one.
+      catch case ex: Throwable => error(ex).noSpaces
+    allocate(response)
+
+  @exported("recheck_free")
+  def free(response: CString): Unit = stdlib.free(response)
+
+  /** Checks the pattern of the request in JSON, and returns the response in JSON. */
+  private def respond(request: String, token: Long): Json =
+    decode[Request](request) match
+      case Right(Request(source, flags, params)) =>
+        val diagnostics = ReDoS.check(source, flags, params.copy(logger = None), cancellationToken(token))
+        Json.obj("result" -> diagnostics.asJson)
+      case Left(ex) => error(ex)
+
+  private def cancellationToken(token: Long): Option[CancellationToken] =
+    Option.when(token != 0):
+      val source = tokens.get(token)
+      if source eq null then throw new IllegalArgumentException(s"unknown token: $token")
+      source.token
 
   private def error(ex: Throwable): Json =
     Json.obj("error" -> Json.obj("message" -> ex.toString.asJson))
 
-  /** Checks the pattern of the request, and returns the response, which [[free]] frees. */
-  @exported("recheck_check")
-  def check(request: CString): CString =
-    val bytes = respond(fromCString(request, StandardCharsets.UTF_8)).getBytes(StandardCharsets.UTF_8)
-    val response = stdlib.malloc((bytes.length + 1).toCSize)
-    if response ne null then
-      memcpy(response, bytes.at(0), bytes.length.toCSize)
-      response(bytes.length) = 0.toByte
-    response
-
-  @exported("recheck_free")
-  def free(response: CString): Unit = stdlib.free(response)
+  /** Returns the string in UTF-8 in the memory of C, or `null` without memory. */
+  private def allocate(string: String): CString =
+    val bytes = string.getBytes(StandardCharsets.UTF_8)
+    val result = stdlib.malloc((bytes.length + 1).toCSize)
+    if result ne null then
+      memcpy(result, bytes.at(0), bytes.length.toCSize)
+      result(bytes.length) = 0.toByte
+    result
