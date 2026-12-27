@@ -1,3 +1,4 @@
+import scala.scalanative.build.BuildTarget
 import scala.scalanative.build.Mode
 
 Global / onChangedBuildSource := ReloadOnSourceChanges
@@ -75,6 +76,7 @@ lazy val root = project
     resyntaxJS,
     resyntaxNative,
     js,
+    c,
     cli
   )
 
@@ -300,6 +302,25 @@ lazy val js = project
     Compile / fullLinkJS / scalaJSLinkerOutputDirectory := (ThisBuild / baseDirectory).value / "target" / "recheck-js-opt"
   )
   .dependsOn(recheckJS)
+
+lazy val c = project
+  .in(file("modules/recheck-c"))
+  .enablePlugins(ScalaNativePlugin)
+  .settings(
+    name := "recheck-c",
+    publish / skip := true,
+    // Dependencies:
+    libraryDependencies += "io.circe" %% "circe-parser" % "0.14.17",
+    // Settings for test:
+    libraryDependencies += "org.scalameta" %% "munit" % "1.3.7" % Test,
+    testFrameworks += new TestFramework("munit.Framework"),
+    // Scala Native config:
+    coverageEnabled := false,
+    nativeConfig ~= (_.withMultithreading(true)),
+    Compile / nativeConfig ~= (_.withBuildTarget(BuildTarget.libraryStatic).withMode(Mode.releaseFull)),
+    Test / nativeConfig ~= (_.withBuildTarget(BuildTarget.application).withMode(Mode.debug))
+  )
+  .dependsOn(recheckNative)
 
 lazy val cli = project
   .in(file("modules/recheck-cli"))
