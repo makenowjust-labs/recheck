@@ -262,6 +262,45 @@ class IRPatternSuite extends munit.FunSuite:
     "\\{2}" -> 0
   )
 
+  check("IRPattern#stepCount")(_.stepCount)(
+    "^" -> 0.0,
+    "^abc" -> 3.0,
+    "^(?:a|b)c" -> 4.0,
+    "^(?:a|a){3}$" -> 14.0,
+    "^(?:a|a|a){3}$" -> 39.0,
+    "^a{0,2}a" -> 5.0,
+    "^(?:a?){3}a" -> 15.0,
+    // An unbounded repetition iterates the least times, or once.
+    "^a*b{3,}" -> 4.0,
+    // The matching starts at each position.
+    "ab" -> 6.0,
+    // A look-around has the only path to go on.
+    "^(?=(?:a|a){2})b" -> 7.0,
+    "^(?<=(?:a|a){2})b" -> 7.0,
+    // A back-reference compares the characters of the group.
+    "^(a{3})\\1" -> 6.0,
+    "^(a)(\\1\\1)\\2" -> 5.0,
+    "^(a\\1)" -> Double.MaxValue,
+    "^(?:a|a){2000}" -> Double.MaxValue,
+    "^(?:){2000}" -> 0.0
+  )
+
+  check("IRPattern#stepCount", flags = "v")(_.stepCount)("^[\\q{abc|de}f]g" -> 9.0)
+
+  check("IRPattern#stepCount", dialect = Dialect.PCRE())(_.stepCount)(
+    "^(?>a|a)b" -> 3.0,
+    "^(*napla:a|a)b" -> 4.0,
+    // The branch of more steps counts.
+    "^(a)(?(1)b|cd)" -> 3.0,
+    "^(?(?=ab)c|d)" -> 3.0,
+    "^(?(?<=ab)c|d)" -> 3.0,
+    // A reference to groups of the same index takes the widest one.
+    "^(?|(a)|(bc))\\1" -> 7.0
+  )
+
+  // The look-behind starts from one to three characters before.
+  check("IRPattern#stepCount", dialect = Dialect.Java())(_.stepCount)("^(?<=a{1,3})b" -> 10.0)
+
   /** Returns the quantifiers in the pre-order after approximating the repetitions to the sum of counts below `5`. */
   def approximated(pattern: IRPattern): Seq[IRQuantifier] =
     pattern.approximateRepeats(5).node.collect { case IRNodeData.Repeat(_, q) => q }
