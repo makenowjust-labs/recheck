@@ -1109,6 +1109,7 @@ class InterpreterSuite extends munit.FunSuite:
         assertEquals(run(Int.MaxValue), (status, steps), clue(source))
         assertEquals(run(steps + 1), (status, steps), clue(source))
         assertEquals(run(steps), (Status.Limit, steps), clue(source))
+        if steps > 0 then assertEquals(run(1)._1, Status.Limit, clue(source))
         assertEquals(run(0), (Status.Limit, 0), clue(source))
 
     checkLimit("^$", "")(Status.Ok, 0)
