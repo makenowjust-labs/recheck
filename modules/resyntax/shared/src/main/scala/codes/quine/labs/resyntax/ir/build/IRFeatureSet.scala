@@ -358,9 +358,10 @@ enum IRMultiCharFoldingKind:
     case OneToOne | Ruby          => false
     case Perl | PythonRegex | ICU => true
 
-  /** Whether the last literal of a run, folded apart from the others, matches in two ways (e.g. `ß` is `[ßẞ]|ss|[ßẞ]`).
+  /** Whether a literal folded to several characters apart from the others matches in two ways (e.g. `ß` is
+    * `[ßẞ]|ss|[ßẞ]`).
     */
-  def matchesLastLiteralTwice: Boolean = this match
+  def matchesLiteralFoldedApartTwice: Boolean = this match
     case OneToOne | Perl | Ruby | ICU => false
     case PythonRegex                  => true
 
