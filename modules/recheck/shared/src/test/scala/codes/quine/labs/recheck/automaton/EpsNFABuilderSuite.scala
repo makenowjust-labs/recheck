@@ -368,6 +368,9 @@ class EpsNFABuilderSuite extends munit.FunSuite:
     check("^(?:(?:(?(1)a)())?)+$", Dialect.PCRE())("")("a")
     // A conditional in the group that it tests sees the capture of the last iteration.
     check("^(a(?(1)b|c))+$", Dialect.PCRE(), Dialect.DotNet())("ac", "acab")("ab", "acac")
+    // A group may hold another of the same name, which closes before it.
+    check("^(?<x>a(?<x>b)c)\\1$", Dialect.DotNet(), Dialect.PythonRegex())("abcabc")("abcb", "abcbc")
+    check("^(?<x>a(?<x>b)c)(?(x)\\k<x>|d)$", Dialect.DotNet())("abcabc")("abcb", "abcd")
     // Ruby tests only the first group of a name.
     check("^(?:(?<x>a)|(?<x>b))(?(<x>)c|d)$", Dialect.Ruby())("ac", "bd")("ad", "bc")
     check("(?J)^(?:(?<x>a)|(?<x>b)|e)(?(<x>)c|d)$", Dialect.PCRE())("ac", "bc", "ed")("ad", "bd", "ec")

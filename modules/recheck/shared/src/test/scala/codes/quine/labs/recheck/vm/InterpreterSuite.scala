@@ -541,6 +541,13 @@ class InterpreterSuite extends munit.FunSuite:
     accepts("^(?<x>a)(?<x>b)\\k<x>$", Ruby(), "abb")
     accepts("^(?<x>a)(?<x>b)\\k<x>$", Ruby(), "aba")
     refutes("^(?<x>a)(?<x>b)\\k<x>$", Ruby(), "abc")
+    // A group may hold another of the same name, which closes before it.
+    for dialect <- Seq(DotNet(), PythonRegex()) do
+      check("^(?<x>a(?<x>b)c)\\1$", "abcabc", dialect)(Seq(g(0, 6), g(0, 3)))
+      check("^(?<x>a(?<x>b)c)\\1$", "abcb", dialect)(NoMatch)
+      check("^(?<x>a(?=(?<x>b(?<x>c)))bc)\\1$", "abcabc", dialect)(Seq(g(0, 6), g(0, 3)))
+    check("^(?<x>a(?<x>b)\\k<x>c)+$", "abbcabbc", DotNet())(Seq(g(0, 8), g(4, 8)))
+    check("(?<=^(?<x>a(?<x>b)c))\\k<x>$", "abcabc", DotNet())(Seq(g(3, 6), g(0, 3)))
     // Ruby takes only the groups of the name opened before the reference.
     refutes("^(?:(?<x>a)|\\k<x>x|(?<x>b))+$", Ruby(), "abbx")
     accepts("^(?:(?<x>a)|\\k<x>x|(?<x>b))+$", Ruby(), "baax")

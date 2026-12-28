@@ -168,18 +168,21 @@ object BackReferenceExpansion:
     yield s
     sets.distinct
 
-  /** What a state records of the groups: the values of the captured ones, and the characters read in the open ones.
+  /** What a state records of the groups: the values of the captured ones, and the open ones with the characters read in
+    * them, the innermost first.
     *
     * A group that only conditionals use has the empty value, and it is not in `open`.
     */
-  final case class CaptureRecord(closed: Map[Int, Vector[CharSet]], open: Map[Int, Vector[CharSet]]):
+  final case class CaptureRecord(closed: Map[Int, Vector[CharSet]], open: List[(Int, Vector[CharSet])]):
 
     def update(mark: CaptureMark, referred: Set[Int]): CaptureRecord = mark match
-      case CaptureMark.Begin(i) => if referred.contains(i) then copy(open = open.updated(i, Vector.empty)) else this
-      case CaptureMark.End(i)   => CaptureRecord(closed.updated(i, open.getOrElse(i, Vector.empty)), open - i)
-      case CaptureMark.Unset(i) => CaptureRecord(closed - i, open - i)
+      case CaptureMark.Begin(i) => if referred.contains(i) then copy(open = (i, Vector.empty) :: open) else this
+      case CaptureMark.End(i)   =>
+        if referred.contains(i) then CaptureRecord(closed.updated(i, open.head._2), open.tail)
+        else copy(closed = closed.updated(i, Vector.empty))
+      case CaptureMark.Unset(i) => copy(closed = closed - i)
 
-    def read(c: CharSet): CaptureRecord = copy(open = open.view.mapValues(_ :+ c).toMap)
+    def read(c: CharSet): CaptureRecord = copy(open = open.map((i, value) => (i, value :+ c)))
 
   /** State is a state of the expanded ε-NFA: a state `q` of the ε-NFA with the captures, and the position in a step of
     * `q`, which is the next character of a back-reference from 1, or the pair of the alphabet that a reading in an open
@@ -216,7 +219,7 @@ object BackReferenceExpansion:
 
       def same(captures: CaptureRecord)(q: Int): State = visit(State(q, captures, 0))
 
-      def withoutCaptures(q: Int): State = State(q, CaptureRecord(Map.empty, Map.empty), 0)
+      def withoutCaptures(q: Int): State = State(q, CaptureRecord(Map.empty, Nil), 0)
 
       val init = visit(withoutCaptures(nfa.init))
       while queue.nonEmpty do

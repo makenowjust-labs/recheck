@@ -589,6 +589,14 @@ class EngineBehaviorSuite extends munit.FunSuite with RuntimeHelper:
     "^(a)?(?>(?(1)b|c)|bd)$" -> Seq("ab", "abd", "bd", "c")
   )
 
+  /** The cases of a group that holds another of the same name, which .NET allows. */
+  val nestedSameNameCases: Seq[(String, Seq[String])] = Seq(
+    "^(?<x>a(?<x>b)c)\\k<x>$" -> Seq("abcabc", "abcb"),
+    "^(?<x>a(?<x>b)c)(?(x)\\k<x>|d)$" -> Seq("abcabc", "abcd"),
+    "^(?<x>a(?<x>b)\\k<x>c)+$" -> Seq("abbcabbc", "abc"),
+    "(?<=^(?<x>a(?<x>b)c))\\k<x>$" -> Seq("abcabc", "abcb")
+  )
+
   /** The cases of back-references in an open capture in a look-behind, which JavaScript and .NET match backward. */
   val openCaptureLookBehindCases: Seq[(String, Seq[String])] = Seq("(?<=^(a|\\1b)+)$" -> Seq("aba", "abab"))
 
@@ -689,7 +697,8 @@ class EngineBehaviorSuite extends munit.FunSuite with RuntimeHelper:
   // Checked with .NET.
   runtimeTest(".NET: back-references in an open capture and capture tests", "dotnet"):
     val style = AttackPatternStyle.CSharp
-    val all = openCaptureCases ++ openCaptureBacktrackCases ++ captureTestCases ++ openCaptureLookBehindCases
+    val all = openCaptureCases ++ openCaptureBacktrackCases ++ captureTestCases ++ openCaptureLookBehindCases ++
+      nestedSameNameCases
     val runs = all.map: (source, subjects) =>
       s"Run(${literals(style, UnitMode.UTF16, Seq(source))}, new[] { ${literals(style, UnitMode.UTF16, subjects)} });"
     val program =

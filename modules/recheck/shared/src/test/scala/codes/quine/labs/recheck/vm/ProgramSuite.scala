@@ -14,7 +14,7 @@ class ProgramSuite extends munit.FunSuite:
     val (l0, l1, l2) = (Label("a", 0), Label("b", 1), Label("c", 2))
     // The second block is the head of the loop through the third, and both jump to the last.
     val predecessors = Vector(Set.empty, Set(l0, l2), Set(l1), Set(l1, l2))
-    val meta = Program.Meta(false, false, false, false, None, false, l0, 0, 0, 0, Seq.empty, predecessors)
+    val meta = Program.Meta(false, false, false, false, None, false, l0, 0, 1, 0, 0, Seq.empty, predecessors)
     assertEquals(meta.isJunction.toSeq, Seq(false, true, false, true))
     assertEquals(meta.isLoopHead.toSeq, Seq(false, true, false, false))
 
@@ -66,7 +66,7 @@ class ProgramSuite extends munit.FunSuite:
   test("Program#toString"):
     val block = Block(IArray(Inst.Read(ReadKind.Char('a'), None)), Inst.Ok)
     val label = Label("x", 0)
-    val meta = Program.Meta(false, false, false, false, None, false, label, 0, 0, 0, Seq.empty, Vector(Set.empty))
+    val meta = Program.Meta(false, false, false, false, None, false, label, 0, 1, 0, 0, Seq.empty, Vector(Set.empty))
     val program = Program(Vector((label, block)), meta)
     assertEquals(
       program.toString,

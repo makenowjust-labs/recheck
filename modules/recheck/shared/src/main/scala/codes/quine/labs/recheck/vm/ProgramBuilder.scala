@@ -118,8 +118,15 @@ private[vm] class ProgramBuilder(
   /** The scope that `(*ACCEPT)` at the current position ends. */
   private var acceptScope: AcceptScope = AcceptScope.Top
 
-  /** The captures open in [[acceptScope]], the innermost first, which `(*ACCEPT)` closes. */
-  private var openCaptures: List[Int] = Nil
+  /** The captures open in [[acceptScope]] with their open registers, the innermost first, which `(*ACCEPT)` closes. */
+  private var openCaptures: List[(Int, Int)] = Nil
+
+  /** The indices of the captures that hold the current position. */
+  private var outerCaptures: List[Int] = Nil
+
+  /** The open registers of the captures in the ones of the same index, by the index and the number of the outer ones.
+    */
+  private val nestedOpens: mutable.Map[(Int, Int), Int] = mutable.Map.empty
 
   /** The number of the atomic groups in [[acceptScope]], whose transactions `(*ACCEPT)` drops. */
   private var atomicDepth: Int = 0
@@ -294,6 +301,7 @@ private[vm] class ProgramBuilder(
       hasSearchBegin,
       attempt,
       capturesSize,
+      capturesSize + 1 + nestedOpens.size,
       counters.size,
       canaries.size,
       referencedCaptures,
@@ -341,7 +349,7 @@ private[vm] class ProgramBuilder(
       case IRNotEmpty.Never    => ()
       case IRNotEmpty.Anywhere => emitInst(Inst.RejectEmpty(false))
       case IRNotEmpty.AtStart  => emitInst(Inst.RejectEmpty(true))
-    emitInst(Inst.CapEnd(0))
+    emitInst(Inst.CapEnd(0, 0))
     emitTerminator(Inst.Ok)
 
   /** Builds a program from a node. */
@@ -520,12 +528,18 @@ private[vm] class ProgramBuilder(
     if !emitsCaptures then build(children)
     else
       if unsetsOpenCaptures then emitInst(Inst.CapReset(index, index))
-      emitInst(Inst.CapOpen(index))
-      val saved = openCaptures
-      openCaptures = index :: openCaptures
+      val depth = outerCaptures.count(_ == index)
+      val open =
+        if depth == 0 then index
+        else nestedOpens.getOrElseUpdate((index, depth), capturesSize + 1 + nestedOpens.size)
+      emitInst(Inst.CapOpen(open))
+      val saved = (openCaptures, outerCaptures)
+      openCaptures = (index, open) :: openCaptures
+      outerCaptures = index :: outerCaptures
       build(children)
-      openCaptures = saved
-      emitInst(if back then Inst.CapBegin(index) else Inst.CapEnd(index))
+      openCaptures = saved._1
+      outerCaptures = saved._2
+      emitInst(if back then Inst.CapBegin(index, open) else Inst.CapEnd(index, open))
 
   /** A builder for `x*` node. */
   def buildStar(
@@ -859,7 +873,7 @@ private[vm] class ProgramBuilder(
     * In a look-behind, it ends the look-behind before reaching the position.
     */
   def buildAccept(): Unit =
-    for index <- openCaptures do emitInst(Inst.CapEnd(index))
+    for (index, open) <- openCaptures do emitInst(Inst.CapEnd(index, open))
     acceptScope match
       case AcceptScope.Top => emitOk()
       // PCRE and Perl match a look-behind forward.
