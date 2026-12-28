@@ -22,7 +22,11 @@ final case class AttackPattern(pumps: Seq[(UString, UString, Int)], suffix: UStr
   /** Returns a size number of sum of repeat parts. */
   def repeatSize: Int = pumps.map(_._2.length).sum
 
-  /** Adjusts repetition count in this string to the complexity.
+  /** Returns the size of the string. */
+  def size: Long = fixedSize + pumps.map((_, t, m) => (n.toLong + m).max(0) * t.length).sum
+
+  /** Adjusts repetition count in this string to the complexity, where the string is within `maxSize` unless its fixed
+    * parts are longer.
     *
     * It throws [[exception.UnexpectedException]] as [[AttackPattern.build]] does.
     */
@@ -33,7 +37,9 @@ final case class AttackPattern(pumps: Seq[(UString, UString, Int)], suffix: UStr
       limit: Int,
       maxSize: Int
   ): AttackPattern =
-    val n = RepeatCount.of(complexity, fixedSize, repeatSize, limit, maxSize)
+    // The biases of the pumps repeat them more.
+    val biasedSize = pumps.map((_, t, m) => m.max(0) * t.length).sum
+    val n = RepeatCount.of(complexity, fixedSize, repeatSize, limit, maxSize - biasedSize)
     AttackPattern.build(pumps, suffix, n, mode)
 
   /** Checks whether the string is one of the mode for any repeat counts.

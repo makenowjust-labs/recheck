@@ -188,6 +188,7 @@ object ReDoS:
         def reaches: Boolean = StepBound.reaches(
           ir,
           attackLimit.min(exponentialAttackLimit),
+          maxGeneStringSize = maxGeneStringSize,
           maxNFASize = maxNFASize,
           maxRepeatCount = maxRepeatCount
         )

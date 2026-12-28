@@ -39,6 +39,7 @@ class WitnessSeederSuite extends munit.FunSuite:
       alphabetRepresentative = DefaultAlphabetRepresentative,
       attackLimit = DefaultAttackLimit,
       exponentialAttackLimit = DefaultExponentialAttackLimit,
+      maxGeneStringSize = DefaultMaxGeneStringSize,
       maxInitialGenerationSize = 100,
       maxNFASize = DefaultMaxNFASize,
       maxRepeatCount = DefaultMaxRepeatCount

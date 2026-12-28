@@ -188,6 +188,9 @@ final case class IRPattern(
       case _: Unsupported                       => true
       case _                                    => false
 
+  /** Checks whether the steps to match the pattern are bounded on the strings of any length. */
+  def isStepBounded: Boolean = isBounded && !startsAfterInputBegin
+
   /** Checks whether the pattern has a begin or end assertion (e.g. `^`, `$` or `\A`). */
   def existsLineAssertion: Boolean =
     node.exists:

@@ -5,6 +5,7 @@ import scala.collection.mutable
 import scala.concurrent.duration.Duration
 
 import codes.quine.labs.recheck.automaton.Complexity
+import codes.quine.labs.recheck.automaton.StepBound
 import codes.quine.labs.recheck.context.Context
 import codes.quine.labs.recheck.diagnostics.AttackComplexity
 import codes.quine.labs.recheck.diagnostics.AttackPattern
@@ -66,7 +67,7 @@ object Attacker:
     * grow with the string.
     */
   private[fuzz] def maxStepsOf(pattern: IRPattern): Double =
-    if pattern.isBounded && !pattern.startsAfterInputBegin then pattern.stepCount else Double.PositiveInfinity
+    if pattern.isStepBounded then pattern.stepCount else Double.PositiveInfinity
 
 /** Attacker measures how the steps of the fuzzed strings grow, and runs the attacks from the ones growing more than
   * linearly.
@@ -253,15 +254,16 @@ private[fuzz] final class Attacker(
       for
         measurement <- confirm(str, candidate.measurement)
         count <- attackCount(str, measurement.growth)
-      yield
-        val complexity = measurement.growth match
+        complexity = measurement.growth match
           case p: Growth.Polynomial                   => AttackComplexity.Polynomial(p.degree.min(maxTriedDegree), true)
           case Growth.Exponential if triesExponential => AttackComplexity.Exponential(true)
           case Growth.Exponential                     => AttackComplexity.Polynomial(maxTriedDegree, true)
-        val attack = str.copy(n = count)
+        attack = str.copy(n = count).toAttackPattern(pattern.mode)
+        if runtimeAttacker.fits(complexity, attack)
+      yield
         log(s"""|fuzz: attack succeeded (growth: ${measurement.growth.show})
                 |  string: $attack""".stripMargin)
-        (complexity, attack.toAttackPattern(pattern.mode), hotspotOf(str, measurement))
+        (complexity, attack, hotspotOf(str, measurement))
     result match
       case Some(attacked @ (complexity, attack, hotspot)) =>
         attacks(str) = attacked :: attacks.getOrElse(str, Nil)
@@ -280,7 +282,7 @@ private[fuzz] final class Attacker(
   def extend(candidate: Candidate): Option[Candidate] = interrupt:
     // The runs without the memoization take too long to try many strings.
     val memoizes = fuzz.usesAccelerationOnAttack(accelerationMode)
-    val mayReach = pattern.stepCount >= exponentialAttackLimit
+    val mayReach = StepBound.mayReach(pattern, exponentialAttackLimit, maxGeneStringSize = maxGeneStringSize)
     if maxBoostIteration <= 0 || !memoizes || !mayReach || candidate.measurement.growth != Growth.Exponential then
       return None
 
@@ -289,7 +291,8 @@ private[fuzz] final class Attacker(
     // The steps on the string, where the ones reaching the limit are the largest.
     def stepsOf(seq: Chars): Long = interrupt:
       val str = FString(1, seq)
-      val isTooLong = seq.size >= maxGeneStringSize || seq.size > maxAttackStringSize
+      // The attack string has no repetitions, so the runtime runs it as it is.
+      val isTooLong = seq.size >= maxGeneStringSize || seq.size > maxAttackStringSize.min(runtimeAttacker.maxSize)
       if isTooLong || !str.admitsAnyRepeatCount(pattern.mode) then 0
       else stepsOn(str, 1, memoizes, exponentialAttackLimit, attackTimeout).getOrElse(Long.MaxValue)
 

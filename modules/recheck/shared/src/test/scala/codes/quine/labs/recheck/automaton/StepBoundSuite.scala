@@ -14,31 +14,34 @@ class StepBoundSuite extends munit.FunSuite:
 
   def count(
       source: String,
+      length: Int,
       limit: Int = Int.MaxValue,
       dialect: Dialect = Dialect.JavaScript(),
       maxNFASize: Int = Parameters.DefaultMaxNFASize
   ): Option[Double] =
     val ir = ReDoS.parse(source, "", dialect)
-    StepBound.count(ir, limit, maxNFASize = maxNFASize, maxRepeatCount = Parameters.DefaultMaxRepeatCount)
+    StepBound.count(ir, limit, length, maxNFASize = maxNFASize, maxRepeatCount = Parameters.DefaultMaxRepeatCount)
 
   test("StepBound.count"):
-    assertEquals(count("^abc"), Some(3.0))
-    assertEquals(count("^(?:a|a){3}$"), Some(14.0))
-    assertEquals(count("^(?:a|a){24}$"), Some(Math.pow(2, 25) - 2))
+    assertEquals(count("^abc", 3), Some(3.0))
+    assertEquals(count("^(?:a|a){3}$", 3), Some(14.0))
+    assertEquals(count("^(?:a|a){24}$", 24), Some(Math.pow(2, 25) - 2))
     // The branches of the different characters do not add up.
-    assertEquals(count("^(?:a|b){24}$"), Some(48.0))
+    assertEquals(count("^(?:a|b){24}$", 24), Some(48.0))
     // Nor do the states that no input reaches together: only `a` and `b` lead to `(?:c|bc)` twice in turn.
-    assertEquals(count("^(?:[ab]|cb){24}$").map(_ < 200), Some(true))
+    assertEquals(count("^(?:[ab]|cb){24}$", 48).map(_ < 200), Some(true))
     // On `aaaa`, the search and `a` read each character, and `b` reads the ones after the first.
-    assertEquals(count("ab"), Some(11.0))
+    assertEquals(count("ab", 4), Some(11.0))
+    // Each of the `2^3` paths reads every `b`, and `c` reads them too.
+    assertEquals(count("^(?:a|a){3}b*c$", 13).map(_ >= 14 + 2 * 8 * 10), Some(true))
     // The steps up to the limit are enough to tell.
-    assert(count("^(?:a|a){24}$", limit = 1000).exists(steps => 1000 <= steps && steps < 3000))
+    assert(count("^(?:a|a){24}$", 24, limit = 1000).exists(steps => 1000 <= steps && steps < 3000))
     // The bound does not tell these.
-    assertEquals(count("^(?<=a)b"), None)
-    assertEquals(count("^(?*a+)b+$", dialect = Dialect.PCRE()), None)
-    assertEquals(count("^(?:){24}(?:|){24}$"), None)
-    assertEquals(count("^(?:a|b)cdef", maxNFASize = 3), None)
-    assertEquals(count("^(?:a*b*){3}c{1000}", limit = 100), None)
+    assertEquals(count("^(?<=a)b", 1), None)
+    assertEquals(count("^(?*a+)b+$", 2, dialect = Dialect.PCRE()), None)
+    assertEquals(count("^(?:){24}(?:|){24}$", 1), None)
+    assertEquals(count("^(?:a|b)cdef", 5, maxNFASize = 3), None)
+    assertEquals(count("^(?:a*b*){3}c{1000}", 1006, limit = 100), None)
 
   test("StepBound.count: the steps of the VM are not beyond the bound"):
     val sources = Seq(
@@ -50,16 +53,20 @@ class StepBoundSuite extends munit.FunSuite:
       "^(a|ab)\\1(?:b|c)?$",
       "^(?:[ab]|c){2,4}b$",
       "a{1,3}b",
-      "(?:a|ab){2}c"
+      "(?:a|ab){2}c",
+      "^(?:a|a){2}b*c$",
+      "^(?:a|ab)(?:b*c)*$",
+      "(?:a|a){2}b"
     )
     def inputs(size: Int): Iterator[String] =
       if size == 0 then Iterator("") else inputs(size - 1).flatMap(s => "abc".iterator.map(s + _))
     for source <- sources do
       val ir = ReDoS.parse(source, "", Dialect.JavaScript())
       val program = FuzzProgram.from(ir).program
-      val bound = count(source).get
+      val length = if ir.isStepBounded then ir.width.toInt else 6
+      val bound = count(source, length).get
       val opts = Interpreter.Options(limit = Int.MaxValue, accelerationHitRatio = 0)
-      for input <- (0 to ir.width.toInt.min(6)).iterator.flatMap(inputs) do
+      for input <- (0 to 6).iterator.flatMap(inputs) do
         val steps = Interpreter.run(program, ir.mode.decode(input), opts).steps
         assert(steps <= bound, s"$source on $input: $steps > $bound")
 
@@ -68,11 +75,16 @@ class StepBoundSuite extends munit.FunSuite:
       StepBound.reaches(
         ReDoS.parse(source, "", Dialect.JavaScript()),
         Parameters.DefaultExponentialAttackLimit,
+        maxGeneStringSize = Parameters.DefaultMaxGeneStringSize,
         maxNFASize = Parameters.DefaultMaxNFASize,
         maxRepeatCount = Parameters.DefaultMaxRepeatCount
       )
     assert(!reaches("^(?:a|a){24}$"))
     assert(reaches("^(?:a|a){21}b{25}$"))
     assert(!reaches("^(?:a|b){24}c*$"))
+    // The steps grow with the string, on which the repetitions without a count iterate many times.
+    assert(reaches("^(?:a|a){21}(?:b|c|e){3}b*z$"))
+    assert(reaches("^(?:a|a){21}b*z$"))
+    assert(!reaches("^(?:a|a){10}b*z$"))
     // The step count is enough to tell without the automaton, which does not have the look-behind.
     assert(!reaches("^(?<=a)b"))

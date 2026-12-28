@@ -9,27 +9,42 @@ import codes.quine.labs.recheck.exception.UnsupportedException
 import codes.quine.labs.resyntax.charset.CharSet
 import codes.quine.labs.resyntax.ir.IRPattern
 
-/** StepBound bounds the steps that a backtracking matcher takes on an input as long as a path of a pattern reads, which
-  * a linear complexity does not tell (e.g. the `3^20` paths of `(?:a|a|a){20}`).
+/** StepBound bounds the steps that a backtracking matcher takes on an input up to a length, which a linear complexity
+  * does not tell (e.g. the `3^20` paths of `(?:a|a|a){20}`).
   */
 object StepBound:
 
-  /** Checks whether the steps of the pattern may reach the limit.
+  /** Checks whether the steps of the pattern of a linear complexity may reach the limit, on an input up to
+    * `maxGeneStringSize` if they grow with the input.
     *
-    * [[IRPattern.stepCount]] adds the paths that no input has together (e.g. the ones of `a` and `b` for
-    * `(?:a|b){30}`), so the paths on one input are counted when it reaches the limit (see [[count]]).
+    * [[mayReach]] counts the paths that no input has together (e.g. the ones of `a` and `b` for `(?:a|b){30}`), so the
+    * paths on one input are counted when it tells so (see [[count]]). If they cannot be counted,
+    * [[IRPattern.stepCount]] tells it.
     */
   def reaches(
       pattern: IRPattern,
       limit: Int,
       // Parameters:
+      maxGeneStringSize: Int,
       maxNFASize: Int,
       maxRepeatCount: Int
   )(using ctx: Context): Boolean = ctx.interrupt:
-    pattern.stepCount >= limit &&
-    count(pattern, limit, maxNFASize = maxNFASize, maxRepeatCount = maxRepeatCount).forall(_ >= limit)
+    // The automaton has the search for the start, and the matching from the last one reads as many characters too.
+    val length = if pattern.isStepBounded then pattern.width else (pattern.width * 2).max(maxGeneStringSize)
+    mayReach(pattern, limit, maxGeneStringSize = maxGeneStringSize) &&
+    count(pattern, limit, length, maxNFASize = maxNFASize, maxRepeatCount = maxRepeatCount)
+      .getOrElse(pattern.stepCount) >= limit
 
-  /** Counts an upper bound of the steps by the paths on one input of the simplified automaton (see
+  /** Checks whether the steps of the pattern may reach the limit by [[IRPattern.stepCount]], which is no less than the
+    * steps on each character of an input if the complexity is linear.
+    */
+  def mayReach(pattern: IRPattern, limit: Int, /* Parameters: */ maxGeneStringSize: Int): Boolean =
+    // The step count has the matching from each of the `width + 1` starts already.
+    val starts = if pattern.startsAfterInputBegin then pattern.width + 1 else 1
+    val length = if pattern.isStepBounded then 1 else (maxGeneStringSize / starts).max(1)
+    pattern.stepCount * length >= limit
+
+  /** Counts an upper bound of the steps on an input of the length by the paths on it of the simplified automaton (see
     * [[EpsNFABuilder.buildSimplified]] and [[IRPattern.approximateRepeats]]), or stops when it reaches the limit.
     *
     * It returns `None` if it cannot tell them: the automata are larger than `maxNFASize`, the counting takes more
@@ -38,17 +53,16 @@ object StepBound:
   private[automaton] def count(
       pattern: IRPattern,
       limit: Int,
+      length: Double,
       // Parameters:
       maxNFASize: Int,
       maxRepeatCount: Int
   )(using ctx: Context): Option[Double] = ctx.interrupt:
-    // The automaton has the search for the start, and the matching from the last one reads as many characters too.
-    val length = if pattern.startsAfterInputBegin then pattern.width * 2 else pattern.width
     val steps =
       try
         val simplified = EpsNFABuilder.buildSimplified(pattern.approximateRepeats(maxRepeatCount), false, maxNFASize)
         if !simplified.isUpperBound || simplified.orderedNFA.lookBehind.isDefined then None
-        else Some(new StepBound(simplified, limit, maxNFASize).count(length))
+        else Some(new StepBound(simplified, limit, maxNFASize).count(length, pattern.width * 2))
       catch case _: UnsupportedException => None
     ctx.log(s"automaton: step bound (steps: ${steps.getOrElse("unknown")})")
     steps
@@ -119,8 +133,13 @@ private final class StepBound(
       from.transitions = Some(transitions)
       transitions
 
-  /** Returns the largest steps on an input of the length, or the ones reaching the limit first. */
-  def count(length: Double): Double =
+  /** Returns the largest steps on an input of the length, or the ones reaching the limit first.
+    *
+    * The steps on a character do not increase after `stableLength` if the complexity is linear, though the ones of the
+    * automaton do, which has the repetitions approximated. So it stops there if the steps on the rest do not reach the
+    * limit.
+    */
+  def count(length: Double, stableLength: Double): Double =
     val init = stateSetOf(nfa.inits.toSet)
     var current = Map(init -> new Counted(0, init.states.map(q => nfa.inits.count(_ == q).toDouble)))
     var most = 0.0
@@ -130,12 +149,18 @@ private final class StepBound(
       for (from, counted) <- current do most = most.max(advance(from, counted, next))
       current = next.toMap
       position += 1
+      if stableLength <= position && position < stableLength + 1 then
+        val rest = current.iterator.map(stepsOnCharacter(_, _)).maxOption.getOrElse(0.0) * (length - position).max(0)
+        if most + rest < limit then return most + rest
     most
+
+  /** Returns the steps on the character that the states read next. */
+  private def stepsOnCharacter(from: StateSet, counted: Counted): Double =
+    from.states.indices.iterator.map(i => counted.paths(i) * from.readCounts(i)).sum
 
   /** Adds the counts after each character to `next`, and returns the steps up to the character. */
   private def advance(from: StateSet, counted: Counted, next: mutable.Map[StateSet, Counted]): Double = ctx.interrupt:
-    var steps = counted.steps
-    for i <- from.states.indices do steps += counted.paths(i) * from.readCounts(i)
+    val steps = counted.steps + stepsOnCharacter(from, counted)
     for ts <- transitionsOf(from) do
       visits += ts.froms.length
       if visits > limit then throw new UnsupportedException("step bound takes too long")

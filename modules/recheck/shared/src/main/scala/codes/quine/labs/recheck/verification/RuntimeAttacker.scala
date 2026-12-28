@@ -28,7 +28,7 @@ final class RuntimeAttacker(
     mode: UnitMode,
     // Parameters:
     limit: Int,
-    maxSize: Int,
+    val maxSize: Int,
     maxRefutedAttacks: Int
 )(using ctx: Context):
 
@@ -39,6 +39,10 @@ final class RuntimeAttacker(
     */
   def isRefuted(complexity: AttackComplexity.Vulnerable, attack: AttackPattern, hotspot: Hotspot): Boolean =
     refutedKeys.contains(AttackKey(complexity, attack, hotspot, readStarts, sets))
+
+  /** Checks whether the attack string adjusted to the runtime is within `maxSize`. */
+  def fits(complexity: AttackComplexity.Vulnerable, attack: AttackPattern): Boolean =
+    attack.adjust(complexity, mode, limit, maxSize).size <= maxSize
 
   /** Runs the attack on the runtime, and returns its vulnerable diagnostics unless it is refuted. */
   def attack(

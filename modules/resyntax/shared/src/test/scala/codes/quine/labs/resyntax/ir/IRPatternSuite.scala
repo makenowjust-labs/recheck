@@ -209,6 +209,13 @@ class IRPatternSuite extends munit.FunSuite:
     "(?~a)" -> false
   )
 
+  check("IRPattern#isStepBounded")(_.isStepBounded)(
+    "^a{2}" -> true,
+    "^a*" -> false,
+    // The matching starts at each position.
+    "a{2}" -> false
+  )
+
   check("IRPattern#size")(_.size)(
     ".|." -> 3,
     ".." -> 2,

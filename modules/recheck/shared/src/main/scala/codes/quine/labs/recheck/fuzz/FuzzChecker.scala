@@ -93,6 +93,7 @@ object FuzzChecker:
             alphabetRepresentative = alphabetRepresentative,
             attackLimit = attackLimit,
             exponentialAttackLimit = exponentialAttackLimit,
+            maxGeneStringSize = maxGeneStringSize,
             maxInitialGenerationSize = maxInitialGenerationSize,
             maxNFASize = maxNFASize,
             maxRepeatCount = maxRepeatCount
@@ -114,6 +115,7 @@ object FuzzChecker:
           attackLimit = attackLimit,
           boundedWidthRatio = boundedWidthRatio,
           exponentialAttackLimit = exponentialAttackLimit,
+          maxGeneStringSize = maxGeneStringSize,
           maxNFASize = maxNFASize,
           maxRepeatCount = maxRepeatCount
         )
@@ -182,6 +184,7 @@ object FuzzChecker:
       alphabetRepresentative: AlphabetRepresentative,
       attackLimit: Int,
       exponentialAttackLimit: Int,
+      maxGeneStringSize: Int,
       maxInitialGenerationSize: Int,
       maxNFASize: Int,
       maxRepeatCount: Int
@@ -194,6 +197,7 @@ object FuzzChecker:
       alphabetRepresentative = alphabetRepresentative,
       attackLimit = attackLimit,
       exponentialAttackLimit = exponentialAttackLimit,
+      maxGeneStringSize = maxGeneStringSize,
       maxNFASize = maxNFASize,
       maxRepeatCount = maxRepeatCount
     )
@@ -208,6 +212,7 @@ object FuzzChecker:
       alphabetRepresentative: AlphabetRepresentative,
       attackLimit: Int,
       exponentialAttackLimit: Int,
+      maxGeneStringSize: Int,
       maxNFASize: Int,
       maxRepeatCount: Int
   )(using ctx: Context): Option[Seq[Complexity.Vulnerable[UChar]]] =
@@ -219,6 +224,7 @@ object FuzzChecker:
       alphabetRepresentative = alphabetRepresentative,
       attackLimit = attackLimit,
       exponentialAttackLimit = exponentialAttackLimit,
+      maxGeneStringSize = maxGeneStringSize,
       maxNFASize = maxNFASize,
       maxRepeatCount = maxRepeatCount
     )
@@ -233,6 +239,7 @@ object FuzzChecker:
       attackLimit: Int,
       boundedWidthRatio: Double,
       exponentialAttackLimit: Int,
+      maxGeneStringSize: Int,
       maxNFASize: Int,
       maxRepeatCount: Int
   )(using ctx: Context): Boolean =
@@ -251,6 +258,7 @@ object FuzzChecker:
         alphabetRepresentative = AlphabetRepresentative.Smallest,
         attackLimit = attackLimit,
         exponentialAttackLimit = exponentialAttackLimit,
+        maxGeneStringSize = maxGeneStringSize,
         maxNFASize = maxNFASize,
         maxRepeatCount = maxRepeatCount
       ).exists(_.isEmpty)
@@ -268,6 +276,7 @@ object FuzzChecker:
       alphabetRepresentative: AlphabetRepresentative,
       attackLimit: Int,
       exponentialAttackLimit: Int,
+      maxGeneStringSize: Int,
       maxNFASize: Int,
       maxRepeatCount: Int
   )(using ctx: Context): Option[Seq[Complexity.Vulnerable[UChar]]] =
@@ -294,6 +303,7 @@ object FuzzChecker:
     def reaches: Boolean = StepBound.reaches(
       pattern,
       attackLimit.min(exponentialAttackLimit),
+      maxGeneStringSize = maxGeneStringSize,
       maxNFASize = maxNFASize,
       maxRepeatCount = maxRepeatCount
     )

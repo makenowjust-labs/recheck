@@ -93,6 +93,15 @@ class RuntimeAttackerSuite extends munit.FunSuite:
     assert(isRefuted(3))
     assert(!isRefuted(2))
 
+  test("RuntimeAttacker#fits"):
+    val (_, attacker) = runtimeAttackerOf(Seq.empty)
+    def fits(attack: AttackPattern): Boolean = attacker.fits(AttackComplexity.Exponential(true), attack)
+    // The repetition is shortened, but the other parts are not.
+    assert(fits(attackOf("", "a", "b", 100)))
+    assert(fits(AttackPattern(Seq.empty, UnitMode.UTF16.decode("a" * 10), 1)))
+    assert(!fits(AttackPattern(Seq.empty, UnitMode.UTF16.decode("a" * 11), 1)))
+    assert(!fits(attackOf("a" * 11, "a", "", 1)))
+
   test("RuntimeAttacker#attack"):
     // A refuted attack is recorded, and the diagnostics of the one that is not refuted have it.
     val (state, attacker) = runtimeAttackerOf(Seq(finish, timeout))

@@ -38,7 +38,7 @@ class FuzzCheckerSuite extends munit.FunSuite with RuntimeAttackerHelper:
       ir,
       FuzzProgram.from(ir),
       random0,
-      runtimeAttackerOf(ir),
+      runtimeAttackerOf(ir, maxRuntimeAttackStringSize = params.maxRuntimeAttackStringSize),
       Seq.empty,
       accelerationHitRatio = params.accelerationHitRatio,
       accelerationMode = params.accelerationMode,
@@ -149,6 +149,10 @@ class FuzzCheckerSuite extends munit.FunSuite with RuntimeAttackerHelper:
     assert(check("^" + "(?:a|a)" * 9 + "b{0,500}b{0,500}$", ""))
     // The steps are about `500^3`, which grow polynomially and cannot reach the limit of that growth.
     assert(!check("^a{0,500}a{0,500}a{0,500}$", ""))
+    // The steps on each character after the counts are many, though they grow linearly.
+    assert(check("^(?:a|a){21}(?:b|c|e){3}b*z$", ""))
+    // The attack string of 43 characters has no repetitions to shorten.
+    assert(!checkWith("^(?:a|a){21}b{25}$", "", Parameters(maxRuntimeAttackStringSize = 42)))
     // The steps cannot reach the limit on the strings within `maxAttackStringSize`.
     assert(!checkWith("^(?:a|a){21}b{25}$", "", Parameters(maxAttackStringSize = 20)))
     assert(!checkWith("^(?:a|a|a){16}$", "", Parameters(maxAttackStringSize = 10)))
@@ -217,6 +221,7 @@ class FuzzCheckerSuite extends munit.FunSuite with RuntimeAttackerHelper:
         alphabetRepresentative = DefaultAlphabetRepresentative,
         attackLimit = DefaultAttackLimit,
         exponentialAttackLimit = DefaultExponentialAttackLimit,
+        maxGeneStringSize = DefaultMaxGeneStringSize,
         maxInitialGenerationSize = maxInitialGenerationSize,
         maxNFASize = DefaultMaxNFASize,
         maxRepeatCount = DefaultMaxRepeatCount
@@ -262,6 +267,7 @@ class FuzzCheckerSuite extends munit.FunSuite with RuntimeAttackerHelper:
         alphabetRepresentative = DefaultAlphabetRepresentative,
         attackLimit = DefaultAttackLimit,
         exponentialAttackLimit = DefaultExponentialAttackLimit,
+        maxGeneStringSize = DefaultMaxGeneStringSize,
         maxInitialGenerationSize = 100,
         maxNFASize = DefaultMaxNFASize,
         maxRepeatCount = DefaultMaxRepeatCount
@@ -272,6 +278,7 @@ class FuzzCheckerSuite extends munit.FunSuite with RuntimeAttackerHelper:
         attackLimit = DefaultAttackLimit,
         boundedWidthRatio = boundedWidthRatio,
         exponentialAttackLimit = DefaultExponentialAttackLimit,
+        maxGeneStringSize = DefaultMaxGeneStringSize,
         maxNFASize = DefaultMaxNFASize,
         maxRepeatCount = DefaultMaxRepeatCount
       )
@@ -333,6 +340,7 @@ class FuzzCheckerSuite extends munit.FunSuite with RuntimeAttackerHelper:
       alphabetRepresentative = DefaultAlphabetRepresentative,
       attackLimit = DefaultAttackLimit,
       exponentialAttackLimit = DefaultExponentialAttackLimit,
+      maxGeneStringSize = DefaultMaxGeneStringSize,
       maxInitialGenerationSize = 100,
       maxNFASize = DefaultMaxNFASize,
       maxRepeatCount = DefaultMaxRepeatCount
