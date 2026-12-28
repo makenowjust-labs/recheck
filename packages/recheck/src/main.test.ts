@@ -144,14 +144,22 @@ test("check: invalid", async () => {
 // The synckit function is created once per module, so this is the only test using it.
 test("checkSync: synckit", () => {
   syncBackend.mockReturnValueOnce("synckit");
-  const syncFn = jest.fn((..._: unknown[]) => ({ status: "vulnerable" }));
+  const syncFn = jest.fn((..._: unknown[]) => ({
+    diagnostics: { status: "vulnerable" },
+    logs: ["message 1", "message 2"],
+  }));
   const createSyncFn = jest.mocked(synckit.createSyncFn);
   createSyncFn.mockReturnValueOnce(syncFn as any);
 
-  const diagnostics = main.checkSync("^(a|a)+$", "");
+  const logs: string[] = [];
+  const diagnostics = main.checkSync("^(a|a)+$", "", {
+    timeout: 1000,
+    logger: (message) => logs.push(message),
+  });
   expect(diagnostics.status).toBe("vulnerable");
+  expect(logs).toEqual(["message 1", "message 2"]);
   expect(createSyncFn).toHaveBeenCalledTimes(1);
-  expect(syncFn).toHaveBeenCalledWith("^(a|a)+$", "", {});
+  expect(syncFn).toHaveBeenCalledWith("^(a|a)+$", "", { timeout: 1000 }, true);
 });
 
 test("checkSync: pure", () => {

@@ -207,6 +207,7 @@ Similarly, `RECHECK_SYNC_BACKEND` specifies the backend of synchronous API `chec
 
   Uses [`synckit`](https://github.com/un-ts/synckit) for working asynchronous `check` as synchronous.
   `RECHECK_BACKEND` is also used in forked thread.
+  The `logger` parameter is called with all the messages after the check finishes. To get each message during the check, use `pure`.
 
 - `RECHECK_SYNC_BACKEND=pure`
 

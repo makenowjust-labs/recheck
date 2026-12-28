@@ -128,20 +128,47 @@ type SyncFn = (
   params: Parameters,
 ) => Diagnostics;
 
+/** The result of the synckit worker. */
+export type SynckitResult = {
+  diagnostics: Diagnostics;
+  logs: string[];
+};
+
+type SynckitFn = (
+  source: string,
+  flags: string,
+  params: Parameters,
+  needsLogs: boolean,
+) => SynckitResult;
+
 /** The function calling the synckit worker, which is created on the first use. */
-let synckitFn: SyncFn | null = null;
+let synckitFn: SynckitFn | null = null;
+
+/** Checks on the synckit worker, and calls the logger after the check. */
+const checkOnSynckit: SyncFn = (source, flags, params) => {
+  if (synckitFn === null) {
+    synckitFn = createSyncFn<SynckitFn>(
+      nodeRequire.resolve("./synckit-worker"),
+    );
+  }
+
+  // A function cannot be sent to the worker.
+  const { logger, ...newParams } = params;
+  const needsLogs = Boolean(logger);
+  const { diagnostics, logs } = synckitFn(source, flags, newParams, needsLogs);
+  for (const message of logs) {
+    logger?.(message);
+  }
+
+  return diagnostics;
+};
 
 /** Returns the function of `RECHECK_SYNC_BACKEND`. */
 const selectSyncFn = (): SyncFn => {
   const name = env.RECHECK_SYNC_BACKEND();
   switch (name) {
     case "synckit":
-      if (synckitFn === null) {
-        synckitFn = createSyncFn<SyncFn>(
-          nodeRequire.resolve("./synckit-worker"),
-        );
-      }
-      return synckitFn;
+      return checkOnSynckit;
     case "pure":
       return pure.check;
   }
