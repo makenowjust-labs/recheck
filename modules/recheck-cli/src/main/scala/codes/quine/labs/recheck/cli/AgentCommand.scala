@@ -13,7 +13,9 @@ import scala.util.control.NonFatal
 import io.circe.Decoder
 import io.circe.Encoder
 import io.circe.HCursor
+import io.circe.Json
 import io.circe.generic.semiauto.*
+import io.circe.syntax.*
 
 import codes.quine.labs.recheck.ReDoS
 import codes.quine.labs.recheck.cli.AgentCommand.*
@@ -59,6 +61,12 @@ object AgentCommand:
   object PingParams:
     given decode: Decoder[PingParams] = deriveDecoder
 
+  /** `"log"` notification parameter. */
+  final case class LogParams(id: RPC.ID, message: String)
+
+  object LogParams:
+    given encode: Encoder[LogParams] = log => Json.obj("id" := log.id, "message" -> encodeString(log.message))
+
   /** A running execution token to cancel. */
   private[cli] final case class Token(
       source: String,
@@ -86,7 +94,7 @@ class AgentCommand(threadSize: Int, io: RPC.IO = RPC.IO.stdio, gcDelay: FiniteDu
   private var gcTask = Option.empty[ScheduledFuture[?]]
 
   /** `"check"` method implementation. */
-  def handleCheck(id: RPC.ID, check: CheckParams, push: RPC.Push[String], send: RPC.Send[Diagnostics]): Unit =
+  def handleCheck(id: RPC.ID, check: CheckParams, notify: RPC.Notify, send: RPC.Send[Diagnostics]): Unit =
     val token = synchronized:
       val source = new CancellationTokenSource
       tokens.remove(id).foreach(doCancel)
@@ -94,7 +102,8 @@ class AgentCommand(threadSize: Int, io: RPC.IO = RPC.IO.stdio, gcDelay: FiniteDu
       source.token
     executor.execute: () =>
       val params =
-        if check.params.logger.isDefined then check.params.copy(logger = Some(message => push(message)))
+        if check.params.logger.isDefined then
+          check.params.copy(logger = Some(message => notify("log", LogParams(id, message).asJson)))
         else check.params
       // A stack overflow is fatal for `NonFatal`, but it ends only this check.
       val result =
@@ -120,7 +129,7 @@ class AgentCommand(threadSize: Int, io: RPC.IO = RPC.IO.stdio, gcDelay: FiniteDu
 
   /** `"ping"` method implementation. */
   @nowarn
-  def handlePing(id: RPC.ID, ping: PingParams, push: RPC.Push[Unit], send: RPC.Send[Unit]): Unit =
+  def handlePing(id: RPC.ID, ping: PingParams, notify: RPC.Notify, send: RPC.Send[Unit]): Unit =
     send(Right(()))
 
   /** Schedules GC after [[gcDelay]] in place of the scheduled one.
@@ -137,7 +146,6 @@ class AgentCommand(threadSize: Int, io: RPC.IO = RPC.IO.stdio, gcDelay: FiniteDu
     System.gc()
 
   def run(): Unit =
-    given Encoder[String] = encodeString
     try
       RPC.run(io)(
         "check" -> RPC.RequestHandler(handleCheck),

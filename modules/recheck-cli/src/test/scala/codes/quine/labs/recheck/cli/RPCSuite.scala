@@ -6,19 +6,26 @@ import java.nio.charset.StandardCharsets
 
 import io.circe.DecodingFailure
 import io.circe.Json
+import io.circe.parser.parse
 import io.circe.syntax.*
 
 class RPCSuite extends munit.FunSuite:
+  private def numberID(value: Int): RPC.NumberID = RPC.NumberID(value.asJson.asNumber.get)
+
   test("RPC.ID.encode"):
-    assertEquals(RPC.ID.encode(RPC.IntID(42)), 42.asJson)
+    assertEquals(RPC.ID.encode(numberID(42)), 42.asJson)
     assertEquals(RPC.ID.encode(RPC.StringID("foo")), "foo".asJson)
     assertEquals(RPC.ID.encode(RPC.NullID), Json.Null)
 
   test("RPC.ID.decode"):
-    assertEquals(RPC.ID.decode.decodeJson(42.asJson), Right(RPC.IntID(42)))
+    assertEquals(RPC.ID.decode.decodeJson(42.asJson), Right(numberID(42)))
     assertEquals(RPC.ID.decode.decodeJson("foo".asJson), Right(RPC.StringID("foo")))
     assertEquals(RPC.ID.decode.decodeJson(Json.Null), Right(RPC.NullID))
     assert(clue(RPC.ID.decode.decodeJson(false.asJson)).isLeft)
+
+  test("RPC.ID: any number is written as it is read"):
+    for number <- Seq("2147483648", "123456789012345678901234567890", "1.5", "-1") do
+      assertEquals(parse(number).flatMap(_.as[RPC.ID]).map(_.asJson.noSpaces), Right(number))
 
   test("RPC.NullID.encode"):
     assertEquals(RPC.NullID.encode(RPC.NullID), Json.Null)
@@ -36,7 +43,7 @@ class RPCSuite extends munit.FunSuite:
     assertEquals(
       RPC.Request.decode
         .decodeJson(Json.obj("jsonrpc" := RPC.JsonRPCVersion, "id" := 1, "method" := "foo", "params" := Json.obj())),
-      Right(RPC.Request(RPC.JsonRPCVersion, Some(RPC.IntID(1)), "foo", Json.obj()))
+      Right(RPC.Request(RPC.JsonRPCVersion, Some(numberID(1)), "foo", Json.obj()))
     )
     assertEquals(
       RPC.Request.decode
@@ -45,14 +52,28 @@ class RPCSuite extends munit.FunSuite:
         ),
       Right(RPC.Request(RPC.JsonRPCVersion, Some(RPC.NullID), "foo", Json.obj()))
     )
+    assertEquals(
+      RPC.Request.decode.decodeJson(Json.obj("jsonrpc" := RPC.JsonRPCVersion, "id" := 1, "method" := "foo")),
+      Right(RPC.Request(RPC.JsonRPCVersion, Some(numberID(1)), "foo", Json.obj()))
+    )
+    assertEquals(
+      RPC.Request.decode
+        .decodeJson(Json.obj("jsonrpc" := RPC.JsonRPCVersion, "method" := "foo", "params" := Json.arr(1.asJson))),
+      Right(RPC.Request(RPC.JsonRPCVersion, None, "foo", Json.arr(1.asJson)))
+    )
+    for params <- Seq(Json.Null, 1.asJson, "bar".asJson) do
+      assertEquals(
+        RPC.Request.decode
+          .decodeJson(Json.obj("jsonrpc" := RPC.JsonRPCVersion, "method" := "foo", "params" := params))
+          .left
+          .map(_.getMessage),
+        Left("DecodingFailure at .params: object or array is expected")
+      )
     assert(clue(RPC.Request.decode.decodeJson(Json.obj())).isLeft)
 
   test("RPC.Error.encode"):
     assertEquals(RPC.Error.encode(RPC.Error(1, "foo")), Json.obj("code" := 1, "message" := "foo"))
-    assertEquals(
-      RPC.Error.encode(RPC.Error(1, "\ud800")),
-      Json.obj("code" := 1, "message" := Json.arr(Json.fromInt(0xd800)))
-    )
+    assertEquals(RPC.Error.encode(RPC.Error(1, "\ud800")), Json.obj("code" := 1, "message" := "\ud800"))
 
   test("RPC.IO.stdio"):
     val newIn = new ByteArrayInputStream("hello\nworld".getBytes(StandardCharsets.UTF_8))
@@ -87,6 +108,7 @@ class RPCSuite extends munit.FunSuite:
 
   test("RPC.run"):
     val in = Seq(
+      """{""",
       """{}""",
       """{"jsonrpc": "1.0", "id": 1, "method": "foo", "params": {}}""",
       s"""{"jsonrpc": "${RPC.JsonRPCVersion}", "id": 1, "method": "foo", "params": {}}""",
@@ -98,13 +120,13 @@ class RPCSuite extends munit.FunSuite:
 
       def write(line: String): Unit = out.addOne(line)
 
-    var fooPush: RPC.Push[String] = null
+    var fooNotify: RPC.Notify = null
     var fooSend: RPC.Send[Unit] = null
     RPC.run(io)(
-      "foo" -> RPC.RequestHandler((_, _: Unit, push: RPC.Push[String], send: RPC.Send[Unit]) => {
-        fooPush = push
+      "foo" -> RPC.RequestHandler((_, _: Unit, notify: RPC.Notify, send: RPC.Send[Unit]) => {
+        fooNotify = notify
         fooSend = send
-        push("foo")
+        notify("baz", Json.obj("x" := 1))
         send(Right(()))
       }),
       "bar" -> RPC.NotificationHandler((_: Unit) => ())
@@ -112,17 +134,18 @@ class RPCSuite extends munit.FunSuite:
     assertEquals(
       out.result(),
       Seq(
-        s"""{"jsonrpc":"${RPC.JsonRPCVersion}","id":null,"error":{"code":-32700,"message":"DecodingFailure at .jsonrpc: Missing required field"}}""",
+        s"""{"jsonrpc":"${RPC.JsonRPCVersion}","id":null,"error":{"code":-32700,"message":"exhausted input"}}""",
+        s"""{"jsonrpc":"${RPC.JsonRPCVersion}","id":null,"error":{"code":-32600,"message":"DecodingFailure at .jsonrpc: Missing required field"}}""",
         s"""{"jsonrpc":"${RPC.JsonRPCVersion}","id":1,"error":{"code":-32600,"message":"invalid JSON-RPC version"}}""",
-        s"""{"jsonrpc":"${RPC.JsonRPCVersion}","id":1,"message":"foo"}""",
+        s"""{"jsonrpc":"${RPC.JsonRPCVersion}","method":"baz","params":{"x":1}}""",
         s"""{"jsonrpc":"${RPC.JsonRPCVersion}","id":1,"result":{}}"""
       )
     )
-    assertEquals(fooPush ne null, true)
+    assertEquals(fooNotify ne null, true)
     assertEquals(fooSend ne null, true)
-    fooPush("foo")
+    fooNotify("baz", Json.obj("x" := 1))
     fooSend(Right(()))
-    assertEquals(out.result().size, 4) // `push` and `send` do not work after result is sent.
+    assertEquals(out.result().size, 5) // `notify` and `send` do not work after result is sent.
 
   test("RPC.read"):
     assertEquals(
@@ -135,56 +158,65 @@ class RPCSuite extends munit.FunSuite:
     )
     assertEquals(
       RPC.read("""{"jsonrpc": "1.0", "id": 1, "method": "foo", "params": {}}"""),
-      RPC.Result.raise(RPC.ErrorResponse.InvalidRequest(RPC.IntID(1), "invalid JSON-RPC version"))
+      RPC.Result.raise(RPC.ErrorResponse.InvalidRequest(numberID(1), "invalid JSON-RPC version"))
     )
+    assertEquals(RPC.read("""{"""), RPC.Result.raise(RPC.ErrorResponse.ParseError("exhausted input")))
     assertEquals(
       RPC.read("""{}"""),
-      RPC.Result.raise(RPC.ErrorResponse.ParseError("DecodingFailure at .jsonrpc: Missing required field"))
+      RPC.Result.raise(
+        RPC.ErrorResponse.InvalidRequest(RPC.NullID, "DecodingFailure at .jsonrpc: Missing required field")
+      )
+    )
+    assertEquals(
+      RPC.read(s"""{"jsonrpc": "${RPC.JsonRPCVersion}", "id": 1}"""),
+      RPC.Result.raise(
+        RPC.ErrorResponse.InvalidRequest(numberID(1), "DecodingFailure at .method: Missing required field")
+      )
     )
 
   test("RPC.find"):
-    val handler = RPC.RequestHandler((_, _: Unit, _: RPC.Push[Unit], send: RPC.Send[Unit]) => send(Right(())))
+    val handler = RPC.RequestHandler((_, _: Unit, _: RPC.Notify, send: RPC.Send[Unit]) => send(Right(())))
     val handlerMap = Map("foo" -> handler)
-    assertEquals(RPC.find(handlerMap, Some(RPC.IntID(1)), "foo"), RPC.Result.ok(handler))
+    assertEquals(RPC.find(handlerMap, Some(numberID(1)), "foo"), RPC.Result.ok(handler))
     assertEquals(
-      RPC.find(handlerMap, Some(RPC.IntID(1)), "bar"),
-      RPC.Result.raise(RPC.ErrorResponse.MethodNotFound(RPC.IntID(1), "method 'bar' is not found"))
+      RPC.find(handlerMap, Some(numberID(1)), "bar"),
+      RPC.Result.raise(RPC.ErrorResponse.MethodNotFound(numberID(1), "method 'bar' is not found"))
     )
     assertEquals(RPC.find(handlerMap, None, "bar"), RPC.Result.fail)
 
   test("RPC.RequestHandler#handle"):
-    val handler = RPC.RequestHandler { (_, x: Boolean, _: RPC.Push[Unit], send: RPC.Send[Unit]) =>
+    val handler = RPC.RequestHandler { (_, x: Boolean, _: RPC.Notify, send: RPC.Send[Unit]) =>
       send(if x then Right(()) else Left(RPC.Error(RPC.Error.InvalidParamsCode, "foo")))
     }
-    def cheat(f: (RPC.ResponsePush, RPC.ResponseSend) => Unit): Either[RPC.ErrorResponse, RPC.ResultResponse] = {
+    def cheat(f: (RPC.Notify, RPC.ResponseSend) => Unit): Either[RPC.ErrorResponse, RPC.ResultResponse] = {
       var result: Either[RPC.ErrorResponse, RPC.ResultResponse] = null
-      f(_ => ???, r => result = r)
+      f((_, _) => ???, r => result = r)
       result
     }
 
     assertEquals(
-      cheat(handler.handle(Some(RPC.IntID(1)), true.asJson, _, _)),
-      Right(RPC.ResultResponse(RPC.JsonRPCVersion, RPC.IntID(1), Json.obj()))
+      cheat(handler.handle(Some(numberID(1)), true.asJson, _, _)),
+      Right(RPC.ResultResponse(RPC.JsonRPCVersion, numberID(1), Json.obj()))
     )
     assertEquals(
-      cheat(handler.handle(Some(RPC.IntID(1)), false.asJson, _, _)),
-      Left(RPC.ErrorResponse(RPC.JsonRPCVersion, Some(RPC.IntID(1)), RPC.Error(RPC.Error.InvalidParamsCode, "foo")))
+      cheat(handler.handle(Some(numberID(1)), false.asJson, _, _)),
+      Left(RPC.ErrorResponse(RPC.JsonRPCVersion, Some(numberID(1)), RPC.Error(RPC.Error.InvalidParamsCode, "foo")))
     )
     // Other exception cases are covered by the below tests.
 
   test("RPC.RequestHandler#validateID"):
-    val handler = RPC.RequestHandler((_, _: Unit, _: RPC.Push[Unit], send: RPC.Send[Unit]) => send(Right(())))
-    assertEquals(handler.validateID(Some(RPC.IntID(1))), RPC.Result.ok(RPC.IntID(1)))
+    val handler = RPC.RequestHandler((_, _: Unit, _: RPC.Notify, send: RPC.Send[Unit]) => send(Right(())))
+    assertEquals(handler.validateID(Some(numberID(1))), RPC.Result.ok(numberID(1)))
     assertEquals(handler.validateID(None), RPC.Result.fail)
 
   test("RPC.RequestHandler#doDecodeParams"):
-    val handler = RPC.RequestHandler((_, _: Unit, _: RPC.Push[Unit], send: RPC.Send[Unit]) => send(Right(())))
-    assertEquals(handler.doDecodeParams(RPC.IntID(1), Json.obj()).asInstanceOf[RPC.Result[Any]], RPC.Result.ok(()))
+    val handler = RPC.RequestHandler((_, _: Unit, _: RPC.Notify, send: RPC.Send[Unit]) => send(Right(())))
+    assertEquals(handler.doDecodeParams(numberID(1), Json.obj()).asInstanceOf[RPC.Result[Any]], RPC.Result.ok(()))
     assertEquals(
-      handler.doDecodeParams(RPC.IntID(1), 1.asJson).asInstanceOf[RPC.Result[Any]],
+      handler.doDecodeParams(numberID(1), 1.asJson).asInstanceOf[RPC.Result[Any]],
       RPC.Result.raise(
         RPC.ErrorResponse.InvalidParams(
-          RPC.IntID(1),
+          numberID(1),
           "DecodingFailure at : Got value '1' with wrong type, expecting 'null' or '[]' or '{}'"
         )
       )
@@ -192,15 +224,15 @@ class RPCSuite extends munit.FunSuite:
 
   test("RPC.NotificationHandler#handle"):
     val handler = RPC.NotificationHandler((_: Unit) => ())
-    assertEquals(handler.handle(None, Json.obj(), _ => ???, _ => ???), RPC.Result.ok(()))
+    assertEquals(handler.handle(None, Json.obj(), (_, _) => ???, _ => ???), RPC.Result.ok(()))
     // Exception cases are covered by the below tests.
 
   test("RPC.NotificationHandler#validateID"):
     val handler = RPC.NotificationHandler((_: Unit) => ())
     assertEquals(handler.validateID(None), RPC.Result.ok(()))
     assertEquals(
-      handler.validateID(Some(RPC.IntID(1))),
-      RPC.Result.raise(RPC.ErrorResponse.InvalidRequest(RPC.IntID(1), "notification should not have 'id'"))
+      handler.validateID(Some(numberID(1))),
+      RPC.Result.raise(RPC.ErrorResponse.InvalidRequest(numberID(1), "notification should not have 'id'"))
     )
 
   test("RPC.NotificationHandler#doDecodeParams"):

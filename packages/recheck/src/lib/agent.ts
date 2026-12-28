@@ -43,7 +43,7 @@ export class Agent {
     const id = this.nextID++;
     const promise = new Promise((resolve, reject) => {
       const object = {
-        jsonrpc: "2.0+push",
+        jsonrpc: "2.0",
         id,
         method,
         params,
@@ -59,7 +59,7 @@ export class Agent {
   public notify(method: string, params: any): Promise<void> {
     return new Promise((resolve) => {
       const object = {
-        jsonrpc: "2.0+push",
+        jsonrpc: "2.0",
         method,
         params,
       };
@@ -79,14 +79,14 @@ export class Agent {
         return;
       }
 
-      const { id, message, result, error } = JSON.parse(line);
-      const ref = this.refs.get(id) ?? null;
-      if (ref === null) {
+      const { id, method, params, result, error } = JSON.parse(line);
+      if (method === "log") {
+        this.refs.get(params.id)?.subscribe?.(decodeString(params.message));
         return;
       }
 
-      if (message != undefined) {
-        ref.subscribe?.(decodeString(message));
+      const ref = this.refs.get(id) ?? null;
+      if (ref === null) {
         return;
       }
 
@@ -97,7 +97,7 @@ export class Agent {
       }
 
       if (error !== undefined) {
-        ref.reject(new Error(decodeString(error.message)));
+        ref.reject(new Error(error.message));
         this.unregisterRef(id);
       }
     };
@@ -187,7 +187,10 @@ export async function start(
         child.off("close", onClose);
         resolve(agent);
       })
-      .catch(reject);
+      .catch((err) => {
+        agent.kill();
+        reject(err);
+      });
   });
 }
 

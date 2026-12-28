@@ -7,26 +7,37 @@ process.stdin.on("data", (data) => {
     const json = JSON.parse(line);
     switch (json.method) {
       case "ping":
+        if (process.argv[2] === "ping-error") {
+          console.log(
+            JSON.stringify({
+              jsonrpc: "2.0",
+              id: json.id,
+              error: { code: -32600, message: `${process.pid}` },
+            }),
+          );
+          break;
+        }
+
         // Tests to ignore unexpected inputs.
         console.log();
         console.log(
-          JSON.stringify({ jsonrpc: "2.0+push", id: json.id - 1, result: {} }),
+          JSON.stringify({ jsonrpc: "2.0", id: json.id - 1, result: {} }),
         );
 
         console.log(
-          JSON.stringify({ jsonrpc: "2.0+push", id: json.id, result: {} }),
+          JSON.stringify({ jsonrpc: "2.0", id: json.id, result: {} }),
         );
         break;
       case "test-request":
         console.log(
           JSON.stringify({
-            jsonrpc: "2.0+push",
-            id: json.id,
-            message: "message",
+            jsonrpc: "2.0",
+            method: "log",
+            params: { id: json.id, message: "message" },
           }),
         );
         console.log(
-          JSON.stringify({ jsonrpc: "2.0+push", id: json.id, result: count }),
+          JSON.stringify({ jsonrpc: "2.0", id: json.id, result: count }),
         );
         break;
       case "test-notify":
@@ -37,9 +48,9 @@ process.stdin.on("data", (data) => {
       case "check":
         console.log(
           JSON.stringify({
-            jsonrpc: "2.0+push",
-            id: json.id,
-            message: "message",
+            jsonrpc: "2.0",
+            method: "log",
+            params: { id: json.id, message: "message" },
           }),
         );
         checks[json.id] = setTimeout(() => {
@@ -48,7 +59,7 @@ process.stdin.on("data", (data) => {
               const string = "a".repeat(300_000);
               console.log(
                 JSON.stringify({
-                  jsonrpc: "2.0+push",
+                  jsonrpc: "2.0",
                   id: json.id,
                   result: { status: "vulnerable", attack: { string } },
                 }),
@@ -57,7 +68,7 @@ process.stdin.on("data", (data) => {
             case "test-error":
               console.log(
                 JSON.stringify({
-                  jsonrpc: "2.0+push",
+                  jsonrpc: "2.0",
                   id: json.id,
                   error: { code: -32603, message: "error" },
                 }),
@@ -66,7 +77,7 @@ process.stdin.on("data", (data) => {
             default:
               console.log(
                 JSON.stringify({
-                  jsonrpc: "2.0+push",
+                  jsonrpc: "2.0",
                   id: json.id,
                   result: { status: "safe" },
                 }),
@@ -79,7 +90,7 @@ process.stdin.on("data", (data) => {
       case "cancel":
         console.log(
           JSON.stringify({
-            jsonrpc: "2.0+push",
+            jsonrpc: "2.0",
             id: json.params.id,
             result: { status: "unknown" },
           }),
