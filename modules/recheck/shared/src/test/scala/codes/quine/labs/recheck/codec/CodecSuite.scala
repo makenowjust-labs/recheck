@@ -428,6 +428,13 @@ class CodecSuite extends munit.FunSuite:
       Left("Invalid unit in ScalarValue mode: D800")
     )
 
+  test("codec.decodeString"):
+    for s <- Seq("a😀", "a\ud800") do assertEquals(decodeString.decodeJson(encodeString(s)), Right(s))
+    assertEquals(
+      decodeString.decodeJson(Json.arr(Json.fromInt(0x10000))).left.map(_.message),
+      Left("Invalid unit in UTF16 mode: 10000")
+    )
+
   test("codec.decodeAttackPattern"):
     val attack = AttackPattern(
       Seq((UnitMode.CodePoint.decode("x"), UString(0x1f600), -1), (UString.empty, UnitMode.CodePoint.decode("y"), 2)),

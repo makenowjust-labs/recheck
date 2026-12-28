@@ -5,7 +5,26 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import scala.concurrent.duration.*
 
+import io.circe.Decoder
+import io.circe.Json
+import io.circe.syntax.*
+
+import codes.quine.labs.recheck.parameters.Parameters
+
 class AgentCommandSuite extends munit.FunSuite:
+  test("AgentCommand.CheckParams.decode"):
+    def decode(source: Json): Decoder.Result[AgentCommand.CheckParams] =
+      AgentCommand.CheckParams.decode.decodeJson(
+        Json.obj("source" := source, "flags" := "u", "params" := Json.obj())
+      )
+
+    assertEquals(decode("a".asJson), Right(AgentCommand.CheckParams("a", "u", Parameters())))
+    assertEquals(decode(Seq(0x61, 0xd800).asJson), Right(AgentCommand.CheckParams("a\ud800", "u", Parameters())))
+    assertEquals(
+      decode(Seq(0x10000).asJson).left.map(_.getMessage),
+      Left("DecodingFailure at .source: Invalid unit in UTF16 mode: 10000")
+    )
+
   test("AgentCommand.run"):
     val simple = """"method":"check","params":{"source":"a","flags":"","params":{}}"""
     val complex =

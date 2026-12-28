@@ -313,6 +313,9 @@ def decodeUString(mode: UnitMode): Decoder[UString] =
       case None    => Right(UString.from(us))
   (c: HCursor) => if c.value.isArray then fromUnits(c) else fromString(c)
 
+/** A `Decoder` for `String`, which reads a string or an array of UTF-16 code units. */
+val decodeString: Decoder[String] = decodeUString(UnitMode.UTF16).map(UnitMode.UTF16.encode)
+
 /** Tests whether the UTF-16 code units have a surrogate that is not a part of a surrogate pair. */
 private def hasLoneSurrogate(s: UString): Boolean =
   var i = 0
