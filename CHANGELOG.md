@@ -67,6 +67,7 @@ Fixes:
 - [#2140](https://github.com/makenowjust-labs/recheck/pull/2140) Keep lone surrogates of the pattern in JSON ([@makenowjust](https://github.com/makenowjust))
 - [#2145](https://github.com/makenowjust-labs/recheck/pull/2145) Support the logger parameter in checkSync on the synckit backend ([@makenowjust](https://github.com/makenowjust))
 - [#2146](https://github.com/makenowjust-labs/recheck/pull/2146) Cancel queued checks as soon as their signal is aborted ([@makenowjust](https://github.com/makenowjust))
+- [#2141](https://github.com/makenowjust-labs/recheck/pull/2141) Report the patterns that need separate counts of their repetitions to take exponential time ([@makenowjust](https://github.com/makenowjust))
 
 Misc:
 
