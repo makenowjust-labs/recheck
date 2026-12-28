@@ -140,19 +140,25 @@ class FuzzCheckerSuite extends munit.FunSuite with RuntimeAttackerHelper:
     assert(!check("^(?:a|a){24}$", ""))
     assert(check("^(?:a|a){25}$", ""))
     assert(check("^(?:a|a|a){20}$", ""))
-    // The repetitions need separate counts.
+
+  test("FuzzChecker.check: separate counts"):
     assert(check("^(?:a|a){21}b{25}$", ""))
     assert(!check("^(?:a|a){20}b{20}$", ""))
-    // The upper bound is quadratic, though the steps grow exponentially up to the counts.
+
+  test("FuzzChecker.check: exponential up to the count under a quadratic bound"):
     assert(check("^(?:a|a|a){16}$|^b{25}b{25}$", ""))
     assert(check("^(?:a|a){21}b{25}$|^c{25}c{25}$", ""))
     assert(check("^" + "(?:a|a)" * 9 + "b{0,500}b{0,500}$", ""))
     // The steps are about `500^3`, which grow polynomially and cannot reach the limit of that growth.
     assert(!check("^a{0,500}a{0,500}a{0,500}$", ""))
+
+  test("FuzzChecker.check: many steps on each character"):
     // The steps on each character after the counts are many, though they grow linearly.
     assert(check("^(?:a|a){21}(?:b|c|e){3}b*z$", ""))
     // The match succeeds on every second character.
     assert(check("^x(?:a|a){14}(?:bb)*(?:b|b|b|b)$", ""))
+
+  test("FuzzChecker.check: exponential up to the count within the sizes"):
     // The attack string of 43 characters has no repetitions to shorten.
     assert(!checkWith("^(?:a|a){21}b{25}$", "", Parameters(maxRuntimeAttackStringSize = 42)))
     // The steps cannot reach the limit on the strings within `maxAttackStringSize`.

@@ -30,7 +30,7 @@ final case class AttackPattern(pumps: Seq[(UString, UString, Int)], suffix: UStr
   /** Returns the largest repeat count on which the string is within `maxSize`, or one without repetitions if its fixed
     * parts are longer.
     */
-  private def largestCount( /* Parameters: */ maxSize: Int): Int =
+  private def largestCount(maxSize: Int): Int =
     if repeatSize == 0 then return Int.MaxValue
     val biases = pumps.collect { case (_, t, m) if t.nonEmpty => m.toLong }
     // No pump is repeated on `low`, and every pump is longer than `maxSize` on `high`.
