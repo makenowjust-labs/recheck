@@ -113,6 +113,11 @@ class RuntimeAttackerSuite extends munit.FunSuite:
     // An attack that is not run is not refuted.
     assertEquals(attack(runtimeAttackerOf(Seq(None))._2, 3), Some(vulnerable(3, None, Seq.empty)))
 
+    // An attack string that is too long is not run, and it is not refuted.
+    val (tooLongState, tooLong) = runtimeAttackerOf(Seq.empty)
+    assertEquals(tooLong.attack(AttackComplexity.Polynomial(2, false), attackOf("b" * 11, "a", "", 1), hotspot), None)
+    assertEquals(tooLongState.refutedAttacks.toSeq, Seq.empty)
+
     // It stops at the limit of refuted attacks.
     val (limitedState, limited) = runtimeAttackerOf(Seq(finish, finish), maxRefutedAttacks = 2)
     assertEquals(attack(limited, 4), None)

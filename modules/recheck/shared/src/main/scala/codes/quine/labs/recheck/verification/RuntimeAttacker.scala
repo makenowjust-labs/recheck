@@ -44,7 +44,9 @@ final class RuntimeAttacker(
   def fits(complexity: AttackComplexity.Vulnerable, attack: AttackPattern): Boolean =
     attack.adjust(complexity, mode, limit, maxSize).size <= maxSize
 
-  /** Runs the attack on the runtime, and returns its vulnerable diagnostics unless it is refuted. */
+  /** Runs the attack on the runtime, and returns its vulnerable diagnostics unless it is refuted or its string is
+    * longer than `maxSize`.
+    */
   def attack(
       complexity: AttackComplexity.Vulnerable,
       attack: AttackPattern,
@@ -52,7 +54,10 @@ final class RuntimeAttacker(
   ): Option[Diagnostics.Vulnerable] =
     val adjusted = attack.adjust(complexity, mode, limit, maxSize)
     val key = AttackKey(complexity, adjusted, hotspot, readStarts, sets)
-    if refutedKeys.contains(key) then
+    if adjusted.size > maxSize then
+      ctx.log("runtime attack: skip an attack string that is too long")
+      None
+    else if refutedKeys.contains(key) then
       ctx.log("runtime attack: skip the same attack as a refuted one")
       None
     else

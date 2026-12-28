@@ -443,6 +443,17 @@ class ReDoSSuite extends munit.FunSuite with SnapshotHelper:
       ReDoS.check("^.*$", "", params.copy(maxPatternSize = 1))
     )
 
+  test("ReDoS.check: the attack string is within maxRuntimeAttackStringSize"):
+    def attackSize(source: String, checker: Checker, maxSize: Int): Option[Long] =
+      ReDoS.check(source, "", params.copy(checker = checker, maxRuntimeAttackStringSize = maxSize)) match
+        case d: Diagnostics.Vulnerable => Some(d.attack.size)
+        case _                         => None
+
+    for checker <- Seq(Checker.Auto, Checker.Automaton, Checker.Fuzz) do
+      assertEquals(attackSize("^abcdef(?:a|a)*$", checker, 3), None)
+      assert(attackSize("^abcdef(?:a|a)*$", checker, 20).exists(_ <= 20))
+      assert(attackSize("^abcdef(?:a|a)*$", checker, Int.MaxValue).exists(_ > 20))
+
   val MaxNestingDepth: Int = Parser.MaxNestingDepth
 
   /** Patterns nested at the limit by each construct, which go through the deepest recursions of the analyses. */

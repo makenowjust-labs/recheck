@@ -45,6 +45,10 @@ class AttackPatternSuite extends munit.FunSuite:
     for size <- 0 to 14 do
       val adjusted = biased.adjust(AttackComplexity.Exponential(true), UnitMode.UTF16, 100, size)
       assertEquals(adjusted.size, if size > 10 then size - size % 2L else size.toLong)
+    // The largest size does not limit the count.
+    for bias <- Seq(-2, 0, 2) do
+      val pumped = AttackPattern(Seq((UString.empty, a, bias)), UString.empty, 1)
+      assertEquals(pumped.adjust(AttackComplexity.Exponential(true), UnitMode.UTF16, 100, Int.MaxValue).n, 7)
     // The fixed parts are not shortened.
     assertEquals(attack.adjust(AttackComplexity.Exponential(true), UnitMode.UTF16, 100, 3).size, 4L)
     val paired = AttackPattern(Seq((UString(0xd800), UString(0xdc00), 0)), UString.empty, 1)

@@ -35,11 +35,11 @@ final case class AttackPattern(pumps: Seq[(UString, UString, Int)], suffix: UStr
     val biases = pumps.collect { case (_, t, m) if t.nonEmpty => m.toLong }
     // No pump is repeated on `low`, and every pump is longer than `maxSize` on `high`.
     var low = -biases.max
-    var high = maxSize.max(0) + 1 - biases.min
+    var high = maxSize.max(0) + 1L - biases.min
     while high - low > 1 do
       val middle = low + (high - low) / 2
       if sizeOn(middle) <= maxSize then low = middle else high = middle
-    low.toInt
+    low.min(Int.MaxValue).toInt
 
   /** Adjusts repetition count in this string to the complexity, where the string is within `maxSize` unless its fixed
     * parts are longer.
