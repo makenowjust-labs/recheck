@@ -3,7 +3,10 @@ description: Caches the dependencies of sbt, and the build files.
 
 inputs:
   build:
-    description: Whether to cache the build files.
+    description: Whether to restore the build files.
+    default: "false"
+  save-build:
+    description: Whether to save the build files of this job on `main`. It needs `build`.
     default: "false"
 
 runs:
@@ -17,11 +20,26 @@ runs:
           ~/.cache/coursier
           ~/.sbt
         key: ${{ runner.os }}-sbt-${{ hashFiles('**/*.sbt') }}
-    - if: inputs.build == 'true'
+    # `target` has symbolic links to the local cache of sbt, so they are cached together.
+    # sbt never removes old files from its local cache, so `main` does not start from the files of older sources.
+    - if: inputs.build == 'true' && inputs.save-build == 'true' && github.ref == 'refs/heads/main'
       name: Cache Build Files
       uses: actions/cache@v6
       with:
         path: |
           **/target
-        key: ${{ runner.os }}-build-${{ hashFiles('modules/**/src/**', 'schema/**', 'build.sbt', 'project/*.sbt', 'project/*.scala', 'project/build.properties') }}
-        restore-keys: ${{ runner.os }}-build-
+          ~/.cache/sbt/v2
+        key: ${{ runner.os }}-build-${{ github.job }}-${{ hashFiles('modules/**/src/**', 'schema/**', 'build.sbt', 'project/*.sbt', 'project/*.scala', 'project/build.properties') }}
+        restore-keys: ${{ runner.os }}-build-build-${{ hashFiles('modules/**/src/**', 'schema/**', 'build.sbt', 'project/*.sbt', 'project/*.scala', 'project/build.properties') }}
+    - if: inputs.build == 'true' && !(inputs.save-build == 'true' && github.ref == 'refs/heads/main')
+      name: Restore Build Files
+      uses: actions/cache/restore@v6
+      with:
+        path: |
+          **/target
+          ~/.cache/sbt/v2
+        key: ${{ runner.os }}-build-${{ github.job }}-${{ hashFiles('modules/**/src/**', 'schema/**', 'build.sbt', 'project/*.sbt', 'project/*.scala', 'project/build.properties') }}
+        restore-keys: |
+          ${{ runner.os }}-build-${{ github.job }}-
+          ${{ runner.os }}-build-build-${{ hashFiles('modules/**/src/**', 'schema/**', 'build.sbt', 'project/*.sbt', 'project/*.scala', 'project/build.properties') }}
+          ${{ runner.os }}-build-build-
