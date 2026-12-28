@@ -83,18 +83,18 @@ It is one of the following.
 - `prefix-match` tries a match only at the start of the input (e.g. Python's `match`), as `\A(?:...)` does.
 - `full-match` takes only a match of the whole input (e.g. Python's `fullmatch`), as `\A(?:...)\z` does.
 - `match-loop` repeats the search from the end of the last match until it finds no match (e.g. Python's `finditer` and `sub`).
-- `prefix-match-loop` repeats a match only at the end of the last match until it fails or matches the empty string (e.g. a lexer calling Python's `match` with the position).
+- `contiguous-match-loop` repeats a match that starts only at the end of the last match, as `\G(?:...)` does in the engines that have `\G`, until it fails or matches the empty string (e.g. a lexer calling Python's `match` with the position).
 
 A full match may take exponential time where a search finishes at once (e.g. `(a|a)*` against `'a' * 31 + '!'`), and a prefix match may take linear time where a search takes quadratic time (e.g. `a*b` against `'a' * 30000`).
 A loop may take quadratic time where each search in it takes linear time (e.g. `a*b|a` against `'a' * 30000`, where the search from each `a` reads the rest of the input).
 
 The dialects have the following usages, and each dialect's page tells the API of each usage.
 
-| `dialect`                                              | `usage`                                                                     |
-| ------------------------------------------------------ | --------------------------------------------------------------------------- |
-| `java`, `python`, `python-regex`, `icu`, `boost-regex` | `match`, `prefix-match`, `full-match`, `match-loop` and `prefix-match-loop` |
-| `ruby`                                                 | `match`, `prefix-match`, `match-loop` and `prefix-match-loop`               |
-| `javascript`, `dotnet`, `pcre`                         | `match` and `match-loop`                                                    |
+| `dialect`                                              | `usage`                                                                         |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------- |
+| `java`, `python`, `python-regex`, `icu`, `boost-regex` | `match`, `prefix-match`, `full-match`, `match-loop` and `contiguous-match-loop` |
+| `ruby`                                                 | `match`, `prefix-match`, `match-loop` and `contiguous-match-loop`               |
+| `javascript`, `dotnet`, `pcre`                         | `match` and `match-loop`                                                        |
 
 The `perl` dialect has no `usage`, and its `g` flag makes the search a loop.
 For a prefix match and a full match in the dialects without them, write the anchors in the pattern (e.g. `^(?:...)$` in JavaScript, or `\A(?:...)\z` in .NET, Perl and PCRE), or use JavaScript's `y` flag or PCRE's `A` modifier for a prefix match.

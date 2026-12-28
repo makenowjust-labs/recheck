@@ -17,12 +17,12 @@ Describes how `recheck` checks a regular expression of the `ruby` dialect.
 - `encoding` is the encoding of the regexp, `UTF-8` (default) or `ASCII-8BIT` (as the `n` flag makes).
 - `usage` is how the program uses the regexp (see [Usage of the Pattern](../dialects.mdx#usage-of-the-pattern)), one of the following.
 
-| `usage`             | API                                                    |
-| ------------------- | ------------------------------------------------------ |
-| `match` (default)   | `Regexp#match`, `Regexp#match?`, `=~`                  |
-| `prefix-match`      | `String#start_with?`                                   |
-| `match-loop`        | `String#scan`, `String#gsub`, `String#split`           |
-| `prefix-match-loop` | A loop of `StringScanner#scan` or `StringScanner#skip` |
+| `usage`                 | API                                                    |
+| ----------------------- | ------------------------------------------------------ |
+| `match` (default)       | `Regexp#match`, `Regexp#match?`, `=~`                  |
+| `prefix-match`          | `String#start_with?`                                   |
+| `match-loop`            | `String#scan`, `String#gsub`, `String#split`           |
+| `contiguous-match-loop` | A loop of `StringScanner#scan` or `StringScanner#skip` |
 
 <Tabs>
 <TabItem value="cli" label="CLI">
@@ -93,7 +93,7 @@ The encodings EUC-JP (`/e`) and Windows-31J (`/s`) are not supported, and their 
 ## Approximations
 
 - `\G` in the `match` usage matches only at the start of the input, since `recheck` models a search from there, not one from a later position (e.g. `Regexp#match` with a position).
-- In `prefix-match-loop`, `^` and `\A` see the text before the position, as in `StringScanner` with `fixed_anchor: true`.
+- In `contiguous-match-loop`, `^` and `\A` see the text before the position, as in `StringScanner` with `fixed_anchor: true`.
   Without it, `StringScanner` matches them at each position.
 - Under `i`, `recheck` does not reproduce Onigmo's bugs in matching a character folded to several characters (e.g. `ß` and `ss`).
   For example, `(?<=ß)` and `(ß)\1` do not match `"ß"` and `"ßss"` in Ruby, but they do in `recheck`.

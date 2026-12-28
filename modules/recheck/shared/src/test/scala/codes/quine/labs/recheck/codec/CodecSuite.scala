@@ -692,15 +692,15 @@ class CodecSuite extends munit.FunSuite:
       Right(Dialect.PCRE(Dialect.PCRE.Usage.MatchLoop))
     )
     assertEquals(
-      decodeDialect.decodeJson(Json.obj("name" := "ruby", "usage" := "prefix-match-loop")),
-      Right(Dialect.Ruby(usage = Dialect.Ruby.Usage.PrefixMatchLoop))
+      decodeDialect.decodeJson(Json.obj("name" := "ruby", "usage" := "contiguous-match-loop")),
+      Right(Dialect.Ruby(usage = Dialect.Ruby.Usage.ContiguousMatchLoop))
     )
-    // Ruby has no full match, and JavaScript, .NET and PCRE have no prefix match.
+    // Ruby has no full match, and JavaScript, .NET and PCRE have no prefix match and no contiguous match loop.
     assertEquals(
       decodeDialect.decodeJson(Json.obj("name" := "ruby", "usage" := "full-match")),
       Left(DecodingFailure("Unknown usage of ruby: full-match", List.empty))
     )
-    for name <- Seq("javascript", "dotnet", "pcre"); usage <- Seq("prefix-match", "prefix-match-loop") do
+    for name <- Seq("javascript", "dotnet", "pcre"); usage <- Seq("prefix-match", "contiguous-match-loop") do
       assertEquals(
         decodeDialect.decodeJson(Json.obj("name" := name, "usage" := usage)),
         Left(DecodingFailure(s"Unknown usage of $name: $usage", List.empty))

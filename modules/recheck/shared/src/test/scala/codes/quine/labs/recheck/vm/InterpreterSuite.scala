@@ -1062,16 +1062,16 @@ class InterpreterSuite extends munit.FunSuite:
     val pcre = PCRE(PCRE.Usage.MatchLoop)
     val python = Python(usage = Python.Usage.MatchLoop)
     val ruby = Ruby(usage = Ruby.Usage.MatchLoop)
-    val prefix = Ruby(usage = Ruby.Usage.PrefixMatchLoop)
+    val contiguous = Ruby(usage = Ruby.Usage.ContiguousMatchLoop)
     for dialect <- Seq(java, pcre, python, ruby) do
       checkMatches("a+", "aabab", dialect)((0, 2), (3, 4))
       checkMatches("c", "aabab", dialect)()
       checkMatches("a*b|a", "aaca", dialect)((0, 1), (1, 2), (3, 4))
       checkMatches("a*", "baac", dialect)((0, 0), (1, 3), (3, 3), (4, 4))
       checkMatches("^a", "aa", dialect)((0, 1))
-    checkMatches("a+", "aabab", prefix)((0, 2))
-    checkMatches("a*b?", "aabac", prefix)((0, 3), (3, 4), (4, 4))
-    checkMatches("a+", "ba", prefix)()
+    checkMatches("a+", "aabab", contiguous)((0, 2))
+    checkMatches("a*b?", "aabac", contiguous)((0, 3), (3, 4), (4, 4))
+    checkMatches("a+", "ba", contiguous)()
     // Java and Ruby advance after an empty match, and Python and PCRE try a match that is not empty before it.
     for dialect <- Seq(java, ruby) do checkMatches("|a", "ab", dialect)((0, 0), (1, 1), (2, 2))
     for dialect <- Seq(pcre, python) do checkMatches("|a", "ab", dialect)((0, 0), (0, 1), (1, 1), (2, 2))
@@ -1080,9 +1080,9 @@ class InterpreterSuite extends munit.FunSuite:
     checkMatches("\\Ga", "aaba", java)((0, 1), (1, 2))
     checkMatches("\\Ga?", "aaba", java)((0, 1), (1, 2), (2, 2))
     checkMatches("\\Ga?", "aaba", ruby)((0, 1), (1, 2), (2, 2), (3, 4), (4, 4))
-    // `\K` empties the match, but a prefix match advances.
+    // `\K` empties the match, but a contiguous match advances.
     checkMatches("a\\K", "aab", pcre)((1, 1), (2, 2))
-    checkMatches("a\\K", "aab", prefix)((1, 1), (2, 2))
+    checkMatches("a\\K", "aab", contiguous)((1, 1), (2, 2))
     checkMatches("(?=a\\K)", "aab", ruby)((0, 0), (1, 1))
     checkMatches("(?=a\\K)a", "aab", ruby)((1, 1))
     checkMatches("a(?<=\\Ka)", "aab", ruby)((0, 1), (1, 2))

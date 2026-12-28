@@ -98,7 +98,7 @@ class MainSuite extends munit.FunSuite:
         Seq("--usage=match-loop") -> Dialect.JavaScript(Dialect.JavaScript.Usage.MatchLoop),
         Seq("--dialect=dotnet", "--usage=match-loop") -> Dialect.DotNet(Dialect.DotNet.Usage.MatchLoop),
         Seq("--dialect=pcre", "--usage=match-loop") -> Dialect.PCRE(Dialect.PCRE.Usage.MatchLoop),
-        Seq("--dialect=java", "--usage=prefix-match-loop") -> Dialect.Java(Dialect.Java.Usage.PrefixMatchLoop),
+        Seq("--dialect=java", "--usage=contiguous-match-loop") -> Dialect.Java(Dialect.Java.Usage.ContiguousMatchLoop),
         Seq("--dialect=java", "--usage=full-match") -> Dialect.Java(Dialect.Java.Usage.FullMatch),
         Seq("--dialect=python", "--python-type=bytes", "--usage=prefix-match") ->
           Dialect.Python(Dialect.Python.Type.Bytes, Dialect.Python.Usage.PrefixMatch),

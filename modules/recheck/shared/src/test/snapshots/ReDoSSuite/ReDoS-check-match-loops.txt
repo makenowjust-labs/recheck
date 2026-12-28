@@ -37,7 +37,7 @@ Hotspot       : /<hot>a</>*b|<hot>a</>/
 Checker       : automaton
 ---
 Input         : /a*b|a/
-Dialect       : python (type: str, usage: prefix-match-loop)
+Dialect       : python (type: str, usage: contiguous-match-loop)
 Status        : vulnerable
 Complexity    : 2nd degree polynomial
 Attack string : 'a' * 54773
@@ -45,7 +45,7 @@ Hotspot       : /<hot>a</>*b|<hot>a</>/
 Checker       : automaton
 ---
 Input         : /a*b|a/
-Dialect       : ruby (encoding: UTF-8, usage: prefix-match-loop)
+Dialect       : ruby (encoding: UTF-8, usage: contiguous-match-loop)
 Status        : vulnerable
 Complexity    : 2nd degree polynomial
 Attack string : "a" * 54773
@@ -53,7 +53,7 @@ Hotspot       : /<hot>a</>*b|<hot>a</>/
 Checker       : automaton
 ---
 Input         : /a*b|a/
-Dialect       : icu (usage: prefix-match-loop)
+Dialect       : icu (usage: contiguous-match-loop)
 Status        : vulnerable
 Complexity    : 2nd degree polynomial
 Attack string : "a".repeat(54773)
@@ -83,7 +83,7 @@ Hotspot       : /[^;=]*<warm>=</><hot>[^;]</>*;/
 Checker       : automaton
 ---
 Input     : /[^;=]*=[^;]*;/
-Dialect   : boost-regex (type: char, usage: prefix-match-loop)
+Dialect   : boost-regex (type: char, usage: contiguous-match-loop)
 Status    : safe
 Complexity: linear
 Checker   : automaton

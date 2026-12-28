@@ -269,7 +269,7 @@ class EpsNFABuilderSuite extends munit.FunSuite:
     assertEquals(countMarks("a\\Kb", Set(0), Dialect.PCRE()), Map(Begin(0) -> 2, End(0) -> 1))
     // Each search of a loop begins with the captures unset, where `Retry` has another one after an empty match.
     assertEquals(
-      countMarks("^(a)(b)$", Set(1, 2), Dialect.PythonRegex(usage = Dialect.Python.Usage.PrefixMatchLoop)),
+      countMarks("^(a)(b)$", Set(1, 2), Dialect.PythonRegex(usage = Dialect.Python.Usage.ContiguousMatchLoop)),
       Map(Unset(1) -> 1, Unset(2) -> 1, Begin(1) -> 1, End(1) -> 1, Begin(2) -> 1, End(2) -> 1)
     )
     assertEquals(
@@ -435,8 +435,8 @@ class EpsNFABuilderSuite extends munit.FunSuite:
     interceptMessage[UnsupportedException]("longest match in repeated search")(build("a", "p", matchLoop))
     interceptMessage[UnsupportedException]("\\K in look-around assertion")(build("(?=a\\K)", "", rubyLoop))
     interceptMessage[UnsupportedException]("assertion in look-behind assertion")(build("(?<=\\Ga)", "", rubyLoop))
-    // The loop of a prefix match goes on after a match that advances, wherever `\K` is.
-    build("(?=a\\K)a", "", Dialect.Ruby(usage = Dialect.Ruby.Usage.PrefixMatchLoop))
+    // A contiguous match loop goes on after a match that advances, wherever `\K` is.
+    build("(?=a\\K)a", "", Dialect.Ruby(usage = Dialect.Ruby.Usage.ContiguousMatchLoop))
 
   test("EpsNFABuilder.build: assertions of other dialects"):
     // `$` before a final line terminator at an end point is the end after an optional line terminator.

@@ -47,13 +47,16 @@ class DialectSuite extends munit.FunSuite:
     assertEquals(Perl(), Perl(utf8 = true, source = PerlSource.Literal))
 
   test("Dialect settings: usage"):
-    val all = Seq("match", "prefix-match", "full-match", "match-loop", "prefix-match-loop")
+    val all = Seq("match", "prefix-match", "full-match", "match-loop", "contiguous-match-loop")
     assertEquals(JavaScript.Usage.values.toSeq.map(_.name), Seq("match", "match-loop"))
     assertEquals(Java.Usage.values.toSeq.map(_.name), all)
     assertEquals(DotNet.Usage.values.toSeq.map(_.name), Seq("match", "match-loop"))
     assertEquals(PCRE.Usage.values.toSeq.map(_.name), Seq("match", "match-loop"))
     assertEquals(Python.Usage.values.toSeq.map(_.name), all)
-    assertEquals(Ruby.Usage.values.toSeq.map(_.name), Seq("match", "prefix-match", "match-loop", "prefix-match-loop"))
+    assertEquals(
+      Ruby.Usage.values.toSeq.map(_.name),
+      Seq("match", "prefix-match", "match-loop", "contiguous-match-loop")
+    )
     assertEquals(ICU.Usage.values.toSeq.map(_.name), all)
     assertEquals(BoostRegex.Usage.values.toSeq.map(_.name), all)
     assertEquals(JavaScript.Usage.of("match-loop"), Some(JavaScript.Usage.MatchLoop))

@@ -205,11 +205,11 @@ final case class IRFeatureSet(
     // ICU, Java, Python, python-regex
     validatesCharName: Boolean,
     // JavaScript (with `y`), PCRE (with `A`), Boost.Regex, ICU, Java, Python, python-regex, Ruby (with the usage
-    // `PrefixMatch`, `FullMatch` or `PrefixMatchLoop`)
+    // `PrefixMatch`, `FullMatch` or `ContiguousMatchLoop`)
     anchored: Boolean,
     // Boost.Regex, ICU, Java, Python, python-regex (with the usage `FullMatch`)
     endAnchored: Boolean,
-    // The usage `PrefixMatchLoop`: Stop, the usage `MatchLoop` and Perl (with `g`): Boost.Regex, Perl, Python, python-regex: Retry, PCRE: RetryAndAdvance, the others: Advance, the other usages: None
+    // The usage `ContiguousMatchLoop`: Stop, the usage `MatchLoop` and Perl (with `g`): Boost.Regex, Perl, Python, python-regex: Retry, PCRE: RetryAndAdvance, the others: Advance, the other usages: None
     matchLoop: Option[IRMatchLoop],
     // Perl (with `g`)
     startsBeforeSticky: Boolean,
@@ -700,8 +700,8 @@ object IRFeatureSet:
         usageKind != UsageKind.Match && usageKind != UsageKind.MatchLoop,
       endAnchored = usageKind == UsageKind.FullMatch,
       matchLoop = usageKind match
-        case UsageKind.PrefixMatchLoop => Some(IRMatchLoop.Stop)
-        case UsageKind.MatchLoop       =>
+        case UsageKind.ContiguousMatchLoop => Some(IRMatchLoop.Stop)
+        case UsageKind.MatchLoop           =>
           if isPCRE then Some(IRMatchLoop.RetryAndAdvance)
           else if isBoostRegex || isPerl || isPython || isPythonRegex then Some(IRMatchLoop.Retry)
           else Some(IRMatchLoop.Advance(movesSearchStart = isJavaScript || isRuby))

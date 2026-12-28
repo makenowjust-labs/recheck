@@ -172,15 +172,15 @@ object Dialect:
       /** MatchLoop is a loop of `Matcher#find` (and `Matcher#replaceAll` and `Pattern#split`). */
       case MatchLoop
 
-      /** PrefixMatchLoop is a loop of `Matcher#lookingAt` from the end of the last match. */
-      case PrefixMatchLoop
+      /** ContiguousMatchLoop is a loop of `Matcher#lookingAt` from the end of the last match. */
+      case ContiguousMatchLoop
 
       def kind: UsageKind = this match
-        case Match           => UsageKind.Match
-        case PrefixMatch     => UsageKind.PrefixMatch
-        case FullMatch       => UsageKind.FullMatch
-        case MatchLoop       => UsageKind.MatchLoop
-        case PrefixMatchLoop => UsageKind.PrefixMatchLoop
+        case Match               => UsageKind.Match
+        case PrefixMatch         => UsageKind.PrefixMatch
+        case FullMatch           => UsageKind.FullMatch
+        case MatchLoop           => UsageKind.MatchLoop
+        case ContiguousMatchLoop => UsageKind.ContiguousMatchLoop
 
       def name: String = kind.name
 
@@ -264,15 +264,15 @@ object Dialect:
       /** MatchLoop is `finditer` (and `findall`, `sub` and `split`). */
       case MatchLoop
 
-      /** PrefixMatchLoop is a loop of `match` from the end of the last match. */
-      case PrefixMatchLoop
+      /** ContiguousMatchLoop is a loop of `match` from the end of the last match. */
+      case ContiguousMatchLoop
 
       def kind: UsageKind = this match
-        case Match           => UsageKind.Match
-        case PrefixMatch     => UsageKind.PrefixMatch
-        case FullMatch       => UsageKind.FullMatch
-        case MatchLoop       => UsageKind.MatchLoop
-        case PrefixMatchLoop => UsageKind.PrefixMatchLoop
+        case Match               => UsageKind.Match
+        case PrefixMatch         => UsageKind.PrefixMatch
+        case FullMatch           => UsageKind.FullMatch
+        case MatchLoop           => UsageKind.MatchLoop
+        case ContiguousMatchLoop => UsageKind.ContiguousMatchLoop
 
       def name: String = kind.name
 
@@ -311,14 +311,14 @@ object Dialect:
       /** MatchLoop is `String#scan` (and `String#gsub` and `String#split`). */
       case MatchLoop
 
-      /** PrefixMatchLoop is a loop of `StringScanner#scan`. */
-      case PrefixMatchLoop
+      /** ContiguousMatchLoop is a loop of `StringScanner#scan`. */
+      case ContiguousMatchLoop
 
       def kind: UsageKind = this match
-        case Match           => UsageKind.Match
-        case PrefixMatch     => UsageKind.PrefixMatch
-        case MatchLoop       => UsageKind.MatchLoop
-        case PrefixMatchLoop => UsageKind.PrefixMatchLoop
+        case Match               => UsageKind.Match
+        case PrefixMatch         => UsageKind.PrefixMatch
+        case MatchLoop           => UsageKind.MatchLoop
+        case ContiguousMatchLoop => UsageKind.ContiguousMatchLoop
 
       def name: String = kind.name
 
@@ -343,15 +343,15 @@ object Dialect:
       /** MatchLoop is a loop of `uregex_findNext` (and `uregex_replaceAll` and `uregex_split`). */
       case MatchLoop
 
-      /** PrefixMatchLoop is a loop of `uregex_lookingAt` from the end of the last match. */
-      case PrefixMatchLoop
+      /** ContiguousMatchLoop is a loop of `uregex_lookingAt` from the end of the last match. */
+      case ContiguousMatchLoop
 
       def kind: UsageKind = this match
-        case Match           => UsageKind.Match
-        case PrefixMatch     => UsageKind.PrefixMatch
-        case FullMatch       => UsageKind.FullMatch
-        case MatchLoop       => UsageKind.MatchLoop
-        case PrefixMatchLoop => UsageKind.PrefixMatchLoop
+        case Match               => UsageKind.Match
+        case PrefixMatch         => UsageKind.PrefixMatch
+        case FullMatch           => UsageKind.FullMatch
+        case MatchLoop           => UsageKind.MatchLoop
+        case ContiguousMatchLoop => UsageKind.ContiguousMatchLoop
 
       def name: String = kind.name
 
@@ -393,15 +393,15 @@ object Dialect:
       /** MatchLoop is `regex_iterator` (and `regex_replace` and `regex_token_iterator`). */
       case MatchLoop
 
-      /** PrefixMatchLoop is a loop of `regex_search` with `match_continuous` from the end of the last match. */
-      case PrefixMatchLoop
+      /** ContiguousMatchLoop is a loop of `regex_search` with `match_continuous` from the end of the last match. */
+      case ContiguousMatchLoop
 
       def kind: UsageKind = this match
-        case Match           => UsageKind.Match
-        case PrefixMatch     => UsageKind.PrefixMatch
-        case FullMatch       => UsageKind.FullMatch
-        case MatchLoop       => UsageKind.MatchLoop
-        case PrefixMatchLoop => UsageKind.PrefixMatchLoop
+        case Match               => UsageKind.Match
+        case PrefixMatch         => UsageKind.PrefixMatch
+        case FullMatch           => UsageKind.FullMatch
+        case MatchLoop           => UsageKind.MatchLoop
+        case ContiguousMatchLoop => UsageKind.ContiguousMatchLoop
 
       def name: String = kind.name
 
