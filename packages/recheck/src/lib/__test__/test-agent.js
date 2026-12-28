@@ -7,6 +7,17 @@ process.stdin.on("data", (data) => {
     const json = JSON.parse(line);
     switch (json.method) {
       case "ping":
+        if (process.argv[2] === "ping-error") {
+          console.log(
+            JSON.stringify({
+              jsonrpc: "2.0",
+              id: json.id,
+              error: { code: -32600, message: `${process.pid}` },
+            }),
+          );
+          break;
+        }
+
         // Tests to ignore unexpected inputs.
         console.log();
         console.log(

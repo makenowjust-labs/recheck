@@ -1,3 +1,4 @@
+import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
 import { check as checkAgent, start as startAgent, Agent } from "./agent";
@@ -32,6 +33,32 @@ test("start: invalid", async () => {
   await expect(
     start("node", [invalid], ["pipe", "pipe", "ignore"]),
   ).rejects.toThrow();
+});
+
+test("start: the process is killed on a ping error", async () => {
+  const error = await start("node", [testAgent, "ping-error"]).catch(
+    (err) => err,
+  );
+  const pid = Number(error.message);
+  expect(pid).toBeGreaterThan(0);
+
+  const isRunning = () => {
+    try {
+      return process.kill(pid, 0);
+    } catch {
+      return false;
+    }
+  };
+  try {
+    for (let i = 0; i < 200 && isRunning(); i++) {
+      await sleep(10);
+    }
+    expect(isRunning()).toBe(false);
+  } finally {
+    if (isRunning()) {
+      process.kill(pid);
+    }
+  }
 });
 
 test("Agent#request", async () => {

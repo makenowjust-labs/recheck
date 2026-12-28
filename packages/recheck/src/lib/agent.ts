@@ -187,7 +187,10 @@ export async function start(
         child.off("close", onClose);
         resolve(agent);
       })
-      .catch(reject);
+      .catch((err) => {
+        agent.kill();
+        reject(err);
+      });
   });
 }
 
