@@ -15,6 +15,26 @@ Checker   : automaton
 Input     : /^(a)?(?(1)b+|c)$/
 Dialect   : python (type: str, usage: match)
 Status    : safe
+Complexity: linear
+Checker   : automaton
+---
+Input         : /^(a)?(?(1)(?:b|b)*|b*)$/
+Dialect       : python (type: str, usage: match)
+Status        : vulnerable
+Complexity    : exponential
+Attack string : 'a' + 'b' * 31 + 'あ'
+Hotspot       : /^(<cold>a</>)?(?(1)(?:<hot>b</>|<hot>b</>)*|b*)$/
+Checker       : automaton
+---
+Input     : /^(a)(?(1)b*|(?:b|b)*)$/
+Dialect   : python (type: str, usage: match)
+Status    : safe
+Complexity: linear
+Checker   : automaton
+---
+Input     : /^(a)?(?(1)b+|c)$/
+Dialect   : perl (utf8: true, source: literal)
+Status    : safe
 Complexity: safe
 Checker   : fuzz
 

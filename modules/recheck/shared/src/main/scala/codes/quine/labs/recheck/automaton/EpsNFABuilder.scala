@@ -3,6 +3,7 @@ package automaton
 
 import scala.collection.mutable
 
+import codes.quine.labs.recheck.automaton.BackReferenceExpansion.CaptureUse
 import codes.quine.labs.recheck.automaton.EpsNFA.*
 import codes.quine.labs.recheck.context.Context
 import codes.quine.labs.recheck.exception.UnsupportedException
@@ -39,14 +40,32 @@ object EpsNFABuilder:
   )(using ctx: Context): EpsNFA[Int] =
     ctx.interrupt:
       val expanded = BackReferenceExpansion.groups(pattern, maxBackReferenceStrings)
-      val groups = expanded.getOrElse(Set.empty)
-      val alphabet = PatternAlphabet.of(pattern, BackReferenceExpansion.refinements(pattern, groups))
-      val builder = new EpsNFABuilder(pattern, alphabet, false, false, groups, expanded.isDefined, maxNFASize)
+      val referred = expanded.getOrElse(Set.empty)
+      val tested = BackReferenceExpansion.testedGroups(pattern)
+      val alphabet = PatternAlphabet.of(pattern, BackReferenceExpansion.refinements(pattern, referred))
+      val builder = new EpsNFABuilder(
+        pattern,
+        alphabet,
+        false,
+        false,
+        referred ++ tested.getOrElse(Set.empty),
+        expandsBackReferences = expanded.isDefined,
+        expandsConditionals = tested.isDefined,
+        maxNFASize
+      )
       val built = run(builder)
-      if builder.references.isEmpty then built
+      if builder.captureUses.isEmpty then built
       else
-        val unsetMatchesEmpty = pattern.backReference.unsetMatchesEmpty
-        BackReferenceExpansion.expand(built, builder.references.toMap, unsetMatchesEmpty, maxNFASize).rename
+        BackReferenceExpansion
+          .expand(
+            built,
+            builder.captureUses.toMap,
+            referred,
+            unsetWhileOpen = pattern.captures.unsetWhileOpen,
+            unsetMatchesEmpty = pattern.backReference.unsetMatchesEmpty,
+            maxNFASize
+          )
+          .rename
 
   /** A simplified ε-NFA, the ordered NFA converted from it, and whether their cost bounds the cost of the pattern from
     * above.
@@ -67,7 +86,8 @@ object EpsNFABuilder:
   )(using ctx: Context): Simplified =
     ctx.interrupt:
       val alphabet = PatternAlphabet.of(pattern)
-      val builder = new EpsNFABuilder(pattern, alphabet, true, lookBehindsAsLookAheads, Set.empty, false, maxNFASize)
+      val builder =
+        new EpsNFABuilder(pattern, alphabet, true, lookBehindsAsLookAheads, Set.empty, false, false, maxNFASize)
       val epsNFA = run(builder)
       // The DFA of the look-behinds of the simplified ε-NFA has the single state.
       val orderedNFA = epsNFA.toOrderedNFA(true, maxDFASize = Int.MaxValue, maxNFASize = maxNFASize)
@@ -91,6 +111,7 @@ private class EpsNFABuilder(
       */
     private val marks: Set[Int],
     private val expandsBackReferences: Boolean,
+    private val expandsConditionals: Boolean,
     // Parameters:
     private val maxNFASize: Int
 )(using ctx: Context):
@@ -98,10 +119,10 @@ private class EpsNFABuilder(
   /** Whether the cost of the simplified ε-NFA bounds the cost of the pattern from above. */
   var isUpperBound = true
 
-  /** The ε-transitions standing for the back-references, with the groups and the case equivalences, which
+  /** The states of the ε-transitions standing for the back-references and the conditionals on captures, which
     * [[BackReferenceExpansion.expand]] expands.
     */
-  val references: mutable.Map[Int, (Seq[Int], IRCaseEquivalence)] = mutable.Map.empty
+  val captureUses: mutable.Map[Int, CaptureUse] = mutable.Map.empty
 
   /** Whether it takes the longest match, which the simplified ε-NFA does not tell, as it explores every path. */
   private val longestMatch = pattern.longestMatch && !isSimplified
@@ -323,6 +344,7 @@ private class EpsNFABuilder(
           // `\K` returns to the first copy for `(*NOTEMPTY)`, which sees the reported match.
           val reset = notEmpty == IRNotEmpty.Anywhere && resetMatchStarts.contains(q)
           emit(moved(q) -> (if reset then t else retarget(t, moved)))
+          for use <- captureUses.get(q) do captureUses(moved(q)) = use
           t match
             case c: Consume[Int] => emit(q -> retarget(c, moved))
             case _               => ()
@@ -398,7 +420,11 @@ private class EpsNFABuilder(
         else (i, a0)
       case IRNodeData.BacktrackControl(_: IRBacktrackControl.Mark) => epsilon()
       case IRNodeData.BacktrackControl(_) if isSimplified          => epsilon()
-      case IRNodeData.BacktrackControl(_)             => throw new UnsupportedException("backtracking control verb")
+      case IRNodeData.BacktrackControl(_) => throw new UnsupportedException("backtracking control verb")
+      case IRNodeData.Conditional(IRCondition.Captured(indices), yes, no) if expandsConditionals =>
+        val (i, a) = buildChoice(Seq(() => buildNode(yes), () => buildNode(no)))
+        captureUses(i) = CaptureUse.Test(indices)
+        (i, a)
       case IRNodeData.Conditional(condition, yes, no) => buildNode(conditionalChoice(condition, yes, no))
       case IRNodeData.LookAhead(negative, n)          =>
         val ((i0, a0), _) = withPath(buildInLookAround(buildNode(n)))
@@ -437,7 +463,7 @@ private class EpsNFABuilder(
         val i = nextQ()
         val a = nextQ()
         emit(i -> Eps(Vector(a)))
-        references(i) = (indices, eq)
+        captureUses(i) = CaptureUse.Reference(indices, eq)
         (i, a)
       case IRNodeData.BackReference(indices, equivalence, _) if isSimplified =>
         // It matches the strings equivalent to what the groups matched, which their bodies need not match.
@@ -532,7 +558,7 @@ private class EpsNFABuilder(
     for q <- groupPath do
       // The copy of `\K` resets the reported match too (see `rejectEmpty`).
       if resetMatchStarts.contains(q) then resetMatchStarts.add(test(q))
-      for reference <- references.get(q) do references(test(q)) = reference
+      for use <- captureUses.get(q) do captureUses(test(q)) = use
       // The copy shares the inner expressions of the look-arounds and the tests of the nested atomic groups.
       val t = transitions.get(q) match
         case Some(Eps(qs))                              => Eps(qs.map(test))
@@ -555,9 +581,11 @@ private class EpsNFABuilder(
       emit(test(q) -> t)
     for q <- groupPath do
       val alternatives = transitions.get(q) match
-        case Some(Eps(qs))        => qs
-        case Some(LongestEps(qs)) => qs
-        case _                    => Seq.empty
+        // The captures decide the branch of a conditional, so it has no alternative.
+        case _ if captureUses.contains(q) => Seq.empty
+        case Some(Eps(qs))                => qs
+        case Some(LongestEps(qs))         => qs
+        case _                            => Seq.empty
       if alternatives.size > 1 then emit(q -> AtomicEps(alternatives.init.map(q1 => (test(q1), q1)), alternatives.last))
     (i0, a0)
 

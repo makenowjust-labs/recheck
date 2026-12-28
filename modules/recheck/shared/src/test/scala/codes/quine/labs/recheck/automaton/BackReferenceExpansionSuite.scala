@@ -28,6 +28,25 @@ class BackReferenceExpansionSuite extends munit.FunSuite:
     assertEquals(groups("^(?:(a|)\\1)+$", "", Dialect.PCRE()), Some(Set(1)))
     assertEquals(groups("^(a|)\\1(?:b|)*$", "", Dialect.PythonRegex()), Some(Set(1)))
 
+  test("BackReferenceExpansion.testedGroups"):
+    def testedGroups(source: String, dialect: Dialect = Dialect.PCRE()): Option[Set[Int]] =
+      BackReferenceExpansion.testedGroups(ReDoS.parse(source, "", dialect))
+
+    assertEquals(testedGroups("^(a)(b)\\1$"), Some(Set.empty))
+    assertEquals(testedGroups("^(a+)?(b)?(?(1)c|d)$"), Some(Set(1)))
+    assertEquals(testedGroups("^(a)?(?(1)(b)?|c)(?(2)d|e)$"), Some(Set(1, 2)))
+    assertEquals(testedGroups("^(a)?(?=(?(1)b|c))(?>(?(1)b|c))(?<=(b))$"), Some(Set(1)))
+    // A look-around or an atomic group holds the tested group, or a look-behind holds the conditional.
+    assertEquals(testedGroups("^(?=(a)?)(?(1)b|c)$"), None)
+    assertEquals(testedGroups("^(?>(a)?)(?(1)b|c)$"), None)
+    assertEquals(testedGroups("^(?(?=(a))b|c)(?(1)b|c)$"), None)
+    assertEquals(testedGroups("^(?|(a)|(?>(b)))(?(1)b|c)$"), None)
+    assertEquals(testedGroups("^(a)?(?<=(?(1)a|b))$"), None)
+    assertEquals(testedGroups("^(a)?(?(?<=(?(1)a|b))c|d)$"), None)
+    assertEquals(testedGroups("^(a)?(?<*(?(1)a|b))$"), None)
+    // Perl does not restore the captures on backtracking.
+    assertEquals(testedGroups("^(a)?(?(1)b|c)$", Dialect.Perl()), None)
+
   test("BackReferenceExpansion.refinements"):
     val pattern = ReDoS.parse("^([\\q{ab}c])\\1$", "v", Dialect.JavaScript())
     val sets = BackReferenceExpansion.refinements(pattern, Set(1))

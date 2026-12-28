@@ -10,26 +10,36 @@ import codes.quine.labs.resyntax.charset.CharSet
 import codes.quine.labs.resyntax.ir.IRBackReferenceChoice
 import codes.quine.labs.resyntax.ir.IRBackReferenceFolding
 import codes.quine.labs.resyntax.ir.IRCaseEquivalence
+import codes.quine.labs.resyntax.ir.IRCondition
 import codes.quine.labs.resyntax.ir.IRNode
 import codes.quine.labs.resyntax.ir.IRNodeData
 import codes.quine.labs.resyntax.ir.IRNotEmpty
 import codes.quine.labs.resyntax.ir.IRPattern
 import codes.quine.labs.resyntax.ir.IRQuantifier
 
-/** BackReferenceExpansion expands the back-references to the groups of finite languages into an exact ε-NFA, whose
-  * states record what the groups captured.
+/** BackReferenceExpansion expands the back-references to the groups of finite languages and the conditionals on
+  * captures into an exact ε-NFA, whose states record what the groups captured.
   *
-  * The groups' characters are the atoms of the alphabet by themselves (see [[refinements]]), so the captured value is
-  * the characters themselves, and a back-reference reads the same characters up to its case equivalence.
+  * The referred groups' characters are the atoms of the alphabet by themselves (see [[refinements]]), so the captured
+  * value is the characters themselves, and a back-reference reads the same characters up to its case equivalence.
   */
 object BackReferenceExpansion:
+
+  /** CaptureUse is how a state of the ε-NFA uses the captures. */
+  enum CaptureUse:
+
+    /** Reference reads what the first set one of the groups captured, up to the case equivalence. */
+    case Reference(indices: Seq[Int], equivalence: IRCaseEquivalence)
+
+    /** Test goes to the first state of its choice if one of the groups is set, or to the second one. */
+    case Test(indices: Seq[Int])
 
   /** Returns the groups that the back-references of the pattern refer to, if every back-reference is expanded, or
     * `None`.
     *
     * A back-reference is expanded if the referred groups match at most `maxBackReferenceStrings` strings together, and
-    * neither look-arounds, atomic groups nor conditionals hold them, which would carry the captures to where the states
-    * do not. Neither does the pattern have a look-behind, nor `(*NOTEMPTY)`, and the dialect restores the captures on
+    * neither look-arounds nor atomic groups hold them, which would carry the captures to where the states do not.
+    * Neither does the pattern have a look-behind, nor `(*NOTEMPTY)`, and the dialect restores the captures on
     * backtracking (not Perl), chooses the first set group of a name (not Ruby), and compares character by character
     * (not the full case folding). Where an iteration changing a referred group is not empty (python-regex), which the
     * states do not tell, no repetition that may match the empty string holds the groups.
@@ -38,8 +48,9 @@ object BackReferenceExpansion:
     val refs = pattern.node.collect { case IRNodeData.BackReference(indices, eq, folding) => (indices, eq, folding) }
     if refs.isEmpty then return Some(Set.empty)
     val unsupported = pattern.node.exists:
-      case _: IRNodeData.LookBehind | _: IRNodeData.NonAtomicLookBehind | _: IRNodeData.Conditional => true
-      case _                                                                                        => false
+      case _: IRNodeData.LookBehind | _: IRNodeData.NonAtomicLookBehind => true
+      case IRNodeData.Conditional(_: IRCondition.LookBehind, _, _)      => true
+      case _                                                            => false
     if unsupported || pattern.captures.keptOnBacktracking || pattern.notEmpty != IRNotEmpty.Never then return None
     val choosesFirst = pattern.backReference.choice == IRBackReferenceChoice.FirstSet
     if refs.exists((indices, _, folding) =>
@@ -60,6 +71,29 @@ object BackReferenceExpansion:
     val total = sizes.foldLeft(Option(1.0))((acc, size) => for a <- acc; s <- size yield a * s)
     Option.when(total.exists(_ <= maxBackReferenceStrings))(groups)
 
+  /** Returns the groups that the conditionals of the pattern test, if every one of them is expanded, or `None`.
+    *
+    * A conditional is expanded if no look-behind holds it, neither look-arounds nor atomic groups hold the tested
+    * groups, and the dialect restores the captures on backtracking (not Perl).
+    */
+  def testedGroups(pattern: IRPattern): Option[Set[Int]] =
+    def tests(node: IRNode): Seq[Int] =
+      node.collect { case IRNodeData.Conditional(IRCondition.Captured(indices), _, _) => indices }.flatten
+
+    val groups = tests(pattern.node).toSet
+    if groups.isEmpty then return Some(groups)
+    val lookBehinds = pattern.node.collect:
+      case IRNodeData.LookBehind(_, n, _)                                => n
+      case IRNodeData.NonAtomicLookBehind(n, _)                          => n
+      case IRNodeData.Conditional(IRCondition.LookBehind(_, n, _), _, _) => n
+    val plain = plainCaptures(pattern.node)
+    val captures = pattern.node.collect { case IRNodeData.Capture(i, _, _) => i }.groupBy(identity)
+    def isPlain(g: Int): Boolean = plain.get(g).fold(0)(_.size) == captures.get(g).fold(0)(_.size)
+
+    val isExpanded =
+      !pattern.captures.keptOnBacktracking && lookBehinds.forall(tests(_).isEmpty) && groups.forall(isPlain)
+    Option.when(isExpanded)(groups)
+
   /** Tests whether a repetition whose iteration may match the empty string holds one of the groups. */
   private def hasEmptyRepeatedGroup(node: IRNode, groups: Set[Int]): Boolean = node.exists:
     case IRNodeData.Repeat(n, _) =>
@@ -68,13 +102,14 @@ object BackReferenceExpansion:
         case _                           => false
     case _ => false
 
-  /** The bodies of the capture groups that no look-around, atomic group or conditional holds, by the indices. */
+  /** The bodies of the capture groups that no look-around or atomic group holds, by the indices. */
   private def plainCaptures(node: IRNode): Map[Int, Seq[IRNode]] =
     def loop(node: IRNode): Seq[(Int, IRNode)] = node.data match
       case IRNodeData.Capture(i, _, n)                                  => (i, n) +: loop(n)
+      case IRNodeData.Conditional(_, yes, no)                           => loop(yes) ++ loop(no)
       case _: IRNodeData.LookAhead | _: IRNodeData.NonAtomicLookAhead   => Seq.empty
-      case _: IRNodeData.Atomic | _: IRNodeData.Conditional             => Seq.empty
       case _: IRNodeData.LookBehind | _: IRNodeData.NonAtomicLookBehind => Seq.empty
+      case _: IRNodeData.Atomic                                         => Seq.empty
       case _                                                            => node.children.flatMap(loop)
     loop(node).groupMap(_._1)(_._2)
 
@@ -126,11 +161,16 @@ object BackReferenceExpansion:
     yield s
     sets.distinct
 
-  /** What a state records of the groups: the values of the captured ones, and the characters read in the open ones. */
+  /** What a state records of the groups: the values of the captured ones, and the characters read in the open ones.
+    *
+    * A group that only conditionals use has the empty value, and it is not in `open`.
+    */
   final case class CaptureRecord(closed: Map[Int, Vector[CharSet]], open: Map[Int, Vector[CharSet]]):
 
-    def update(mark: CaptureMark): CaptureRecord = mark match
-      case CaptureMark.Begin(i) => copy(open = open.updated(i, Vector.empty))
+    def update(mark: CaptureMark, referred: Set[Int], unsetWhileOpen: Boolean): CaptureRecord = mark match
+      case CaptureMark.Begin(i) =>
+        val opened = if referred.contains(i) then open.updated(i, Vector.empty) else open
+        CaptureRecord(if unsetWhileOpen then closed - i else closed, opened)
       case CaptureMark.End(i)   => CaptureRecord(closed.updated(i, open.getOrElse(i, Vector.empty)), open - i)
       case CaptureMark.Unset(i) => CaptureRecord(closed - i, open - i)
 
@@ -142,15 +182,17 @@ object BackReferenceExpansion:
     */
   final case class State(q: Int, captures: CaptureRecord, step: Int)
 
-  /** Expands the back-references of the ε-NFA, which are the ε-transitions of `references` to the groups and their case
-    * equivalences, into the transitions reading what the groups captured.
+  /** Expands the ε-transitions of the states of `uses` in the ε-NFA into the transitions by what the groups captured.
     *
-    * The marks of the groups are folded into the states. A reference to the groups none of which is set matches the
-    * empty string with `unsetMatchesEmpty`, or fails.
+    * The marks of the groups are folded into the states, which record the values of the `referred` groups. A group is
+    * unset from where it opens until it closes with `unsetWhileOpen`. A reference to the groups none of which is set
+    * matches the empty string with `unsetMatchesEmpty`, or fails.
     */
   def expand(
       nfa: EpsNFA[Int],
-      references: Map[Int, (Seq[Int], IRCaseEquivalence)],
+      uses: Map[Int, CaptureUse],
+      referred: Set[Int],
+      unsetWhileOpen: Boolean,
       unsetMatchesEmpty: Boolean,
       // Parameters:
       maxNFASize: Int
@@ -171,12 +213,17 @@ object BackReferenceExpansion:
 
       def same(captures: CaptureRecord)(q: Int): State = visit(State(q, captures, 0))
 
-      val init = visit(State(nfa.init, CaptureRecord(Map.empty, Map.empty), 0))
+      def withoutCaptures(q: Int): State = State(q, CaptureRecord(Map.empty, Map.empty), 0)
+
+      val init = visit(withoutCaptures(nfa.init))
       while queue.nonEmpty do
         ctx.interrupt:
           val from @ State(q, captures, k) = queue.dequeue()
-          references.get(q) match
-            case Some((indices, eq)) =>
+          uses.get(q) match
+            case Some(CaptureUse.Test(indices)) =>
+              val Eps(Seq(yes, no)) = nfa.tau(q): @unchecked
+              tau(from) = Eps(Vector(same(captures)(if indices.exists(captures.closed.contains) then yes else no)))
+            case Some(CaptureUse.Reference(indices, eq)) =>
               val Eps(Seq(to)) = nfa.tau(q): @unchecked
               indices.iterator.flatMap(captures.closed.get).nextOption() match
                 case None => tau(from) = Eps(if unsetMatchesEmpty then Vector(same(captures)(to)) else Vector.empty)
@@ -194,11 +241,15 @@ object BackReferenceExpansion:
                     val pairs = chs.toVector.map(alphabet.pairs.indexOf).sorted
                     tau(from) = Eps(pairs.map(i => visit(State(q, captures, -i - 1))))
                 case Some(MarkCapture(mark, q1)) =>
-                  tau(from) = Eps(Vector(same(captures.update(mark))(q1)))
+                  tau(from) = Eps(Vector(same(captures.update(mark, referred, unsetWhileOpen))(q1)))
+                // The inner expression of a look-behind uses no capture.
+                case Some(LookBehindAssert(negative, init, q1)) =>
+                  tau(from) = LookBehindAssert(negative, withoutCaptures(init), same(captures)(q1))
                 case Some(t) => tau(from) = t.mapState(same(captures))
                 case None    => ()
 
-      val expanded = EpsNFA(alphabet, stateSet.toSet, init, tau.toMap)
+      val lookBehind = nfa.lookBehind.map(_.mapState(withoutCaptures))
+      val expanded = EpsNFA(alphabet, stateSet.toSet, init, tau.toMap, lookBehind)
       ctx.log:
         s"""|automaton: back-reference expansion
             |     state size: ${expanded.stateSet.size}""".stripMargin
