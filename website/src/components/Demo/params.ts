@@ -188,13 +188,16 @@ const settingOf = (
 const hasRelease = (build: Build, since: string | null | undefined): boolean =>
   since === null || since === undefined || isAtLeast(build, since);
 
-/** Leaves out the values of the setting of the dialect that the build does not have. */
+/** Replaces the values of the setting of the dialect that the build does not have with their former names, if any. */
 const restrictValues = (param: Param, build: Build, dialect: string): Param => {
-  const since = settingOf(param, dialect)?.["x-since-values"];
+  const setting = settingOf(param, dialect);
+  const since = setting?.["x-since-values"];
   if (since === undefined) return param;
-  const values = selectValues(param, dialect).filter((value) =>
-    hasRelease(build, since[value]),
-  );
+  const values = selectValues(param, dialect).flatMap((value) => {
+    if (hasRelease(build, since[value])) return [value];
+    const former = setting?.["x-former-values"]?.[value];
+    return former === undefined ? [] : [former];
+  });
   return { ...param, type: { selectByDialect: { [dialect]: values } } };
 };
 

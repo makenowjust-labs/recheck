@@ -26,6 +26,7 @@
 # - `x-since`: the first release having the dialect, if it is later than the `dialect` parameter, or having the setting,
 #   if it is later than the dialect, as `x-since` above.
 # - `x-since-values`: the first release having each `enum` value of the setting that is later than the setting.
+# - `x-former-values`: the name of each renamed `enum` value in the releases before its `x-since-values`.
 # - `x-scala-type`: the Scala type of the variant (e.g. `Dialect.Python`), or of the setting, which is `Boolean` or an enum
 #   whose companion has `of(name)` (e.g. `Dialect.Python.Type`).
 # - `x-cli-help`: the help of the CLI option of the setting, which is `--<dialect>-<setting>` without `x-cli`.
@@ -227,6 +228,7 @@ properties:
             x-cli-help: "How the program uses the pattern."
             x-since: "5.0.0-beta.3"
             x-since-values: { "auto": "5.0.0-beta.4", "contiguous-match-loop": "5.0.0-beta.4" }
+            x-former-values: { "contiguous-match-loop": "prefix-match-loop" }
         required: ["name"]
         additionalProperties: false
         x-scala-type: "Dialect.Java"
@@ -284,6 +286,7 @@ properties:
             x-cli-help: "How the program uses the pattern."
             x-since: "5.0.0-beta.3"
             x-since-values: { "auto": "5.0.0-beta.4", "contiguous-match-loop": "5.0.0-beta.4" }
+            x-former-values: { "contiguous-match-loop": "prefix-match-loop" }
         required: ["name"]
         additionalProperties: false
         x-scala-type: "Dialect.Python"
@@ -307,6 +310,7 @@ properties:
             x-cli-help: "How the program uses the pattern."
             x-since: "5.0.0-beta.3"
             x-since-values: { "auto": "5.0.0-beta.4", "contiguous-match-loop": "5.0.0-beta.4" }
+            x-former-values: { "contiguous-match-loop": "prefix-match-loop" }
         required: ["name"]
         additionalProperties: false
         x-scala-type: "Dialect.PythonRegex"
@@ -331,6 +335,7 @@ properties:
             x-cli-help: "How the program uses the pattern."
             x-since: "5.0.0-beta.3"
             x-since-values: { "auto": "5.0.0-beta.4", "contiguous-match-loop": "5.0.0-beta.4" }
+            x-former-values: { "contiguous-match-loop": "prefix-match-loop" }
         required: ["name"]
         additionalProperties: false
         x-scala-type: "Dialect.Ruby"
@@ -376,6 +381,7 @@ properties:
             x-cli-help: "How the program uses the pattern."
             x-since: "5.0.0-beta.3"
             x-since-values: { "auto": "5.0.0-beta.4", "contiguous-match-loop": "5.0.0-beta.4" }
+            x-former-values: { "contiguous-match-loop": "prefix-match-loop" }
         required: ["name"]
         additionalProperties: false
         x-scala-type: "Dialect.ICU"
@@ -400,6 +406,7 @@ properties:
             x-cli-help: "How the program uses the pattern."
             x-since: "5.0.0-beta.3"
             x-since-values: { "auto": "5.0.0-beta.4", "contiguous-match-loop": "5.0.0-beta.4" }
+            x-former-values: { "contiguous-match-loop": "prefix-match-loop" }
         required: ["name"]
         additionalProperties: false
         x-scala-type: "Dialect.BoostRegex"

@@ -6,7 +6,7 @@ import { parse } from "yaml";
 
 import { generateTypescriptType } from "../typescript.js";
 
-import type { Property, Schema, Variant } from "../index.js";
+import type { Property, Schema, Setting, Variant } from "../index.js";
 
 const schemaUrl = new URL(
   "../../../schema/parameters.schema.yaml",
@@ -63,17 +63,25 @@ const generateSettingTypesDts = (variants: Variant[]): string[] => {
   ]);
 };
 
+// The diagnostics have the value that `auto` stands for.
+const generateResolvedType = (setting: Setting): string => {
+  const type = generateTypescriptType(setting);
+  return setting.enum?.includes("auto") ? `Exclude<${type}, "auto">` : type;
+};
+
 // The variants of `dialect` give the diagnostics' `Dialect` with every setting, and the parameter with optional ones.
 const generateDialectDts = (dialect: Property): string[] => {
   const variants = (dialect.oneOf ?? []).filter(
     (variant) => variant.type === "object",
   );
-  const union = (required: boolean): string =>
+  const union = (resolved: boolean): string =>
     variants
       .map((variant) => {
         const fields = Object.entries(variant.properties ?? {}).map(
           ([key, setting]) =>
-            `${key}${required || key === "name" ? "" : "?"}: ${generateTypescriptType(setting)}`,
+            resolved
+              ? `${key}: ${generateResolvedType(setting)}`
+              : `${key}${key === "name" ? "" : "?"}: ${generateTypescriptType(setting)}`,
         );
         return `\n  | { ${fields.join("; ")} }`;
       })

@@ -40,15 +40,16 @@ const dialectOf = (
   const settings = Object.entries(given).filter(
     ([, value]) => value !== undefined,
   );
-  const resolved = {
+  const filled = {
     ...defaultSettings[given.name],
     ...Object.fromEntries(settings),
-  } as Dialect;
-  if (resolved.usage !== "auto") return resolved;
+  } as Required<DialectSettings>;
   const isLoop =
-    (resolved.name === "javascript" || resolved.name === "perl") &&
+    (filled.name === "javascript" || filled.name === "perl") &&
     flags.includes("g");
-  return { ...resolved, usage: isLoop ? "match-loop" : "match" };
+  const auto = isLoop ? "match-loop" : "match";
+  const usage = filled.usage === "auto" ? auto : filled.usage;
+  return { ...filled, usage } as Dialect;
 };
 
 /** Ref is an object contains a check information to resolve or to cancel. */

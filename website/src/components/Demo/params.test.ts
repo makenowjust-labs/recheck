@@ -203,6 +203,7 @@ describe("paramsOf", () => {
       "prefix-match",
       "full-match",
       "match-loop",
+      "prefix-match-loop",
     ]);
     expect(usages(beta3, "perl")).toBeUndefined();
     for (const dialect of ["javascript", "java", "perl"]) {
@@ -215,6 +216,11 @@ describe("paramsOf", () => {
         parseParams({ dialect: "java", dialectUsage }, beta3).dialect,
       ).toEqual({ name: "java", usage: "match" });
     }
+    // A renamed value has its former name in the release.
+    const former = { name: "java", usage: "prefix-match-loop" };
+    expect(parseParams(formValues({ dialect: former }), beta3).dialect).toEqual(
+      former,
+    );
     expect(
       parseParams({ dialect: "perl", dialectUsage: "match-loop" }, beta3)
         .dialect,
