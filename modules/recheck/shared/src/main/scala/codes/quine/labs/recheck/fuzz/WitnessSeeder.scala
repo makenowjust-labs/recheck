@@ -78,7 +78,7 @@ object WitnessSeeder:
       maxInitialGenerationSize: Int
   )(using ctx: Context): Seq[FString] = ctx.interrupt:
     val opts = Options(
-      usesAcceleration = fuzz.usesAcceleration(accelerationMode),
+      acceleration = fuzz.accelerationOf(accelerationMode),
       limit = limit,
       accelerationHitRatio = accelerationHitRatio
     )

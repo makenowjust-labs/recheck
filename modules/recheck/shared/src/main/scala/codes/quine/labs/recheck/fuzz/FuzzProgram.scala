@@ -2,6 +2,7 @@ package codes.quine.labs.recheck.fuzz
 
 import codes.quine.labs.recheck.context.Context
 import codes.quine.labs.recheck.parameters.AccelerationMode
+import codes.quine.labs.recheck.vm.Interpreter.Acceleration
 import codes.quine.labs.recheck.vm.Program
 import codes.quine.labs.recheck.vm.ProgramBuilder
 import codes.quine.labs.resyntax.charset.UString
@@ -11,17 +12,16 @@ import codes.quine.labs.resyntax.ir.alphabet.PatternAlphabet
 /** FuzzProgram is a program wrapper for fuzzing. */
 final case class FuzzProgram(program: Program, alphabet: PatternAlphabet, parts: Set[UString]):
 
-  /** Whether the VM memoizes the failed states in the mode, which it does only where the program allows it. */
-  def usesAcceleration( /* Parameters: */ accelerationMode: AccelerationMode): Boolean = accelerationMode match
-    case AccelerationMode.Auto => program.meta.allowsMemoization && !program.meta.hasRef
-    case AccelerationMode.On   => program.meta.allowsMemoization
-    case AccelerationMode.Off  => false
+  /** Returns the acceleration of the VM in the mode, which is off where the program does not allow memoization. */
+  def accelerationOf( /* Parameters: */ accelerationMode: AccelerationMode): Acceleration = accelerationMode match
+    case AccelerationMode.Auto if program.meta.allowsMemoization && program.meta.hasRef => Acceleration.Delayed
+    case _ => accelerationOnAttackOf(accelerationMode)
 
-  /** Whether the VM memoizes the failed states in the mode on a run that confirms an attack string. */
-  def usesAccelerationOnAttack( /* Parameters: */ accelerationMode: AccelerationMode): Boolean =
+  /** Returns the acceleration of the VM in the mode on a run that confirms an attack string. */
+  def accelerationOnAttackOf( /* Parameters: */ accelerationMode: AccelerationMode): Acceleration =
     accelerationMode match
-      case AccelerationMode.Auto | AccelerationMode.On => program.meta.allowsMemoization
-      case AccelerationMode.Off                        => false
+      case AccelerationMode.Auto | AccelerationMode.On if program.meta.allowsMemoization => Acceleration.On
+      case _                                                                             => Acceleration.Off
 
 object FuzzProgram:
 

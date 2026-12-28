@@ -18,6 +18,7 @@ import codes.quine.labs.recheck.parameters.AlphabetRepresentative
 import codes.quine.labs.recheck.verification.RuntimeAttacker
 import codes.quine.labs.recheck.verification.RuntimeAttacker.Outcome
 import codes.quine.labs.recheck.vm.Interpreter
+import codes.quine.labs.recheck.vm.Interpreter.Acceleration
 import codes.quine.labs.recheck.vm.Interpreter.Options
 import codes.quine.labs.recheck.vm.Interpreter.Status
 import codes.quine.labs.resyntax.ast.SourceLocation
@@ -123,7 +124,7 @@ private[fuzz] final class Attacker(
   val measurements: mutable.Map[IndexedSeq[FString.FChar], Option[Measurement]] = mutable.Map.empty
 
   /** The results of the runs of [[stepsOn]], by its arguments. */
-  val runs: mutable.Map[(IndexedSeq[FString.FChar], Int, Int, Duration, Boolean), Option[Long]] = mutable.Map.empty
+  val runs: mutable.Map[(IndexedSeq[FString.FChar], Int, Int, Duration, Acceleration), Option[Long]] = mutable.Map.empty
 
   /** The attacks from each string. */
   val attacks: mutable.Map[FString, List[AttackResult]] = mutable.Map.empty
@@ -273,7 +274,7 @@ private[fuzz] final class Attacker(
     */
   def extend(candidate: Candidate): Option[Candidate] = interrupt:
     // The runs without the memoization take too long to try many strings.
-    val memoizes = fuzz.usesAccelerationOnAttack(accelerationMode)
+    val memoizes = fuzz.accelerationOnAttackOf(accelerationMode) != Acceleration.Off
     val mayReach = StepBound.mayReach(pattern, exponentialAttackLimit, maxGeneStringSize = maxGeneStringSize)
     if !memoizes || !mayReach || candidate.measurement.growth != Growth.Exponential then return None
 
@@ -291,7 +292,7 @@ private[fuzz] final class Attacker(
       val str = FString(1, seq)
       if seq.size > maxSize || !str.admitsAnyRepeatCount(pattern.mode) then 0
       else
-        stepsOn(str, 1, fuzz.usesAccelerationOnAttack(accelerationMode), exponentialAttackLimit, attackTimeout)
+        stepsOn(str, 1, fuzz.accelerationOnAttackOf(accelerationMode), exponentialAttackLimit, attackTimeout)
           .getOrElse(Long.MaxValue)
 
     val chars = fuzz.alphabet.pairs.map((set, _) => FString.Wrap(alphabetRepresentative.of(set))).distinct
@@ -307,14 +308,14 @@ private[fuzz] final class Attacker(
   def stepsOn(
       str: FString,
       count: Int,
-      memoizes: Boolean,
+      acceleration: Acceleration,
       // Parameters:
       limit: Int,
       timeout: Duration
   ): Option[Long] =
     runs.getOrElseUpdate(
-      (str.seq, count, limit, timeout, memoizes), {
-        val opts = Options(usesAcceleration = memoizes, limit = limit, accelerationHitRatio = accelerationHitRatio)
+      (str.seq, count, limit, timeout, acceleration), {
+        val opts = Options(acceleration = acceleration, limit = limit, accelerationHitRatio = accelerationHitRatio)
         val result = Interpreter.runWithTimeout(fuzz.program, str.copy(n = count).toUString, opts, timeout)
         Option.unless(result.status == Status.Limit || result.status == Status.Timeout)(result.steps.toLong)
       }
@@ -325,7 +326,7 @@ private[fuzz] final class Attacker(
       str: FString,
       from: Int,
       to: Int,
-      memoizes: Boolean,
+      acceleration: Acceleration,
       // Parameters:
       limit: Int,
       timeout: Duration
@@ -335,7 +336,7 @@ private[fuzz] final class Attacker(
       var count = start
       var size = 0
       while size < measuredDegree + 3 && count <= to do
-        stepsOn(str, count, memoizes, limit, timeout) match
+        stepsOn(str, count, acceleration, limit, timeout) match
           case None    => return Some(Measurement(Growth.Exponential, start, count - stride, true))
           case Some(s) =>
             window.addOne(s)
@@ -351,20 +352,20 @@ private[fuzz] final class Attacker(
     * width of the pattern up to `maxIncubationBoundedWidth` if they tell none.
     */
   def measureFirst(str: FString, /* Parameters: */ limit: Int): Option[Measurement] =
-    val memoizes = fuzz.usesAcceleration(accelerationMode)
-    measure(str, 1, Int.MaxValue, memoizes, limit, incubationTimeout).orElse:
+    val acceleration = fuzz.accelerationOf(accelerationMode)
+    measure(str, 1, Int.MaxValue, acceleration, limit, incubationTimeout).orElse:
       Option
         .when(boundedWidth <= maxIncubationBoundedWidth)(countBeyond(str, boundedWidth))
-        .flatMap(measure(str, _, Int.MaxValue, memoizes, limit, incubationTimeout))
+        .flatMap(measure(str, _, Int.MaxValue, acceleration, limit, incubationTimeout))
 
   /** Measures the growth of the steps of the string on the repeat counts up to the largest one whose run ends, from its
     * own.
     */
   def measureBelow(str: FString): Option[Measurement] = interrupt:
-    val memoizes = fuzz.usesAcceleration(accelerationMode)
+    val acceleration = fuzz.accelerationOf(accelerationMode)
     var count = str.n
-    while count > 1 && stepsOn(str, count, memoizes, measurementLimit, incubationTimeout).isEmpty do count /= 2
-    measure(str, (count - measuredDegree - 2).max(1), count, memoizes, measurementLimit, incubationTimeout)
+    while count > 1 && stepsOn(str, count, acceleration, measurementLimit, incubationTimeout).isEmpty do count /= 2
+    measure(str, (count - measuredDegree - 2).max(1), count, acceleration, measurementLimit, incubationTimeout)
 
   /** Measures the growth of a candidate again with the larger limit if a run stopped on measuring it, and returns the
     * candidate with it, or `None` if the steps do not grow more than linearly.
@@ -381,10 +382,11 @@ private[fuzz] final class Attacker(
     * growth.
     */
   def confirm(str: FString, measurement: Measurement, measuresAgain: Boolean = true): Option[Measurement] = interrupt:
-    val memoizes = fuzz.usesAccelerationOnAttack(accelerationMode)
+    val acceleration = fuzz.accelerationOnAttackOf(accelerationMode)
     val limit = attackLimitOf(measurement.growth)
     if maxSteps < limit then return None
-    if str.isConstant then return Option.when(stepsOn(str, str.n, memoizes, limit, attackTimeout).isEmpty)(measurement)
+    if str.isConstant then
+      return Option.when(stepsOn(str, str.n, acceleration, limit, attackTimeout).isEmpty)(measurement)
     // The steps reach the limit on the count of the attack string, so the counts to confirm end on it.
     val end = attackCount(str, measurement.growth) match
       case Some(count) => count
@@ -398,7 +400,7 @@ private[fuzz] final class Attacker(
     // Runs the string on the count, and tells whether the growth lasts on it: the run stops, or its steps are the ones
     // of the polynomial.
     def lastsOn(count: Int, /* Parameters: */ limit: Int): Boolean =
-      stepsOn(str, count, memoizes, limit, attackTimeout).forall: steps =>
+      stepsOn(str, count, acceleration, limit, attackTimeout).forall: steps =>
         measurement.growth match
           case p: Growth.Polynomial => p.stepsOn(count) == steps
           case Growth.Exponential   => false
@@ -406,7 +408,7 @@ private[fuzz] final class Attacker(
     def measuredAgain(count: Int): Option[Measurement] =
       if !measuresAgain then None
       else
-        measure(str, count, Int.MaxValue, memoizes, attackLimit, attackTimeout)
+        measure(str, count, Int.MaxValue, acceleration, attackLimit, attackTimeout)
           .filter(_.growth.isSuperLinear)
           .flatMap(confirm(str, _, false))
 
@@ -489,7 +491,7 @@ private[fuzz] final class Attacker(
     // The runs memoize as the ones that confirm an attack do, which gives the same heat.
     // The run on a count of many steps does not end in the timeout otherwise, and its heat lacks the parts read later.
     val opts = Options(
-      usesAcceleration = fuzz.usesAccelerationOnAttack(accelerationMode),
+      acceleration = fuzz.accelerationOnAttackOf(accelerationMode),
       needsHeatmap = true,
       limit = attackLimit,
       accelerationHitRatio = accelerationHitRatio

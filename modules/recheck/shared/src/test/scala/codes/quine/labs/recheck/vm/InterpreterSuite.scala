@@ -12,6 +12,7 @@ import codes.quine.labs.recheck.context.Context
 import codes.quine.labs.recheck.exception.UnsupportedException
 import codes.quine.labs.recheck.parameters.Parameters
 import codes.quine.labs.recheck.vm.Inst.ReadKind
+import codes.quine.labs.recheck.vm.Interpreter.Acceleration
 import codes.quine.labs.recheck.vm.Interpreter.CoverageItem
 import codes.quine.labs.recheck.vm.Interpreter.CoverageLocation
 import codes.quine.labs.recheck.vm.Interpreter.FailedPoint
@@ -56,7 +57,7 @@ class InterpreterSuite extends munit.FunSuite:
   def assertMatches(source: String, flags: String, input: String)(using loc: munit.Location): Unit =
     val opts = defaultOptions
     assertEquals(matches(source, flags, input, opts).status, Status.Ok)
-    assertEquals(matches(source, flags, input, opts.copy(usesAcceleration = true)).status, Status.Ok)
+    assertEquals(matches(source, flags, input, opts.copy(acceleration = Acceleration.On)).status, Status.Ok)
 
   def assertCaptures(source: String, flags: String, input: String)(captures: Seq[Int])(using
       loc: munit.Location
@@ -65,22 +66,23 @@ class InterpreterSuite extends munit.FunSuite:
     val result1 = matches(source, flags, input, opts)
     assertEquals(result1.status, Status.Ok)
     assertEquals(result1.captures, Some(captures))
-    val result2 = matches(source, flags, input, opts.copy(usesAcceleration = true))
+    val result2 = matches(source, flags, input, opts.copy(acceleration = Acceleration.On))
     assertEquals(result2.status, Status.Ok)
     assertEquals(result2.captures, Some(captures))
 
   def assertNotMatches(source: String, flags: String, input: String)(using loc: munit.Location): Unit =
     val opts = defaultOptions
     assertEquals(matches(source, flags, input, opts).status, Status.Fail)
-    assertEquals(matches(source, flags, input, opts.copy(usesAcceleration = true)).status, Status.Fail)
+    assertEquals(matches(source, flags, input, opts.copy(acceleration = Acceleration.On)).status, Status.Fail)
 
   def assertLimit(source: String, flags: String, input: String)(using loc: munit.Location): Unit =
-    val opts = defaultOptions.copy(usesAcceleration = true)
+    val opts = defaultOptions.copy(acceleration = Acceleration.On)
     assertEquals(matches(source, flags, input, opts).status, Status.Limit)
 
   /** Returns the options using acceleration if it is asked for and the program allows it. */
   def options(program: Program, usesAcceleration: Boolean): Options =
-    defaultOptions.copy(usesAcceleration = usesAcceleration && program.meta.allowsMemoization)
+    val accelerates = usesAcceleration && program.meta.allowsMemoization
+    defaultOptions.copy(acceleration = if accelerates then Acceleration.On else Acceleration.Off)
 
   def runStatus(
       source: String,
@@ -149,7 +151,7 @@ class InterpreterSuite extends munit.FunSuite:
 
   test("Interpreter.run: result"):
     val opts = defaultOptions.copy(
-      usesAcceleration = true,
+      acceleration = Acceleration.On,
       needsLoopAnalysis = true,
       needsFailedPoints = true,
       needsCoverage = true,
@@ -708,8 +710,32 @@ class InterpreterSuite extends munit.FunSuite:
 
   test("Interpreter.run: acceleration on a program not allowing memoization"):
     val program = ProgramBuilder.build(ReDoS.parse("a(*PRUNE)b", "", PCRE()), false)
-    interceptMessage[IllegalArgumentException]("requirement failed: The program does not allow memoization"):
-      Interpreter.run(program, UString.empty, defaultOptions.copy(usesAcceleration = true))
+    for acceleration <- Seq(Acceleration.Delayed, Acceleration.On) do
+      interceptMessage[IllegalArgumentException]("requirement failed: The program does not allow memoization"):
+        Interpreter.run(program, UString.empty, defaultOptions.copy(acceleration = acceleration))
+
+  test("Interpreter.run: delayed acceleration"):
+    def run(source: String, dialect: Dialect, input: String, acceleration: Acceleration): Result =
+      val ir = ReDoS.parse(source, "", dialect)
+      val opts = defaultOptions.copy(acceleration = acceleration, needsCoverage = true, needsHeatmap = true)
+      Interpreter.run(ProgramBuilder.build(ir, false), ir.mode.decode(input), opts)
+
+    // The run does not end without memoizing.
+    assertEquals(run("^()(?:|){60}\\1a$", JavaScript(), "b", Acceleration.Delayed).status, Status.Fail)
+
+    // The runs start memoizing in an atomic group, a look-around, or a repetition, and give the same results.
+    val empty = "(?:|)" * 12
+    val cases = Seq(
+      ("^(?:[ab]?(b?a|(b(?:){0,2}|(?:\\1))??((b?a*){0,2}))*?b)$", PCRE(), "aabba"),
+      (s"^(a|b)(?>$empty\\1|${empty}b)c$$", PCRE(), "abd"),
+      (s"^(a|b)(?=$empty\\1|(b))$empty\\1$$", Java(), "ab"),
+      (s"^(a|b)(?!$empty\\1)$empty\\1$$", Java(), "ab"),
+      (s"^(?:(a)|${empty}b)*(?(1)c|d)$$", Python(), "abc"),
+      (s"(?:(a)|b)$empty\\1c", Python(usage = Python.Usage.MatchLoop), "aacbaac")
+    )
+    for (source, dialect, input) <- cases do
+      val expected = run(source, dialect, input, Acceleration.Off)
+      assertEquals(run(source, dialect, input, Acceleration.Delayed), expected, s"/$source/ in $dialect on $input")
 
   test("ProgramBuilder.build: unsupported"):
     val ir = ReDoS.parse("a(?R)?", "", PCRE())
