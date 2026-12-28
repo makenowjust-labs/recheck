@@ -60,6 +60,7 @@ Fixes:
 - [#2123](https://github.com/makenowjust-labs/recheck/pull/2123) Report an unclosed class when a comment after `-` reaches the end in Java ([@makenowjust](https://github.com/makenowjust))
 - [#2124](https://github.com/makenowjust-labs/recheck/pull/2124) Fix internal errors on fuzzy constraints and look-behinds, and mark the unreachable cases ([@makenowjust](https://github.com/makenowjust))
 - [#2126](https://github.com/makenowjust-labs/recheck/pull/2126) Fix a stack overflow on decimals in python-regex's properties ([@makenowjust](https://github.com/makenowjust))
+- [#2134](https://github.com/makenowjust-labs/recheck/pull/2134) Fix a stack overflow on long patterns, and report the errors thrown in a check ([@makenowjust](https://github.com/makenowjust))
 
 Misc:
 
