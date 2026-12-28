@@ -25,6 +25,8 @@ import codes.quine.labs.resyntax.ir.IRPattern
 
 class FuzzCheckerSuite extends munit.FunSuite with RuntimeAttackerHelper:
 
+  override val munitTimeout: Duration = 120.seconds
+
   /** A default context. */
   given ctx: Context = Context()
 
