@@ -91,14 +91,15 @@ object BackReferenceExpansion:
       case IRNodeData.NonAtomicLookBehind(n, _)                          => n
       case IRNodeData.Conditional(IRCondition.LookBehind(_, n, _), _, _) => n
     def hasForwardTest: Boolean =
-      val nodes = pattern.node.collect { case data @ (_: IRNodeData.Conditional | _: IRNodeData.Capture) => data }
+      val capturesAndTests = pattern.node.collect:
+        case IRNodeData.Capture(i, _, _)                                 => Left(i)
+        case IRNodeData.Conditional(IRCondition.Captured(indices), _, _) => Right(indices)
       val following = mutable.Set.empty[Int]
-      nodes.reverseIterator.exists:
-        case IRNodeData.Capture(i, _, _) =>
+      capturesAndTests.reverseIterator.exists:
+        case Left(i) =>
           following.add(i)
           false
-        case IRNodeData.Conditional(IRCondition.Captured(indices), _, _) => indices.exists(following.contains)
-        case _                                                           => false
+        case Right(indices) => indices.exists(following.contains)
 
     def hasUnrepeatedOpenTest: Boolean =
       val repeated = pattern.node.collect { case IRNodeData.Repeat(n, _) => openTests(n) }.flatten.toSet

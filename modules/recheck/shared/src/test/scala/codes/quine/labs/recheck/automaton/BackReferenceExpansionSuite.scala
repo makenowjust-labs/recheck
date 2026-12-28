@@ -22,6 +22,7 @@ class BackReferenceExpansionSuite extends munit.FunSuite:
     assertEquals(groups("^([a-z]{2})\\1$"), None)
     assertEquals(groups("^(a+)\\1$"), None)
     assertEquals(groups("^(a(?=b))\\1$"), None)
+    assertEquals(groups("^(a)(?(?<=a)b|c)\\1$", "", Dialect.PCRE()), None)
     assertEquals(groups("^(?>(a))\\1$", "", Dialect.PCRE()), None)
     assertEquals(groups("^(?|(a)|(?>([bc])))\\1$", "", Dialect.PCRE()), None)
     assertEquals(groups("^(?|(a)|([bc]))\\1$", "", Dialect.PCRE()), Some(Set(1)))
