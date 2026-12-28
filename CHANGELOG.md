@@ -66,6 +66,7 @@ Fixes:
 - [#2137](https://github.com/makenowjust-labs/recheck/pull/2137) Rename the usage prefix-match-loop to contiguous-match-loop ([@makenowjust](https://github.com/makenowjust))
 - [#2140](https://github.com/makenowjust-labs/recheck/pull/2140) Keep lone surrogates of the pattern in JSON ([@makenowjust](https://github.com/makenowjust))
 - [#2145](https://github.com/makenowjust-labs/recheck/pull/2145) Support the logger parameter in checkSync on the synckit backend ([@makenowjust](https://github.com/makenowjust))
+- [#2146](https://github.com/makenowjust-labs/recheck/pull/2146) Cancel queued checks as soon as their signal is aborted ([@makenowjust](https://github.com/makenowjust))
 
 Misc:
 
