@@ -65,6 +65,7 @@ Fixes:
 - [#2135](https://github.com/makenowjust-labs/recheck/pull/2135) Report the patterns that take exponential time up to the counts of their repetitions ([@makenowjust](https://github.com/makenowjust))
 - [#2137](https://github.com/makenowjust-labs/recheck/pull/2137) Rename the usage prefix-match-loop to contiguous-match-loop ([@makenowjust](https://github.com/makenowjust))
 - [#2140](https://github.com/makenowjust-labs/recheck/pull/2140) Keep lone surrogates of the pattern in JSON ([@makenowjust](https://github.com/makenowjust))
+- [#2145](https://github.com/makenowjust-labs/recheck/pull/2145) Support the logger parameter in checkSync on the synckit backend ([@makenowjust](https://github.com/makenowjust))
 
 Misc:
 
