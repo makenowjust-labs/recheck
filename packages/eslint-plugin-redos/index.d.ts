@@ -1,4 +1,4 @@
-import type { Rule, Config, FlatConfig } from "eslint";
+import type { Linter, Rule } from "eslint";
 
 declare const plugin: {
   meta: {
@@ -9,9 +9,9 @@ declare const plugin: {
     "no-vulnerable": Rule.RuleModule;
   },
   configs: {
-    recommended: Config;
+    recommended: Linter.LegacyConfig;
     flat: {
-      recommended: FlatConfig;
+      recommended: Linter.Config;
     };
   };
 };
