@@ -78,21 +78,25 @@ final case class IRPattern(
     * unbounded repetition iterates the least times, or once.
     */
   def stepCount: Double =
-    val steps = stepCounter.steps
+    val steps = newStepCounter().stepsOf(node)
     if startsAfterInputBegin then steps * (width + 1) else steps
 
   /** Returns an upper bound of the steps to match the look-behind of the pattern from a position, which is infinite if
     * they may grow with the input.
     */
   def lookBehindStepCount(lookBehind: IRNode): Double =
-    if IRPattern.mayReadAnyLength(lookBehind) then Double.PositiveInfinity else stepCounter.stepsOf(lookBehind)
+    if IRPattern.mayReadAnyLength(lookBehind) then Double.PositiveInfinity else newStepCounter().stepsOf(lookBehind)
 
-  private lazy val stepCounter = new IRStepCounter(node, backReference.choice)
+  private lazy val captureNodes: Map[Int, Seq[IRNode]] =
+    node.collect { case Capture(i, _, n) => i -> n }.groupMap(_._1)(_._2)
+
+  /** Returns a new counter, whose cache threads must not share. */
+  private def newStepCounter(): IRStepCounter = new IRStepCounter(captureNodes, backReference.choice)
 
   /** Returns the largest number of the characters that a path of the pattern reads, including the ones in look-arounds,
     * where an unbounded repetition iterates the least times, or once.
     */
-  def width: Double = stepCounter.width
+  def width: Double = newStepCounter().widthOf(node)
 
   /** Returns the pattern where repetitions become `*` or `+` from the largest count (the later first on a tie), until
     * the sum of the counts of the rest is below `maxCount`, which has every path of this pattern.

@@ -10,24 +10,22 @@ import codes.quine.labs.resyntax.ir.IRStepCounter.Count
 /** IRStepCounter counts the steps that a backtracking matcher takes at most to try every path of a node, where an
   * unbounded repetition iterates the least times, or once.
   */
-private[ir] final class IRStepCounter(root: IRNode, choice: IRBackReferenceChoice):
-
-  /** The nodes of the captures by the indices, which a branch reset gives to more than one group. */
-  private val captures: Map[Int, Seq[IRNode]] = root.collect { case Capture(i, _, n) => i -> n }.groupMap(_._1)(_._2)
+private[ir] final class IRStepCounter(
+    /** The nodes of the captures by the indices, which a branch reset gives to more than one group. */
+    captures: Map[Int, Seq[IRNode]],
+    choice: IRBackReferenceChoice
+):
 
   /** The widths of the captures by the indices and whether they are of the full case foldings, where one being computed
     * is the largest for a reference in the group itself.
     */
   private val captureWidths: mutable.Map[(Int, Boolean), Double] = mutable.Map.empty
 
-  /** Returns the steps to try every path from a position. */
-  def steps: Double = stepsOf(root)
-
-  /** Returns the steps to try every path of the node in the root, which is not in a look-behind, from a position. */
+  /** Returns the steps to try every path of the node, which is not in a look-behind, from a position. */
   def stepsOf(node: IRNode): Double = count(node, false).steps
 
-  /** Returns the largest number of the characters that a path reads, including the ones in look-arounds. */
-  def width: Double = widthOf(root, false)
+  /** Returns the largest number of the characters that a path of the node reads, including the ones in look-arounds. */
+  def widthOf(node: IRNode): Double = widthOf(node, false)
 
   private def count(node: IRNode, isBackward: Boolean): Count = node.data match
     case Chars(_)        => Count(1, 1)

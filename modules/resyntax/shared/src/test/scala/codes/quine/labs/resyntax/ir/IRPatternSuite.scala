@@ -335,8 +335,13 @@ class IRPatternSuite extends munit.FunSuite:
     "\\A([a-z])\\1" -> 2.0
   )
 
-  // The look-behind starts from one to three characters before.
-  check("IRPattern#stepCount", dialect = Dialect.Java())(_.stepCount)("^(?<=a{1,3})b" -> 10.0)
+  check("IRPattern#stepCount", dialect = Dialect.Java())(_.stepCount)(
+    // The look-behind starts from one to three characters before.
+    "^(?<=a{1,3})b" -> 10.0,
+    // It reads its sequence from the first.
+    "^(?<=(?:a|a)b{3})" -> 8.0,
+    "^(?<=b{3}(?:a|a))" -> 5.0
+  )
 
   /** Returns the step counts of the look-behinds in the pre-order. */
   def lookBehindStepCounts(pattern: IRPattern): Seq[Double] =
