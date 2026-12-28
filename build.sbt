@@ -309,7 +309,9 @@ lazy val c = project
     coverageEnabled := false,
     nativeConfig ~= (_.withMultithreading(true)),
     Compile / nativeConfig ~= (_.withBuildTarget(BuildTarget.libraryStatic).withMode(Mode.releaseFull)),
-    Test / nativeConfig ~= (_.withBuildTarget(BuildTarget.application).withMode(Mode.debug))
+    Test / nativeConfig ~= (_.withBuildTarget(BuildTarget.application).withMode(Mode.debug)),
+    // Output `librecheck-c.a` to a path independent of the Scala version.
+    Compile / crossTarget := (ThisBuild / baseDirectory).value / "target" / "recheck-c"
   )
   .dependsOn(recheckNative)
 
