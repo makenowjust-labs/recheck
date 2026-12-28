@@ -284,6 +284,11 @@ class IRPatternSuite extends munit.FunSuite:
     // A look-around has the only path to go on.
     "^(?=(?:a|a){2})b" -> 7.0,
     "^(?<=(?:a|a){2})b" -> 7.0,
+    // A look-behind reads its sequence from the last.
+    "^(?=(?:a|a)b{3})" -> 8.0,
+    "^(?<=(?:a|a)b{3})" -> 5.0,
+    "^(?<=b{3}(?:a|a))" -> 8.0,
+    "^(?<=(?=(?:a|a)b{3}))" -> 8.0,
     // A back-reference compares the characters of the group.
     "^(a{3})\\1" -> 6.0,
     "^(a)(\\1\\1)\\2" -> 5.0,
@@ -330,8 +335,27 @@ class IRPatternSuite extends munit.FunSuite:
     "\\A([a-z])\\1" -> 2.0
   )
 
-  // The look-behind starts from one to three characters before.
-  check("IRPattern#stepCount", dialect = Dialect.Java())(_.stepCount)("^(?<=a{1,3})b" -> 10.0)
+  check("IRPattern#stepCount", dialect = Dialect.Java())(_.stepCount)(
+    // The look-behind starts from one to three characters before.
+    "^(?<=a{1,3})b" -> 10.0,
+    // It reads its sequence from the first.
+    "^(?<=(?:a|a)b{3})" -> 8.0,
+    "^(?<=b{3}(?:a|a))" -> 5.0
+  )
+
+  /** Returns the step counts of the look-behinds in the pre-order. */
+  def lookBehindStepCounts(pattern: IRPattern): Seq[Double] =
+    val lookBehinds = pattern.node.collect { case data: IRNodeData.LookBehind => IRNode(data) }
+    lookBehinds.map(pattern.lookBehindStepCount)
+
+  check("IRPattern#lookBehindStepCount")(lookBehindStepCounts)(
+    "(?<=a)b(?<!b{3}(?:a|a))" -> Seq(1.0, 8.0),
+    "(?<=(?<=a)b)" -> Seq(2.0, 1.0),
+    "(?<=a*)" -> Seq(Double.PositiveInfinity),
+    "(a*)(?<=\\1)" -> Seq(Double.PositiveInfinity)
+  )
+
+  check("IRPattern#lookBehindStepCount", dialect = Dialect.Java())(lookBehindStepCounts)("(?<=a{1,3})b" -> Seq(9.0))
 
   /** Returns the quantifiers in the pre-order after approximating the repetitions to the sum of counts below `5`. */
   def approximated(pattern: IRPattern): Seq[IRQuantifier] =

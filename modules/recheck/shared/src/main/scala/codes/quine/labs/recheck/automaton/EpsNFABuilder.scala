@@ -67,13 +67,13 @@ object EpsNFABuilder:
           )
           .rename
 
-  /** A simplified ε-NFA, the ordered NFA converted from it with the numbers of the reads that a matcher tries on each
-    * state, and whether their cost bounds the cost of the pattern from above.
+  /** A simplified ε-NFA, the ordered NFA converted from it with the largest steps that a matcher takes on each state
+    * for the reads and the look-behinds, and whether their cost bounds the cost of the pattern from above.
     */
   final case class Simplified(
       epsNFA: EpsNFA[Int],
       orderedNFA: OrderedNFA[CharSet, Int],
-      readCounts: Map[Int, Int],
+      stepCounts: Map[Int, Double],
       isUpperBound: Boolean
   )
 
@@ -97,8 +97,17 @@ object EpsNFABuilder:
       // The DFA of the look-behinds of the simplified ε-NFA has the single state.
       val orderedNFA = epsNFA.toOrderedNFA(true, maxDFASize = Int.MaxValue, maxNFASize = maxNFASize)
       val index = orderedNFA.stateSet.zipWithIndex.toMap
-      val readCounts = index.map { case ((_, stops, _), i) => i -> stops.leaves.count(_.isInstanceOf[Stop.Read[?]]) }
-      Simplified(epsNFA, orderedNFA.mapState(index), readCounts, builder.isUpperBound)
+      val lookBehindSteps = epsNFA.tau.collect:
+        case (q, LookBehindAssert(_, init, _)) => q -> builder.lookBehindSteps(init)
+
+      def stepsOf(stop: Stop[Int]): Double = stop match
+        case Stop.Read(_, _) => 1
+        // An attempt, which allows no next state, is of the look-behind that the state before it tries.
+        case Stop.LookBehind(q, allowed) if allowed.nonEmpty => lookBehindSteps(q)
+        case _                                               => 0
+
+      val stepCounts = index.map { case ((_, stops, _), i) => i -> stops.leaves.map(stepsOf).sum }
+      Simplified(epsNFA, orderedNFA.mapState(index), stepCounts, builder.isUpperBound)
 
   private def run(builder: EpsNFABuilder)(using ctx: Context): EpsNFA[Int] =
     val epsNFA = builder.build()
@@ -185,6 +194,9 @@ private class EpsNFABuilder(
     val made = path.toVector
     path = saved
     (result, made)
+
+  /** The largest steps to try each look-behind once, by the initial states of the inner expressions. */
+  val lookBehindSteps: mutable.Map[Int, Double] = mutable.Map.empty
 
   /** The states of the inner expressions of the look-behinds. */
   private val innerStates: mutable.Set[Int] = mutable.Set.empty
@@ -457,6 +469,7 @@ private class EpsNFABuilder(
         val ((i0, a0), _) = withPath(buildInLookAround(buildNode(reverseLookBehindInner(n))))
         emit(a0 -> Accept())
         isBackward = wasBackward
+        if isSimplified then lookBehindSteps(i0) = pattern.lookBehindStepCount(node)
         val i = nextQ()
         val a = nextQ()
         emit(i -> LookBehindAssert(negative, i0, a))
