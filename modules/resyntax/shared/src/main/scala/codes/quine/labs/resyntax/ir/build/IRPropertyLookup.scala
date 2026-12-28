@@ -1114,7 +1114,7 @@ private[build] object IRPropertyLookup:
   private def pythonRegexKey(name: String): String =
     pythonRegexRational(name).getOrElse(upperASCII(name.filterNot(c => c == ' ' || c == '-' || c == '_')))
 
-  private val PythonRegexFloat = """\s*[+-]?(?=\.?\d)(\d(_?\d)*)?(\.(\d(_?\d)*)?)?([eE][+-]?\d(_?\d)*)?\s*""".r
+  private val PythonRegexFloat = """\s*[+-]?(?:\d(_?\d)*(?:\.(\d(_?\d)*)?)?|\.\d(_?\d)*)([eE][+-]?\d(_?\d)*)?\s*""".r
 
   /** Returns the rational number of a number as python-regex writes it (`numeric_to_rational`), if it is one. */
   private def pythonRegexRational(name: String): Option[String] =

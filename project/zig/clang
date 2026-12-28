@@ -1,0 +1,18 @@
+#!/bin/sh
+# Runs zig as clang, or as clang++ by the name of the link to this.
+
+case "$0" in
+  *++) language=c++ ;;
+  *) language=cc ;;
+esac
+
+for arg; do
+  case "$arg" in
+    # zig leaves `a.o` in the current directory when it prints the version.
+    --version) cd "$(dirname "$0")/../target" ;;
+    # Scala Native gives the linker for Windows an option that zig does not know, in the file of the arguments.
+    @*) sed -i.bak '/force:multiple/d' "${arg#@}" ;;
+  esac
+done
+
+exec zig "$language" "$@"
