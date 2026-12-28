@@ -62,6 +62,7 @@ Fixes:
 - [#2126](https://github.com/makenowjust-labs/recheck/pull/2126) Fix a stack overflow on decimals in python-regex's properties ([@makenowjust](https://github.com/makenowjust))
 - [#2134](https://github.com/makenowjust-labs/recheck/pull/2134) Fix a stack overflow on long patterns, and report the errors thrown in a check ([@makenowjust](https://github.com/makenowjust))
 - [#2135](https://github.com/makenowjust-labs/recheck/pull/2135) Report the patterns that take exponential time up to the counts of their repetitions ([@makenowjust](https://github.com/makenowjust))
+- [#2137](https://github.com/makenowjust-labs/recheck/pull/2137) Rename the usage prefix-match-loop to contiguous-match-loop ([@makenowjust](https://github.com/makenowjust))
 
 Misc:
 
