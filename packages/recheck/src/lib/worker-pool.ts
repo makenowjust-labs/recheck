@@ -100,7 +100,7 @@ export class WorkerPool {
 
     return new Promise((resolve, reject) => {
       // Creates and registers a reference.
-      const ref = {
+      const ref: Ref = {
         id,
         source,
         flags,
@@ -112,8 +112,18 @@ export class WorkerPool {
         worker: null,
         onabort: null,
       };
+      if (signal?.aborted) {
+        this.cancelRef(ref);
+        return;
+      }
       this.refs.set(id, ref);
       this.queue.push(ref);
+
+      // Registers an `abort` handler.
+      if (signal) {
+        ref.onabort = () => this.cancelRef(ref);
+        signal.addEventListener("abort", ref.onabort);
+      }
 
       this.wakeUp();
     });
@@ -150,6 +160,7 @@ export class WorkerPool {
       const ref = this.queue.shift()!;
 
       // If a reference is aborted, this is cancelled and the worker keeps free.
+      // The `abort` handler of another reference sharing the signal may come here before the one of this reference.
       if (ref.signal?.aborted) {
         this.cancelRef(ref);
         this.freeWorkers.unshift(worker);
@@ -172,12 +183,6 @@ export class WorkerPool {
           params: ref.params,
         }),
       );
-
-      // Registers an `abort` handler.
-      if (ref.signal) {
-        ref.onabort = () => this.cancelRef(ref);
-        ref.signal.addEventListener("abort", ref.onabort);
-      }
     }
   }
 
@@ -243,6 +248,8 @@ export class WorkerPool {
     if (ref.worker) {
       this.runningWorkerSize -= 1;
       ref.worker.terminate();
+    } else if (this.queue.includes(ref)) {
+      this.queue.splice(this.queue.indexOf(ref), 1);
     }
 
     this.wakeUp();
