@@ -724,7 +724,7 @@ object IRFeatureSet:
           if isPCRE then Some(IRMatchLoop.RetryAndAdvance)
           else if isBoostRegex || isPerl || isPython || isPythonRegex then Some(IRMatchLoop.Retry)
           else Some(IRMatchLoop.Advance(movesSearchStart = isJavaScript || isRuby))
-        case _ => None,
+        case UsageKind.Match | UsageKind.PrefixMatch | UsageKind.FullMatch => None,
       startsBeforeSticky = isPerl && usage == UsageKind.MatchLoop,
       repeatsMatchByCutInLookAround = (isBoostRegex || isPythonRegex) && usage == UsageKind.MatchLoop,
       longestMatch = (isBoostRegex || isPythonRegex) && flagSet.preserve,

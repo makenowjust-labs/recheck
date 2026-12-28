@@ -260,11 +260,15 @@ object RuntimeAttackProgram:
       else s"${style.literal(mode.decode(prefix))} + ${style.literal(pattern)}"
     val input = attack.toString(style)
     val call = usage match
+      case UsageKind.Match               => "regex.match?(string)"
       case UsageKind.PrefixMatch         => "string.start_with?(regex)"
       case UsageKind.MatchLoop           => "string.scan(regex) {}"
       case UsageKind.ContiguousMatchLoop =>
         "scanner = StringScanner.new(string, fixed_anchor: true)\n  nil while scanner.skip(regex).to_i > 0"
-      case _ => "regex.match?(string)"
+      // Ruby has no full match.
+      // $COVERAGE-OFF$
+      case UsageKind.FullMatch => sys.error("unreachable")
+      // $COVERAGE-ON$
     val library = if usage == UsageKind.ContiguousMatchLoop then "require \"strscan\"\n" else ""
     val script =
       s"""|$library$$stdout.sync = true
