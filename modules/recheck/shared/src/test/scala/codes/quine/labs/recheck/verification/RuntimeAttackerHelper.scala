@@ -16,7 +16,8 @@ trait RuntimeAttackerHelper:
   /** Returns a runtime attacker of the pattern in the state of the fuzz checker, whose runtime is `execute`. */
   def runtimeAttackerOf(
       ir: IRPattern,
-      execute: AttackPattern => Option[RuntimeAttack] = _ => None
+      execute: AttackPattern => Option[RuntimeAttack] = _ => None,
+      maxRuntimeAttackStringSize: Int = Parameters.DefaultMaxRuntimeAttackStringSize
   )(using ctx: Context): RuntimeAttacker =
     val state = new DiagnosticsState("", "", Dialect.JavaScript())
     state.unitMode = Some(ir.mode)
@@ -28,6 +29,6 @@ trait RuntimeAttackerHelper:
       Seq.empty,
       ir.mode,
       Parameters.DefaultRuntimeAttackLimit,
-      Parameters.DefaultMaxRuntimeAttackStringSize,
+      maxRuntimeAttackStringSize,
       Parameters.DefaultMaxRefutedAttacks
     )

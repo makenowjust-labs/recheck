@@ -2,11 +2,8 @@ package codes.quine.labs.recheck
 package automaton
 
 import codes.quine.labs.recheck.diagnostics.AttackComplexity
-import codes.quine.labs.recheck.diagnostics.AttackPattern
 import codes.quine.labs.recheck.diagnostics.Hotspot
 import codes.quine.labs.recheck.diagnostics.RepeatCount
-import codes.quine.labs.resyntax.charset.UChar
-import codes.quine.labs.resyntax.charset.UnitMode
 
 /** Complexity is a result of [[AutomatonChecker.check]] method. */
 sealed abstract class Complexity[+A] extends Serializable with Product
@@ -29,15 +26,6 @@ object Complexity:
     /** The best repetition count of the pumps of the witness to take `limit` steps in at most `maxSize` characters. */
     def bestRepeatCount( /* Parameters: */ limit: Int, maxSize: Int): Int =
       RepeatCount.of(toAttackComplexity, witness.fixedSize, witness.repeatSize, limit, maxSize)
-
-    /** Builds an attack string pattern of this, whose units are of the mode.
-      *
-      * It throws [[exception.UnexpectedException]] as [[diagnostics.AttackPattern.build]] does.
-      */
-    def buildAttackPattern(mode: UnitMode, /* Parameters: */ limit: Int, maxSize: Int)(using
-        ev: A =:= UChar
-    ): AttackPattern =
-      witness.buildAttackPattern(bestRepeatCount(limit, maxSize), mode)
 
     /** Converts this into the complexity of the diagnostics. */
     def toAttackComplexity: AttackComplexity.Vulnerable

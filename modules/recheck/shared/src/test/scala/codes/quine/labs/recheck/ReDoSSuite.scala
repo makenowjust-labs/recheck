@@ -449,6 +449,26 @@ class ReDoSSuite extends munit.FunSuite with SnapshotHelper:
       ReDoS.check("^.*$", "", params.copy(maxPatternSize = 1))
     )
 
+  test("ReDoS.check: the attack string is within maxRuntimeAttackStringSize"):
+    def attackSize(source: String, checker: Checker, maxSize: Int): Option[Long] =
+      ReDoS.check(source, "", params.copy(checker = checker, maxRuntimeAttackStringSize = maxSize)) match
+        case d: Diagnostics.Vulnerable => Some(d.attack.size)
+        case _                         => None
+
+    for checker <- Seq(Checker.Auto, Checker.Automaton, Checker.Fuzz) do
+      assertEquals(attackSize("^abcdef(?:a|a)*$", checker, 3), None)
+      assert(attackSize("^abcdef(?:a|a)*$", checker, 20).exists(_ <= 20))
+      assert(attackSize("^abcdef(?:a|a)*$", checker, Int.MaxValue).exists(_ > 20))
+
+  test("ReDoS.check: the complexity is unknown if an attack string is too long"):
+    def complexity(source: String): Option[AttackComplexity] =
+      ReDoS.check(source, "", params.copy(checker = Checker.Automaton, maxRuntimeAttackStringSize = 3)) match
+        case d: Diagnostics.Safe => Some(d.complexity)
+        case _                   => None
+
+    assertEquals(complexity("^abcdef(?:a|a)*$"), Some(AttackComplexity.Safe(false)))
+    assertEquals(complexity("^abcdefa*$"), Some(AttackComplexity.Linear))
+
   val MaxNestingDepth: Int = Parser.MaxNestingDepth
 
   /** Patterns nested at the limit by each construct, which go through the deepest recursions of the analyses. */

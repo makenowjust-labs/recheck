@@ -379,20 +379,25 @@ class EpsNFASuite extends munit.FunSuite:
         )
       )
     )
+    def build(source: String): EpsNFA[Int] =
+      EpsNFABuilder.build(
+        ReDoS.parse(source, "", Dialect.JavaScript()),
+        maxBackReferenceStrings = Parameters.DefaultMaxBackReferenceStrings,
+        maxNFASize = Int.MaxValue
+      )
     interceptMessage[UnsupportedException]("OrderedNFA size is too large"):
-      nfa1.toOrderedNFA(false, maxDFASize = Int.MaxValue, maxNFASize = 1)
+      build("^abcdefghijklmnopqrstuvwxyz$").toOrderedNFA(false, maxDFASize = Int.MaxValue, maxNFASize = 20)
+    // An ε-closure has every path of the ε-transitions, which are exponential in the size of the ε-NFA.
+    interceptMessage[UnsupportedException]("ε-closure size is too large"):
+      build("^(?:|){24}$")
+        .toOrderedNFA(false, maxDFASize = Int.MaxValue, maxNFASize = Parameters.DefaultMaxNFASize)
     // The begin of the input is distinguished from a line terminator for an assertion seeing the difference.
     val begin = AssertKind.LineBegin(0, IRLineBeginAtEnd.InputBegin, false, false)
     val nfa3 = nfa1.copy(tau = nfa1.tau.updated(4, Assert(begin, 0)))
     val inits = nfa3.toOrderedNFA(false, Int.MaxValue, Int.MaxValue).inits
     assertEquals(inits.map(_._1), Vector(CharKindState(CharKind.Boundary)))
-    val lookBehind = EpsNFABuilder.build(
-      ReDoS.parse("(?<=a)b", "", Dialect.JavaScript()),
-      maxBackReferenceStrings = Parameters.DefaultMaxBackReferenceStrings,
-      maxNFASize = Int.MaxValue
-    )
     interceptMessage[UnsupportedException]("look-ahead DFA size is too large"):
-      lookBehind.toOrderedNFA(false, maxDFASize = 1, maxNFASize = Int.MaxValue)
+      build("(?<=a)b").toOrderedNFA(false, maxDFASize = 1, maxNFASize = Int.MaxValue)
     val length = 100000
     val any = buildAlphabet(Seq.empty).any
     val long = EpsNFA(

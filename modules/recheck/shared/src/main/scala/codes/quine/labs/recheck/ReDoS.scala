@@ -6,6 +6,7 @@ import scala.util.Random
 import codes.quine.labs.recheck.automaton.AutomatonChecker
 import codes.quine.labs.recheck.automaton.Complexity
 import codes.quine.labs.recheck.automaton.EpsNFABuilder
+import codes.quine.labs.recheck.automaton.StepBound
 import codes.quine.labs.recheck.context.CancellationToken
 import codes.quine.labs.recheck.context.Context
 import codes.quine.labs.recheck.diagnostics.AttackComplexity
@@ -21,6 +22,7 @@ import codes.quine.labs.recheck.parameters.Checker
 import codes.quine.labs.recheck.parameters.Parameters
 import codes.quine.labs.recheck.verification.RuntimeAttackExecutor
 import codes.quine.labs.recheck.verification.RuntimeAttacker
+import codes.quine.labs.recheck.verification.RuntimeAttacker.Outcome
 import codes.quine.labs.resyntax.ast.FlagSet
 import codes.quine.labs.resyntax.ast.FlagSetException
 import codes.quine.labs.resyntax.charset.UChar
@@ -152,10 +154,6 @@ object ReDoS:
       if checker == Checker.Auto && ir.repeatCount >= maxRepeatCount then
         ctx.log("auto: exceed maxRepeatCount")
         throw UnsupportedException("The pattern contains too many repeat")
-      // The automaton checker does not tell a large constant (e.g. the `3^20` paths of `(?:a|a|a){20}`).
-      else if checker == Checker.Auto && ir.stepCount >= attackLimit.min(exponentialAttackLimit) then
-        ctx.log("auto: exceed the attack limit")
-        throw UnsupportedException("The pattern takes too many steps")
       else if ir.isBounded then
         ctx.log("automaton: constant pattern")
         Iterator.empty
@@ -173,6 +171,8 @@ object ReDoS:
           maxNFASize = maxNFASize
         )
 
+    var hasTooLong = false
+
     // The safe complexities follow the vulnerable ones.
     val (vulnerable, rest) = complexities.span(_.isInstanceOf[Complexity.Vulnerable[?]])
     val diagnostics = vulnerable
@@ -180,16 +180,31 @@ object ReDoS:
         case vul: Complexity.Vulnerable[UChar] => vul
       .flatMap: vul =>
         attacks += vul
-        val attack =
-          vul.buildAttackPattern(ir.mode, limit = runtimeAttackLimit, maxSize = maxRuntimeAttackStringSize)
-        runtimeAttacker.attack(vul.toAttackComplexity, attack, vul.hotspot)
+        runtimeAttacker.attack(vul.toAttackComplexity, vul.witness.buildAttackPattern(1, ir.mode), vul.hotspot) match
+          case Outcome.Succeeded(diagnostics) => Some(diagnostics)
+          case Outcome.Refuted                => None
+          case Outcome.TooLong                =>
+            hasTooLong = true
+            None
 
     diagnostics
       .nextOption()
       .getOrElse:
+        // The automaton checker does not tell a large constant (e.g. the `3^20` paths of `(?:a|a|a){20}`).
+        def reaches: Boolean = StepBound.reaches(
+          ir,
+          attackLimit = attackLimit,
+          exponentialAttackLimit = exponentialAttackLimit,
+          maxGeneStringSize = maxGeneStringSize,
+          maxNFASize = maxNFASize,
+          maxRepeatCount = maxRepeatCount
+        )
+        if checker == Checker.Auto && attacks.isEmpty && reaches then
+          ctx.log("auto: exceed the attack limit")
+          throw UnsupportedException("The pattern takes too many steps")
         val complexity = rest.nextOption() match
-          case Some(safe: Complexity.Safe) => safe.toAttackComplexity
-          case _                           => AttackComplexity.Safe(false)
+          case Some(safe: Complexity.Safe) if !hasTooLong => safe.toAttackComplexity
+          case _                                          => AttackComplexity.Safe(false)
         state.safe(complexity)
 
   /** Runs the fuzz checker, and returns the diagnostics of its first attack that the runtime does not refute, or the
@@ -248,10 +263,10 @@ object ReDoS:
   /** Runs the automaton checker, or the fuzz checker if the automaton checker does not support the pattern, and returns
     * its diagnostics.
     *
-    * When every attack of the automaton checker is refuted, the fuzz checker looks for another attack. Those attacks
-    * are its upper bound and its seeds (see [[FuzzChecker.check]]). If it does not finish, for the time or for the
-    * limit of the refuted attacks, the result is the safe diagnostics of the automaton checker, with the attacks
-    * refuted by then.
+    * When every attack of the automaton checker is refuted or too long, the fuzz checker looks for another attack.
+    * Those attacks are its upper bound and its seeds (see [[FuzzChecker.check]]). If it does not finish, for the time
+    * or for the limit of the refuted attacks, the result is the safe diagnostics of the automaton checker, with the
+    * attacks refuted by then.
     */
   private def checkAuto(
       ir: IRPattern,
@@ -269,7 +284,7 @@ object ReDoS:
       try checkAutomaton(ir, params, state, runtimeAttacker, attacks)
       catch case _: UnsupportedException => checkFuzz(ir, params, state, runtimeAttacker, Seq.empty)
     diagnostics match
-      case safe: Diagnostics.Safe if safe.checker == Diagnostics.Checker.Automaton && safe.refutedAttacks.nonEmpty =>
+      case safe: Diagnostics.Safe if safe.checker == Diagnostics.Checker.Automaton && attacks.nonEmpty =>
         ctx.log("auto: retry with the fuzz checker")
         val retried =
           try checkFuzz(ir, params, state, runtimeAttacker, attacks.toSeq)

@@ -23,6 +23,12 @@ class AttackPatternSuite extends munit.FunSuite:
     )
     assertEquals(attack.repeatSize, 2)
 
+  test("AttackPattern#size"):
+    val (ab, cd) = (UnitMode.UTF16.decode("ab"), UnitMode.UTF16.decode("cd"))
+    for (n, m) <- Seq((3, 2), (3, -1), (1, -2)) do
+      val attack = AttackPattern(Seq((ab, cd, m), (UString.empty, cd, 0)), ab, n)
+      assertEquals(attack.size, attack.asUString.length.toLong)
+
   test("AttackPattern#adjust"):
     val attack = AttackPattern(
       Seq((UnitMode.UTF16.decode("ab"), UnitMode.UTF16.decode("cd"), 2)),
@@ -31,6 +37,20 @@ class AttackPatternSuite extends munit.FunSuite:
     )
     assertEquals(attack.adjust(AttackComplexity.Polynomial(2, true), UnitMode.UTF16, 100, 1000).n, 10)
     assertEquals(attack.adjust(AttackComplexity.Exponential(true), UnitMode.UTF16, 100, 1000).n, 6)
+    // The string is within the size with the bias.
+    assertEquals(attack.adjust(AttackComplexity.Exponential(true), UnitMode.UTF16, 100, 12).size, 12L)
+    // A pump is repeated no times on a count less than its bias.
+    val (a, b) = (UnitMode.UTF16.decode("a"), UnitMode.UTF16.decode("b"))
+    val biased = AttackPattern(Seq((UString.empty, a, 10), (UString.empty, b, 0)), UString.empty, 1)
+    for size <- 0 to 14 do
+      val adjusted = biased.adjust(AttackComplexity.Exponential(true), UnitMode.UTF16, 100, size)
+      assertEquals(adjusted.size, if size > 10 then size - size % 2L else size.toLong)
+    // The largest size does not limit the count.
+    for bias <- Seq(-2, 0, 2) do
+      val pumped = AttackPattern(Seq((UString.empty, a, bias)), UString.empty, 1)
+      assertEquals(pumped.adjust(AttackComplexity.Exponential(true), UnitMode.UTF16, 100, Int.MaxValue).n, 7)
+    // The fixed parts are not shortened.
+    assertEquals(attack.adjust(AttackComplexity.Exponential(true), UnitMode.UTF16, 100, 3).size, 4L)
     val paired = AttackPattern(Seq((UString(0xd800), UString(0xdc00), 0)), UString.empty, 1)
     intercept[UnexpectedException](
       paired.adjust(AttackComplexity.Exponential(true), UnitMode.UTF16CodePoint, 100, 1000)

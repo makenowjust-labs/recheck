@@ -3,7 +3,6 @@ package automaton
 
 import codes.quine.labs.recheck.automaton.Complexity.*
 import codes.quine.labs.recheck.diagnostics.AttackComplexity
-import codes.quine.labs.resyntax.charset.UnitMode
 
 class ComplexitySuite extends munit.FunSuite {
   test("Complexity#toAttackComplexity") {
@@ -24,11 +23,5 @@ class ComplexitySuite extends munit.FunSuite {
     assertEquals(Exponential(w).bestRepeatCount(100_000, 4_000), 17)
     assertEquals(Polynomial(2, w).bestRepeatCount(100_000, 4_000), 448)
     assertEquals(Polynomial(2, w).bestRepeatCount(100_000, 100), 98)
-  }
-
-  test("Complexity.Vulnerable#buildAttackPattern") {
-    val w = Witness(Seq((Seq('a'.toInt), Seq('a'.toInt))), Seq('\u0000'.toInt))
-    assertEquals(Exponential(w).buildAttackPattern(UnitMode.UTF16, 100_000, 4_000).asUString.length, 19)
-    assertEquals(Polynomial(2, w).buildAttackPattern(UnitMode.UTF16, 100_000, 4_000).asUString.length, 450)
   }
 }

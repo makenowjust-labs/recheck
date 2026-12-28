@@ -16,7 +16,7 @@ import codes.quine.labs.recheck.diagnostics.RuntimeAttackResult
 import codes.quine.labs.recheck.exception.RuntimeAttacksRefutedException
 import codes.quine.labs.recheck.parameters.AttackStringCharacteristics
 import codes.quine.labs.recheck.parameters.Parameters
-import codes.quine.labs.recheck.verification.RuntimeAttacker.AttackKey
+import codes.quine.labs.recheck.verification.RuntimeAttacker.*
 import codes.quine.labs.resyntax.ast.SourceLocation
 import codes.quine.labs.resyntax.charset.CharSet
 import codes.quine.labs.resyntax.charset.UnitMode
@@ -59,7 +59,7 @@ class RuntimeAttackerSuite extends munit.FunSuite:
       new RuntimeAttacker(state, _ => rest.next(), Set.empty, Seq.empty, UnitMode.UTF16, limit, 10, maxRefutedAttacks)
     (state, attacker)
 
-  def attack(attacker: RuntimeAttacker, degree: Int): Option[Diagnostics.Vulnerable] =
+  def attack(attacker: RuntimeAttacker, degree: Int): Outcome =
     attacker.attack(AttackComplexity.Polynomial(degree, false), attackOf("", "a", "", 1), hotspot)
 
   def refuted(degree: Int): RefutedAttack =
@@ -96,21 +96,37 @@ class RuntimeAttackerSuite extends munit.FunSuite:
   test("RuntimeAttacker#attack"):
     // A refuted attack is recorded, and the diagnostics of the one that is not refuted have it.
     val (state, attacker) = runtimeAttackerOf(Seq(finish, timeout))
-    assertEquals(attack(attacker, 3), None)
+    assertEquals(attack(attacker, 3), Outcome.Refuted)
     assertEquals(state.refutedAttacks.toSeq, Seq(refuted(3)))
     // The same attack as a refuted one is not run, so the next one takes the next result.
-    assertEquals(attack(attacker, 3), None)
-    assertEquals(attack(attacker, 2), Some(vulnerable(2, timeout, Seq(refuted(3)))))
+    assertEquals(attack(attacker, 3), Outcome.Refuted)
+    assertEquals(attack(attacker, 2), Outcome.Succeeded(vulnerable(2, timeout, Seq(refuted(3)))))
     // An attack that is not run is not refuted.
-    assertEquals(attack(runtimeAttackerOf(Seq(None))._2, 3), Some(vulnerable(3, None, Seq.empty)))
+    assertEquals(attack(runtimeAttackerOf(Seq(None))._2, 3), Outcome.Succeeded(vulnerable(3, None, Seq.empty)))
 
     // It stops at the limit of refuted attacks.
     val (limitedState, limited) = runtimeAttackerOf(Seq(finish, finish), maxRefutedAttacks = 2)
-    assertEquals(attack(limited, 4), None)
+    assertEquals(attack(limited, 4), Outcome.Refuted)
     intercept[RuntimeAttacksRefutedException](attack(limited, 3))
     assertEquals(limitedState.refutedAttacks.toSeq, Seq(refuted(4), refuted(3)))
     // A non-positive limit stops at the first refuted attack.
     intercept[RuntimeAttacksRefutedException](attack(runtimeAttackerOf(Seq(finish), maxRefutedAttacks = 0)._2, 3))
+
+  test("RuntimeAttacker#attack: the size of the attack string"):
+    def outcomeOf(attack: AttackPattern): (Outcome, Seq[RefutedAttack]) =
+      val (state, attacker) = runtimeAttackerOf(Seq(None))
+      (attacker.attack(AttackComplexity.Polynomial(2, false), attack, hotspot), state.refutedAttacks.toSeq)
+
+    def sizeOf(attack: AttackPattern): Option[Long] = outcomeOf(attack)._1 match
+      case Outcome.Succeeded(diagnostics) => Some(diagnostics.attack.size)
+      case _                              => None
+
+    // The repetition is shortened, but the other parts are not.
+    assertEquals(sizeOf(attackOf("", "a", "b", 100)), Some(10L))
+    assertEquals(sizeOf(AttackPattern(Seq.empty, UnitMode.UTF16.decode("a" * 10), 1)), Some(10L))
+    // An attack string that is too long is not run, and it is not refuted.
+    assertEquals(outcomeOf(AttackPattern(Seq.empty, UnitMode.UTF16.decode("a" * 11), 1)), (Outcome.TooLong, Seq.empty))
+    assertEquals(outcomeOf(attackOf("a" * 11, "a", "", 1)), (Outcome.TooLong, Seq.empty))
 
   test("RuntimeAttacker.characteristicSets"):
     def setsOf(source: String, characteristics: AttackStringCharacteristics): Seq[CharSet] =

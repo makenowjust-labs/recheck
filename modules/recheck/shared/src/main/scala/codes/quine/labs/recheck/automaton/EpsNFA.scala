@@ -182,7 +182,8 @@ final case class EpsNFA[Q](
           follow,
           baseKinds,
           inputTerminator,
-          charKinds
+          charKinds,
+          maxNFASize = maxNFASize
         )
 
       /** Builds an ordered NFA of the fragment from the initial states.
@@ -390,7 +391,9 @@ object EpsNFA:
       follow: Boolean,
       baseKinds: Set[CharKind],
       inputTerminator: CharKindState,
-      charKinds: Map[CharSet, CharKind]
+      charKinds: Map[CharSet, CharKind],
+      // Parameters:
+      maxNFASize: Int
   )(using ctx: Context):
 
     private type R = (CharKindState, Branch[Stop[Q]], Set[Int])
@@ -562,7 +565,8 @@ object EpsNFA:
             if ss.contains(inputTerminator) then Done(Branch.Leaf(Stop.End))
             else Done(Branch.Fail)
 
-    /** Builds the ε-closure from the step, where `forks` are the forks that wait for it from the inner one.
+    /** Builds the ε-closure from the step, where `forks` are the forks that wait for it from the inner one, and `size`
+      * is the number of the ε-transitions followed before it (e.g. the `2^24` paths of `(?:|){24}`).
       *
       * It keeps the forks in the heap, because the ε-transitions are as deep as the pattern is long.
       */
@@ -570,23 +574,28 @@ object EpsNFA:
     private def buildClosure(
         s0: CharKindState,
         step: ClosureStep[Q],
-        forks: List[ClosureStep.Fork[Q]]
+        forks: List[ClosureStep.Fork[Q]],
+        size: Int
     ): Branch[Stop[Q]] =
       import ClosureStep.*
       step match
-        case Skip(ss, q, loops)              => buildClosure(s0, ctx.interrupt(skip(s0, ss, q, loops)), forks)
-        case Fork(next :: rest, bs, combine) => buildClosure(s0, next, Fork(rest, bs, combine) :: forks)
-        case Fork(Nil, bs, combine)          => buildClosure(s0, Done(combine(bs)), forks)
+        case Skip(ss, q, loops) =>
+          if size >= maxNFASize then
+            ctx.log("auto: exceed maxNFASize on ε-closure construction")
+            throw new UnsupportedException("ε-closure size is too large")
+          buildClosure(s0, ctx.interrupt(skip(s0, ss, q, loops)), forks, size + 1)
+        case Fork(next :: rest, bs, combine) => buildClosure(s0, next, Fork(rest, bs, combine) :: forks, size)
+        case Fork(Nil, bs, combine)          => buildClosure(s0, Done(combine(bs)), forks, size)
         case Done(b)                         =>
           forks match
-            case Fork(rest, bs, combine) :: outer => buildClosure(s0, Fork(rest, bs :+ b, combine), outer)
+            case Fork(rest, bs, combine) :: outer => buildClosure(s0, Fork(rest, bs :+ b, combine), outer, size)
             case Nil                              => b
 
     private val closureCache = mutable.Map.empty[(CharKindState, Q), Branch[Stop[Q]]]
 
     /** Returns the ε-closure of the state after the character of the state `s0`. */
     def closure(s0: CharKindState, q: Q): Branch[Stop[Q]] =
-      closureCache.getOrElseUpdate((s0, q), buildClosure(s0, ClosureStep.Skip(nextStates(s0), q, Set.empty), Nil))
+      closureCache.getOrElseUpdate((s0, q), buildClosure(s0, ClosureStep.Skip(nextStates(s0), q, Set.empty), Nil, 0))
 
   /** ClosureStep is a step of building an ε-closure in [[Fragment]]. */
   private enum ClosureStep[Q]:
