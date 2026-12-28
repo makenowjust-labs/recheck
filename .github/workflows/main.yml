@@ -258,6 +258,7 @@ jobs:
       - uses: ./.github/actions/sbt-cache
         with:
           build: true
+          save-build: true
       - name: Lint
         run: sbt --server "native/scalafmtCheckAll; native/scalafixAll --check"
       - if: needs.build.outputs.all-platforms == 'true'
