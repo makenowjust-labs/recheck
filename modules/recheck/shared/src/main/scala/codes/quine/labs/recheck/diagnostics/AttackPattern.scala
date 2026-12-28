@@ -53,7 +53,7 @@ final case class AttackPattern(pumps: Seq[(UString, UString, Int)], suffix: UStr
       limit: Int,
       maxSize: Int
   ): AttackPattern =
-    val n = RepeatCount.of(complexity, fixedSize, repeatSize, limit, Int.MaxValue).min(largestCount(maxSize))
+    val n = RepeatCount.reaching(complexity, fixedSize, repeatSize, limit).min(largestCount(maxSize))
     AttackPattern.build(pumps, suffix, n, mode)
 
   /** Checks whether the string is one of the mode for any repeat counts.
