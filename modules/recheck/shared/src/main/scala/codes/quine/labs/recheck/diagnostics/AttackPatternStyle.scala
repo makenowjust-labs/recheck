@@ -24,10 +24,10 @@ sealed abstract class AttackPatternStyle extends Product with Serializable:
 object AttackPatternStyle:
 
   /** Returns the style of the host language of the dialect for the unit mode of a pattern. */
-  def of(dialect: Dialect, mode: UnitMode): AttackPatternStyle =
-    val bytes = mode == UnitMode.Byte
+  def of(dialect: Dialect, unitMode: UnitMode): AttackPatternStyle =
+    val bytes = unitMode == UnitMode.Byte
     dialect match
-      case Dialect.JavaScript => JavaScript(unicode = mode == UnitMode.UTF16CodePoint)
+      case Dialect.JavaScript => JavaScript(unicode = unitMode == UnitMode.UTF16CodePoint)
       // C++ has no expression repeating a string, so Python's literals show Boost.Regex's bytes or code points.
       case _: Dialect.Python | _: Dialect.PythonRegex | _: Dialect.BoostRegex => Python(bytes)
       case _: Dialect.Ruby                                                    => Ruby(bytes)
@@ -44,8 +44,8 @@ object AttackPatternStyle:
   final case class JavaScript(unicode: Boolean) extends AttackPatternStyle:
 
     def literal(s: UString): String =
-      val mode = if unicode then UnitMode.UTF16CodePoint else UnitMode.UTF16
-      UnitMode.UTF16CodePoint.decode(mode.encode(s)).iterator.map(char).mkString("'", "", "'")
+      val unitMode = if unicode then UnitMode.UTF16CodePoint else UnitMode.UTF16
+      UnitMode.UTF16CodePoint.decode(unitMode.encode(s)).iterator.map(char).mkString("'", "", "'")
 
     def repeat(s: UString, n: Int): String = s"${literal(s)}.repeat(${n})"
 

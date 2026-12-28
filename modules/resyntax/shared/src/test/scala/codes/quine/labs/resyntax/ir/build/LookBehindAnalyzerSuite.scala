@@ -284,8 +284,8 @@ class LookBehindAnalyzerSuite extends munit.FunSuite with IRHelper:
           case IRNodeData.Sequence(nodes) => nodes.iterator.flatMap(find).nextOption()
           case _                          => None
 
-        val pattern = build(s, "", dialect)
-        assertEquals(find(pattern.node), Some(expected))
+        val ir = build(s, "", dialect)
+        assertEquals(find(ir.node), Some(expected))
 
   // .NET, JavaScript and Ruby match a look-behind backward, and the others forward from the starts before the position.
   matching("(?<=a|bc)", DotNet(), JavaScript(), Ruby())()

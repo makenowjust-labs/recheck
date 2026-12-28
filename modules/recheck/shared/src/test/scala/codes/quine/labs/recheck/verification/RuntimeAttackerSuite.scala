@@ -133,7 +133,7 @@ class RuntimeAttackerSuite extends munit.FunSuite:
 
   test("RuntimeAttacker.characteristicSets"):
     def setsOf(source: String, characteristics: AttackStringCharacteristics): Seq[CharSet] =
-      RuntimeAttacker.characteristicSets(ReDoS.parse(source, "", Dialect.JavaScript()).pattern, characteristics)
+      RuntimeAttacker.characteristicSets(ReDoS.parse(source, "", Dialect.JavaScript()).ir, characteristics)
 
     val rest = CharSet.range(0x00, 0xffff).diff(CharSet.of('a', 'b', 'c', 'd'))
 
@@ -175,7 +175,7 @@ class RuntimeAttackerSuite extends munit.FunSuite:
     )
 
     // A part is in the spots as its character read first.
-    val ir = ReDoS.parse("form.*edit_profile", "", Dialect.JavaScript()).pattern
+    val ir = ReDoS.parse("form.*edit_profile", "", Dialect.JavaScript()).ir
     val quadratic = AttackComplexity.Polynomial(2, true)
     def partKey(partSize: Int)(spots: Spot*): AttackKey =
       AttackKey(quadratic, attack, Hotspot(spots), ir.readStartLocations(partSize), Seq.empty)
@@ -193,7 +193,7 @@ class RuntimeAttackerSuite extends munit.FunSuite:
     assertNotEquals(partKey(3)(form :+ Spot(6, 9, Warm)*), partKey(3)(form :+ Spot(6, 8, Warm)*))
     assertEquals(partKey(3)(form :+ Spot(6, 12, Warm)*), partKey(3)(form :+ Spot(6, 9, Warm)*))
     // A spot over a part and the characters around it has each of them.
-    val around = ReDoS.parse("\\dab\\d", "", Dialect.JavaScript()).pattern.readStartLocations(1)
+    val around = ReDoS.parse("\\dab\\d", "", Dialect.JavaScript()).ir.readStartLocations(1)
     assertEquals(
       AttackKey(quadratic, attack, Hotspot(Seq(Spot(0, 6, Warm))), around, Seq.empty),
       AttackKey(Some(2), Seq(Spot(0, 2, Warm), Spot(2, 3, Warm), Spot(4, 6, Warm)), Set.empty)

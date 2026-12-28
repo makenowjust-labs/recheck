@@ -155,10 +155,10 @@ object CaseMapping:
     *
     * It throws `IllegalArgumentException` for the other modes, which ECMAScript does not have.
     */
-  def ecmaScriptCanonicalize(mode: UnitMode): CaseMapping = mode match
+  def ecmaScriptCanonicalize(unitMode: UnitMode): CaseMapping = unitMode match
     case UnitMode.UTF16CodePoint => SimpleFold
     case UnitMode.UTF16          => ECMAScriptUpper
-    case _                       => throw new IllegalArgumentException(s"ECMAScript has no $mode mode")
+    case _                       => throw new IllegalArgumentException(s"ECMAScript has no $unitMode mode")
 
 /** FullCaseFolding is full case folding (the `C` and `F` mappings of CaseFolding.txt), which may map a code point to
   * several code points, such as `U+00DF` to `ss`.

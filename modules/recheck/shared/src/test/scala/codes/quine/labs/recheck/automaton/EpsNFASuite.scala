@@ -381,7 +381,7 @@ class EpsNFASuite extends munit.FunSuite:
     )
     def build(source: String): EpsNFA[Int] =
       EpsNFABuilder.build(
-        ReDoS.parse(source, "", Dialect.JavaScript()).pattern,
+        ReDoS.parse(source, "", Dialect.JavaScript()).ir,
         maxBackReferenceStrings = Parameters.DefaultMaxBackReferenceStrings,
         maxNFASize = Int.MaxValue
       )

@@ -137,7 +137,7 @@ class PatternAlphabetSuite extends munit.FunSuite:
       assertEquals(alphabet.any, alphabet.pairs.toSet)
 
   def buildAlphabet(
-      mode: UnitMode,
+      unitMode: UnitMode,
       sets: Seq[CharSet] = Seq.empty,
       lineTerminator: Option[CharSet] = None,
       word: Option[CharSet] = None,
@@ -145,14 +145,14 @@ class PatternAlphabetSuite extends munit.FunSuite:
       moreLineTerminators: Seq[CharSet] = Seq.empty,
       moreWords: Seq[CharSet] = Seq.empty
   ): PatternAlphabet =
-    PatternAlphabet.build(mode, sets, lineTerminator, word, crlf, moreLineTerminators, moreWords, Seq.empty)
+    PatternAlphabet.build(unitMode, sets, lineTerminator, word, crlf, moreLineTerminators, moreWords, Seq.empty)
 
   def alphabetOf(source: String, flags: String = "", dialect: Dialect = Dialect.JavaScript()): PatternAlphabet =
     PatternAlphabet.of(parse(source, flags, dialect))
 
   def parse(source: String, flags: String = "", dialect: Dialect = Dialect.JavaScript()): IRPattern =
     val flagSet = FlagSet.parse(flags, dialect)
-    IRBuilder.build(Parser.parse(source, flagSet, dialect), flagSet, dialect).pattern
+    IRBuilder.build(Parser.parse(source, flagSet, dialect), flagSet, dialect).ir
 
   test("PatternAlphabet.build: too many sets"):
     val sets = Seq.tabulate(Integer.SIZE)(i => CharSet.single('a' + i))

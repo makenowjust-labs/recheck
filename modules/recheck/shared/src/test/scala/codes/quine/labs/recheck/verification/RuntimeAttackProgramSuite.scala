@@ -40,12 +40,12 @@ class RuntimeAttackProgramSuite extends munit.FunSuite:
   given Context = Context()
 
   /** Returns the unit of the input that the pattern matches. */
-  def modeOf(source: String, flags: String, dialect: Dialect): UnitMode =
-    ReDoS.parse(source, flags, dialect).pattern.mode
+  def unitModeOf(source: String, flags: String, dialect: Dialect): UnitMode =
+    ReDoS.parse(source, flags, dialect).ir.unitMode
 
   def generate(source: String, flags: String, dialect: Dialect, attack: AttackPattern = attack): RuntimeAttackProgram =
     val IRBuildResult(ir, usage) = ReDoS.parse(source, flags, dialect)
-    RuntimeAttackProgram.generate(source, flags, dialect, ir.mode, usage, attack).toOption.get
+    RuntimeAttackProgram.generate(source, flags, dialect, ir.unitMode, usage, attack).toOption.get
 
   /** Returns the program file of the executor of a Java, .NET, ICU or Boost.Regex program. */
   def programFile(program: RuntimeAttackProgram): SourceFile = program.executor match
@@ -61,12 +61,12 @@ class RuntimeAttackProgramSuite extends munit.FunSuite:
 
   test("RuntimeAttackProgram.generate: JavaScript"):
     def javascript(executor: Executor): RuntimeAttackProgram =
-      val mode = modeOf("foo", "i", Dialect.JavaScript())
+      val unitMode = unitModeOf("foo", "i", Dialect.JavaScript())
       RuntimeAttackProgram.javascript(
         executor,
-        mode.decode("foo"),
+        unitMode.decode("foo"),
         "i",
-        mode,
+        unitMode,
         UsageKind.Match,
         attack
       )
@@ -451,8 +451,8 @@ class RuntimeAttackProgramSuite extends munit.FunSuite:
 
   test("RuntimeAttackProgram.generate: Perl unsafe patterns"):
     def generate(source: String): Either[String, RuntimeAttackProgram] =
-      val mode = modeOf(source, "", Dialect.Perl())
-      RuntimeAttackProgram.generate(source, "", Dialect.Perl(), mode, UsageKind.Match, attack)
+      val unitMode = unitModeOf(source, "", Dialect.Perl())
+      RuntimeAttackProgram.generate(source, "", Dialect.Perl(), unitMode, UsageKind.Match, attack)
 
     val unsafe = "The pattern cannot be a Perl regex literal, which would interpolate a variable or run code"
     assert(generate("a$|b$").isRight)

@@ -14,7 +14,7 @@ class ReferenceResolverSuite extends munit.FunSuite with IRHelper:
 
   /** Checks the indices of the last back-reference in the pattern. */
   def resolve(s: String, flags: String, dialects: Dialect*)(indices: Int*)(using loc: munit.Location): Unit =
-    checkPattern(s, flags, dialects*): pattern =>
+    checkIR(s, flags, dialects*): ir =>
       def find(node: IRNode): Seq[Seq[Int]] = node.data match
         case BackReference(indices, _, _) => Seq(indices)
         case Sequence(nodes)              => nodes.flatMap(find)
@@ -29,7 +29,7 @@ class ReferenceResolverSuite extends munit.FunSuite with IRHelper:
         case Conditional(_, yes, no)      => find(yes) ++ find(no)
         case _                            => Seq.empty
 
-      assertEquals(find(pattern.node).lastOption, Some(indices))
+      assertEquals(find(ir.node).lastOption, Some(indices))
 
   // Indexed references
   resolve("(a)\\1", "", All*)(1)
@@ -124,8 +124,8 @@ class ReferenceResolverSuite extends munit.FunSuite with IRHelper:
   error("\\g<+1>", "", PCRE(), Ruby())("Reference to non-existent group at 0")
   // Ruby rejects a call to a name shared by groups, but PCRE calls the first one.
   error("(?<x>a)(?<x>b)\\g<x>", "", Ruby())("Call to a name shared by groups at 14")
-  checkPattern("(?J)(?<x>a)(?<x>b)(?&x)", "", PCRE())(pattern => assertEquals(pattern.captureCount, 2))
-  checkPattern("(?<x>a)(?<x>b)(?&x)", "", Perl())(pattern => assertEquals(pattern.captureCount, 2))
+  checkIR("(?J)(?<x>a)(?<x>b)(?&x)", "", PCRE())(ir => assertEquals(ir.captureCount, 2))
+  checkIR("(?<x>a)(?<x>b)(?&x)", "", Perl())(ir => assertEquals(ir.captureCount, 2))
   check("(?0)", "", PCRE(), Perl())(Unsupported(ExpectedNodes.Command(CommandKind.IndexedCall(0))))
   check("\\g<x>(?<x>a)", "", Ruby())(
     Sequence(
@@ -143,27 +143,27 @@ class ReferenceResolverSuite extends munit.FunSuite with IRHelper:
   error("(?(R1)a)", "", PCRE())("Reference to non-existent group at 0")
   error("(?(R&x)a)", "", PCRE(), Perl())("Reference to non-existent named group at 0")
   // Perl does not check an index in a test, and Python and PCRE accept a group defined later.
-  checkPattern("(?(1)a)", "", Perl())(pattern => assertEquals(pattern.captureCount, 0))
-  checkPattern("(?(R1)a)", "", Perl())(pattern => assertEquals(pattern.captureCount, 0))
-  checkPattern("(?(1)a)(b)", "", PCRE(), Python(), Ruby())(pattern => assertEquals(pattern.captureCount, 1))
-  checkPattern("(?(+1)a)(b)", "", PCRE())(pattern => assertEquals(pattern.captureCount, 1))
-  checkPattern("(?(<x>)a)(?<x>b)", "", PCRE(), Perl())(pattern => assertEquals(pattern.captureCount, 1))
-  checkPattern("(?P<x>(?(x)a))", "", Python())(pattern => assertEquals(pattern.captureCount, 1))
+  checkIR("(?(1)a)", "", Perl())(ir => assertEquals(ir.captureCount, 0))
+  checkIR("(?(R1)a)", "", Perl())(ir => assertEquals(ir.captureCount, 0))
+  checkIR("(?(1)a)(b)", "", PCRE(), Python(), Ruby())(ir => assertEquals(ir.captureCount, 1))
+  checkIR("(?(+1)a)(b)", "", PCRE())(ir => assertEquals(ir.captureCount, 1))
+  checkIR("(?(<x>)a)(?<x>b)", "", PCRE(), Perl())(ir => assertEquals(ir.captureCount, 1))
+  checkIR("(?P<x>(?(x)a))", "", Python())(ir => assertEquals(ir.captureCount, 1))
   // Python checks a test in a look-behind like a back-reference.
   error("(?<=(?(1)a|b))(a)", "", Python())("Reference to an open group at 4")
   error("((?<=(?(1)a|b)))", "", Python())("Reference to an open group at 5")
-  checkPattern("(a)(?<=(?(1)a|b))", "", Python())(pattern => assertEquals(pattern.captureCount, 1))
+  checkIR("(a)(?<=(?(1)a|b))", "", Python())(ir => assertEquals(ir.captureCount, 1))
   // .NET reads `(?(x)...)` as a look-ahead test when `x` is not a group.
-  checkPattern("(?(x)a)", "", DotNet())(pattern => assertEquals(pattern.captureCount, 0))
+  checkIR("(?(x)a)", "", DotNet())(ir => assertEquals(ir.captureCount, 0))
 
   // Other references
   error("(?<-x>a)", "", DotNet())("Reference to non-existent named group at 0")
   error("(?<y-x>a)", "", DotNet())("Reference to non-existent named group at 0")
   error("(?<y-2>b)", "", DotNet())("Reference to non-existent group at 0")
-  checkPattern("(?<x>a)(?<y-1>b)", "", DotNet())(pattern => assertEquals(pattern.captureCount, 2))
+  checkIR("(?<x>a)(?<y-1>b)", "", DotNet())(ir => assertEquals(ir.captureCount, 2))
   error("(*scs:(1)a)", "", PCRE())("Reference to non-existent group at 0")
   error("(*scs:(<x>)a)", "", PCRE())("Reference to non-existent named group at 0")
-  checkPattern("(a)(*scs:(1)a)", "", PCRE())(pattern => assertEquals(pattern.captureCount, 1))
+  checkIR("(a)(*scs:(1)a)", "", PCRE())(ir => assertEquals(ir.captureCount, 1))
 
   // References in unsupported nodes are checked too.
   error("(?(?=a)\\2)", "", PCRE(), Perl())("Reference to non-existent group at 7")
@@ -173,8 +173,8 @@ class ReferenceResolverSuite extends munit.FunSuite with IRHelper:
   error("(?=a\\K)", "", PCRE(), Perl())("\\K is not allowed in a look-around at 4")
   error("(?<!a\\K)", "", PCRE(), Perl())("\\K is not allowed in a look-around at 5")
   error("(?=(?>a\\K))", "", PCRE(), Perl())("\\K is not allowed in a look-around at 7")
-  checkPattern("(?=a\\K)", "", Ruby())(pattern => assertEquals(pattern.captureCount, 0))
-  checkPattern("a\\K", "", PCRE(), Perl(), Ruby())(pattern => assertEquals(pattern.captureCount, 0))
+  checkIR("(?=a\\K)", "", Ruby())(ir => assertEquals(ir.captureCount, 0))
+  checkIR("a\\K", "", PCRE(), Perl(), Ruby())(ir => assertEquals(ir.captureCount, 0))
   // python-regex refers to a group by a number in `(?P=1)` and `\g<1>`, forward, and to an open group only in `V1`.
   resolve("(a)(?P=1)", "", PythonRegex())(1)
   resolve("(a)\\g<1>", "", PythonRegex())(1)

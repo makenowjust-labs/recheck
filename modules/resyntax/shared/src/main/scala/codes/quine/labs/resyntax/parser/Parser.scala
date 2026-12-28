@@ -115,14 +115,14 @@ object Parser:
     * bytes (see [[SourceEncoding]]) is read by its characters, whose bytes the IR builder takes.
     */
   def parse(source: String, flagSet: FlagSet, dialect: Dialect): ParseResult =
-    val mode = determineUnitMode(source, flagSet, dialect)
-    val encoding = SourceEncoding.from(dialect, mode)
+    val unitMode = determineUnitMode(source, flagSet, dialect)
+    val encoding = SourceEncoding.from(dialect, unitMode)
     validateEncoding(source, encoding)
     val rewritten = dialect match
       case Dialect.Perl(_, PerlSource.Literal, _) =>
         PerlLiteralRewriter.rewrite(source, flagSet.verbose, bytes = encoding == SourceEncoding.UTF8)
       case _ => None
-    try ParseResult(SyntaxNode.root(parseText(source, rewritten, flagSet, dialect, mode)), mode, encoding)
+    try ParseResult(SyntaxNode.root(parseText(source, rewritten, flagSet, dialect, unitMode)), unitMode, encoding)
     catch
       case ex: ParsingException if rewritten.isDefined =>
         throw new ParsingException(ex.message, ex.pos.map(rewritten.get.sourceStart))
@@ -185,11 +185,11 @@ object Parser:
       rewritten: Option[Rewritten],
       flagSet: FlagSet,
       dialect: Dialect,
-      mode: UnitMode
+      unitMode: UnitMode
   ): NodeData =
     val text = rewritten.fold(source)(_.text)
     val prescan = SourcePrescan.from(text)
-    val featureSet = FeatureSet.from(dialect, flagSet, mode)
+    val featureSet = FeatureSet.from(dialect, flagSet, unitMode)
     val parser = new Parser(text, rewritten, prescan, featureSet, Map.empty)
     // python-regex parses the pattern again in `V1` from the start, when it meets a `V1` inline flag.
     try
@@ -198,7 +198,7 @@ object Parser:
       if featureSet.reference.readsBackReferenceDigitsByOpenedGroupNumbers then
         new Parser(text, rewritten, prescan, featureSet, numberDotNetCaptures(parser.captureOpenings.toSeq)).parse()
       else node
-    catch case _: Version1Restart => parseText(source, rewritten, flagSet.copy(version1 = true), dialect, mode)
+    catch case _: Version1Restart => parseText(source, rewritten, flagSet.copy(version1 = true), dialect, unitMode)
 
   /** Returns the offsets where the capture groups of .NET's numbers open first, from the offsets and the names of the
     * groups in their order.

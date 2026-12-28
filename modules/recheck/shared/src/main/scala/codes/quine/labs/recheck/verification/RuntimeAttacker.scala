@@ -25,7 +25,7 @@ final class RuntimeAttacker(
     execute: AttackPattern => Option[RuntimeAttack],
     readStarts: Set[SourceLocation],
     sets: Seq[CharSet],
-    mode: UnitMode,
+    unitMode: UnitMode,
     // Parameters:
     limit: Int,
     val maxSize: Int,
@@ -42,7 +42,7 @@ final class RuntimeAttacker(
 
   /** Runs the attack on the runtime, whose string repeats as many times as the runtime needs up to `maxSize`. */
   def attack(complexity: AttackComplexity.Vulnerable, attack: AttackPattern, hotspot: Hotspot): Outcome =
-    val adjusted = attack.adjust(complexity, mode, limit, maxSize)
+    val adjusted = attack.adjust(complexity, unitMode, limit, maxSize)
     if adjusted.size > maxSize then
       ctx.log("runtime attack: skip an attack string that is too long")
       return Outcome.TooLong

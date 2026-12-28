@@ -32,7 +32,7 @@ class IRCharResolverSuite extends munit.FunSuite:
 
   def build(s: String, flags: String, dialect: Dialect): IRPattern =
     val flagSet = FlagSet.parse(flags, dialect)
-    IRBuilder.build(Parser.parse(s, flagSet, dialect), flagSet, dialect).pattern
+    IRBuilder.build(Parser.parse(s, flagSet, dialect), flagSet, dialect).ir
 
   def of(s: String): CharSet = CharSet.of(UnitMode.CodePoint.decode(s).iterator.toSeq*)
 
@@ -87,7 +87,7 @@ class IRCharResolverSuite extends munit.FunSuite:
         assert(strip(build(s, flags, dialect).node.data).isInstanceOf[Unsupported])
 
   // Unit modes
-  for (dialect, flags, mode) <- Seq(
+  for (dialect, flags, unitMode) <- Seq(
       (JavaScript(), "", UnitMode.UTF16),
       (JavaScript(), "u", UnitMode.UTF16CodePoint),
       (JavaScript(), "v", UnitMode.UTF16CodePoint),
@@ -105,9 +105,9 @@ class IRCharResolverSuite extends munit.FunSuite:
     )
   do
     test(s"IRBuilder.build: the unit mode of $dialect with /$flags/"):
-      assertEquals(build("a", flags, dialect).mode, mode)
+      assertEquals(build("a", flags, dialect).unitMode, unitMode)
   test("IRBuilder.build: the unit mode of PCRE with (*UTF)"):
-    assertEquals(build("(*UTF)a", "", PCRE()).mode, UnitMode.ScalarValue)
+    assertEquals(build("(*UTF)a", "", PCRE()).unitMode, UnitMode.ScalarValue)
 
   // Literals
   chars("a", "", All*)(of("a"))
@@ -879,7 +879,7 @@ class IRCharResolverSuite extends munit.FunSuite:
 
   test("IRBuilder.build: \\X in byte mode reads Latin-1 bytes"):
     for (dialect, flags) <- Seq((PCRE(), ""), (Ruby(), "n")) do
-      assertEquals(build("\\X", flags, dialect).mode, UnitMode.Byte)
+      assertEquals(build("\\X", flags, dialect).unitMode, UnitMode.Byte)
       assertEquals(cluster(Seq(0x0d, 0x0a), dialect, flags), Some(2))
       assertEquals(cluster(Seq(0x65, 0xcc, 0x81), dialect, flags), Some(1))
       assertEquals(cluster(Seq(0x85, 0x41), dialect, flags), Some(1))

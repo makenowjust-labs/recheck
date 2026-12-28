@@ -41,25 +41,25 @@ import codes.quine.labs.resyntax.ir.build.IRCharResolver.*
   */
 private[build] final class IRCharResolver(
     featureSet: IRFeatureSet,
-    mode: UnitMode,
+    unitMode: UnitMode,
     perlUnicodeRules: Boolean,
     readsSourceBytes: Boolean,
     charFlagsOf: SyntaxNode => Option[IRCharFlagSet]
 ):
 
-  private val universe = mode.universe
+  private val universe = unitMode.universe
 
-  private val classes = IRClassLookup.from(featureSet.classLookupKind, mode, perlUnicodeRules)
+  private val classes = IRClassLookup.from(featureSet.classLookupKind, unitMode, perlUnicodeRules)
 
   /** Whether Ruby's byte escapes (e.g. `\xC3\xA9`) are the bytes of a UTF-8 character. */
-  val readsByteEscapesAsUTF8: Boolean = featureSet.readsByteEscapesAsUTF8 && mode.isCodePoint
+  val readsByteEscapesAsUTF8: Boolean = featureSet.readsByteEscapesAsUTF8 && unitMode.isCodePoint
 
   private def perlNative(flags: IRCharFlagSet): Boolean =
     featureSet.hasNativeString &&
       (flags.charset == IRCharset.Default && !perlUnicodeRules || flags.charset == IRCharset.Locale)
 
   def equivalence(flags: IRCharFlagSet): IRCaseEquivalence =
-    determineCaseEquivalence(featureSet.caseEquivalenceKind, mode, flags, perlNative(flags))
+    determineCaseEquivalence(featureSet.caseEquivalenceKind, unitMode, flags, perlNative(flags))
 
   /** Resolves a back-reference to the captures of the indices at the flags, which decide how it compares the capture
     * with the input.
@@ -73,8 +73,8 @@ private[build] final class IRCharResolver(
       else flags
     IRNodeData.BackReference(
       indices,
-      determineBackReferenceCaseEquivalence(featureSet.caseEquivalenceKind, mode, referenceFlags),
-      determineBackReferenceFolding(featureSet.multiCharFoldingKind, mode, referenceFlags)
+      determineBackReferenceCaseEquivalence(featureSet.caseEquivalenceKind, unitMode, referenceFlags),
+      determineBackReferenceFolding(featureSet.multiCharFoldingKind, unitMode, referenceFlags)
     )
 
   /** Returns the word characters of `\b` and `\B` at the flags. */
@@ -176,7 +176,7 @@ private[build] final class IRCharResolver(
       // $COVERAGE-ON$
     val merged =
       if readsByteEscapesAsUTF8 then mergeRubyBytes(lits.toIndexedSeq)
-      else if featureSet.joinsLiteralsAsUTF16 && mode == UnitMode.UTF16CodePoint then
+      else if featureSet.joinsLiteralsAsUTF16 && unitMode == UnitMode.UTF16CodePoint then
         mergeSurrogatePairs(lits.toIndexedSeq)
       else lits.toIndexedSeq
     val units = merged.flatMap: lit =>
@@ -229,7 +229,7 @@ private[build] final class IRCharResolver(
     * and in a bytes pattern.
     */
   private def escapeValue(style: EscapeStyle, value: Int, flags: IRCharFlagSet): Int =
-    val isByteCharset = !mode.isCodePoint || (flags.charset match
+    val isByteCharset = !unitMode.isCodePoint || (flags.charset match
       case _: IRCharset.ASCII | IRCharset.Locale => true
       case _                                     => false)
     if featureSet.masksOctalEscapeByCharset && style == EscapeStyle.BareOctal && isByteCharset then value & 0xff
@@ -237,7 +237,7 @@ private[build] final class IRCharResolver(
 
   /** Whether characters match their foldings to several characters under the flags. */
   private def foldsMulti(flags: IRCharFlagSet): Boolean =
-    flags.ignoreCase && flags.fullCaseFolding && featureSet.multiCharFoldingKind.foldsIn(mode)
+    flags.ignoreCase && flags.fullCaseFolding && featureSet.multiCharFoldingKind.foldsIn(unitMode)
 
   /** Returns the full case folding of a character in the dialect, which may keep `İ` (U+0130) as it is. */
   private def fullFolding(c: Int): UString =
@@ -379,7 +379,7 @@ private[build] final class IRCharResolver(
   private val unfoldedChars: CharSet =
     if featureSet.multiCharFoldingKind.foldsDottedCapitalI then CharSet.empty else CharSet.single(DottedCapitalI)
 
-  private def unitsOf(lit: Lit): Seq[UChar] = mode match
+  private def unitsOf(lit: Lit): Seq[UChar] = unitMode match
     case UnitMode.UTF16CodePoint | UnitMode.CodePoint | UnitMode.ScalarValue => Seq(lit.value)
     case UnitMode.UTF16                                                      => UTF16Encoding.encode(lit.value)
     case UnitMode.Byte                                                       =>
@@ -445,7 +445,7 @@ private[build] final class IRCharResolver(
   private def isUnicodeCharset(flags: IRCharFlagSet): Boolean =
     flags.charset match
       case IRCharset.Unicode => true
-      case IRCharset.Default => mode.isCodePoint
+      case IRCharset.Default => unitMode.isCodePoint
       case _                 => false
 
   /** graphemeCluster is the IR of `\X`, which matches an extended grapheme cluster by the regular expression of UAX #29
@@ -518,7 +518,7 @@ private[build] final class IRCharResolver(
     */
   private lazy val boostRegexGraphemeCluster: IRNodeData =
     import Grammar.*
-    if mode == UnitMode.Byte then chars(universe)
+    if unitMode == UnitMode.Byte then chars(universe)
     else
       val combining = IRClassLookup.boostRegexCombining
       IRNodeData.Atomic(seq(c(combining.complement(universe)), star(c(combining))))
@@ -562,7 +562,7 @@ private[build] final class IRCharResolver(
       case EscapeClassKind.NonUpper   => property("u", None, true, flags, loc, inClass)
       case EscapeClassKind.NonNewline => not(CharSet.single(0x0a))
       case EscapeClassKind.CodeUnit   =>
-        if mode == UnitMode.Byte then set(universe) else throw new NotModeledException
+        if unitMode == UnitMode.Byte then set(universe) else throw new NotModeledException
       // Java and Python look up a Unicode name, which starts with a letter and has letters, digits, spaces and hyphens.
       case EscapeClassKind.CharName(name) if featureSet.validatesCharName && !isUnicodeNameLike(name) =>
         throw new IRBuildingException("Unknown character name", loc)
@@ -598,7 +598,7 @@ private[build] final class IRCharResolver(
     // $COVERAGE-OFF$
     val kind = featureSet.propertyLookupKind.getOrElse(sys.error("unreachable"))
     // $COVERAGE-ON$
-    IRPropertyLookup.lookup(kind, name, value, flags, mode) match
+    IRPropertyLookup.lookup(kind, name, value, flags, unitMode) match
       case PropertyResult.Unknown              => throw new IRBuildingException("Unknown Unicode property name", loc)
       case PropertyResult.NotModeled           => throw new NotModeledException
       case PropertyResult.Found(set, caseKind) =>
@@ -936,7 +936,7 @@ private[build] final class IRCharResolver(
       case ClassItemData.ClassBackslashValue(BackslashKind.ControlBytes(_, bytes)) => bytes
       case _ => unitsOf(classLit(value, flags, loc))
     // A class item is one unit in UTF-16 mode, so a code point beyond it cannot be a class member.
-    if mode == UnitMode.UTF16 && units.length != 1 then throw new NotModeledException
+    if unitMode == UnitMode.UTF16 && units.length != 1 then throw new NotModeledException
     units
 
   private def closeChars(values: Seq[UChar], flags: IRCharFlagSet): CharSet =
@@ -963,7 +963,7 @@ private[build] final class IRCharResolver(
       )
     // Boost.Regex's range under `i` is between the case foldings of its ends (e.g. `(?i)[@-Z]` is `(?i)[@-z]`).
     if featureSet.matchesClassByFoldedInput && flags.ignoreCase then
-      val folding = boostRegexFolding(mode)
+      val folding = boostRegexFolding(unitMode)
       val (first, last) = (folding(b.last), folding(e.head))
       if first > last then throw new IRBuildingException("Range out of order in character class", loc)
       return foldInput(ClassSet(CharSet.range(first, last).union(CharSet.of((b.init ++ e.tail)*))), flags)
@@ -983,7 +983,7 @@ private[build] final class IRCharResolver(
     */
   private def foldInput(set: ClassSet, flags: IRCharFlagSet): ClassSet =
     if featureSet.matchesClassByFoldedInput && flags.ignoreCase then
-      ClassSet(boostRegexFolding(mode).preimage(set.chars).intersect(universe))
+      ClassSet(boostRegexFolding(unitMode).preimage(set.chars).intersect(universe))
     else set
 
   private def posix(name: String, flags: IRCharFlagSet, loc: SourceLocation): CharSet =
@@ -1228,8 +1228,8 @@ private[build] object IRCharResolver:
   /** Returns the case folding of Boost.Regex in the unit mode: ASCII's over `char` (the C locale), and the simple case
     * folding in `u32regex`.
     */
-  def boostRegexFolding(mode: UnitMode): CaseMapping =
-    if mode == UnitMode.Byte then IRCaseEquivalence.asciiFold else CaseMapping.SimpleFold
+  def boostRegexFolding(unitMode: UnitMode): CaseMapping =
+    if unitMode == UnitMode.Byte then IRCaseEquivalence.asciiFold else CaseMapping.SimpleFold
 
   /** Determines the equivalence that a back-reference with the flags compares by.
     *
@@ -1238,12 +1238,12 @@ private[build] object IRCharResolver:
     */
   def determineBackReferenceCaseEquivalence(
       kind: IRCaseEquivalenceKind,
-      mode: UnitMode,
+      unitMode: UnitMode,
       flags: IRCharFlagSet
   ): IRCaseEquivalence =
     determineCaseEquivalence(
       kind,
-      mode,
+      unitMode,
       flags,
       perlNative = kind == IRCaseEquivalenceKind.Perl && flags.charset == IRCharset.Default
     )
@@ -1253,7 +1253,7 @@ private[build] object IRCharResolver:
     */
   def determineCaseEquivalence(
       kind: IRCaseEquivalenceKind,
-      mode: UnitMode,
+      unitMode: UnitMode,
       flags: IRCharFlagSet,
       perlNative: Boolean
   ): IRCaseEquivalence =
@@ -1267,35 +1267,36 @@ private[build] object IRCharResolver:
     if !flags.ignoreCase then Identity
     else
       kind match
-        case IRCaseEquivalenceKind.JavaScript => Keyed(CaseMapping.ecmaScriptCanonicalize(mode), mode)
+        case IRCaseEquivalenceKind.JavaScript => Keyed(CaseMapping.ecmaScriptCanonicalize(unitMode), unitMode)
         case IRCaseEquivalenceKind.Java       => if flags.unicodeCase then JavaUnicode else JavaASCII
-        case IRCaseEquivalenceKind.DotNet     => Keyed(dotNetKey, mode)
-        case IRCaseEquivalenceKind.Python if asciiOnly || mode == UnitMode.Byte      => Keyed(asciiFold, mode)
-        case IRCaseEquivalenceKind.Python                                            => Keyed(pythonKey, mode)
-        case IRCaseEquivalenceKind.PythonRegex if asciiOnly || mode == UnitMode.Byte => Keyed(asciiFold, mode)
-        case IRCaseEquivalenceKind.PythonRegex                                       => PythonRegex(mode)
-        case IRCaseEquivalenceKind.Ruby if mode == UnitMode.Byte                     => Keyed(asciiFold, mode)
-        case IRCaseEquivalenceKind.Ruby | IRCaseEquivalenceKind.ICU          => Keyed(CaseMapping.SimpleFold, mode)
-        case IRCaseEquivalenceKind.BoostRegex                                => Keyed(boostRegexFolding(mode), mode)
-        case IRCaseEquivalenceKind.Perl if flags.charset == IRCharset.Locale => PerlLocale(mode)
-        case IRCaseEquivalenceKind.Perl if perlNative                        => PerlNative(mode)
-        case IRCaseEquivalenceKind.Perl if flags.caselessRestrict => PCRERestrict(CaseMapping.SimpleFold, mode)
-        case IRCaseEquivalenceKind.Perl                           => Keyed(CaseMapping.SimpleFold, mode)
+        case IRCaseEquivalenceKind.DotNet     => Keyed(dotNetKey, unitMode)
+        case IRCaseEquivalenceKind.Python if asciiOnly || unitMode == UnitMode.Byte      => Keyed(asciiFold, unitMode)
+        case IRCaseEquivalenceKind.Python                                                => Keyed(pythonKey, unitMode)
+        case IRCaseEquivalenceKind.PythonRegex if asciiOnly || unitMode == UnitMode.Byte => Keyed(asciiFold, unitMode)
+        case IRCaseEquivalenceKind.PythonRegex                                           => PythonRegex(unitMode)
+        case IRCaseEquivalenceKind.Ruby if unitMode == UnitMode.Byte                     => Keyed(asciiFold, unitMode)
+        case IRCaseEquivalenceKind.Ruby | IRCaseEquivalenceKind.ICU => Keyed(CaseMapping.SimpleFold, unitMode)
+        case IRCaseEquivalenceKind.BoostRegex                       => Keyed(boostRegexFolding(unitMode), unitMode)
+        case IRCaseEquivalenceKind.Perl if flags.charset == IRCharset.Locale => PerlLocale(unitMode)
+        case IRCaseEquivalenceKind.Perl if perlNative                        => PerlNative(unitMode)
+        case IRCaseEquivalenceKind.Perl if flags.caselessRestrict => PCRERestrict(CaseMapping.SimpleFold, unitMode)
+        case IRCaseEquivalenceKind.Perl                           => Keyed(CaseMapping.SimpleFold, unitMode)
         // PCRE folds non-ASCII characters only in UTF or UCP mode; PHP's `u` sets both.
-        case IRCaseEquivalenceKind.PCRE if mode == UnitMode.Byte && !flags.unicodeClass => Keyed(asciiFold, mode)
-        case IRCaseEquivalenceKind.PCRE                                                 =>
+        case IRCaseEquivalenceKind.PCRE if unitMode == UnitMode.Byte && !flags.unicodeClass =>
+          Keyed(asciiFold, unitMode)
+        case IRCaseEquivalenceKind.PCRE =>
           val mapping = if flags.turkishCasing then CaseMapping.SimpleFoldTurkic else CaseMapping.SimpleFold
-          if flags.caselessRestrict then PCRERestrict(mapping, mode) else Keyed(mapping, mode)
+          if flags.caselessRestrict then PCRERestrict(mapping, unitMode) else Keyed(mapping, unitMode)
 
   /** Determines how a back-reference with the flags compares the capture with the input under the folding. */
   def determineBackReferenceFolding(
       kind: IRMultiCharFoldingKind,
-      mode: UnitMode,
+      unitMode: UnitMode,
       flags: IRCharFlagSet
   ): IRBackReferenceFolding =
     import IRBackReferenceFolding.*
     val foldsDottedCapitalI = kind.foldsDottedCapitalI
-    if !flags.ignoreCase || !flags.fullCaseFolding || !kind.foldsIn(mode) then Simple
+    if !flags.ignoreCase || !flags.fullCaseFolding || !kind.foldsIn(unitMode) then Simple
     else if !kind.isRestrictedByCharset then Full(0, foldsDottedCapitalI)
     else
       flags.charset match

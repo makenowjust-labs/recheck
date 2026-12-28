@@ -9,7 +9,7 @@ import scala.collection.mutable
   * an automaton can use the atoms as its characters.
   */
 final class Alphabet private (
-    val mode: UnitMode,
+    val unitMode: UnitMode,
     private val segmentStarts: Array[Int],
     private val segmentAtoms: Array[Int],
     val atoms: IndexedSeq[CharSet]
@@ -22,7 +22,7 @@ final class Alphabet private (
     * It throws `IllegalArgumentException` for a code value outside the mode.
     */
   def atomOf(value: UChar): Int =
-    require(mode.contains(value), f"Invalid unit in $mode mode: $value%X")
+    require(unitMode.contains(value), f"Invalid unit in $unitMode mode: $value%X")
     segmentAtoms(CharSet.countLessOrEqual(segmentStarts, value) - 1)
 
   /** Returns the indices of the atoms intersecting the set.
@@ -33,20 +33,20 @@ final class Alphabet private (
     * It throws `IllegalArgumentException` for a set having a code value outside the mode.
     */
   def atomsOf(set: CharSet): BitSet =
-    require(set.isEmpty || mode.contains(set.last), f"Invalid unit in $mode mode: ${set.last}%X")
+    require(set.isEmpty || unitMode.contains(set.last), f"Invalid unit in $unitMode mode: ${set.last}%X")
     require(
-      mode != UnitMode.ScalarValue || !set.intersectsRange(0xd800, 0xdfff),
-      s"Invalid unit in $mode mode: a surrogate"
+      unitMode != UnitMode.ScalarValue || !set.intersectsRange(0xd800, 0xdfff),
+      s"Invalid unit in $unitMode mode: a surrogate"
     )
     val builder = BitSet.newBuilder
-    set.foreachIntervalWithin(0, mode.limit): (start, end) =>
+    set.foreachIntervalWithin(0, unitMode.limit): (start, end) =>
       var i = CharSet.countLessOrEqual(segmentStarts, start) - 1
       while i < segmentStarts.length && segmentStarts(i) < end do
         builder.addOne(segmentAtoms(i))
         i += 1
     builder.result()
 
-  override def toString: String = atoms.mkString(s"Alphabet($mode, ", ", ", ")")
+  override def toString: String = atoms.mkString(s"Alphabet($unitMode, ", ", ", ")")
 
 object Alphabet:
 
@@ -54,9 +54,9 @@ object Alphabet:
     *
     * The sets are restricted to the mode, and the atoms are ordered by their smallest code values.
     */
-  def refine(mode: UnitMode, sets: Iterable[CharSet]): Alphabet =
+  def refine(unitMode: UnitMode, sets: Iterable[CharSet]): Alphabet =
     // Refining by the universe separates the surrogates in `ScalarValue`, which are in no atom.
-    val restricted = mode.universe +: sets.iterator.map(_.restrict(mode)).filter(_.nonEmpty).toVector
+    val restricted = unitMode.universe +: sets.iterator.map(_.restrict(unitMode)).filter(_.nonEmpty).toVector
 
     val points = mutable.ArrayBuilder.make[Int]
     for set <- restricted do points.addAll(set.boundaries)
@@ -101,10 +101,10 @@ object Alphabet:
       builders.size - 1
 
     for i <- 0 until n do
-      if mode.contains(sortedPoints(i)) then
+      if unitMode.contains(sortedPoints(i)) then
         val atom = renumber.getOrElseUpdate(segmentAtoms(i), newBuilder())
         segmentAtoms(i) = atom
         builders(atom).addRange(sortedPoints(i), sortedPoints(i + 1))
       else segmentAtoms(i) = -1
 
-    new Alphabet(mode, segmentStarts, segmentAtoms, builders.iterator.map(_.result()).toIndexedSeq)
+    new Alphabet(unitMode, segmentStarts, segmentAtoms, builders.iterator.map(_.result()).toIndexedSeq)

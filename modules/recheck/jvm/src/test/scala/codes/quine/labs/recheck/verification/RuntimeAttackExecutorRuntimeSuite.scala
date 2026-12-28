@@ -46,7 +46,7 @@ class RuntimeAttackExecutorRuntimeSuite extends munit.FunSuite with RuntimeHelpe
       source,
       flags,
       dialect,
-      ir.mode,
+      ir.unitMode,
       usage,
       attack,
       runtimeAttackCommand = command.map(dialect.name -> _).toMap,

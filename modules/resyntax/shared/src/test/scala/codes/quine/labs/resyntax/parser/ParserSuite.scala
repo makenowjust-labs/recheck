@@ -271,9 +271,9 @@ class ParserSuite extends munit.FunSuite with ParserHelper:
       ("(*UTF)a", "", PCRE(), UnitMode.ScalarValue, Text),
       ("(*NOTEMPTY)(*UTF8)a|b", "", PCRE(), UnitMode.ScalarValue, Text)
     )
-    for (source, flags, dialect, mode, encoding) <- cases do
+    for (source, flags, dialect, unitMode, encoding) <- cases do
       val result = parse(source, flags, dialect)
-      assertEquals((result.mode, result.sourceEncoding), (mode, encoding), (source, flags, dialect))
+      assertEquals((result.unitMode, result.sourceEncoding), (unitMode, encoding), (source, flags, dialect))
 
   test("Parser.parse: a high surrogate without a low surrogate after it is a code point by itself"):
     assertEquals(parse("\uD800a", "u", JavaScript()).root.green, Sequence(Literal(0xd800), Literal('a')))

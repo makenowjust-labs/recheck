@@ -45,28 +45,28 @@ object BackReferenceExpansion:
     * (not the full case folding). Where whether an iteration is empty depends on the groups in it (python-regex and
     * Ruby), which the states do not tell, no repetition that may match the empty string holds the groups.
     */
-  def groups(pattern: IRPattern, /* Parameters: */ maxBackReferenceStrings: Int): Option[Set[Int]] =
-    val refs = pattern.node.collect { case IRNodeData.BackReference(indices, eq, folding) => (indices, eq, folding) }
+  def groups(ir: IRPattern, /* Parameters: */ maxBackReferenceStrings: Int): Option[Set[Int]] =
+    val refs = ir.node.collect { case IRNodeData.BackReference(indices, eq, folding) => (indices, eq, folding) }
     if refs.isEmpty then return Some(Set.empty)
-    val unsupported = pattern.node.exists:
+    val unsupported = ir.node.exists:
       case _: IRNodeData.LookBehind | _: IRNodeData.NonAtomicLookBehind => true
       case IRNodeData.Conditional(_: IRCondition.LookBehind, _, _)      => true
       case _                                                            => false
-    if unsupported || pattern.captures.keptOnBacktracking || pattern.notEmpty != IRNotEmpty.Never then return None
-    val choosesFirst = pattern.backReference.choice == IRBackReferenceChoice.FirstSet
+    if unsupported || ir.captures.keptOnBacktracking || ir.notEmpty != IRNotEmpty.Never then return None
+    val choosesFirst = ir.backReference.choice == IRBackReferenceChoice.FirstSet
     if refs.exists((indices, _, folding) =>
         folding != IRBackReferenceFolding.Simple || (indices.distinct.size > 1 && !choosesFirst)
       )
     then return None
 
     val groups = refs.flatMap(_._1).toSet
-    val bodies = plainCaptures(pattern.node)
-    if !groups.forall(bodies.contains) || !arePlain(pattern.node, groups) then return None
+    val bodies = plainCaptures(ir.node)
+    if !groups.forall(bodies.contains) || !arePlain(ir.node, groups) then return None
     val dependsOnCaptures =
-      pattern.emptyIteration.countsReferencedCaptures || pattern.emptyIteration.approximatesCaptures
-    if dependsOnCaptures && hasEmptyRepeatedGroup(pattern.node, groups) then return None
+      ir.emptyIteration.countsReferencedCaptures || ir.emptyIteration.approximatesCaptures
+    if dependsOnCaptures && hasEmptyRepeatedGroup(ir.node, groups) then return None
     val sizes = for g <- groups.toSeq yield
-      val eq = equivalenceOf(pattern, g)
+      val eq = equivalenceOf(ir, g)
       bodies(g)
         .map(sizeOf(_, eq, maxBackReferenceStrings))
         .foldLeft(Option(1.0)): (acc, size) =>
@@ -83,15 +83,15 @@ object BackReferenceExpansion:
     * tested group is approximate out of repetitions (Python), a repetition holds every group that has a conditional on
     * itself.
     */
-  def testedGroups(pattern: IRPattern): Option[Set[Int]] =
-    val groups = tests(pattern.node).toSet
+  def testedGroups(ir: IRPattern): Option[Set[Int]] =
+    val groups = tests(ir.node).toSet
     if groups.isEmpty then return Some(groups)
-    val lookBehinds = pattern.node.collect:
+    val lookBehinds = ir.node.collect:
       case IRNodeData.LookBehind(_, n, _)                                => n
       case IRNodeData.NonAtomicLookBehind(n, _)                          => n
       case IRNodeData.Conditional(IRCondition.LookBehind(_, n, _), _, _) => n
     def hasForwardTest: Boolean =
-      val capturesAndTests = pattern.node.collect:
+      val capturesAndTests = ir.node.collect:
         case IRNodeData.Capture(i, _, _)                                 => Left(i)
         case IRNodeData.Conditional(IRCondition.Captured(indices), _, _) => Right(indices)
       val following = mutable.Set.empty[Int]
@@ -102,20 +102,20 @@ object BackReferenceExpansion:
         case Right(indices) => indices.exists(following.contains)
 
     def hasUnrepeatedOpenTest: Boolean =
-      val repeated = pattern.node.collect { case IRNodeData.Repeat(n, _) => openTests(n) }.flatten.toSet
-      !openTests(pattern.node).subsetOf(repeated)
+      val repeated = ir.node.collect { case IRNodeData.Repeat(n, _) => openTests(n) }.flatten.toSet
+      !openTests(ir.node).subsetOf(repeated)
 
-    val unsupported = pattern.captures.keptOnBacktracking || lookBehinds.exists(tests(_).nonEmpty) ||
-      (pattern.captures.approximatesUnclosedTest && (openTests(pattern.node).nonEmpty || hasForwardTest)) ||
-      (pattern.captures.approximatesUnrepeatedOpenTest && hasUnrepeatedOpenTest) ||
-      (pattern.emptyIteration.approximatesCaptures && hasEmptyRepeatedGroup(pattern.node, groups))
-    Option.when(!unsupported && arePlain(pattern.node, groups))(groups)
+    val unsupported = ir.captures.keptOnBacktracking || lookBehinds.exists(tests(_).nonEmpty) ||
+      (ir.captures.approximatesUnclosedTest && (openTests(ir.node).nonEmpty || hasForwardTest)) ||
+      (ir.captures.approximatesUnrepeatedOpenTest && hasUnrepeatedOpenTest) ||
+      (ir.emptyIteration.approximatesCaptures && hasEmptyRepeatedGroup(ir.node, groups))
+    Option.when(!unsupported && arePlain(ir.node, groups))(groups)
 
   /** Returns the groups that expire where they open, if they end before there: the ones having a conditional on
     * themselves, which only sees it (Python).
     */
-  def expiringGroups(pattern: IRPattern): Set[Int] =
-    if pattern.captures.open == IROpenCapture.PreviousNotBefore then openTests(pattern.node) else Set.empty
+  def expiringGroups(ir: IRPattern): Set[Int] =
+    if ir.captures.open == IROpenCapture.PreviousNotBefore then openTests(ir.node) else Set.empty
 
   /** The groups that the conditionals in the node test. */
   private def tests(node: IRNode): Seq[Int] =
@@ -152,8 +152,8 @@ object BackReferenceExpansion:
     loop(node).groupMap(_._1)(_._2)
 
   /** The case equivalence of the back-references to the group, where the identity is the finest. */
-  private def equivalenceOf(pattern: IRPattern, group: Int): IRCaseEquivalence =
-    val eqs = pattern.node.collect { case IRNodeData.BackReference(indices, eq, _) if indices.contains(group) => eq }
+  private def equivalenceOf(ir: IRPattern, group: Int): IRCaseEquivalence =
+    val eqs = ir.node.collect { case IRNodeData.BackReference(indices, eq, _) if indices.contains(group) => eq }
     if eqs.contains(IRCaseEquivalence.Identity) then IRCaseEquivalence.Identity else eqs.head
 
   /** The number of the characters of the set up to the case equivalence, or more than `max`. */
@@ -185,11 +185,11 @@ object BackReferenceExpansion:
   /** The sets that refine the alphabet so that each character of the groups is an atom, and so is the rest of its case
     * equivalents.
     */
-  def refinements(pattern: IRPattern, groups: Set[Int]): Seq[CharSet] =
-    val bodies = plainCaptures(pattern.node)
+  def refinements(ir: IRPattern, groups: Set[Int]): Seq[CharSet] =
+    val bodies = plainCaptures(ir.node)
     val sets = for
       g <- groups.toSeq
-      eq = equivalenceOf(pattern, g)
+      eq = equivalenceOf(ir, g)
       body <- bodies(g)
       set <- body.collect:
         case IRNodeData.Chars(set)   => set

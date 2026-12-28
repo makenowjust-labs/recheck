@@ -35,11 +35,11 @@ class AlphabetSuite extends munit.FunSuite with CharSetHelper:
 
   test("Alphabet.refine: atoms partition the mode"):
     val sets = Seq(set((10, 20)), set((15, 30)), set((0, 5), (25, 300)), set((0x100, 0x20000)))
-    for mode <- UnitMode.values do
-      val a = Alphabet.refine(mode, sets)
-      assertEquals(CharSet.union(a.atoms), mode.universe)
+    for unitMode <- UnitMode.values do
+      val a = Alphabet.refine(unitMode, sets)
+      assertEquals(CharSet.union(a.atoms), unitMode.universe)
       for i <- a.atoms.indices; j <- a.atoms.indices if i < j do assert(a.atoms(i).intersect(a.atoms(j)).isEmpty)
-      for s <- sets.map(_.restrict(mode)) do assertEquals(CharSet.union(a.atomsOf(s).iterator.map(a.atoms)), s)
+      for s <- sets.map(_.restrict(unitMode)) do assertEquals(CharSet.union(a.atomsOf(s).iterator.map(a.atoms)), s)
       for (atom, i) <- a.atoms.zipWithIndex; c <- Seq(atom.head, atom.last) do assertEquals(a.atomOf(c), i)
       for atom <- a.atoms; s <- sets do assert(atom.subsetOf(s) || atom.intersect(s).isEmpty)
 

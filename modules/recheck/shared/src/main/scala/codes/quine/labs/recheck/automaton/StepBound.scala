@@ -18,7 +18,7 @@ object StepBound:
     * `maxGeneStringSize` if they grow with the input.
     */
   def reaches(
-      pattern: IRPattern,
+      ir: IRPattern,
       // Parameters:
       attackLimit: Int,
       exponentialAttackLimit: Int,
@@ -27,12 +27,12 @@ object StepBound:
       maxRepeatCount: Int
   )(using ctx: Context): Boolean = ctx.interrupt:
     val limit = attackLimit.min(exponentialAttackLimit)
-    val tail = pattern.dropUniversalTail
+    val tail = ir.dropUniversalTail
     // The automaton has the search for the start, and the matching from the last one reads as many characters too.
     val length = if tail.isStepBounded then tail.width else (tail.width * 2).max(maxGeneStringSize)
 
-    def countReaches(pattern: IRPattern): Boolean =
-      count(pattern, limit, length, maxNFASize = maxNFASize).forall(_ >= limit)
+    def countReaches(ir: IRPattern): Boolean =
+      count(ir, limit, length, maxNFASize = maxNFASize).forall(_ >= limit)
 
     // The automaton of the approximated pattern is smaller, but its steps may grow more than linearly.
     val approximated = tail.approximateRepeats(maxRepeatCount)
@@ -42,24 +42,24 @@ object StepBound:
   /** Returns an upper bound of the steps of the pattern on an input of any length, which is infinite if they may grow
     * with the input.
     */
-  def maxStepsOf(pattern: IRPattern): Double =
-    if pattern.isStepBounded then pattern.stepCount else Double.PositiveInfinity
+  def maxStepsOf(ir: IRPattern): Double =
+    if ir.isStepBounded then ir.stepCount else Double.PositiveInfinity
 
   /** Estimates whether the steps of the pattern may reach the limit from all of its paths, including the ones that no
     * input has together, where the steps grow linearly beyond the counts of its repetitions.
     */
-  def mayReach(pattern: IRPattern, limit: Int, /* Parameters: */ maxGeneStringSize: Int): Boolean =
-    if pattern.isStepBounded then maxStepsOf(pattern) >= limit
+  def mayReach(ir: IRPattern, limit: Int, /* Parameters: */ maxGeneStringSize: Int): Boolean =
+    if ir.isStepBounded then maxStepsOf(ir) >= limit
     else
       // The step count has the matching from each of the `width + 1` starts already.
-      val starts = if pattern.startsAfterInputBegin then pattern.width + 1 else 1
-      pattern.stepCount * (maxGeneStringSize / starts).max(1) >= limit
+      val starts = if ir.startsAfterInputBegin then ir.width + 1 else 1
+      ir.stepCount * (maxGeneStringSize / starts).max(1) >= limit
 
   /** Counts an upper bound of the steps on an input of the length by its paths on the simplified automaton (see
     * [[EpsNFABuilder.buildSimplified]]) up to the limit, or returns `None` if it cannot tell them.
     */
   private[automaton] def count(
-      pattern: IRPattern,
+      ir: IRPattern,
       limit: Int,
       length: Double,
       // Parameters:
@@ -67,7 +67,7 @@ object StepBound:
   )(using ctx: Context): Option[Double] = ctx.interrupt:
     val steps =
       try
-        val simplified = EpsNFABuilder.buildSimplified(pattern, false, maxNFASize)
+        val simplified = EpsNFABuilder.buildSimplified(ir, false, maxNFASize)
         // A look-behind reads at the end of the input too, unlike the others.
         val positions = if simplified.orderedNFA.lookBehind.isDefined then length + 1 else length
         Option.when(simplified.isUpperBound)(new StepBound(simplified, limit, maxNFASize).count(positions))

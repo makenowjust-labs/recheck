@@ -28,7 +28,7 @@ class EpsNFABuilderSuite extends munit.FunSuite:
       isSimplified: Boolean = false,
       lookBehindsAsLookAheads: Boolean = false
   ): EpsNFA[Int] =
-    val ir = ReDoS.parse(source, flags, dialect).pattern
+    val ir = ReDoS.parse(source, flags, dialect).ir
     val nfa =
       if isSimplified then EpsNFABuilder.buildSimplified(ir, lookBehindsAsLookAheads, Int.MaxValue).epsNFA
       else
@@ -53,8 +53,8 @@ class EpsNFABuilderSuite extends munit.FunSuite:
   val word: CharSet =
     CharSet.union(Seq(CharSet.range('0', '9'), CharSet.range('A', 'Z'), CharSet.single('_'), CharSet.range('a', 'z')))
 
-  def buildAlphabet(mode: UnitMode, sets: Seq[CharSet] = Seq.empty, word: Option[CharSet] = None): PatternAlphabet =
-    PatternAlphabet.build(mode, sets, None, word, false, Seq.empty, Seq.empty, Seq.empty)
+  def buildAlphabet(unitMode: UnitMode, sets: Seq[CharSet] = Seq.empty, word: Option[CharSet] = None): PatternAlphabet =
+    PatternAlphabet.build(unitMode, sets, None, word, false, Seq.empty, Seq.empty, Seq.empty)
 
   /** Returns an ε-NFA of `^x$`, where `x` consumes the set. */
   def single(alphabet: PatternAlphabet, set: CharSet): EpsNFA[Int] =
@@ -254,7 +254,7 @@ class EpsNFABuilderSuite extends munit.FunSuite:
 
   test("EpsNFABuilder: marks"):
     def countMarks(source: String, marks: Set[Int], dialect: Dialect = Dialect.JavaScript()): Map[CaptureMark, Int] =
-      val ir = ReDoS.parse(source, "", dialect).pattern
+      val ir = ReDoS.parse(source, "", dialect).ir
       val nfa = new EpsNFABuilder(ir, PatternAlphabet.of(ir), false, false, marks, false, false, Int.MaxValue).build()
       nfa.tau.values.toSeq.collect { case MarkCapture(mark, _) => mark }.groupMapReduce(identity)(_ => 1)(_ + _)
 
@@ -441,12 +441,12 @@ class EpsNFABuilderSuite extends munit.FunSuite:
     )
     // The copies of the referred groups make the ε-NFA large.
     interceptMessage[UnsupportedException]("EpsNFA size is too large")(
-      EpsNFABuilder.buildSimplified(ReDoS.parse("(a{10})\\1\\1", "", Dialect.JavaScript()).pattern, false, 30)
+      EpsNFABuilder.buildSimplified(ReDoS.parse("(a{10})\\1\\1", "", Dialect.JavaScript()).ir, false, 30)
     )
 
   test("EpsNFABuilder.buildSimplified: upper bound"):
     def isUpperBound(source: String, flags: String = "", dialect: Dialect = Dialect.JavaScript()): Boolean =
-      EpsNFABuilder.buildSimplified(ReDoS.parse(source, flags, dialect).pattern, false, Int.MaxValue).isUpperBound
+      EpsNFABuilder.buildSimplified(ReDoS.parse(source, flags, dialect).ir, false, Int.MaxValue).isUpperBound
     assert(isUpperBound("^(a)\\1$"))
     assert(isUpperBound("(a)?(?(1)b|c)", "", Dialect.PCRE()))
     assert(isUpperBound("a(*PRUNE)b", "", Dialect.PCRE()))
@@ -461,7 +461,7 @@ class EpsNFABuilderSuite extends munit.FunSuite:
     assert(isUpperBound("(?<=a)b"))
     assert(
       !EpsNFABuilder
-        .buildSimplified(ReDoS.parse("(?<=a)b", "", Dialect.JavaScript()).pattern, true, Int.MaxValue)
+        .buildSimplified(ReDoS.parse("(?<=a)b", "", Dialect.JavaScript()).ir, true, Int.MaxValue)
         .isUpperBound
     )
 
@@ -534,7 +534,7 @@ class EpsNFABuilderSuite extends munit.FunSuite:
   def searches(source: String, flags: String, dialect: Dialect, input: String | UString): Boolean =
     val nfa = build(source, flags, dialect).toOrderedNFA(false, Int.MaxValue, Int.MaxValue)
     val units = input match
-      case s: String  => ReDoS.parse(source, flags, dialect).pattern.mode.decode(s).iterator.toSeq
+      case s: String  => ReDoS.parse(source, flags, dialect).ir.unitMode.decode(s).iterator.toSeq
       case u: UString => u.iterator.toSeq
     var succeeded = false
     val last = units.foldLeft(nfa.inits.toSet): (qs, c) =>
@@ -549,7 +549,7 @@ class EpsNFABuilderSuite extends munit.FunSuite:
   def matches(source: String, flags: String, dialect: Dialect, input: String): Boolean =
     val nfa = build(source, flags, dialect).toOrderedNFA(false, Int.MaxValue, Int.MaxValue)
     val dfa = nfa.toLookAheadDFA(Int.MaxValue, Int.MaxValue)
-    val units = ReDoS.parse(source, flags, dialect).pattern.mode.decode(input).iterator.toSeq
+    val units = ReDoS.parse(source, flags, dialect).ir.unitMode.decode(input).iterator.toSeq
     val p = units.reverse.foldLeft(dfa.init)((p, c) => dfa.delta((p, nfa.alphabet.find(_.contains(c)).get)))
     nfa.inits.exists(p.contains)
 
@@ -673,7 +673,7 @@ class EpsNFABuilderSuite extends munit.FunSuite:
     // The pattern is not built twice.
     assertEquals(build("(?:ab|c)*d", "p", pr).stateSet.size, build("(?:ab|c)*d", "", pr).stateSet.size)
     // The copy rejecting an empty match keeps the choice, though no dialect has both.
-    val notEmpty = ReDoS.parse("(*NOTEMPTY)a|", "", Dialect.PCRE()).pattern.copy(longestMatch = true)
+    val notEmpty = ReDoS.parse("(*NOTEMPTY)a|", "", Dialect.PCRE()).ir.copy(longestMatch = true)
     val notEmptyNFA = EpsNFABuilder.build(
       notEmpty,
       maxBackReferenceStrings = Parameters.DefaultMaxBackReferenceStrings,
@@ -728,5 +728,5 @@ class EpsNFABuilderSuite extends munit.FunSuite:
   test("EpsNFABuilder.build: classes folded to several characters"):
     for c <- CaseFoldingCases.cases; dialect <- c.dialects do
       val message = s"/${c.source}/i in $dialect on ${c.input}"
-      val input = c.inputOf(ReDoS.parse(c.source, "i", dialect).pattern.mode)
+      val input = c.inputOf(ReDoS.parse(c.source, "i", dialect).ir.unitMode)
       assertEquals(searches(c.source, "i", dialect, input), c.matches.contains(dialect), message)

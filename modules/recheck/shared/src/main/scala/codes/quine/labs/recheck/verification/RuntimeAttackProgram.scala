@@ -53,32 +53,32 @@ object RuntimeAttackProgram:
       source: String,
       flags: String,
       dialect: Dialect,
-      mode: UnitMode,
+      unitMode: UnitMode,
       usage: UsageKind,
       attack: AttackPattern
   ): Either[String, RuntimeAttackProgram] =
-    val pattern = encodeSource(source, dialect, mode)
+    val pattern = encodeSource(source, dialect, unitMode)
     dialect match
-      case _: Dialect.JavaScript     => Right(javascript(Executor.javascript, pattern, flags, mode, usage, attack))
-      case _: Dialect.Python         => Right(python(pattern, flags, mode, usage, attack))
-      case _: Dialect.PythonRegex    => Right(pythonRegex(pattern, flags, mode, usage, attack))
-      case _: Dialect.Ruby           => Right(ruby(pattern, flags, mode, usage, attack))
-      case _: Dialect.Java           => Right(java(pattern, flags, mode, usage, attack))
-      case _: Dialect.DotNet         => Right(dotnet(pattern, flags, mode, usage, attack))
-      case perlDialect: Dialect.Perl => perl(source, pattern, flags, perlDialect, mode, usage, attack)
-      case _: Dialect.PCRE           => php(source, pattern, flags, mode, usage, attack)
-      case _: Dialect.ICU            => Right(icu(pattern, flags, mode, usage, attack))
+      case _: Dialect.JavaScript     => Right(javascript(Executor.javascript, pattern, flags, unitMode, usage, attack))
+      case _: Dialect.Python         => Right(python(pattern, flags, unitMode, usage, attack))
+      case _: Dialect.PythonRegex    => Right(pythonRegex(pattern, flags, unitMode, usage, attack))
+      case _: Dialect.Ruby           => Right(ruby(pattern, flags, unitMode, usage, attack))
+      case _: Dialect.Java           => Right(java(pattern, flags, unitMode, usage, attack))
+      case _: Dialect.DotNet         => Right(dotnet(pattern, flags, unitMode, usage, attack))
+      case perlDialect: Dialect.Perl => perl(source, pattern, flags, perlDialect, unitMode, usage, attack)
+      case _: Dialect.PCRE           => php(source, pattern, flags, unitMode, usage, attack)
+      case _: Dialect.ICU            => Right(icu(pattern, flags, unitMode, usage, attack))
       case boost: Dialect.BoostRegex => Right(boostRegex(pattern, flags, boost, usage, attack))
 
   /** Returns the units of the mode that the engine of the dialect reads from the source.
     *
     * A Python bytes pattern takes each character as a byte, and another pattern matching bytes takes the UTF-8 bytes.
     */
-  private def encodeSource(source: String, dialect: Dialect, mode: UnitMode): UString = dialect match
-    case _: Dialect.Python | _: Dialect.PythonRegex if mode == UnitMode.Byte => UnitMode.Byte.decode(source)
+  private def encodeSource(source: String, dialect: Dialect, unitMode: UnitMode): UString = dialect match
+    case _: Dialect.Python | _: Dialect.PythonRegex if unitMode == UnitMode.Byte => UnitMode.Byte.decode(source)
     // A source may have a lone surrogate even in `ScalarValue` mode, so the code points stay as they are.
-    case _ if mode.isCodePoint => UnitMode.UTF16CodePoint.decode(source)
-    case _                     => mode.fromCodePoints(IArray.from(UnitMode.UTF16CodePoint.decode(source).iterator))
+    case _ if unitMode.isCodePoint => UnitMode.UTF16CodePoint.decode(source)
+    case _ => unitMode.fromCodePoints(IArray.from(UnitMode.UTF16CodePoint.decode(source).iterator))
 
   /** Returns the JavaScript program for the executor, which is `node` or [[BrowserExecutor]], using `RegExp#exec` for
     * `Match` and `String#matchAll` for `MatchLoop`.
@@ -87,14 +87,14 @@ object RuntimeAttackProgram:
       executor: Executor,
       pattern: UString,
       flags: String,
-      mode: UnitMode,
+      unitMode: UnitMode,
       usage: UsageKind,
       attack: AttackPattern
   ): RuntimeAttackProgram =
-    val style = AttackPatternStyle.JavaScript(unicode = mode == UnitMode.UTF16CodePoint)
+    val style = AttackPatternStyle.JavaScript(unicode = unitMode == UnitMode.UTF16CodePoint)
     val sourceString = style.literal(pattern)
     val (call, allFlags) = javascriptCall(flags, usage)
-    val flagsString = style.literal(mode.decode(allFlags))
+    val flagsString = style.literal(unitMode.decode(allFlags))
     val script =
       if executor == BrowserExecutor then
         // Firefox throws `InternalError` on too much recursion.
@@ -148,11 +148,11 @@ object RuntimeAttackProgram:
   private def python(
       pattern: UString,
       flags: String,
-      mode: UnitMode,
+      unitMode: UnitMode,
       usage: UsageKind,
       attack: AttackPattern
   ): RuntimeAttackProgram =
-    val style = AttackPatternStyle.Python(bytes = mode == UnitMode.Byte)
+    val style = AttackPatternStyle.Python(bytes = unitMode == UnitMode.Byte)
     val options = flags.distinct.collect:
       case c @ ('i' | 'm' | 's' | 'x' | 'a' | 'u' | 'L') => s"re.${c.toUpper}"
     val input = attack.toString(style)
@@ -182,11 +182,11 @@ object RuntimeAttackProgram:
   private def pythonRegex(
       pattern: UString,
       flags: String,
-      mode: UnitMode,
+      unitMode: UnitMode,
       usage: UsageKind,
       attack: AttackPattern
   ): RuntimeAttackProgram =
-    val style = AttackPatternStyle.Python(bytes = mode == UnitMode.Byte)
+    val style = AttackPatternStyle.Python(bytes = unitMode == UnitMode.Byte)
     // The version flags `V0` and `V1` are the letter `V` and a digit.
     val options = flags
       .replace("V0", "0")
@@ -246,11 +246,11 @@ object RuntimeAttackProgram:
   private def ruby(
       pattern: UString,
       flags: String,
-      mode: UnitMode,
+      unitMode: UnitMode,
       usage: UsageKind,
       attack: AttackPattern
   ): RuntimeAttackProgram =
-    val style = AttackPatternStyle.Ruby(bytes = mode == UnitMode.Byte)
+    val style = AttackPatternStyle.Ruby(bytes = unitMode == UnitMode.Byte)
     // The character set options `a`, `d` and `u` have no `Regexp` option, but have the inline options, the last of
     // which wins.
     val prefix = flags.findLast(c => "adu".contains(c)).fold("")(c => s"(?$c)")
@@ -261,7 +261,7 @@ object RuntimeAttackProgram:
       case 'n' => "Regexp::NOENCODING"
     val regex =
       if prefix.isEmpty then style.literal(pattern)
-      else s"${style.literal(mode.decode(prefix))} + ${style.literal(pattern)}"
+      else s"${style.literal(unitMode.decode(prefix))} + ${style.literal(pattern)}"
     val input = attack.toString(style)
     val (library, call) = usage match
       case UsageKind.Match               => ("", "regex.match?(string)")
@@ -300,12 +300,12 @@ object RuntimeAttackProgram:
   private def java(
       pattern: UString,
       flags: String,
-      mode: UnitMode,
+      unitMode: UnitMode,
       usage: UsageKind,
       attack: AttackPattern
   ): RuntimeAttackProgram =
     val options = flags.distinct.filter(c => "cdimsuxU".contains(c))
-    val data = encodeData(usage.name, options, pattern, attack, utf16Units(mode))
+    val data = encodeData(usage.name, options, pattern, attack, utf16Units(unitMode))
     RuntimeAttackProgram(JavaExecutor(JavaSource), data)
 
   /** The Java program, which reads the data of [[encodeData]] from the standard input. */
@@ -380,12 +380,12 @@ object RuntimeAttackProgram:
   private def dotnet(
       pattern: UString,
       flags: String,
-      mode: UnitMode,
+      unitMode: UnitMode,
       usage: UsageKind,
       attack: AttackPattern
   ): RuntimeAttackProgram =
     val options = flags.distinct.filter(c => "eilmnsx".contains(c))
-    val data = encodeData(usage.name, options, pattern, attack, utf16Units(mode))
+    val data = encodeData(usage.name, options, pattern, attack, utf16Units(unitMode))
     RuntimeAttackProgram(DotNetExecutor(DotNetSource), data)
 
   /** The C# program, which reads the data of [[encodeData]] from the standard input. */
@@ -455,12 +455,12 @@ object RuntimeAttackProgram:
   private def icu(
       pattern: UString,
       flags: String,
-      mode: UnitMode,
+      unitMode: UnitMode,
       usage: UsageKind,
       attack: AttackPattern
   ): RuntimeAttackProgram =
     val options = flags.distinct.filter(c => "dimswx".contains(c))
-    val data = encodeData(usage.name, options, pattern, attack, utf16Units(mode))
+    val data = encodeData(usage.name, options, pattern, attack, utf16Units(unitMode))
     RuntimeAttackProgram(ICUExecutor(ICUSource), data)
 
   /** The C++ program, which reads the data of [[encodeData]] from the standard input.
@@ -761,7 +761,7 @@ object RuntimeAttackProgram:
     lines.result().mkString("", "\n", "\n")
 
   /** Returns the UTF-16 units of the string of the mode in four hexadecimal digits each (e.g. `0061` of `a`). */
-  private def utf16Units(mode: UnitMode)(s: UString): String = mode.encode(s).map(c => hex(c, 4)).mkString
+  private def utf16Units(unitMode: UnitMode)(s: UString): String = unitMode.encode(s).map(c => hex(c, 4)).mkString
 
   /** Returns the units of the string in eight hexadecimal digits each (e.g. `00000061` of `a`), which are the bytes or
     * the code points of the string.
@@ -779,13 +779,13 @@ object RuntimeAttackProgram:
       pattern: UString,
       flags: String,
       dialect: Dialect.Perl,
-      mode: UnitMode,
+      unitMode: UnitMode,
       usage: UsageKind,
       attack: AttackPattern
   ): Either[String, RuntimeAttackProgram] =
     // `qr` takes only these modifiers, and the others do not change a match.
     val modifiers = flags.filter(c => "msixpodualn".contains(c))
-    val bytes = mode == UnitMode.Byte
+    val bytes = unitMode == UnitMode.Byte
     // Character strings are UTF-8 and byte strings are not, which decides Perl's `/d` rules.
     def flag(name: String): String = if bytes then s"utf8::downgrade($$$name, 1)" else s"utf8::upgrade($$$name)"
 
@@ -860,7 +860,7 @@ object RuntimeAttackProgram:
       source: String,
       pattern: UString,
       flags: String,
-      mode: UnitMode,
+      unitMode: UnitMode,
       usage: UsageKind,
       attack: AttackPattern
   ): Either[String, RuntimeAttackProgram] =
@@ -875,8 +875,8 @@ object RuntimeAttackProgram:
       .find(c => !source.contains(c))
       .toRight("The pattern cannot be a PHP regex, since it contains every delimiter")
       .map: delimiter =>
-        val style = AttackPatternStyle.PHP(bytes = mode == UnitMode.Byte)
-        val regex = style.literal(mode.decode(s"$delimiter") ++ pattern ++ mode.decode(s"$delimiter$flags"))
+        val style = AttackPatternStyle.PHP(bytes = unitMode == UnitMode.Byte)
+        val regex = style.literal(unitMode.decode(s"$delimiter") ++ pattern ++ unitMode.decode(s"$delimiter$flags"))
         val input = attack.toString(style)
         val script =
           s"""|<?php

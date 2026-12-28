@@ -20,7 +20,7 @@ class IRPatternSuite extends munit.FunSuite:
 
   def parse(source: String, flags: String = "", dialect: Dialect = Dialect.JavaScript()): IRPattern =
     val flagSet = FlagSet.parse(flags, dialect)
-    IRBuilder.build(Parser.parse(source, flagSet, dialect), flagSet, dialect).pattern
+    IRBuilder.build(Parser.parse(source, flagSet, dialect), flagSet, dialect).ir
 
   /** Checks a property of patterns, given as pairs of a source and the expected value. */
   def check[A](name: String, flags: String = "", dialect: Dialect = Dialect.JavaScript())(f: IRPattern => A)(
@@ -344,9 +344,9 @@ class IRPatternSuite extends munit.FunSuite:
   )
 
   /** Returns the step counts of the look-behinds in the pre-order. */
-  def lookBehindStepCounts(pattern: IRPattern): Seq[Double] =
-    val lookBehinds = pattern.node.collect { case data: IRNodeData.LookBehind => IRNode(data) }
-    lookBehinds.map(pattern.lookBehindStepCount)
+  def lookBehindStepCounts(ir: IRPattern): Seq[Double] =
+    val lookBehinds = ir.node.collect { case data: IRNodeData.LookBehind => IRNode(data) }
+    lookBehinds.map(ir.lookBehindStepCount)
 
   check("IRPattern#lookBehindStepCount")(lookBehindStepCounts)(
     "(?<=a)b(?<!b{3}(?:a|a))" -> Seq(1.0, 8.0),
@@ -358,8 +358,8 @@ class IRPatternSuite extends munit.FunSuite:
   check("IRPattern#lookBehindStepCount", dialect = Dialect.Java())(lookBehindStepCounts)("(?<=a{1,3})b" -> Seq(9.0))
 
   /** Returns the quantifiers in the pre-order after approximating the repetitions to the sum of counts below `5`. */
-  def approximated(pattern: IRPattern): Seq[IRQuantifier] =
-    pattern.approximateRepeats(5).node.collect { case IRNodeData.Repeat(_, q) => q }
+  def approximated(ir: IRPattern): Seq[IRQuantifier] =
+    ir.approximateRepeats(5).node.collect { case IRNodeData.Repeat(_, q) => q }
 
   check("IRPattern#approximateRepeats")(approximated)(
     "a{2}b{2}" -> Seq(Exact(2), Exact(2)),
@@ -384,8 +384,8 @@ class IRPatternSuite extends munit.FunSuite:
   )
 
   /** Returns the quantifiers in the pre-order after flattening the repetitions to the sum of counts below `5`. */
-  def flattened(pattern: IRPattern): Seq[IRQuantifier] =
-    pattern.flattenRepeats(5).node.collect { case IRNodeData.Repeat(_, q) => q }
+  def flattened(ir: IRPattern): Seq[IRQuantifier] =
+    ir.flattenRepeats(5).node.collect { case IRNodeData.Repeat(_, q) => q }
 
   check("IRPattern#flattenRepeats")(flattened)(
     "a{2}b{2}" -> Seq(Exact(2), Exact(2)),
@@ -408,8 +408,8 @@ class IRPatternSuite extends munit.FunSuite:
   )
 
   /** Returns the quantifiers in the pre-order and whether an assertion is left, after dropping the universal tail. */
-  def tailDropped(pattern: IRPattern): (Seq[IRQuantifier], Boolean) =
-    val node = pattern.dropUniversalTail.node
+  def tailDropped(ir: IRPattern): (Seq[IRQuantifier], Boolean) =
+    val node = ir.dropUniversalTail.node
     (node.collect { case IRNodeData.Repeat(_, q) => q }, node.exists(_.isInstanceOf[IRNodeData.Assert]))
 
   check("IRPattern#dropUniversalTail", "s")(tailDropped)(

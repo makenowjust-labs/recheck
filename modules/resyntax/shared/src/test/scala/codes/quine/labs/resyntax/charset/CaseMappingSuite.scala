@@ -91,8 +91,8 @@ class CaseMappingSuite extends munit.FunSuite:
     assertEquals(ECMAScriptUpper.closure(CharSet.single(0x01c4)), CharSet.of(0x01c4, 0x01c5, 0x01c6))
     assertEquals(ecmaScriptCanonicalize(UnitMode.UTF16), ECMAScriptUpper)
     assertEquals(ecmaScriptCanonicalize(UnitMode.UTF16CodePoint), SimpleFold)
-    for mode <- Seq(UnitMode.CodePoint, UnitMode.ScalarValue, UnitMode.Byte) do
-      intercept[IllegalArgumentException](ecmaScriptCanonicalize(mode))
+    for unitMode <- Seq(UnitMode.CodePoint, UnitMode.ScalarValue, UnitMode.Byte) do
+      intercept[IllegalArgumentException](ecmaScriptCanonicalize(unitMode))
 
   test("CaseMapping#image / preimage / closure on sets"):
     assertEquals(SimpleFold.image(CharSet.range('A', 'Z')), CharSet.range('a', 'z'))

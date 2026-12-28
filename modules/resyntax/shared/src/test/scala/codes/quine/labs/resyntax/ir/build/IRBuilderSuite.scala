@@ -69,8 +69,8 @@ class IRBuilderSuite extends munit.FunSuite with IRHelper:
   check("(?:){2,3}?", "", All*)(Repeat(Empty, Bounded(2, 3, Lazy)))
   check("(?:){2,2}?", "", All*)(Repeat(Empty, Exact(2)))
   check("(?:){2,3}+", "", Java(), PCRE(), Perl(), Python())(Atomic(Repeat(Empty, Bounded(2, 3, Greedy))))
-  checkPattern("(?:(a)b)*\\1", "", All*): pattern =>
-    val Sequence(Seq(IRNode(Repeat(body, _), _), _)) = pattern.node.data: @unchecked
+  checkIR("(?:(a)b)*\\1", "", All*): ir =>
+    val Sequence(Seq(IRNode(Repeat(body, _), _), _)) = ir.node.data: @unchecked
     assert(body.data.isInstanceOf[Sequence], body)
   // `^(?:a|ab){0,1}+c` matches `abc` in Ruby, so `+` after an interval is another repeat.
   check("(?:){2,3}+", "", Ruby())(Repeat(Repeat(Empty, Bounded(2, 3, Greedy)), Unbounded(1, Greedy)))
@@ -459,12 +459,12 @@ class IRBuilderSuite extends munit.FunSuite with IRHelper:
     val charFlags = flagsOf(d, flags)
     val referenceFlags = if d.isPerl && unicode then charFlags.copy(charset = IRCharset.Unicode) else charFlags
     val flagSet = FlagSet.parse(flags, d)
-    val mode = Parser.parse("", flagSet, d).mode
+    val unitMode = Parser.parse("", flagSet, d).unitMode
     val featureSet = IRFeatureSet.from(flagSet, d, Seq.empty)
     BackReference(
       Seq(1),
-      IRCharResolver.determineBackReferenceCaseEquivalence(featureSet.caseEquivalenceKind, mode, referenceFlags),
-      IRCharResolver.determineBackReferenceFolding(featureSet.multiCharFoldingKind, mode, referenceFlags)
+      IRCharResolver.determineBackReferenceCaseEquivalence(featureSet.caseEquivalenceKind, unitMode, referenceFlags),
+      IRCharResolver.determineBackReferenceFolding(featureSet.multiCharFoldingKind, unitMode, referenceFlags)
     )
 
   checkWith("(a)\\1", "", All*)(d => Sequence(Capture(1, None, char('a')), referenceOf(d)))
@@ -483,8 +483,8 @@ class IRBuilderSuite extends munit.FunSuite with IRHelper:
   checkWith("(?=(a))(?=\\1)", "", All*)(d =>
     Sequence(LookAhead(false, Capture(1, None, char('a'))), LookAhead(false, referenceOf(d)))
   )
-  checkPattern("(a)(?i)\\1", "", Perl(), Ruby()): pattern =>
-    val Sequence(Seq(_, _, IRNode(BackReference(_, _, folding), _))) = pattern.node.data: @unchecked
+  checkIR("(a)(?i)\\1", "", Perl(), Ruby()): ir =>
+    val Sequence(Seq(_, _, IRNode(BackReference(_, _, folding), _))) = ir.node.data: @unchecked
     assertEquals(folding, IRBackReferenceFolding.Full(0, foldsDottedCapitalI = true))
   check("(?<x>a)\\k<x+0>", "", Ruby())(
     Sequence(
@@ -531,11 +531,11 @@ class IRBuilderSuite extends munit.FunSuite with IRHelper:
   check("a", "c", Java())(Unsupported(ExpectedNodes.Literal('a')))
 
   // Pattern
-  checkPattern("(a)", "", All*): pattern =>
-    assertEquals(pattern.captureCount, 1)
-    assertEquals(pattern.anchored, false)
-  checkPattern("", "y", JavaScript())(pattern => assertEquals(pattern.anchored, true))
-  checkPattern("", "A", PCRE())(pattern => assertEquals(pattern.anchored, true))
+  checkIR("(a)", "", All*): ir =>
+    assertEquals(ir.captureCount, 1)
+    assertEquals(ir.anchored, false)
+  checkIR("", "y", JavaScript())(ir => assertEquals(ir.anchored, true))
+  checkIR("", "A", PCRE())(ir => assertEquals(ir.anchored, true))
   // A prefix match is the match of `\A(?:P)`, and a full match is the match of `\A(?:P)\z`.
   val prefixMatches: Seq[Dialect] = Seq(
     Java(Java.Usage.PrefixMatch),
@@ -554,9 +554,9 @@ class IRBuilderSuite extends munit.FunSuite with IRHelper:
   )
   check("a|b", "", prefixMatches*)(Disjunction(char('a'), char('b')))
   check("a|b", "", fullMatches*)(Sequence(Disjunction(char('a'), char('b')), Assert(IRAssertKind.TextEnd)))
-  checkPattern("", "", prefixMatches ++ fullMatches*)(pattern => assertEquals(pattern.anchored, true))
+  checkIR("", "", prefixMatches ++ fullMatches*)(ir => assertEquals(ir.anchored, true))
   // The loops differ in the search after an empty match.
-  checkPattern("", "", All ++ prefixMatches ++ fullMatches*)(pattern => assertEquals(pattern.matchLoop, None))
+  checkIR("", "", All ++ prefixMatches ++ fullMatches*)(ir => assertEquals(ir.matchLoop, None))
   val contiguousMatchLoops: Seq[Dialect] = Seq(
     Java(Java.Usage.ContiguousMatchLoop),
     Python(usage = Python.Usage.ContiguousMatchLoop),
@@ -578,23 +578,23 @@ class IRBuilderSuite extends munit.FunSuite with IRHelper:
     Perl(usage = Perl.Usage.MatchLoop) -> IRMatchLoop.Retry
   )
   check("a|b", "", contiguousMatchLoops ++ matchLoops.map(_._1)*)(Disjunction(char('a'), char('b')))
-  checkPattern("", "", contiguousMatchLoops*): pattern =>
-    assertEquals(pattern.anchored, true)
-    assertEquals(pattern.matchLoop, Some(IRMatchLoop.Stop))
+  checkIR("", "", contiguousMatchLoops*): ir =>
+    assertEquals(ir.anchored, true)
+    assertEquals(ir.matchLoop, Some(IRMatchLoop.Stop))
   for (dialect, matchLoop) <- matchLoops do
-    checkPattern("", "", dialect): pattern =>
-      assertEquals(pattern.anchored, false)
-      assertEquals(pattern.matchLoop, Some(matchLoop))
+    checkIR("", "", dialect): ir =>
+      assertEquals(ir.anchored, false)
+      assertEquals(ir.matchLoop, Some(matchLoop))
   // `g` makes the loop of `auto` only.
-  checkPattern("", "g", Perl())(pattern => assertEquals(pattern.matchLoop, Some(IRMatchLoop.Retry)))
-  checkPattern("", "g", JavaScript()): pattern =>
-    assertEquals(pattern.matchLoop, Some(IRMatchLoop.Advance(movesSearchStart = true)))
-  checkPattern("", "g", JavaScript(JavaScript.Usage.Match), Perl(usage = Perl.Usage.Match)): pattern =>
-    assertEquals(pattern.matchLoop, None)
+  checkIR("", "g", Perl())(ir => assertEquals(ir.matchLoop, Some(IRMatchLoop.Retry)))
+  checkIR("", "g", JavaScript()): ir =>
+    assertEquals(ir.matchLoop, Some(IRMatchLoop.Advance(movesSearchStart = true)))
+  checkIR("", "g", JavaScript(JavaScript.Usage.Match), Perl(usage = Perl.Usage.Match)): ir =>
+    assertEquals(ir.matchLoop, None)
   // JavaScript's `y` makes each search a prefix match, but the loop goes on after an empty match.
-  checkPattern("", "y", JavaScript(JavaScript.Usage.MatchLoop)): pattern =>
-    assertEquals(pattern.anchored, true)
-    assertEquals(pattern.matchLoop, Some(IRMatchLoop.Advance(movesSearchStart = true)))
+  checkIR("", "y", JavaScript(JavaScript.Usage.MatchLoop)): ir =>
+    assertEquals(ir.anchored, true)
+    assertEquals(ir.matchLoop, Some(IRMatchLoop.Advance(movesSearchStart = true)))
   // `p` takes the longest match of a prefix match and of a full match too.
   locally:
     val longestMatches = Seq(
@@ -603,34 +603,32 @@ class IRBuilderSuite extends munit.FunSuite with IRHelper:
       BoostRegex(usage = BoostRegex.Usage.PrefixMatch),
       BoostRegex(usage = BoostRegex.Usage.FullMatch)
     )
-    checkPattern("a", "p", longestMatches*): pattern =>
-      assertEquals(pattern.anchored, true)
-      assertEquals(pattern.longestMatch, true)
+    checkIR("a", "p", longestMatches*): ir =>
+      assertEquals(ir.anchored, true)
+      assertEquals(ir.longestMatch, true)
   check("a|b", "p", PythonRegex(usage = Python.Usage.FullMatch), BoostRegex(usage = BoostRegex.Usage.FullMatch))(
     Sequence(Disjunction(char('a'), char('b')), Assert(IRAssertKind.TextEnd))
   )
-  checkPattern("", "", All*)(pattern => assertEquals(pattern.notEmpty, IRNotEmpty.Never))
-  checkPattern("(*NOTEMPTY)", "", PCRE())(pattern => assertEquals(pattern.notEmpty, IRNotEmpty.Anywhere))
-  checkPattern("(*NOTEMPTY_ATSTART)", "", PCRE())(pattern => assertEquals(pattern.notEmpty, IRNotEmpty.AtStart))
-  checkPattern("(*NOTEMPTY)a|b", "", PCRE())(pattern => assertEquals(pattern.notEmpty, IRNotEmpty.Anywhere))
-  checkPattern("(*NOTEMPTY_ATSTART)(*NOTEMPTY)", "", PCRE())(pattern =>
-    assertEquals(pattern.notEmpty, IRNotEmpty.Anywhere)
-  )
+  checkIR("", "", All*)(ir => assertEquals(ir.notEmpty, IRNotEmpty.Never))
+  checkIR("(*NOTEMPTY)", "", PCRE())(ir => assertEquals(ir.notEmpty, IRNotEmpty.Anywhere))
+  checkIR("(*NOTEMPTY_ATSTART)", "", PCRE())(ir => assertEquals(ir.notEmpty, IRNotEmpty.AtStart))
+  checkIR("(*NOTEMPTY)a|b", "", PCRE())(ir => assertEquals(ir.notEmpty, IRNotEmpty.Anywhere))
+  checkIR("(*NOTEMPTY_ATSTART)(*NOTEMPTY)", "", PCRE())(ir => assertEquals(ir.notEmpty, IRNotEmpty.Anywhere))
   // `(?:(a)|b)\1c` matches `bc` only in JavaScript.
-  checkPattern("", "", JavaScript()): pattern =>
-    assertEquals(pattern.backReference, IRBackReferenceSemantics(true, IRBackReferenceChoice.FirstSet))
+  checkIR("", "", JavaScript()): ir =>
+    assertEquals(ir.backReference, IRBackReferenceSemantics(true, IRBackReferenceChoice.FirstSet))
   // .NET's `e` matches `(?:(a)|b)\1c` to `bc` too.
-  checkPattern("", "e", DotNet()): pattern =>
-    assertEquals(pattern.backReference, IRBackReferenceSemantics(true, IRBackReferenceChoice.FirstSet))
-  checkPattern("", "", DotNet(), Java(), PCRE(), Perl(), Python()): pattern =>
-    assertEquals(pattern.backReference, IRBackReferenceSemantics(false, IRBackReferenceChoice.FirstSet))
+  checkIR("", "e", DotNet()): ir =>
+    assertEquals(ir.backReference, IRBackReferenceSemantics(true, IRBackReferenceChoice.FirstSet))
+  checkIR("", "", DotNet(), Java(), PCRE(), Perl(), Python()): ir =>
+    assertEquals(ir.backReference, IRBackReferenceSemantics(false, IRBackReferenceChoice.FirstSet))
   // `^(?<n>a)(?<n>ab)\k<n>b` does not match `aabab` in Ruby, which takes `ab` and does not backtrack to `a`.
-  checkPattern("", "", Ruby()): pattern =>
-    assertEquals(pattern.backReference, IRBackReferenceSemantics(false, IRBackReferenceChoice.LastMatching))
+  checkIR("", "", Ruby()): ir =>
+    assertEquals(ir.backReference, IRBackReferenceSemantics(false, IRBackReferenceChoice.LastMatching))
 
   test("IRBuilder.build: keeps the source location"):
-    val pattern = build("a(?:b)*+", "", Java())
-    pattern.node.data match
+    val ir = build("a(?:b)*+", "", Java())
+    ir.node.data match
       case Sequence(Seq(a, atomic)) =>
         assertEquals(a.loc, codes.quine.labs.resyntax.ast.SourceLocation(0, 1))
         assertEquals(atomic.loc, codes.quine.labs.resyntax.ast.SourceLocation(1, 8))
@@ -640,8 +638,8 @@ class IRBuilderSuite extends munit.FunSuite with IRHelper:
       case data => fail(s"Unexpected: $data")
 
   test("IRBuilder.build: resolves character-level nodes into character sets"):
-    val pattern = IRBuilder.build(Parser.parse("a", FlagSet(), JavaScript()), FlagSet(), JavaScript()).pattern
-    assertEquals(pattern.node.data, Chars(CharSet.single('a')))
+    val ir = IRBuilder.build(Parser.parse("a", FlagSet(), JavaScript()), FlagSet(), JavaScript()).ir
+    assertEquals(ir.node.data, Chars(CharSet.single('a')))
 
   test("IRBuilder.build: the usage"):
     def usageOf(dialect: Dialect, flags: String): UsageKind =
@@ -660,22 +658,22 @@ class IRBuilderSuite extends munit.FunSuite with IRHelper:
       assertEquals(Some(usageOf(Java(usage), "")), usage.kind)
 
   test("IRBuilder.build: the semantics of the dialect"):
-    def patternOf(dialect: Dialect): IRPattern = build("a", "", dialect)
+    def irOf(dialect: Dialect): IRPattern = build("a", "", dialect)
 
-    assert(patternOf(JavaScript()).captures.resetsEachIteration)
-    assert(patternOf(Perl()).captures.keptOnBacktracking)
-    assert(patternOf(Java()).captures.heldAfterAtomicMatch)
-    assert(patternOf(DotNet()).captures.restoredByNegativeCondition)
-    assertEquals(patternOf(PCRE()).captures.open, IROpenCapture.Previous)
-    assertEquals(patternOf(Python()).captures.open, IROpenCapture.PreviousNotBefore)
-    assertEquals(patternOf(Ruby()).captures.open, IROpenCapture.Unset)
-    assert(patternOf(Ruby()).captures.approximatesUnclosedTest)
-    assert(!patternOf(Python()).captures.approximatesUnclosedTest)
-    assert(patternOf(Python()).captures.approximatesUnrepeatedOpenTest)
-    assert(patternOf(Ruby()).emptyIteration.approximatesCaptures)
-    assert(patternOf(Ruby()).captures.startsFromAttempt)
+    assert(irOf(JavaScript()).captures.resetsEachIteration)
+    assert(irOf(Perl()).captures.keptOnBacktracking)
+    assert(irOf(Java()).captures.heldAfterAtomicMatch)
+    assert(irOf(DotNet()).captures.restoredByNegativeCondition)
+    assertEquals(irOf(PCRE()).captures.open, IROpenCapture.Previous)
+    assertEquals(irOf(Python()).captures.open, IROpenCapture.PreviousNotBefore)
+    assertEquals(irOf(Ruby()).captures.open, IROpenCapture.Unset)
+    assert(irOf(Ruby()).captures.approximatesUnclosedTest)
+    assert(!irOf(Python()).captures.approximatesUnclosedTest)
+    assert(irOf(Python()).captures.approximatesUnrepeatedOpenTest)
+    assert(irOf(Ruby()).emptyIteration.approximatesCaptures)
+    assert(irOf(Ruby()).captures.startsFromAttempt)
     assertEquals(
-      patternOf(PCRE()).emptyIteration,
+      irOf(PCRE()).emptyIteration,
       IREmptyIterationSemantics(
         IREmptyIteration.ExitFromMin,
         IREmptyIteration.Ignore,
@@ -683,9 +681,9 @@ class IRBuilderSuite extends munit.FunSuite with IRHelper:
         approximatesCaptures = false
       )
     )
-    assertEquals(patternOf(Python()).emptyIteration.bounded, IREmptyIteration.ExitOptional)
+    assertEquals(irOf(Python()).emptyIteration.bounded, IREmptyIteration.ExitOptional)
     assertEquals(
-      patternOf(PythonRegex()).emptyIteration,
+      irOf(PythonRegex()).emptyIteration,
       IREmptyIterationSemantics(
         IREmptyIteration.ExitAll,
         IREmptyIteration.ExitAll,
@@ -693,8 +691,8 @@ class IRBuilderSuite extends munit.FunSuite with IRHelper:
         approximatesCaptures = false
       )
     )
-    assertEquals(patternOf(Perl()).backtrackControl, IRBacktrackControlSemantics(true, true))
-    assertEquals(patternOf(PCRE()).backtrackControl, IRBacktrackControlSemantics(false, false))
+    assertEquals(irOf(Perl()).backtrackControl, IRBacktrackControlSemantics(true, true))
+    assertEquals(irOf(PCRE()).backtrackControl, IRBacktrackControlSemantics(false, false))
 
   // python-regex validates the versions anywhere, and the encodings at the end of the pattern out of groups.
   error("(?V0)(?V1)a", "", PythonRegex())("VERSION0 and VERSION1 flags are incompatible")
@@ -722,11 +720,11 @@ class IRBuilderSuite extends munit.FunSuite with IRHelper:
   check("a", "r", PythonRegex())(UnsupportedFlag("r"))
   // python-regex's `p` (POSIX) takes the longest match in the whole pattern, even in a group.
   check("(?p:a)", "", PythonRegex())(char('a'))
-  checkPattern("a", "p", PythonRegex())(pattern => assertEquals(pattern.longestMatch, true))
-  checkPattern("a(?p)", "", PythonRegex())(pattern => assertEquals(pattern.longestMatch, true))
-  checkPattern("(?:(?p:a))", "", PythonRegex())(pattern => assertEquals(pattern.longestMatch, true))
-  checkPattern("a", "", All*)(pattern => assertEquals(pattern.longestMatch, false))
-  checkPattern("a", "p", Perl())(pattern => assertEquals(pattern.longestMatch, false))
+  checkIR("a", "p", PythonRegex())(ir => assertEquals(ir.longestMatch, true))
+  checkIR("a(?p)", "", PythonRegex())(ir => assertEquals(ir.longestMatch, true))
+  checkIR("(?:(?p:a))", "", PythonRegex())(ir => assertEquals(ir.longestMatch, true))
+  checkIR("a", "", All*)(ir => assertEquals(ir.longestMatch, false))
+  checkIR("a", "p", Perl())(ir => assertEquals(ir.longestMatch, false))
   check("(?be)a", "", PythonRegex())(Sequence(Empty, char('a')))
   check("(?w)\\b", "", PythonRegex())(
     Sequence(Empty, Unsupported(ExpectedNodes.Backslash(BackslashKind.Assert(AssertKind.Boundary(None)))))
@@ -777,13 +775,13 @@ class IRBuilderSuite extends munit.FunSuite with IRHelper:
     )
   error("a(?a){e}(?u)", "", PythonRegex())("ASCII, LOCALE and UNICODE flags are incompatible")
   // The groups and the references in a fuzzy constraint are the ones of the whole pattern.
-  checkPattern("(?:(a)\\1){e}(b)\\2", "", PythonRegex()): pattern =>
+  checkIR("(?:(a)\\1){e}(b)\\2", "", PythonRegex()): ir =>
     val Sequence(Seq(_, IRNode(Capture(index, _, _), _), IRNode(BackReference(indices, _, _), _))) =
-      pattern.node.data: @unchecked
+      ir.node.data: @unchecked
     assertEquals(index, 2)
     assertEquals(indices, Seq(2))
-  checkPattern("(a)(?:\\1(?<x>b))(?i){e}(?P=x)", "", PythonRegex()): pattern =>
-    val Sequence(Seq(_, _, IRNode(BackReference(indices, _, _), _))) = pattern.node.data: @unchecked
+  checkIR("(a)(?:\\1(?<x>b))(?i){e}(?P=x)", "", PythonRegex()): ir =>
+    val Sequence(Seq(_, _, IRNode(BackReference(indices, _, _), _))) = ir.node.data: @unchecked
     assertEquals(indices, Seq(2))
   error("(?:\\1){e}", "", PythonRegex())("Reference to non-existent group at 3")
   for s <- Seq(
@@ -793,7 +791,7 @@ class IRBuilderSuite extends munit.FunSuite with IRHelper:
       "(a)(?:(?(1)b)){e}",
       "(?<é>a)(?:(?(é)b)){e}"
     )
-  do checkPattern(s, "", PythonRegex())(pattern => assertEquals(pattern.captureCount, 1))
+  do checkIR(s, "", PythonRegex())(ir => assertEquals(ir.captureCount, 1))
   error("((?P=n)){e}", "", PythonRegex())("Reference to non-existent named group at 1")
   error("(?:(?-1)){e}", "", PythonRegex())("Reference to non-existent group at 3")
   error("(?|a\\1){e}", "", PythonRegex())("Reference to non-existent group at 4")
@@ -817,8 +815,7 @@ class IRBuilderSuite extends munit.FunSuite with IRHelper:
     flags <- Seq("", "V1")
   do check(s, flags, PythonRegex())(Empty)
   check("(a)(?(1))", "", PythonRegex())(Sequence(Capture(1, None, char('a')), Empty))
-  for s <- Seq("(?(1)){e}", "(?:x(?(x))y){e}") do
-    checkPattern(s, "", PythonRegex())(pattern => assertEquals(pattern.captureCount, 0))
+  for s <- Seq("(?(1)){e}", "(?:x(?(x))y){e}") do checkIR(s, "", PythonRegex())(ir => assertEquals(ir.captureCount, 0))
   for s <- Seq("(?(1)a)", "(?(1)a|b)", "(?(1)|a)", "(?(1)(?!))", "(?(1)a{0})", "(?(1)(?(?!)|a))", "(?(1)(?R))") do
     error(s, "", PythonRegex())("Reference to non-existent group at 0")
     error(s, "V1", PythonRegex())("Reference to non-existent group at 0")
@@ -840,11 +837,11 @@ class IRBuilderSuite extends munit.FunSuite with IRHelper:
   check("(?<=ab)", "", ICU())(
     LookBehind(false, Sequence(char('a'), char('b')), Forward(Seq(IRLookBehindStartRange(2, 2))))
   )
-  checkPattern("(?<=ß)", "i", ICU()): pattern =>
-    val LookBehind(_, _, m) = pattern.node.data: @unchecked
+  checkIR("(?<=ß)", "i", ICU()): ir =>
+    val LookBehind(_, _, m) = ir.node.data: @unchecked
     assertEquals(m, Forward(Seq(IRLookBehindStartRange(0, 2))))
-  checkPattern("(?<=.\\p{L})", "s", ICU()): pattern =>
-    val LookBehind(_, _, m) = pattern.node.data: @unchecked
+  checkIR("(?<=.\\p{L})", "s", ICU()): ir =>
+    val LookBehind(_, _, m) = ir.node.data: @unchecked
     assertEquals(m, Forward(Seq(IRLookBehindStartRange(2, 3))))
   // ICU repeats a bounded repetition without checking an empty iteration.
   test("IRBuilder.build: ICU's empty iterations"):
@@ -860,7 +857,7 @@ class IRBuilderSuite extends munit.FunSuite with IRHelper:
   )
   // Boost.Regex's `p` (`match_posix`) takes the longest match, and rejects `(*COMMIT)`, `(*PRUNE)`, `(*SKIP)` and
   // `(*THEN)`.
-  checkPattern("a", "p", BoostRegex())(pattern => assertEquals(pattern.longestMatch, true))
+  checkIR("a", "p", BoostRegex())(ir => assertEquals(ir.longestMatch, true))
   error("a|(*COMMIT)", "p", BoostRegex())("Invalid regex for POSIX-style matching at 2")
   error("(*PRUNE)", "p", BoostRegex())("Invalid regex for POSIX-style matching at 0")
   error("(*SKIP)", "p", BoostRegex())("Invalid regex for POSIX-style matching at 0")
@@ -872,10 +869,10 @@ class IRBuilderSuite extends munit.FunSuite with IRHelper:
     Unsupported(ExpectedNodes.Command(CommandKind.BacktrackControl(Some(BacktrackControlKind.Prune), None)))
   )
   // `E` (`match_not_null`) rejects an empty match, and `I` (`match_not_initial_null`) one at the start.
-  checkPattern("a", "E", BoostRegex())(pattern => assertEquals(pattern.notEmpty, IRNotEmpty.Anywhere))
-  checkPattern("a", "I", BoostRegex())(pattern => assertEquals(pattern.notEmpty, IRNotEmpty.AtStart))
-  checkPattern("a", "EI", BoostRegex())(pattern => assertEquals(pattern.notEmpty, IRNotEmpty.Anywhere))
-  checkPattern("a", "", BoostRegex())(pattern => assertEquals(pattern.notEmpty, IRNotEmpty.Never))
+  checkIR("a", "E", BoostRegex())(ir => assertEquals(ir.notEmpty, IRNotEmpty.Anywhere))
+  checkIR("a", "I", BoostRegex())(ir => assertEquals(ir.notEmpty, IRNotEmpty.AtStart))
+  checkIR("a", "EI", BoostRegex())(ir => assertEquals(ir.notEmpty, IRNotEmpty.Anywhere))
+  checkIR("a", "", BoostRegex())(ir => assertEquals(ir.notEmpty, IRNotEmpty.Never))
   check("(a)(?(1)b)", "", BoostRegex())(
     Sequence(
       Capture(1, None, char('a')),

@@ -17,11 +17,11 @@ final case class Witness[A](pumps: Seq[(Seq[A], Seq[A])], suffix: Seq[A]):
     *
     * It throws [[exception.UnexpectedException]] as [[diagnostics.AttackPattern.build]] does.
     */
-  def buildAttackPattern(n: Int, mode: UnitMode)(using ev: A =:= UChar): AttackPattern =
+  def buildAttackPattern(n: Int, unitMode: UnitMode)(using ev: A =:= UChar): AttackPattern =
     val pumps = this.pumps.map:
       case (s, t) => (UString.from(s.map(ev)), UString.from(t.map(ev)), 0)
     val suffix = UString.from(this.suffix.map(ev))
-    AttackPattern.build(pumps, suffix, n, mode)
+    AttackPattern.build(pumps, suffix, n, unitMode)
 
   /** A sum of a repeat part size. */
   def repeatSize: Int = pumps.map(_._2.size).sum

@@ -30,7 +30,7 @@ object RuntimeAttackExecutor:
       source: String,
       flags: String,
       dialect: Dialect,
-      mode: UnitMode,
+      unitMode: UnitMode,
       usage: UsageKind,
       attack: AttackPattern,
       // Parameters:
@@ -39,7 +39,7 @@ object RuntimeAttackExecutor:
       runtimeAttackTimeout: Duration
   )(using ctx: Context): Option[RuntimeAttack] = ctx.interrupt:
     val command = runtimeAttackCommand.get(dialect.name)
-    RuntimeAttackProgram.generate(source, flags, dialect, mode, usage, attack) match
+    RuntimeAttackProgram.generate(source, flags, dialect, unitMode, usage, attack) match
       case Left(reason) =>
         ctx.log(s"runtime attack: not supported\n  reason: $reason")
         None

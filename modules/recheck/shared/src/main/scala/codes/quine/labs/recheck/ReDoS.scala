@@ -63,7 +63,7 @@ object ReDoS:
 
     try
       val IRBuildResult(ir, usage) = parse(source, flags, params.dialect)
-      state.unitMode = Some(ir.mode)
+      state.unitMode = Some(ir.unitMode)
       state.usage = Some(usage)
       val runtimeAttacker = runtimeAttackerOf(source, flags, ir, usage, params, state)
       params.checker match
@@ -89,7 +89,7 @@ object ReDoS:
           source,
           flags,
           params.dialect,
-          ir.mode,
+          ir.unitMode,
           usage,
           attack,
           runtimeAttackCommand = params.runtimeAttackCommand,
@@ -102,7 +102,7 @@ object ReDoS:
       execute,
       ir.readStartLocations(params.maxRefutedAttackPartSize),
       RuntimeAttacker.characteristicSets(ir, params.attackStringCharacteristics),
-      ir.mode,
+      ir.unitMode,
       limit = params.runtimeAttackLimit,
       maxSize = params.maxRuntimeAttackStringSize,
       maxRefutedAttacks = params.maxRefutedAttacks
@@ -185,7 +185,11 @@ object ReDoS:
         case vul: Complexity.Vulnerable[UChar] => vul
       .flatMap: vul =>
         attacks += vul
-        runtimeAttacker.attack(vul.toAttackComplexity, vul.witness.buildAttackPattern(1, ir.mode), vul.hotspot) match
+        runtimeAttacker.attack(
+          vul.toAttackComplexity,
+          vul.witness.buildAttackPattern(1, ir.unitMode),
+          vul.hotspot
+        ) match
           case Outcome.Succeeded(diagnostics) => Some(diagnostics)
           case Outcome.Refuted                => None
           case Outcome.TooLong                =>

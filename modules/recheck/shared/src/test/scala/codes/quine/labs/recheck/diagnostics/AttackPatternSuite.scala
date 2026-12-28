@@ -81,7 +81,7 @@ class AttackPatternSuite extends munit.FunSuite:
     )
     for p <- paired do
       assert(!p.admitsAnyRepeatCount(UnitMode.UTF16CodePoint), p)
-      for mode <- Seq(UnitMode.UTF16, UnitMode.CodePoint) do assert(p.admitsAnyRepeatCount(mode), p)
+      for unitMode <- Seq(UnitMode.UTF16, UnitMode.CodePoint) do assert(p.admitsAnyRepeatCount(unitMode), p)
     // A low surrogate before a high surrogate, or one after another unit, is a lone surrogate.
     assert(attack((low, a ++ high))(a ++ low).admitsAnyRepeatCount(UnitMode.UTF16CodePoint))
     assert(attack((high ++ a, low))(high ++ a).admitsAnyRepeatCount(UnitMode.UTF16CodePoint))

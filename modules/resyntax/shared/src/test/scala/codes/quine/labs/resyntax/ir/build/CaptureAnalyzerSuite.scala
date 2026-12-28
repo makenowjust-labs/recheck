@@ -14,9 +14,9 @@ class CaptureAnalyzerSuite extends munit.FunSuite with IRHelper:
       count: Int,
       names: Map[String, Seq[Int]] = Map.empty
   )(using loc: munit.Location): Unit =
-    checkPattern(s, flags, dialects*): pattern =>
-      assertEquals(pattern.captureCount, count)
-      val named = pattern.node.collect { case Capture(index, Some(name), _) => (name, index) }
+    checkIR(s, flags, dialects*): ir =>
+      assertEquals(ir.captureCount, count)
+      val named = ir.node.collect { case Capture(index, Some(name), _) => (name, index) }
       assertEquals(named.groupMap(_._1)(_._2).view.mapValues(_.distinct).toMap, names)
 
   // Simple numbering in the source order.
@@ -85,8 +85,8 @@ class CaptureAnalyzerSuite extends munit.FunSuite with IRHelper:
   )
   // A balancing group with a name captures (e.g. `(?<y-x>...)`), which is unsupported but takes an index.
   captures("(?<x>a)(?<y-x>b)", "", DotNet())(2, Map("x" -> Seq(1)))
-  checkPattern("(?<x>a)(?<y-x>b)\\k<y>", "", DotNet()): pattern =>
-    assertEquals(pattern.node.collect { case BackReference(indices, _, _) => indices }, Seq(Seq(2)))
+  checkIR("(?<x>a)(?<y-x>b)\\k<y>", "", DotNet()): ir =>
+    assertEquals(ir.node.collect { case BackReference(indices, _, _) => indices }, Seq(Seq(2)))
 
   // Explicit capture: `(a)(?<x>b)(c)` with `n` gives only `x` in .NET, PCRE (PHP's `n`) and Perl.
   check("(a)(?<x>b)(c)", "n", DotNet(), PCRE(), Perl())(
