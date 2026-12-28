@@ -42,7 +42,7 @@ object DynamicSeeder:
     val covered = mutable.Set.empty[CoverageItem]
 
     val opts = Options(
-      usesAcceleration = fuzz.usesAcceleration(accelerationMode),
+      acceleration = fuzz.accelerationOf(accelerationMode),
       needsLoopAnalysis = true,
       needsFailedPoints = true,
       needsCoverage = true,

@@ -13,6 +13,7 @@ import codes.quine.labs.recheck.vm.Inst.AssertKind
 import codes.quine.labs.recheck.vm.Inst.Barrier
 import codes.quine.labs.recheck.vm.Inst.ReadKind
 import codes.quine.labs.recheck.vm.Inst.VerbKind
+import codes.quine.labs.recheck.vm.Interpreter.Acceleration
 import codes.quine.labs.recheck.vm.Interpreter.CoverageItem
 import codes.quine.labs.recheck.vm.Interpreter.CoverageLocation
 import codes.quine.labs.recheck.vm.Interpreter.Diff
@@ -48,6 +49,12 @@ object Interpreter:
   /** The lookups of the memoization table between the tests of its hits, a power of two. */
   private val MemoProbeSize = 4096
 
+  /** The iterations of the run loop between the tests for starting a delayed acceleration, a power of two. */
+  private val DelayProbeSize = 4096
+
+  /** The iterations of the run loop per step over which a delayed acceleration starts. */
+  private val DelayedIterationsPerStep = 16
+
   /** LimitException stops a run whose steps reach the limit. */
   private object LimitException extends Exception with NoStackTrace
 
@@ -78,13 +85,25 @@ object Interpreter:
           try interpreter.run()
           catch case _: TimeoutException => interpreter.result(Status.Timeout, None)
 
+  /** Acceleration is when a run memoizes the failed states. */
+  enum Acceleration:
+
+    /** Off never memoizes them. */
+    case Off
+
+    /** Delayed memoizes them once the run repeats the states too much for its steps. */
+    case Delayed
+
+    /** On memoizes them from the start. */
+    case On
+
   /** Options is the options for running an interpreter.
     *
-    * With `usesAcceleration`, the run stops memoizing when the hits of the memoization table are fewer than
+    * With `acceleration`, the run stops memoizing when the hits of the memoization table are fewer than
     * `accelerationHitRatio` of its lookups.
     */
   final case class Options(
-      usesAcceleration: Boolean = false,
+      acceleration: Acceleration = Acceleration.Off,
       needsLoopAnalysis: Boolean = false,
       needsFailedPoints: Boolean = false,
       needsCoverage: Boolean = false,
@@ -412,11 +431,25 @@ private[vm] class Interpreter(program: Program, input: UString, options: Options
     clock
 
   /** Whether it memoizes the failed states, which it stops when the memoization table rarely hits. */
-  private var memoizes: Boolean = options.usesAcceleration
+  private var memoizes: Boolean = options.acceleration == Acceleration.On
+
+  /** Whether a delayed acceleration has not started yet. */
+  private var delaysMemoizing: Boolean = options.acceleration == Acceleration.Delayed
 
   private val referencedCaptures: Seq[Int] = program.meta.referencedCaptures
 
-  require(!memoizes || program.meta.allowsMemoization, "The program does not allow memoization")
+  require(
+    options.acceleration == Acceleration.Off || program.meta.allowsMemoization,
+    "The program does not allow memoization"
+  )
+
+  /** Starts a delayed acceleration if the run loop iterates too much for the steps. */
+  private def startMemoizingIfNeeded(): Unit =
+    if (iterations & (Interpreter.DelayProbeSize - 1)) == 0 &&
+      iterations > steps.toLong * Interpreter.DelayedIterationsPerStep
+    then
+      memoizes = true
+      delaysMemoizing = false
 
   /** The lookups of the memoization table, and the hits of them. */
   private var memoLookups: Int = 0
@@ -532,6 +565,7 @@ private[vm] class Interpreter(program: Program, input: UString, options: Options
       iterations += 1
       interruptPeriodically(iterations):
         // $COVERAGE-ON$
+        if delaysMemoizing then startMemoizingIfNeeded()
 
         // When acceleration mode is enabled and current block is junction,
         // it tries to retrieve a result from memoization table, or adds a junction information.

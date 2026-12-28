@@ -98,7 +98,7 @@ class AttackerSuite extends munit.FunSuite with RuntimeAttackerHelper:
     import Parameters.*
     val attacker = attackerOf(ReDoS.parse("^b*b*$", "", Dialect.JavaScript()))
     def stepsOn(str: FString, limit: Int): Option[Long] =
-      attacker.stepsOn(str, 3, attacker.fuzz.usesAcceleration(DefaultAccelerationMode), limit, DefaultIncubationTimeout)
+      attacker.stepsOn(str, 3, attacker.fuzz.accelerationOf(DefaultAccelerationMode), limit, DefaultIncubationTimeout)
 
     assertEquals(stepsOn(repeatOf('b', 1), DefaultIncubationLimit), Some(9L))
     // A run that stops on the limit has no steps.
@@ -112,8 +112,8 @@ class AttackerSuite extends munit.FunSuite with RuntimeAttackerHelper:
     val ir = ReDoS.parse("^(?:a*$|b*b*$|(?:c|c)*$|(?:dd)*(?:dd)*$)", "", Dialect.JavaScript())
     val attacker = attackerOf(ir)
     def measureBy(attacker: Attacker, c: Char, limit: Int, to: Int): Option[Measurement] =
-      val memoizes = attacker.fuzz.usesAcceleration(DefaultAccelerationMode)
-      attacker.measure(repeatOf(c, 1), 1, to, memoizes, limit, DefaultIncubationTimeout)
+      val acceleration = attacker.fuzz.accelerationOf(DefaultAccelerationMode)
+      attacker.measure(repeatOf(c, 1), 1, to, acceleration, limit, DefaultIncubationTimeout)
 
     def measure(c: Char, limit: Int = DefaultIncubationLimit, to: Int = Int.MaxValue): Option[Measurement] =
       measureBy(attacker, c, limit, to)

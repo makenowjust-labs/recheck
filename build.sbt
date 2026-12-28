@@ -158,7 +158,7 @@ lazy val recheck = crossProject(JVMPlatform, JSPlatform, NativePlatform)
       |    flags: String,
       |    input: String,
       |    limit: Int = Int.MaxValue,
-      |    usesAcceleration: Boolean = true,
+      |    acceleration: Interpreter.Acceleration = Interpreter.Acceleration.On,
       |    needsLoopAnalysis: Boolean = false,
       |    needsFailedPoints: Boolean = false,
       |    needsCoverage: Boolean = false,
@@ -168,7 +168,7 @@ lazy val recheck = crossProject(JVMPlatform, JSPlatform, NativePlatform)
       |  val ir = parse(source, flags, dialect)
       |  val program = time("compile")(ProgramBuilder.build(ir, false))
       |  val opts = Interpreter.Options(
-      |    usesAcceleration = usesAcceleration,
+      |    acceleration = acceleration,
       |    needsLoopAnalysis = needsLoopAnalysis,
       |    needsFailedPoints = needsFailedPoints,
       |    needsCoverage = needsCoverage,

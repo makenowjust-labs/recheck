@@ -345,7 +345,7 @@ private[fuzz] final class FuzzChecker(
 
   /** Runs this fuzzer. */
   def check(): Iterator[Diagnostics.Vulnerable] = interrupt:
-    log(s"fuzz: start (usesAcceleration: ${fuzz.usesAcceleration(accelerationMode)})")
+    log(s"fuzz: start (acceleration: ${fuzz.accelerationOf(accelerationMode)})")
 
     val (initResults, initPop) = init()
     var pop = initPop
@@ -607,7 +607,7 @@ private[fuzz] final class FuzzChecker(
       var reachesNew = false
       if !inputs.contains(input) then
         val opts = Options(
-          usesAcceleration = fuzz.usesAcceleration(accelerationMode),
+          acceleration = fuzz.accelerationOf(accelerationMode),
           needsCoverage = true,
           limit = incubationLimit,
           accelerationHitRatio = accelerationHitRatio
