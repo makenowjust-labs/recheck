@@ -48,7 +48,7 @@ object FuzzChecker:
     * refuted attack rank below the others in the next generation.
     */
   def check(
-      pattern: IRPattern,
+      ir: IRPattern,
       fuzz: FuzzProgram,
       random: Random,
       runtimeAttacker: RuntimeAttacker,
@@ -89,7 +89,7 @@ object FuzzChecker:
         if automatonAttacks.nonEmpty then Some(automatonAttacks)
         else
           upperBound(
-            pattern,
+            ir,
             alphabetRepresentative = alphabetRepresentative,
             attackLimit = attackLimit,
             exponentialAttackLimit = exponentialAttackLimit,
@@ -106,11 +106,11 @@ object FuzzChecker:
       if bound.exists(_.isEmpty) then
         ctx.log("fuzz: linear upper bound")
         (Iterator.empty, AttackComplexity.Safe(false), reported)
-      else if StepBound.maxStepsOf(pattern) < attackLimit.min(exponentialAttackLimit) then
+      else if StepBound.maxStepsOf(ir) < attackLimit.min(exponentialAttackLimit) then
         ctx.log("fuzz: too few steps to reach the attack limit")
         (Iterator.empty, AttackComplexity.Safe(true), reported)
       else if isLinearBeyondCounts(
-          pattern,
+          ir,
           bound,
           attackLimit = attackLimit,
           boundedWidthRatio = boundedWidthRatio,
@@ -124,7 +124,7 @@ object FuzzChecker:
         (Iterator.empty, AttackComplexity.Safe(true), reported)
       else
         lazy val attacker = new Attacker(
-          pattern,
+          ir,
           fuzz,
           runtimeAttacker,
           bound,
@@ -145,7 +145,7 @@ object FuzzChecker:
           maxIncubationBoundedWidth = maxIncubationBoundedWidth
         )
         lazy val checker = new FuzzChecker(
-          pattern,
+          ir,
           fuzz,
           random,
           bound,
@@ -179,7 +179,7 @@ object FuzzChecker:
     * least one if any, which are empty if the bound is linear, or `None` if there is no bound.
     */
   private[fuzz] def upperBound(
-      pattern: IRPattern,
+      ir: IRPattern,
       // Parameters:
       alphabetRepresentative: AlphabetRepresentative,
       attackLimit: Int,
@@ -190,8 +190,8 @@ object FuzzChecker:
       maxRepeatCount: Int
   )(using ctx: Context): Option[Seq[Complexity.Vulnerable[UChar]]] =
     upperBoundOf(
-      pattern,
-      pattern.dropUniversalTail.approximateRepeats(maxRepeatCount),
+      ir,
+      ir.dropUniversalTail.approximateRepeats(maxRepeatCount),
       maxInitialGenerationSize.max(1),
       alphabetRepresentative = alphabetRepresentative,
       attackLimit = attackLimit,
@@ -205,7 +205,7 @@ object FuzzChecker:
     * reach `attackLimit` on the shorter ones, so that the pattern has no attack to find.
     */
   private[fuzz] def isLinearBeyondCounts(
-      pattern: IRPattern,
+      ir: IRPattern,
       bound: Option[Seq[Complexity.Vulnerable[UChar]]],
       // Parameters:
       attackLimit: Int,
@@ -219,15 +219,15 @@ object FuzzChecker:
       .filter(_.forall(_.isInstanceOf[Complexity.Polynomial[?]]))
       .map(_.collect { case p: Complexity.Polynomial[?] => p.degree }.max)
     degree.exists: degree =>
-      val width = boundedWidthRatio * Attacker.boundedWidthOf(pattern.node)
-      val reaches = pattern.size * Math.pow(width, degree) >= attackLimit
-      val tail = pattern.dropUniversalTail
+      val width = boundedWidthRatio * Attacker.boundedWidthOf(ir.node)
+      val reaches = ir.size * Math.pow(width, degree) >= attackLimit
+      val tail = ir.dropUniversalTail
       val flattened = tail.flattenRepeats(maxRepeatCount)
       // Without a repetition to flatten, the bound beyond the counts is `bound`.
       // The characters of the witnesses do not matter to whether the bound is linear.
       !reaches && flattened != tail.approximateRepeats(maxRepeatCount) &&
       upperBoundOf(
-        pattern,
+        ir,
         flattened,
         1,
         alphabetRepresentative = AlphabetRepresentative.Smallest,
@@ -242,7 +242,7 @@ object FuzzChecker:
     * worst, up to `complexityCount`.
     */
   private def upperBoundOf(
-      pattern: IRPattern,
+      ir: IRPattern,
       approximated: IRPattern,
       complexityCount: Int,
       // Parameters:
@@ -274,7 +274,7 @@ object FuzzChecker:
         case _: UnsupportedException => None
     // A linear bound may hide a large constant (e.g. the `2^50` paths of `(a?){50}`).
     def reaches: Boolean = StepBound.reaches(
-      pattern,
+      ir,
       attackLimit = attackLimit,
       exponentialAttackLimit = exponentialAttackLimit,
       maxGeneStringSize = maxGeneStringSize,
@@ -303,7 +303,7 @@ object FuzzChecker:
 
 /** FuzzChecker is a ReDoS vulnerable RegExp checker based on fuzzing. */
 private[fuzz] final class FuzzChecker(
-    val pattern: IRPattern,
+    val ir: IRPattern,
     val fuzz: FuzzProgram,
     val random: Random,
     val upperBound: Option[Seq[Complexity.Vulnerable[UChar]]],
@@ -395,7 +395,7 @@ private[fuzz] final class FuzzChecker(
       case Seeder.Static =>
         val staticSeed =
           StaticSeeder.seed(
-            pattern,
+            ir,
             limit = incubationLimit,
             maxSize = maxGeneStringSize,
             alphabetRepresentative = alphabetRepresentative,
@@ -598,7 +598,7 @@ private[fuzz] final class FuzzChecker(
     def execute(raw: FString): Unit =
       if candidates.size >= maxAttackCandidates then return
       val str = raw.normalize
-      if str.countRepeat >= maxDegree || !str.admitsAnyRepeatCount(pattern.unitMode) then return
+      if str.countRepeat >= maxDegree || !str.admitsAnyRepeatCount(ir.unitMode) then return
 
       val input = str.toUString
       if input.length >= maxGeneStringSize then return

@@ -20,7 +20,7 @@ class ProgramSuite extends munit.FunSuite:
 
   test("Program#heatLocations"):
     given Context = Context()
-    val ir = ReDoS.parse("(x)yz\\1[\\q{ab|c}](?<=de)", "v", Dialect.JavaScript()).pattern
+    val ir = ReDoS.parse("(x)yz\\1[\\q{ab|c}](?<=de)", "v", Dialect.JavaScript()).ir
     val locations = ProgramBuilder.build(ir, false).heatLocations.toSet
     // The locations are the ones where the pattern starts to read, and the ones of `z` and `d` of the parts after them.
     assert(ir.readStartLocations(1).subsetOf(locations))
@@ -28,7 +28,7 @@ class ProgramSuite extends munit.FunSuite:
 
   test("Program#locationsTo"):
     given Context = Context()
-    val program = ProgramBuilder.build(ReDoS.parse("^(?:xy|x\\s*\\s*z)$", "", Dialect.JavaScript()).pattern, false)
+    val program = ProgramBuilder.build(ReDoS.parse("^(?:xy|x\\s*\\s*z)$", "", Dialect.JavaScript()).ir, false)
     val (x1, x2, z) = (SourceLocation(4, 5), SourceLocation(7, 8), SourceLocation(14, 15))
     val (s1, s2) = (SourceLocation(8, 10), SourceLocation(11, 13))
     // The first `x` goes on to `y`, which is not read, and `z` is after the target.
@@ -38,13 +38,13 @@ class ProgramSuite extends munit.FunSuite:
     assertEquals(program.locationsTo(Set(s2), Set(x1, s1, s2)), Set.empty)
 
     // A way goes into the look-behind, which reads `a` and then `b?` backward.
-    val lookBehind = ProgramBuilder.build(ReDoS.parse("^a(?<=b?a)c$", "", Dialect.JavaScript()).pattern, false)
+    val lookBehind = ProgramBuilder.build(ReDoS.parse("^a(?<=b?a)c$", "", Dialect.JavaScript()).ir, false)
     val (a1, b, a2) = (SourceLocation(1, 2), SourceLocation(6, 7), SourceLocation(8, 9))
     assertEquals(lookBehind.locationsTo(Set(b), Set(a1, b, a2)), Set(a1, a2, b))
 
   test("Program#locationsNext"):
     given Context = Context()
-    val program = ProgramBuilder.build(ReDoS.parse("^x\\s*(?:ab)*z$", "", Dialect.JavaScript()).pattern, false)
+    val program = ProgramBuilder.build(ReDoS.parse("^x\\s*(?:ab)*z$", "", Dialect.JavaScript()).ir, false)
     val (x, s, z) = (SourceLocation(1, 2), SourceLocation(2, 4), SourceLocation(12, 13))
     val (a, b) = (SourceLocation(8, 9), SourceLocation(9, 10))
     // `\s*` and the group may read nothing, so `a` and `z` are next from `x` too, and `b` is after `a`.
@@ -55,7 +55,7 @@ class ProgramSuite extends munit.FunSuite:
 
   test("Program#locationsInLoops"):
     given Context = Context()
-    val program = ProgramBuilder.build(ReDoS.parse("^x\\s*(?:ab)*z$", "", Dialect.JavaScript()).pattern, false)
+    val program = ProgramBuilder.build(ReDoS.parse("^x\\s*(?:ab)*z$", "", Dialect.JavaScript()).ir, false)
     val (x, s, z) = (SourceLocation(1, 2), SourceLocation(2, 4), SourceLocation(12, 13))
     val (a, b) = (SourceLocation(8, 9), SourceLocation(9, 10))
     // `\s*` reads again and again by itself, and `a` and `b` are in the loop of the group.

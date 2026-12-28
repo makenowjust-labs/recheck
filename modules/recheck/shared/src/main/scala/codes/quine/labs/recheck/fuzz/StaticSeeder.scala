@@ -20,7 +20,7 @@ object StaticSeeder:
     * larger than `maxNFASize`.
     */
   def seed(
-      pattern: IRPattern,
+      ir: IRPattern,
       // Parameters:
       limit: Int,
       maxSize: Int,
@@ -34,7 +34,7 @@ object StaticSeeder:
     try
       // The inner expressions of the look-behinds read forward as look-aheads, on the paths where the ambiguities are.
       val simplified = EpsNFABuilder.buildSimplified(
-        pattern.approximateRepeats(maxSimpleRepeatCount),
+        ir.approximateRepeats(maxSimpleRepeatCount),
         lookBehindsAsLookAheads = true,
         maxNFASize
       )

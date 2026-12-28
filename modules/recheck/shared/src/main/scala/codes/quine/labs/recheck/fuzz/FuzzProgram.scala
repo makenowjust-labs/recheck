@@ -26,6 +26,6 @@ final case class FuzzProgram(program: Program, alphabet: PatternAlphabet, parts:
 object FuzzProgram:
 
   /** Builds a program from the pattern, which runs as the engine of its dialect. */
-  def from(pattern: IRPattern)(using ctx: Context): FuzzProgram =
+  def from(ir: IRPattern)(using ctx: Context): FuzzProgram =
     ctx.interrupt:
-      FuzzProgram(ProgramBuilder.build(pattern, true), PatternAlphabet.of(pattern), pattern.parts)
+      FuzzProgram(ProgramBuilder.build(ir, true), PatternAlphabet.of(ir), ir.parts)

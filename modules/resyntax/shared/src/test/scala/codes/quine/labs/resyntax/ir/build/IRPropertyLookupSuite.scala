@@ -330,16 +330,16 @@ class IRPropertyLookupSuite extends munit.FunSuite with IRHelper:
       "_Perl_Is_In_Multi_Char_Fold" -> CharSet.of(multiFoldings.keys.flatMap(_.iterator).toSeq*)
     )
   do chars(s"\\p{$name}", "", Perl())(expected)
-  checkPattern("\\p{_Perl_Quotemeta}", "", Perl()): pattern =>
-    val Chars(set) = pattern.node.data: @unchecked
+  checkIR("\\p{_Perl_Quotemeta}", "", Perl()): ir =>
+    val Chars(set) = ir.node.data: @unchecked
     assert(ascii("$ \u0000").union(CharSet.of(0x2028, 0x180b)).subsetOf(set))
     assert(!set.contains('a') && !set.contains('_') && !set.contains(0xe9))
-  checkPattern("\\p{_Perl_Any_Folds}", "", Perl()): pattern =>
-    val Chars(set) = pattern.node.data: @unchecked
+  checkIR("\\p{_Perl_Any_Folds}", "", Perl()): ir =>
+    val Chars(set) = ir.node.data: @unchecked
     assert(ascii("Aaks").union(CharSet.of(0x212a, 0x17f, 0xdf, 0x1e9e, 0x2be)).subsetOf(set))
     assert(!set.contains('1') && !set.contains(0x2c0))
   for name <- Seq("_Perl_Problematic_Locale_Folds", "_Perl_Problematic_Locale_Foldeds_Start") do
-    checkPattern(s"\\p{$name}", "", Perl())(pattern => assert(pattern.node.data.isInstanceOf[Unsupported]))
+    checkIR(s"\\p{$name}", "", Perl())(ir => assert(ir.node.data.isInstanceOf[Unsupported]))
   for name <- Seq("_PerlIDStart", "Perl_IDStart", "_Perl_ID_Start", "_Perl-IDStart", "_X_Begin") do
     error(s"\\p{$name}", "", Perl())("Unknown Unicode property name at 0")
 
@@ -358,7 +358,7 @@ class IRPropertyLookupSuite extends munit.FunSuite with IRHelper:
   chars("(?[ \\p{utf8::IsAlpha} ])", "", Perl())(binary("Alphabetic"))
   chars("(?[ \\p{utf8::_Perl_IDStart} ])", "", Perl())(perlIDStart)
   for name <- Seq("utf8::IsFoo", "utf8::main::IsFoo", "::IsAlpha", "Foo::::IsBar", "gc=:Lu:", "utf8::gc=/^L/") do
-    checkPattern(s"\\p{$name}", "", Perl())(pattern => assert(pattern.node.data.isInstanceOf[Unsupported]))
+    checkIR(s"\\p{$name}", "", Perl())(ir => assert(ir.node.data.isInstanceOf[Unsupported]))
   for name <- Seq(
       "::",
       "utf8::",

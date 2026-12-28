@@ -123,8 +123,8 @@ object PatternAlphabet:
     * Its kinds tell the word sets of [[wordSets]], the line terminators of [[kindLineTerminators]] and the marks of
     * [[wordMarks]] by their indices.
     */
-  def of(pattern: IRPattern, moreSets: Seq[CharSet] = Seq.empty): PatternAlphabet =
-    val universe = pattern.universe
+  def of(ir: IRPattern, moreSets: Seq[CharSet] = Seq.empty): PatternAlphabet =
+    val universe = ir.universe
     def loop(node: IRNode): Seq[CharSet] = node.data match
       case Chars(set) =>
         // A set like a negated class takes part in the order of atoms as its complement.
@@ -133,24 +133,24 @@ object PatternAlphabet:
         set.strings.toVector.flatMap(_.iterator.map(CharSet.single)) :+ set.chars
       case _ => node.children.flatMap(loop)
 
-    val terminatorSets = pattern.assertionLineTerminators.flatMap: t =>
+    val terminatorSets = ir.assertionLineTerminators.flatMap: t =>
       val chars = CharSet.of(t.chars.toSeq*)
       if t.crlf == LineTerminatorSet.CRLF.Ignored then Seq(chars)
       else Seq(chars, CharSet.of(0x0d), CharSet.of(0x0a))
-    val words = wordSets(pattern)
-    val kinds = kindLineTerminators(pattern).map(t => CharSet.of(t.chars.toSeq*))
+    val words = wordSets(ir)
+    val kinds = kindLineTerminators(ir).map(t => CharSet.of(t.chars.toSeq*))
     val lineTerminator = kinds.headOption.filter(_.nonEmpty)
     val extra = terminatorSets.filterNot(kinds.contains)
 
     build(
-      pattern.unitMode,
-      loop(pattern.node) ++ extra ++ moreSets,
+      ir.unitMode,
+      loop(ir.node) ++ extra ++ moreSets,
       lineTerminator,
       words.headOption,
-      needsCRLFDistinction(pattern),
+      needsCRLFDistinction(ir),
       kinds.drop(1),
       words.drop(1),
-      wordMarks(pattern)
+      wordMarks(ir)
     )
 
   /** Checks whether the set is described more simply by its complement, as a negated class or `.` is. */
@@ -162,8 +162,8 @@ object PatternAlphabet:
     require(count <= Integer.SIZE, s"Too many sets for the bits of CharKind: $count")
 
   /** Returns the distinct word sets of the word boundary assertions, in the order of the bits of [[CharKind.words]]. */
-  def wordSets(pattern: IRPattern): Seq[CharSet] =
-    pattern.node
+  def wordSets(ir: IRPattern): Seq[CharSet] =
+    ir.node
       .collect:
         case Assert(IRAssertKind.WordBoundary(w))           => w
         case Assert(IRAssertKind.NotWordBoundary(w))        => w
@@ -174,8 +174,8 @@ object PatternAlphabet:
   /** Returns the distinct marks of the word boundary assertions taking marks after a base as word characters, in the
     * order of the bits of [[CharKind.marks]].
     */
-  def wordMarks(pattern: IRPattern): Seq[IRWordMarkSet] =
-    pattern.node
+  def wordMarks(ir: IRPattern): Seq[IRWordMarkSet] =
+    ir.node
       .collect:
         case Assert(IRAssertKind.MarkWordBoundary(_, m))    => m
         case Assert(IRAssertKind.NotMarkWordBoundary(_, m)) => m
@@ -184,20 +184,20 @@ object PatternAlphabet:
   /** Returns the distinct line terminators that the kinds tell, which are of the line assertions and the text end
     * assertions in the middle, in the order of the bits of [[CharKind.terminators]].
     */
-  def kindLineTerminators(pattern: IRPattern): Seq[LineTerminatorSet] =
-    val chomps = pattern.chompTextEndsInMiddle.collect { case IRNode(Assert(IRAssertKind.ChompTextEnd(t)), _) => t }
-    val lines = pattern.node.collect:
+  def kindLineTerminators(ir: IRPattern): Seq[LineTerminatorSet] =
+    val chomps = ir.chompTextEndsInMiddle.collect { case IRNode(Assert(IRAssertKind.ChompTextEnd(t)), _) => t }
+    val lines = ir.node.collect:
       case Assert(IRAssertKind.LineBegin(t, _)) => t
       case Assert(IRAssertKind.LineEnd(t))      => t
     (lines ++ chomps).distinct
 
   /** Checks whether the kinds tell `\r` and `\n`, for an assertion seeing `\r\n` as one line terminator. */
-  def needsCRLFDistinction(pattern: IRPattern): Boolean =
-    pattern.assertionLineTerminators.exists(_.crlf == LineTerminatorSet.CRLF.Atomic) ||
-      pattern.node.exists(_ == Assert(IRAssertKind.NotBetweenCRLF)) ||
-      kindLineTerminators(pattern).exists(t =>
+  def needsCRLFDistinction(ir: IRPattern): Boolean =
+    ir.assertionLineTerminators.exists(_.crlf == LineTerminatorSet.CRLF.Atomic) ||
+      ir.node.exists(_ == Assert(IRAssertKind.NotBetweenCRLF)) ||
+      kindLineTerminators(ir).exists(t =>
         t.crlf != LineTerminatorSet.CRLF.Ignored && !(t.chars(0x0a) && t.chars(0x0d))
       ) ||
-      pattern.chompTextEndsInMiddle.exists: node =>
+      ir.chompTextEndsInMiddle.exists: node =>
         val Assert(IRAssertKind.ChompTextEnd(t)) = node.data: @unchecked
         t.crlf != LineTerminatorSet.CRLF.Ignored

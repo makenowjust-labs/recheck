@@ -86,7 +86,7 @@ object IRBuilder:
       else if featureSet.repeatsMatchByCutInLookAround then
         semanticAnalyzer.cutInLookAround.fold(ir)(cut => IRNode(IRNodeData.Unsupported(cut.data), cut.loc))
       else ir
-    val pattern = IRPattern(
+    val ir = IRPattern(
       // A full match is the match of `\A(?:P)\z`, whose `\A` is `anchored`.
       if featureSet.endAnchored then
         IRNode(IRNodeData.Sequence(Seq(root, IRNode(IRNodeData.Assert(IRAssertKind.TextEnd)))))
@@ -116,7 +116,7 @@ object IRBuilder:
       featureSet.notEmpty,
       featureSet.matchLoop
     )
-    IRBuildResult(pattern, featureSet.usage)
+    IRBuildResult(ir, featureSet.usage)
 
   /** Checks whether Perl takes the full case folding of the character under the flags (e.g. `ß` as `ss`). */
   private def perlFoldsMulti(value: Int, flags: IRCharFlagSet, perlUTF8Pattern: Boolean): Boolean =

@@ -35,8 +35,8 @@ object ProgramBuilder:
     * With `omitsCaptures`, the program does not record the captures of the groups unless the pattern reads them, which
     * change neither the steps nor the match then.
     */
-  def build(pattern: IRPattern, omitsCaptures: Boolean)(using ctx: Context): Program =
-    new ProgramBuilder(pattern, pattern.captureCount, omitsCaptures).build()
+  def build(ir: IRPattern, omitsCaptures: Boolean)(using ctx: Context): Program =
+    new ProgramBuilder(ir, ir.captureCount, omitsCaptures).build()
 
 /** AcceptScope is what `(*ACCEPT)` ends successfully. */
 private[vm] enum AcceptScope:
@@ -51,20 +51,20 @@ private[vm] enum AcceptScope:
   case Atomic
 
 private[vm] class ProgramBuilder(
-    private val pattern: IRPattern,
+    private val ir: IRPattern,
     private val capturesSize: Int,
     private val omitsCaptures: Boolean
 )(using ctx: Context):
 
   import ctx.*
 
-  private val universe = pattern.universe
+  private val universe = ir.universe
 
   /** Whether captures in a repetition are reset on each iteration. */
-  private val resetsCaptures = pattern.captures.resetsEachIteration
+  private val resetsCaptures = ir.captures.resetsEachIteration
 
   /** Whether the pattern has back-references or capture tests, which read the captures while matching. */
-  private val readsCaptures = pattern.node.exists:
+  private val readsCaptures = ir.node.exists:
     case _: IRNodeData.BackReference                           => true
     case IRNodeData.Conditional(_: IRCondition.Captured, _, _) => true
     case _                                                     => false
@@ -74,29 +74,29 @@ private[vm] class ProgramBuilder(
 
   /** Whether backtracking keeps the captures of the failed matching, which back-references and capture tests only see.
     */
-  private val keepsCaptures = pattern.captures.keptOnBacktracking && readsCaptures
+  private val keepsCaptures = ir.captures.keptOnBacktracking && readsCaptures
 
   /** Whether the captures in an atomic group or a look-around are held over backtracking once it matches, which
     * back-references only see.
     */
   private val holdsCaptures =
-    pattern.captures.heldAfterAtomicMatch && pattern.node.exists(_.isInstanceOf[IRNodeData.BackReference])
+    ir.captures.heldAfterAtomicMatch && ir.node.exists(_.isInstanceOf[IRNodeData.BackReference])
 
   /** The captures that back-references refer to, which make an iteration not empty when they change in python-regex. */
   private val referencedCaptures =
-    if !pattern.emptyIteration.countsReferencedCaptures then Seq.empty
+    if !ir.emptyIteration.countsReferencedCaptures then Seq.empty
     else
-      pattern.node
+      ir.node
         .collect { case IRNodeData.BackReference(indices, _, _) => indices }
         .flatten
         .distinct
         .sorted
 
   /** Whether `(*THEN)` ends at a look-around assertion or a condition. */
-  private val assertionIsThenScope = !pattern.backtrackControl.thenPassesAssertions
+  private val assertionIsThenScope = !ir.backtrackControl.thenPassesAssertions
 
   /** Whether the pattern has the verbs skipping backtracking points, which need the barriers. */
-  private val hasCut = pattern.node.exists:
+  private val hasCut = ir.node.exists:
     case IRNodeData.BacktrackControl(
           IRBacktrackControl.Commit | IRBacktrackControl.Prune | _: IRBacktrackControl.Skip | IRBacktrackControl.Then
         ) =>
@@ -104,7 +104,7 @@ private[vm] class ProgramBuilder(
     case _ => false
 
   /** The names that `(*SKIP:NAME)` looks for, whose marks need backtracking points. */
-  private val skipNames = pattern.node.collect { case IRNodeData.BacktrackControl(IRBacktrackControl.Skip(Some(n))) =>
+  private val skipNames = ir.node.collect { case IRNodeData.BacktrackControl(IRBacktrackControl.Skip(Some(n))) =>
     n
   }.toSet
 
@@ -294,8 +294,8 @@ private[vm] class ProgramBuilder(
       hasRef,
       hasVerb,
       hasLeave,
-      pattern.longestMatch,
-      pattern.matchLoop,
+      ir.longestMatch,
+      ir.matchLoop,
       hasSearchBegin,
       attempt,
       capturesSize,
@@ -315,13 +315,13 @@ private[vm] class ProgramBuilder(
 
     // Adds `.*` part if the pattern does not start with `^`.
     var attempt = main
-    if pattern.needsSigmaStarAtBegin then
+    if ir.needsSigmaStarAtBegin then
       val loop = allocateLabel("loop")
       val cont = allocateLabel("cont")
       attempt = cont
 
       // A longest-match search returns its match when backtracking reaches the next position.
-      val needsBarrier = hasCut || pattern.longestMatch
+      val needsBarrier = hasCut || ir.longestMatch
       emitTerminator(if needsBarrier then Inst.TryBarrier(cont, loop, Barrier.Search) else Inst.Try(cont, loop))
 
       enterBlock(loop)
@@ -331,7 +331,7 @@ private[vm] class ProgramBuilder(
       enterBlock(cont)
 
     emitInst(Inst.CapOpen(0))
-    build(pattern.node)
+    build(ir.node)
     emitOk()
 
     for (label, insts, terminator) <- trailingBlocks do
@@ -343,7 +343,7 @@ private[vm] class ProgramBuilder(
 
   /** Emits the end of a successful match, which rejects an empty match with `(*NOTEMPTY)`. */
   def emitOk(): Unit =
-    pattern.notEmpty match
+    ir.notEmpty match
       case IRNotEmpty.Never    => ()
       case IRNotEmpty.Anywhere => emitInst(Inst.RejectEmpty(false))
       case IRNotEmpty.AtStart  => emitInst(Inst.RejectEmpty(true))
@@ -371,7 +371,7 @@ private[vm] class ProgramBuilder(
       case IRNodeData.Conditional(cond, yes, no)    => buildConditional(cond, yes, no)
       // `\K` sets the start of the whole match, which is the capture `0`.
       case IRNodeData.ResetMatchStart =>
-        emitInst(if pattern.captures.startsFromAttempt then Inst.MatchReset else Inst.CapOpen(0))
+        emitInst(if ir.captures.startsFromAttempt then Inst.MatchReset else Inst.CapOpen(0))
       case IRNodeData.BacktrackControl(verb) => buildBacktrackControl(verb)
       case IRNodeData.Chars(set)             => emitRead(readKind(set), node.loc.toOption)
       case IRNodeData.Strings(set)           =>
@@ -385,7 +385,7 @@ private[vm] class ProgramBuilder(
         val chars = Option.when(set.chars.nonEmpty)(() => emitRead(charsKind(set.chars), loc))
         buildAlternatives(strings ++ chars)
       case IRNodeData.BackReference(indices, equivalence, folding) =>
-        emitRead(ReadKind.Ref(indices, pattern.backReference, equivalence, folding), node.loc.toOption)
+        emitRead(ReadKind.Ref(indices, ir.backReference, equivalence, folding), node.loc.toOption)
       case IRNodeData.Unsupported(_) | IRNodeData.UnsupportedFlag(_) =>
         throw new UnsupportedException(node.unsupportedMessage)
 
@@ -527,7 +527,7 @@ private[vm] class ProgramBuilder(
     else
       // Only back-references and capture tests in the capture see its value while it is open.
       if readsCaptures then
-        pattern.captures.open match
+        ir.captures.open match
           case IROpenCapture.Previous          => ()
           case IROpenCapture.PreviousNotBefore =>
             // Python rejects a back-reference in the capture.
@@ -649,8 +649,8 @@ private[vm] class ProgramBuilder(
       enterBlock(exit)
 
   def emptyIteration(quantifier: IRQuantifier): IREmptyIteration = quantifier match
-    case _: IRQuantifier.Unbounded => pattern.emptyIteration.unbounded
-    case _                         => pattern.emptyIteration.bounded
+    case _: IRQuantifier.Unbounded => ir.emptyIteration.unbounded
+    case _                         => ir.emptyIteration.bounded
 
   /** A builder for `x{n}` node, where an empty iteration jumps to `exit` if it is given. */
   def buildRepeatN(n: Int, child: IRNode, exit: Option[Label] = None): Unit =
@@ -748,7 +748,7 @@ private[vm] class ProgramBuilder(
 
     enterBlock(main)
     // When `(*ACCEPT)` ends only an atomic group, the engine runs it as a sub-match.
-    if pattern.backtrackControl.acceptEndsAtomic then withAcceptScope(AcceptScope.Atomic)(build(child))
+    if ir.backtrackControl.acceptEndsAtomic then withAcceptScope(AcceptScope.Atomic)(build(child))
     else
       atomicDepth += 1
       build(child)
@@ -838,7 +838,7 @@ private[vm] class ProgramBuilder(
     def buildTest(negative: Boolean, child: IRNode, body: IRNode => Unit): Unit =
       val main = allocateLabel("main")
       val scope = assertionThenScope(child)
-      val restores = negative && pattern.captures.restoredByNegativeCondition
+      val restores = negative && ir.captures.restoredByNegativeCondition
       val (rollback, fallback) = if negative && !restores then (noLabel, yesLabel) else (yesLabel, noLabel)
       emitTerminator(Inst.Tx(main, Some(rollback), Some(fallback), Option.when(hasCut)(Barrier.Assertion(scope))))
       enterBlock(main)

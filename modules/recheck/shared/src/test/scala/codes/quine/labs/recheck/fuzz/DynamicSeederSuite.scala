@@ -19,7 +19,7 @@ class DynamicSeederSuite extends munit.FunSuite:
   test("DynamicSeeder.seed"):
     def seed(source: String, flags: String): Set[String] =
       val result = for
-        ir <- Try(ReDoS.parse(source, flags, Dialect.JavaScript()).pattern)
+        ir <- Try(ReDoS.parse(source, flags, Dialect.JavaScript()).ir)
         fuzz = FuzzProgram.from(ir)
       yield DynamicSeeder.seed(
         fuzz,

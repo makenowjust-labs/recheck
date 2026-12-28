@@ -33,18 +33,18 @@ object EpsNFABuilder:
 
   /** Compiles RegExp IR into ε-NFA. */
   def build(
-      pattern: IRPattern,
+      ir: IRPattern,
       // Parameters:
       maxBackReferenceStrings: Int,
       maxNFASize: Int
   )(using ctx: Context): EpsNFA[Int] =
     ctx.interrupt:
-      val expanded = BackReferenceExpansion.groups(pattern, maxBackReferenceStrings)
+      val expanded = BackReferenceExpansion.groups(ir, maxBackReferenceStrings)
       val referred = expanded.getOrElse(Set.empty)
-      val tested = BackReferenceExpansion.testedGroups(pattern)
-      val alphabet = PatternAlphabet.of(pattern, BackReferenceExpansion.refinements(pattern, referred))
+      val tested = BackReferenceExpansion.testedGroups(ir)
+      val alphabet = PatternAlphabet.of(ir, BackReferenceExpansion.refinements(ir, referred))
       val builder = new EpsNFABuilder(
-        pattern,
+        ir,
         alphabet,
         false,
         false,
@@ -61,8 +61,8 @@ object EpsNFABuilder:
             built,
             builder.captureUses.toMap,
             referred,
-            BackReferenceExpansion.expiringGroups(pattern),
-            unsetMatchesEmpty = pattern.backReference.unsetMatchesEmpty,
+            BackReferenceExpansion.expiringGroups(ir),
+            unsetMatchesEmpty = ir.backReference.unsetMatchesEmpty,
             maxNFASize
           )
           .rename
@@ -84,15 +84,15 @@ object EpsNFABuilder:
     * [[UnsupportedException]] when the automata would be larger than `maxNFASize`.
     */
   def buildSimplified(
-      pattern: IRPattern,
+      ir: IRPattern,
       lookBehindsAsLookAheads: Boolean,
       // Parameters:
       maxNFASize: Int
   )(using ctx: Context): Simplified =
     ctx.interrupt:
-      val alphabet = PatternAlphabet.of(pattern)
+      val alphabet = PatternAlphabet.of(ir)
       val builder =
-        new EpsNFABuilder(pattern, alphabet, true, lookBehindsAsLookAheads, Set.empty, false, false, maxNFASize)
+        new EpsNFABuilder(ir, alphabet, true, lookBehindsAsLookAheads, Set.empty, false, false, maxNFASize)
       val epsNFA = run(builder)
       // The DFA of the look-behinds of the simplified ε-NFA has the single state.
       val orderedNFA = epsNFA.toOrderedNFA(true, maxDFASize = Int.MaxValue, maxNFASize = maxNFASize)
@@ -118,7 +118,7 @@ object EpsNFABuilder:
     epsNFA
 
 private class EpsNFABuilder(
-    private val pattern: IRPattern,
+    private val ir: IRPattern,
     private val alphabet: PatternAlphabet,
     private val isSimplified: Boolean,
     private val lookBehindsAsLookAheads: Boolean,
@@ -141,14 +141,14 @@ private class EpsNFABuilder(
   val captureUses: mutable.Map[Int, CaptureUse] = mutable.Map.empty
 
   /** Whether it takes the longest match, which the simplified ε-NFA does not tell, as it explores every path. */
-  private val longestMatch = pattern.longestMatch && !isSimplified
+  private val longestMatch = ir.longestMatch && !isSimplified
 
   /** How the search repeats, which the simplified ε-NFA does not tell, as its one search starts a match at every
     * position.
     *
     * A repeated search tries a match at most twice at each position, so the cost of the simplified one bounds it.
     */
-  private val matchLoop = pattern.matchLoop.filterNot(_ => isSimplified)
+  private val matchLoop = ir.matchLoop.filterNot(_ => isSimplified)
 
   /** The loop entered at the begin of each search, for `\G`. */
   private lazy val searchLoop = nextLoop()
@@ -163,7 +163,7 @@ private class EpsNFABuilder(
   private val resetsAttempt = matchLoop.exists(_ != IRMatchLoop.Stop)
 
   /** A cached result of `IRPattern#needsInputTerminatorDistinction`. */
-  private val needsInputTerminatorDistinction = pattern.needsInputTerminatorDistinction
+  private val needsInputTerminatorDistinction = ir.needsInputTerminatorDistinction
 
   /** A next state counter. */
   private var counterQ = 0
@@ -234,12 +234,12 @@ private class EpsNFABuilder(
     if matchLoop.isDefined && longestMatch then throw new UnsupportedException("longest match in repeated search")
 
     val start = counterQ
-    val (i0, a00) = buildMarkedCapture(0)(buildNode(pattern.node))
+    val (i0, a00) = buildMarkedCapture(0)(buildNode(ir.node))
     val (first0, later0, a0) = rejectEmpty(start, i0, a00)
     val first = beginMatch(first0)
     val later = if later0 == first0 then first else beginMatch(later0)
 
-    val search = if (if isSimplified then pattern.startsAfterInputBegin else pattern.needsSigmaStarAtBegin) then
+    val search = if (if isSimplified then ir.startsAfterInputBegin else ir.needsSigmaStarAtBegin) then
       val loop = nextLoop()
       val i1 = nextQ()
       val i2 = nextQ()
@@ -264,7 +264,7 @@ private class EpsNFABuilder(
       case None            =>
         // A match succeeds at the end of the pattern whatever follows.
         // The simplified ε-NFA, which has no priorities telling the first success, stops there instead.
-        if pattern.needsSigmaStarAtEnd && !isSimplified then emit(a0 -> Accept())
+        if ir.needsSigmaStarAtEnd && !isSimplified then emit(a0 -> Accept())
         search
 
     val lookBehind = Option.when(innerStates.nonEmpty)(LookBehind(innerStates.toSet, innerTau.toMap))
@@ -329,7 +329,7 @@ private class EpsNFABuilder(
     * final state.
     */
   private def rejectEmpty(start: Int, i0: Int, a0: Int): (Int, Int, Int) =
-    pattern.notEmpty match
+    ir.notEmpty match
       case IRNotEmpty.Never => (i0, i0, a0)
       case notEmpty         =>
         // The states are doubled into a copy before consuming a character and one after it (a product with a 2-state
@@ -469,7 +469,7 @@ private class EpsNFABuilder(
         val ((i0, a0), _) = withPath(buildInLookAround(buildNode(reverseLookBehindInner(n))))
         emit(a0 -> Accept())
         isBackward = wasBackward
-        if isSimplified then lookBehindSteps(i0) = pattern.lookBehindStepCount(node)
+        if isSimplified then lookBehindSteps(i0) = ir.lookBehindStepCount(node)
         val i = nextQ()
         val a = nextQ()
         emit(i -> LookBehindAssert(negative, i0, a))
@@ -510,7 +510,7 @@ private class EpsNFABuilder(
 
   /** The bodies of the capture groups by the indices. */
   private lazy val captureBodies: Map[Int, Seq[IRNode]] =
-    pattern.node.collect { case IRNodeData.Capture(index, _, n) => (index, n) }.groupMap(_._1)(_._2)
+    ir.node.collect { case IRNodeData.Capture(index, _, n) => (index, n) }.groupMap(_._1)(_._2)
 
   /** The indices of the groups whose bodies are being built for a back-reference. */
   private var referredIndices: Set[Int] = Set.empty
@@ -622,8 +622,8 @@ private class EpsNFABuilder(
       if !n.canMatchEmpty then IREmptyIteration.Ignore
       else
         q match
-          case _: IRQuantifier.Unbounded => pattern.emptyIteration.unbounded
-          case _                         => pattern.emptyIteration.bounded
+          case _: IRQuantifier.Unbounded => ir.emptyIteration.unbounded
+          case _                         => ir.emptyIteration.bounded
     // An empty iteration ending the repetition goes to `exit`.
     val exit = empty match
       case IREmptyIteration.ExitOptional | IREmptyIteration.ExitFromMin | IREmptyIteration.ExitAll => Some(nextQ())
@@ -666,7 +666,7 @@ private class EpsNFABuilder(
     */
   private def buildIteration(n: IRNode, empty: Option[Option[Int]]): (Int, Int) =
     val unsets =
-      if !pattern.captures.resetsEachIteration then Seq.empty
+      if !ir.captures.resetsEachIteration then Seq.empty
       else n.captureRange.toSeq.flatMap((min, max) => (min to max).filter(marks.contains))
     val (i0, a0) =
       if unsets.isEmpty then buildNode(n)
@@ -763,16 +763,16 @@ private class EpsNFABuilder(
     (i, a)
 
   /** The line terminator sets that the character kinds tell, in the order of the bits. */
-  private val kindLineTerminators = PatternAlphabet.kindLineTerminators(pattern)
+  private val kindLineTerminators = PatternAlphabet.kindLineTerminators(ir)
 
   /** The word sets that the character kinds tell, in the order of the bits. */
-  private val wordSets = PatternAlphabet.wordSets(pattern)
+  private val wordSets = PatternAlphabet.wordSets(ir)
 
   /** The word marks that the character kinds tell, in the order of the bits. */
-  private val wordMarks = PatternAlphabet.wordMarks(pattern)
+  private val wordMarks = PatternAlphabet.wordMarks(ir)
 
   /** The text end assertions before a final line terminator that are not at an end point. */
-  private val chompTextEndsInMiddle = pattern.chompTextEndsInMiddle.toSet
+  private val chompTextEndsInMiddle = ir.chompTextEndsInMiddle.toSet
 
   private def buildAssert(node: IRNode, kind: IRAssertKind): (Int, Int) =
     def atomic(t: LineTerminatorSet): Boolean = t.crlf == LineTerminatorSet.CRLF.Atomic

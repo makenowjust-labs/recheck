@@ -15,7 +15,7 @@ trait IRHelper:
 
   def build(s: String, flags: String, dialect: Dialect): IRPattern =
     val flagSet = FlagSet.parse(flags, dialect)
-    IRBuilder.build(Parser.parse(s, flagSet, dialect), flagSet, dialect).pattern
+    IRBuilder.build(Parser.parse(s, flagSet, dialect), flagSet, dialect).ir
 
   /** Returns a case-sensitive literal character in the expected IR. */
   def char(c: Char): IRNodeData = IRNodeData.Chars(CharSet.single(c))
@@ -28,8 +28,8 @@ trait IRHelper:
   def check(s: String, flags: String, dialects: Dialect*)(expected: IRNodeData)(using loc: munit.Location): Unit =
     for dialect <- dialects do
       test(s"IRBuilder.build: /$s/$flags in $dialect"):
-        val pattern = build(s, flags, dialect)
-        assert(pattern.node.equalsWithoutLoc(IRNode(expected)), pattern.node)
+        val ir = build(s, flags, dialect)
+        assert(ir.node.equalsWithoutLoc(IRNode(expected)), ir.node)
 
   /** Checks the IR whose expected value depends on the dialect (e.g. the flags in a node). */
   def checkWith(s: String, flags: String, dialects: Dialect*)(expected: Dialect => IRNodeData)(using
@@ -37,16 +37,16 @@ trait IRHelper:
   ): Unit =
     for dialect <- dialects do
       test(s"IRBuilder.build: /$s/$flags in $dialect"):
-        val pattern = build(s, flags, dialect)
-        assert(pattern.node.equalsWithoutLoc(IRNode(expected(dialect))), pattern.node)
+        val ir = build(s, flags, dialect)
+        assert(ir.node.equalsWithoutLoc(IRNode(expected(dialect))), ir.node)
 
-  def checkPattern(s: String, flags: String, dialects: Dialect*)(body: IRPattern => Unit)(using
+  def checkIR(s: String, flags: String, dialects: Dialect*)(body: IRPattern => Unit)(using
       loc: munit.Location
   ): Unit =
     for dialect <- dialects do
-      test(s"IRBuilder.build: /$s/$flags in $dialect (pattern)"):
-        val pattern = build(s, flags, dialect)
-        body(pattern)
+      test(s"IRBuilder.build: /$s/$flags in $dialect (ir)"):
+        val ir = build(s, flags, dialect)
+        body(ir)
 
   /** Returns the character-level nodes in the IR, in the source order. */
   def charsIn(s: String, flags: String, dialect: Dialect): Seq[IRNodeData] =

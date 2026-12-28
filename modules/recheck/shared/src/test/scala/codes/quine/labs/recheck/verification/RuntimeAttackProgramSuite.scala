@@ -41,7 +41,7 @@ class RuntimeAttackProgramSuite extends munit.FunSuite:
 
   /** Returns the unit of the input that the pattern matches. */
   def unitModeOf(source: String, flags: String, dialect: Dialect): UnitMode =
-    ReDoS.parse(source, flags, dialect).pattern.unitMode
+    ReDoS.parse(source, flags, dialect).ir.unitMode
 
   def generate(source: String, flags: String, dialect: Dialect, attack: AttackPattern = attack): RuntimeAttackProgram =
     val IRBuildResult(ir, usage) = ReDoS.parse(source, flags, dialect)

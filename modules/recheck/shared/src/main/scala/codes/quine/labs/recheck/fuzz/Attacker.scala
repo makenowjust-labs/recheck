@@ -74,7 +74,7 @@ object Attacker:
   * linearly.
   */
 private[fuzz] final class Attacker(
-    val pattern: IRPattern,
+    val ir: IRPattern,
     val fuzz: FuzzProgram,
     val runtimeAttacker: RuntimeAttacker,
     val upperBound: Option[Seq[Complexity.Vulnerable[UChar]]],
@@ -108,10 +108,10 @@ private[fuzz] final class Attacker(
     case _ => maxDegree
 
   /** The bounded width of the pattern (see [[Attacker.boundedWidthOf]]). */
-  val boundedWidth: Int = boundedWidthOf(pattern.node)
+  val boundedWidth: Int = boundedWidthOf(ir.node)
 
   /** The upper bound of the steps on the strings of any length (see [[StepBound.maxStepsOf]]). */
-  val maxSteps: Double = StepBound.maxStepsOf(pattern)
+  val maxSteps: Double = StepBound.maxStepsOf(ir)
 
   /** The largest degree of the polynomial growth that a measurement tells from the exponential one. */
   val measuredDegree: Int = maxDegree + maxExtraDegree
@@ -196,7 +196,7 @@ private[fuzz] final class Attacker(
     if maxBoostIteration <= 0 || !boostedFingerprints.add(candidate.str.fingerprint) then return None
 
     def measured(str: FString): Option[Candidate] =
-      val admits = str.countRepeat < maxDegree && str.admitsAnyRepeatCount(pattern.unitMode)
+      val admits = str.countRepeat < maxDegree && str.admitsAnyRepeatCount(ir.unitMode)
       Option
         .when(admits)(str)
         .flatMap(str => measurements.getOrElseUpdate(str.seq, measureFirst(str, incubationLimit)))
@@ -256,7 +256,7 @@ private[fuzz] final class Attacker(
           case p: Growth.Polynomial                   => AttackComplexity.Polynomial(p.degree.min(maxTriedDegree), true)
           case Growth.Exponential if triesExponential => AttackComplexity.Exponential(true)
           case Growth.Exponential                     => AttackComplexity.Polynomial(maxTriedDegree, true)
-        attack = str.copy(n = count).toAttackPattern(pattern.unitMode)
+        attack = str.copy(n = count).toAttackPattern(ir.unitMode)
       yield
         log(s"""|fuzz: attack succeeded (growth: ${measurement.growth.show})
                 |  string: $attack""".stripMargin)
@@ -275,7 +275,7 @@ private[fuzz] final class Attacker(
   def extend(candidate: Candidate): Option[Candidate] = interrupt:
     // The runs without the memoization take too long to try many strings.
     val memoizes = fuzz.accelerationOnAttackOf(accelerationMode) != Acceleration.Off
-    val mayReach = StepBound.mayReach(pattern, exponentialAttackLimit, maxGeneStringSize = maxGeneStringSize)
+    val mayReach = StepBound.mayReach(ir, exponentialAttackLimit, maxGeneStringSize = maxGeneStringSize)
     if !memoizes || !mayReach || candidate.measurement.growth != Growth.Exponential then return None
 
     val str = candidate.str
@@ -290,7 +290,7 @@ private[fuzz] final class Attacker(
 
     def stepsOf(seq: IndexedSeq[FString.FChar]): Long = interrupt:
       val str = FString(1, seq)
-      if seq.size > maxSize || !str.admitsAnyRepeatCount(pattern.unitMode) then 0
+      if seq.size > maxSize || !str.admitsAnyRepeatCount(ir.unitMode) then 0
       else
         stepsOn(str, 1, fuzz.accelerationOnAttackOf(accelerationMode), exponentialAttackLimit, attackTimeout)
           .getOrElse(Long.MaxValue)
