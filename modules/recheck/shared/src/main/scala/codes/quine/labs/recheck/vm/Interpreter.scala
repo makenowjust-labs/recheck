@@ -453,10 +453,14 @@ private[vm] class Interpreter(program: Program, input: UString, options: Options
       program.meta.matchLoop match
         case Some(matchLoop) => runMatchLoop(matchLoop, main, 0, None)
         case None            =>
-          val (status, captures) = search(main, 0)
+          val captures = search(main, 0)
           for captures <- captures do matches.addOne((captures(0), captures(1)))
-          result(status, captures)
+          resultOf(captures)
     catch case LimitException => result(Status.Limit, None)
+
+  /** Constructs a result of matching that ends with the captures of a match, if any. */
+  private def resultOf(captures: Option[Vector[Int]]): Result =
+    result(if captures.isDefined then Status.Ok else Status.Fail, captures)
 
   /** Repeats the search, whose next one starts from the label and the position, where `last` is the captures of the
     * last match.
@@ -466,7 +470,7 @@ private[vm] class Interpreter(program: Program, input: UString, options: Options
     val main = program.blocks.head._1
     if !program.meta.keepsMemoOnRepeat then memoTable.clear()
     search(label, pos) match
-      case (Status.Ok, Some(captures)) =>
+      case Some(captures) =>
         val end = captures(1)
         matches.addOne((captures(0), end))
         searchBegin = end
@@ -476,26 +480,25 @@ private[vm] class Interpreter(program: Program, input: UString, options: Options
         if !isEmpty then runMatchLoop(matchLoop, main, end, Some(captures))
         else
           matchLoop match
-            case IRMatchLoop.Stop  => result(Status.Ok, Some(captures))
+            case IRMatchLoop.Stop  => resultOf(Some(captures))
             case IRMatchLoop.Retry =>
               rejectedEnd = end
               runMatchLoop(matchLoop, main, end, Some(captures))
             case IRMatchLoop.RetryAndAdvance =>
               rejectedEnd = end
               runMatchLoop(matchLoop, program.meta.attempt, end, Some(captures))
-            case IRMatchLoop.Advance(_) if end == input.length => result(Status.Ok, Some(captures))
+            case IRMatchLoop.Advance(_) if end == input.length => resultOf(Some(captures))
             case IRMatchLoop.Advance(movesSearchStart)         =>
               if movesSearchStart then searchBegin = end + 1
               runMatchLoop(matchLoop, main, end + 1, Some(captures))
-      case (Status.Fail, _) if matchLoop == IRMatchLoop.RetryAndAdvance && rejectedEnd == pos && pos < input.length =>
+      case None if matchLoop == IRMatchLoop.RetryAndAdvance && rejectedEnd == pos && pos < input.length =>
         searchBegin = pos + 1
         rejectedEnd = -1
         runMatchLoop(matchLoop, main, pos + 1, last)
-      case (Status.Fail, _) => result(if last.isDefined then Status.Ok else Status.Fail, last)
-      case (status, _)      => result(status, None)
+      case None => resultOf(last)
 
-  /** Runs a search from the label and the position, and returns its status and the captures of its match. */
-  private def search(label: Label, pos: Int): (Status, Option[Vector[Int]]) =
+  /** Runs a search from the label and the position, and returns the captures of its match, or `None` if it fails. */
+  private def search(label: Label, pos: Int): Option[Vector[Int]] =
     failedCaptures = Vector.empty
     longestCaptures = None
     held.clear()
@@ -520,8 +523,8 @@ private[vm] class Interpreter(program: Program, input: UString, options: Options
     if (iterations & 0xff) == 0 then ctx.interrupt(())
     body
 
-  /** Runs matching loop. */
-  private def runLoop(initialFrame: Frame): (Status, Option[Vector[Int]]) =
+  /** Runs matching loop, and returns the captures of its match, or `None` if it fails. */
+  private def runLoop(initialFrame: Frame): Option[Vector[Int]] =
     var frame = initialFrame
 
     // $COVERAGE-OFF$
@@ -563,7 +566,7 @@ private[vm] class Interpreter(program: Program, input: UString, options: Options
               val captures =
                 if frame.captures(0) > frame.captures(1) then frame.captures.updated(0, frame.captures(1))
                 else frame.captures
-              if !program.meta.longestMatch then return (Status.Ok, Some(captures))
+              if !program.meta.longestMatch then return Some(captures)
               if longestCaptures.forall(_(1) < captures(1)) then longestCaptures = Some(captures)
               true
             case Inst.Jmp(next) =>
@@ -727,8 +730,7 @@ private[vm] class Interpreter(program: Program, input: UString, options: Options
               frame.fallback = None
               frame = fallback
               if held.nonEmpty then restoreHeld(frame)
-            case None =>
-              return (if longestCaptures.isDefined then Status.Ok else Status.Fail, longestCaptures)
+            case None => return longestCaptures
 
     // $COVERAGE-OFF$
     sys.error("unreachable")
