@@ -186,7 +186,7 @@ object ReDoS:
       .getOrElse:
         // The automaton checker does not tell a large constant (e.g. the `3^20` paths of `(?:a|a|a){20}`).
         def reaches: Boolean = StepBound.reaches(
-          ir,
+          ir.dropUniversalTail,
           attackLimit.min(exponentialAttackLimit),
           maxGeneStringSize = maxGeneStringSize,
           maxNFASize = maxNFASize,

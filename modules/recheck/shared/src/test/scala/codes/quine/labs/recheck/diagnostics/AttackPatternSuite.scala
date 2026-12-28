@@ -39,6 +39,14 @@ class AttackPatternSuite extends munit.FunSuite:
     assertEquals(attack.adjust(AttackComplexity.Exponential(true), UnitMode.UTF16, 100, 1000).n, 6)
     // The string is within the size with the bias.
     assertEquals(attack.adjust(AttackComplexity.Exponential(true), UnitMode.UTF16, 100, 12).size, 12L)
+    // A pump is repeated no times on a count less than its bias.
+    val (a, b) = (UnitMode.UTF16.decode("a"), UnitMode.UTF16.decode("b"))
+    val biased = AttackPattern(Seq((UString.empty, a, 10), (UString.empty, b, 0)), UString.empty, 1)
+    for size <- 0 to 14 do
+      val adjusted = biased.adjust(AttackComplexity.Exponential(true), UnitMode.UTF16, 100, size)
+      assertEquals(adjusted.size, if size > 10 then size - size % 2L else size.toLong)
+    // The fixed parts are not shortened.
+    assertEquals(attack.adjust(AttackComplexity.Exponential(true), UnitMode.UTF16, 100, 3).size, 4L)
     val paired = AttackPattern(Seq((UString(0xd800), UString(0xdc00), 0)), UString.empty, 1)
     intercept[UnexpectedException](
       paired.adjust(AttackComplexity.Exponential(true), UnitMode.UTF16CodePoint, 100, 1000)

@@ -23,7 +23,23 @@ final case class AttackPattern(pumps: Seq[(UString, UString, Int)], suffix: UStr
   def repeatSize: Int = pumps.map(_._2.length).sum
 
   /** Returns the size of the string. */
-  def size: Long = fixedSize + pumps.map((_, t, m) => (n.toLong + m).max(0) * t.length).sum
+  def size: Long = sizeOn(n)
+
+  private def sizeOn(count: Long): Long = fixedSize + pumps.map((_, t, m) => (count + m).max(0) * t.length).sum
+
+  /** Returns the largest repeat count on which the string is within `maxSize`, or one without repetitions if its fixed
+    * parts are longer.
+    */
+  private def largestCount( /* Parameters: */ maxSize: Int): Int =
+    if repeatSize == 0 then return Int.MaxValue
+    val biases = pumps.collect { case (_, t, m) if t.nonEmpty => m.toLong }
+    // No pump is repeated on `low`, and every pump is longer than `maxSize` on `high`.
+    var low = -biases.max
+    var high = maxSize.max(0) + 1 - biases.min
+    while high - low > 1 do
+      val middle = low + (high - low) / 2
+      if sizeOn(middle) <= maxSize then low = middle else high = middle
+    low.toInt
 
   /** Adjusts repetition count in this string to the complexity, where the string is within `maxSize` unless its fixed
     * parts are longer.
@@ -37,9 +53,7 @@ final case class AttackPattern(pumps: Seq[(UString, UString, Int)], suffix: UStr
       limit: Int,
       maxSize: Int
   ): AttackPattern =
-    // The biases of the pumps repeat them more.
-    val biasedSize = pumps.map((_, t, m) => m.max(0) * t.length).sum
-    val n = RepeatCount.of(complexity, fixedSize, repeatSize, limit, maxSize - biasedSize)
+    val n = RepeatCount.of(complexity, fixedSize, repeatSize, limit, Int.MaxValue).min(largestCount(maxSize))
     AttackPattern.build(pumps, suffix, n, mode)
 
   /** Checks whether the string is one of the mode for any repeat counts.

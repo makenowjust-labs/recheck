@@ -18,8 +18,8 @@ object StepBound:
     * `maxGeneStringSize` if they grow with the input.
     *
     * [[mayReach]] counts the paths that no input has together (e.g. the ones of `a` and `b` for `(?:a|b){30}`), so the
-    * paths on one input are counted when it tells so (see [[count]]). If they cannot be counted,
-    * [[IRPattern.stepCount]] tells it.
+    * paths on one input are counted when it tells so (see [[count]]). They are counted on the approximated pattern (see
+    * [[IRPattern.approximateRepeats]]) first, whose automaton is smaller but whose steps may grow more than linearly.
     */
   def reaches(
       pattern: IRPattern,
@@ -31,9 +31,11 @@ object StepBound:
   )(using ctx: Context): Boolean = ctx.interrupt:
     // The automaton has the search for the start, and the matching from the last one reads as many characters too.
     val length = if pattern.isStepBounded then pattern.width else (pattern.width * 2).max(maxGeneStringSize)
-    mayReach(pattern, limit, maxGeneStringSize = maxGeneStringSize) &&
-    count(pattern, limit, length, maxNFASize = maxNFASize, maxRepeatCount = maxRepeatCount)
-      .getOrElse(pattern.stepCount) >= limit
+    val approximated = pattern.approximateRepeats(maxRepeatCount)
+    def countReaches(pattern: IRPattern): Boolean =
+      count(pattern, limit, length, maxNFASize = maxNFASize).forall(_ >= limit)
+    mayReach(pattern, limit, maxGeneStringSize = maxGeneStringSize) && countReaches(approximated) &&
+    (approximated == pattern || countReaches(pattern))
 
   /** Checks whether the steps of the pattern may reach the limit by [[IRPattern.stepCount]], which is no less than the
     * steps on each character of an input if the complexity is linear.
@@ -45,7 +47,7 @@ object StepBound:
     pattern.stepCount * length >= limit
 
   /** Counts an upper bound of the steps on an input of the length by the paths on it of the simplified automaton (see
-    * [[EpsNFABuilder.buildSimplified]] and [[IRPattern.approximateRepeats]]), or stops when it reaches the limit.
+    * [[EpsNFABuilder.buildSimplified]]), or stops when it reaches the limit.
     *
     * It returns `None` if it cannot tell them: the automata are larger than `maxNFASize`, the counting takes more
     * transitions than the limit, or the pattern has a look-behind, whose reads the automaton does not have.
@@ -55,14 +57,13 @@ object StepBound:
       limit: Int,
       length: Double,
       // Parameters:
-      maxNFASize: Int,
-      maxRepeatCount: Int
+      maxNFASize: Int
   )(using ctx: Context): Option[Double] = ctx.interrupt:
     val steps =
       try
-        val simplified = EpsNFABuilder.buildSimplified(pattern.approximateRepeats(maxRepeatCount), false, maxNFASize)
+        val simplified = EpsNFABuilder.buildSimplified(pattern, false, maxNFASize)
         if !simplified.isUpperBound || simplified.orderedNFA.lookBehind.isDefined then None
-        else Some(new StepBound(simplified, limit, maxNFASize).count(length, pattern.width * 2))
+        else Some(new StepBound(simplified, limit, maxNFASize).count(length))
       catch case _: UnsupportedException => None
     ctx.log(s"automaton: step bound (steps: ${steps.getOrElse("unknown")})")
     steps
@@ -135,24 +136,37 @@ private final class StepBound(
 
   /** Returns the largest steps on an input of the length, or the ones reaching the limit first.
     *
-    * The steps on a character do not increase after `stableLength` if the complexity is linear, though the ones of the
-    * automaton do, which has the repetitions approximated. So it stops there if the steps on the rest do not reach the
-    * limit.
+    * When the paths come back to the ones on a position before, the steps on the characters repeat from it, so it stops
+    * there if the steps on the rest do not reach the limit.
     */
-  def count(length: Double, stableLength: Double): Double =
+  def count(length: Double): Double =
     val init = stateSetOf(nfa.inits.toSet)
     var current = Map(init -> new Counted(0, init.states.map(q => nfa.inits.count(_ == q).toDouble)))
     var most = 0.0
     var position = 0
+    // The paths on `savedPosition`, and an upper bound of the steps on the characters from it.
+    var saved = current
+    var savedPosition = 0
+    var stepsFromSaved = 0.0
     while current.nonEmpty && position < length && most < limit do
+      stepsFromSaved += current.iterator.map(stepsOnCharacter(_, _)).max
       val next = mutable.Map.empty[StateSet, Counted]
       for (from, counted) <- current do most = most.max(advance(from, counted, next))
       current = next.toMap
       position += 1
-      if stableLength <= position && position < stableLength + 1 then
-        val rest = current.iterator.map(stepsOnCharacter(_, _)).maxOption.getOrElse(0.0) * (length - position).max(0)
+      if hasSamePaths(saved, current) then
+        val rest = Math.ceil((length - position) / (position - savedPosition)) * stepsFromSaved
         if most + rest < limit then return most + rest
+      // The distance to the saved position doubles, which finds a cycle of any length after any position.
+      if position >= savedPosition * 2 then
+        saved = current
+        savedPosition = position
+        stepsFromSaved = 0.0
     most
+
+  private def hasSamePaths(x: Map[StateSet, Counted], y: Map[StateSet, Counted]): Boolean =
+    x.size == y.size && x.forall: (states, counted) =>
+      y.get(states).exists(other => java.util.Arrays.equals(other.paths, counted.paths))
 
   /** Returns the steps on the character that the states read next. */
   private def stepsOnCharacter(from: StateSet, counted: Counted): Double =

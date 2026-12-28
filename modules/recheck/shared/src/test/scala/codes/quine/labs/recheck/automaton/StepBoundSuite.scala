@@ -20,7 +20,7 @@ class StepBoundSuite extends munit.FunSuite:
       maxNFASize: Int = Parameters.DefaultMaxNFASize
   ): Option[Double] =
     val ir = ReDoS.parse(source, "", dialect)
-    StepBound.count(ir, limit, length, maxNFASize = maxNFASize, maxRepeatCount = Parameters.DefaultMaxRepeatCount)
+    StepBound.count(ir, limit, length, maxNFASize = maxNFASize)
 
   test("StepBound.count"):
     assertEquals(count("^abc", 3), Some(3.0))
@@ -70,6 +70,20 @@ class StepBoundSuite extends munit.FunSuite:
         val steps = Interpreter.run(program, ir.mode.decode(input), opts).steps
         assert(steps <= bound, s"$source on $input: $steps > $bound")
 
+  test("StepBound.count: the steps of the VM on long strings are not beyond the bound"):
+    def check(source: String, matched: String): Unit =
+      val input = matched + "!"
+      val ir = ReDoS.parse(source, "", Dialect.JavaScript())
+      val opts = Interpreter.Options(limit = Int.MaxValue, accelerationHitRatio = 0)
+      val steps = Interpreter.run(FuzzProgram.from(ir).program, ir.mode.decode(input), opts).steps
+      val bound = count(source, input.length).get
+      assert(steps <= bound && bound <= steps * 2 + 100, s"$source on $input: $steps, $bound")
+    // The branches at the end are tried on every second or sixth character only.
+    for size <- Seq(99, 100, 101, 102) do
+      check("^x(?:a|a){3}(?:bb)*(?:b|b|b|b)$", "xaaa" + "b" * size)
+      check("^(?:(?:bb)*|(?:bbb)*)(?:b|b|b|b)c$", "b" * size)
+      check("^(?:a|a){3}b*c$", "aaa" + "b" * size)
+
   test("StepBound.reaches"):
     def reaches(source: String): Boolean =
       StepBound.reaches(
@@ -86,5 +100,10 @@ class StepBoundSuite extends munit.FunSuite:
     assert(reaches("^(?:a|a){21}(?:b|c|e){3}b*z$"))
     assert(reaches("^(?:a|a){21}b*z$"))
     assert(!reaches("^(?:a|a){10}b*z$"))
+    assert(reaches("^x(?:a|a){14}(?:bb)*(?:b|b|b|b)$"))
+    // The approximated repetitions make the steps cubic, but they are linear.
+    assert(!reaches("^(?:a|b){20}(?:a{30}|c)b{30}a{30}b*$"))
+    // The automaton does not have the look-behind, so the steps are not counted.
+    assert(reaches("^(?:a|a){21}(?<=a)b*z$"))
     // The step count is enough to tell without the automaton, which does not have the look-behind.
     assert(!reaches("^(?<=a)b"))

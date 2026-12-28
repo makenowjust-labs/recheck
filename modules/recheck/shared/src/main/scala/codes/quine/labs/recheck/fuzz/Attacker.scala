@@ -288,8 +288,12 @@ private[fuzz] final class Attacker(
 
     type Chars = IndexedSeq[FString.FChar]
 
-    // The steps on the string, where the ones reaching the limit are the largest.
-    def stepsOf(seq: Chars): Long = interrupt:
+    // The end of the string that makes the match fail, which takes few steps if it succeeds (e.g. on `b` for `(?:bb)*b$`).
+    var suffix: Chars = IndexedSeq.empty
+
+    // The steps on the string before the suffix, where the ones reaching the limit are the largest.
+    def stepsOf(prefix: Chars): Long = interrupt:
+      val seq = prefix ++ suffix
       val str = FString(1, seq)
       // The attack string has no repetitions, so the runtime runs it as it is.
       val isTooLong = seq.size >= maxGeneStringSize || seq.size > maxAttackStringSize.min(runtimeAttacker.maxSize)
@@ -339,19 +343,21 @@ private[fuzz] final class Attacker(
 
     val str = candidate.str
     val count = if str.isConstant then str.n else candidate.measurement.last + 1
-    var best = reduced(FString(str.copy(n = count).toUString).seq)
+    val original = FString(str.copy(n = count).toUString).seq
+    var best = reduced(original)
     if !extendedStrings.add(best) then return None
 
     log(s"fuzz: extend ${FString(1, best)}")
     var continues = true
     var iteration = 0
     while continues && iteration < maxBoostIteration && stepsOf(best) < exponentialAttackLimit do
-      val extended = next(best)
-      continues = extended.isDefined
-      best = extended.getOrElse(best)
+      next(best) match
+        case Some(extended)         => best = extended
+        case None if suffix.isEmpty => suffix = original.takeRight(1)
+        case None                   => continues = false
       iteration += 1
     Option.when(stepsOf(best) >= exponentialAttackLimit):
-      Candidate(FString(1, best), Measurement(Growth.Exponential, 1, 0, true))
+      Candidate(FString(1, best ++ suffix), Measurement(Growth.Exponential, 1, 0, true))
 
   /** Returns the size of the input of the string on the repeat count. */
   def sizeOn(str: FString, count: Int): Long =
