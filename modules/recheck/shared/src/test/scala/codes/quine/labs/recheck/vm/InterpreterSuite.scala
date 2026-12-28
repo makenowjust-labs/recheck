@@ -718,9 +718,10 @@ class InterpreterSuite extends munit.FunSuite:
     def run(source: String, dialect: Dialect, input: String, acceleration: Acceleration): Result =
       val ir = ReDoS.parse(source, "", dialect)
       val opts = defaultOptions.copy(acceleration = acceleration, needsCoverage = true, needsHeatmap = true)
-      Interpreter.run(ProgramBuilder.build(ir, false), ir.mode.decode(input), opts)
+      val timeout = Duration(10000, MILLISECONDS)
+      Interpreter.runWithTimeout(ProgramBuilder.build(ir, false), ir.mode.decode(input), opts, timeout)
 
-    // The run does not end without memoizing.
+    // The run ends in the timeout without memoizing.
     assertEquals(run("^()(?:|){60}\\1a$", JavaScript(), "b", Acceleration.Delayed).status, Status.Fail)
 
     // The runs start memoizing in an atomic group, a look-around, or a repetition, and give the same results.
