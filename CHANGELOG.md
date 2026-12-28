@@ -104,6 +104,7 @@ Misc:
 - [#2129](https://github.com/makenowjust-labs/recheck/pull/2129) Point the Maven Central badge of README.md to recheck_3 ([@makenowjust](https://github.com/makenowjust))
 - [#2132](https://github.com/makenowjust-labs/recheck/pull/2132) Add a page about the CLI to the docs ([@makenowjust](https://github.com/makenowjust))
 - [#2133](https://github.com/makenowjust-labs/recheck/pull/2133) Check the versions of the runtimes before the runtime tests ([@makenowjust](https://github.com/makenowjust))
+- [#2139](https://github.com/makenowjust-labs/recheck/pull/2139) Add GC Forms and seven projects linting with eslint-plugin-redos to Case Studies ([@makenowjust](https://github.com/makenowjust))
 
 # 4.6.2 (2026-10-26)
 
