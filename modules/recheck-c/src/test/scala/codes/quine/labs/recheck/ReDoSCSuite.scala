@@ -24,6 +24,11 @@ class ReDoSCSuite extends munit.FunSuite:
     assertEquals(safe.get[String]("status"), Right("safe"))
     assertEquals(safe.get[String]("source"), Right("^あ$"))
 
+  test("ReDoSC.check: a lone surrogate"):
+    for source <- Seq("\"\\ud800\"", "[55296]") do
+      val result = check(s"""{"source": $source, "flags": "", "params": {}}""").downField("result")
+      assertEquals(result.get[Seq[Int]]("source"), Right(Seq(0xd800)))
+
   test("ReDoSC.check: an invalid request"):
     for request <- Seq("", "{", "{}", """{"source": "a", "flags": "", "params": {"checker": "foo"}}""") do
       assert(clue(check(request).downField("error").get[String]("message")).isRight)

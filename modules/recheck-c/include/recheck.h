@@ -27,7 +27,8 @@ void recheck_token_free(recheck_token token);
 /* Checks the pattern of the request, and returns the response, which `recheck_free` frees, or NULL without memory.
  *
  * Both are JSON in UTF-8. The request is `{"source": ..., "flags": ..., "params": {...}}`, and the response is
- * `{"result": ...}` with the diagnostics or `{"error": {"message": ...}}`. */
+ * `{"result": ...}` with the diagnostics or `{"error": {"message": ...}}`. `source` and `message` are arrays of UTF-16
+ * code units instead of strings when they have a lone surrogate. */
 char *recheck_check(const char *request, recheck_token token);
 
 void recheck_free(char *response);

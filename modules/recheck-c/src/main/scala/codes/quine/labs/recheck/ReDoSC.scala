@@ -10,10 +10,13 @@ import scala.scalanative.unsafe.*
 import scala.scalanative.unsigned.*
 
 import io.circe.Decoder
+import io.circe.HCursor
 import io.circe.Json
 import io.circe.parser.decode
 import io.circe.syntax.*
 
+import codes.quine.labs.recheck.codec.decodeString
+import codes.quine.labs.recheck.codec.encodeString
 import codes.quine.labs.recheck.codec.given
 import codes.quine.labs.recheck.context.CancellationToken
 import codes.quine.labs.recheck.context.CancellationTokenSource
@@ -31,7 +34,12 @@ object ReDoSC:
   private final case class Request(source: String, flags: String, params: Parameters)
 
   private object Request:
-    given decode: Decoder[Request] = Decoder.forProduct3("source", "flags", "params")(Request.apply)
+    given decode: Decoder[Request] = (c: HCursor) =>
+      for
+        source <- c.get("source")(using decodeString)
+        flags <- c.get[String]("flags")
+        params <- c.get[Parameters]("params")
+      yield Request(source, flags, params)
 
   /** The last token, where zero is no token. */
   private val lastToken = new AtomicLong(0)
@@ -87,7 +95,7 @@ object ReDoSC:
       source.token
 
   private def error(ex: Throwable): Json =
-    Json.obj("error" -> Json.obj("message" -> ex.toString.asJson))
+    Json.obj("error" -> Json.obj("message" -> encodeString(ex.toString)))
 
   /** Returns the string in UTF-8 in the memory of C, or `null` without memory. */
   private def allocate(string: String): CString =
