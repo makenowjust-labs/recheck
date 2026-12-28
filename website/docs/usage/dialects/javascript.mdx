@@ -16,10 +16,11 @@ Describes how `recheck` checks a regular expression of the `javascript` dialect,
 
 - `usage` is how the program uses the pattern (see [Usage of the Pattern](../dialects.mdx#usage-of-the-pattern)), one of the following.
 
-| `usage`           | API                                                                                                         |
-| ----------------- | ----------------------------------------------------------------------------------------------------------- |
-| `match` (default) | `RegExp#exec`, `RegExp#test`, `String#search`, and `String#match` and `String#replace` without the `g` flag |
-| `match-loop`      | `String#matchAll`, `String#replaceAll`, and `String#match` and `String#replace` with the `g` flag           |
+| `usage`          | API                                                                                                         |
+| ---------------- | ----------------------------------------------------------------------------------------------------------- |
+| `auto` (default) | `match-loop` with the `g` flag, and `match` without it                                                      |
+| `match`          | `RegExp#exec`, `RegExp#test`, `String#search`, and `String#match` and `String#replace` without the `g` flag |
+| `match-loop`     | `String#matchAll`, `String#replaceAll`, and `String#match` and `String#replace` with the `g` flag           |
 
 <Tabs>
 <TabItem value="cli" label="CLI">
@@ -65,7 +66,7 @@ The matching unit is `utf16`, or `utf16-code-point` with the `u` or `v` flag (se
 | Flag | `RegExp` property | Inline     | Notes                                                                                                             |
 | ---- | ----------------- | ---------- | ----------------------------------------------------------------------------------------------------------------- |
 | `d`  | `hasIndices`      |            | No effect on matching.                                                                                            |
-| `g`  | `global`          |            | No effect on matching, where the `match-loop` usage tells the loop.                                               |
+| `g`  | `global`          |            | The `auto` usage is `match-loop` with it. No effect on the other usages.                                          |
 | `i`  | `ignoreCase`      | `(?i:...)` |                                                                                                                   |
 | `m`  | `multiline`       | `(?m:...)` |                                                                                                                   |
 | `s`  | `dotAll`          | `(?s:...)` |                                                                                                                   |
@@ -103,7 +104,8 @@ Then the fuzz checker finds an attack with `∆`, and V8 confirms it.
 ```console
 $ recheck --alphabet-representative=smallest --runtime-attack '/«(\w+|[^∆]*∆\w+∆[^»]*)»/'
 Input         : /«(\w+|[^∆]*∆\w+∆[^»]*)»/
-Dialect       : javascript (usage: match)
+Dialect       : javascript
+Usage         : match
 Status        : vulnerable
 Complexity    : 2nd degree polynomial (fuzz)
 Attack string : '«∆0∆0'.repeat(24495)

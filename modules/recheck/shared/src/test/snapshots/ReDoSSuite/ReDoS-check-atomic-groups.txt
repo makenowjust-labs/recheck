@@ -1,17 +1,20 @@
 Input     : /^(?>a|a)*$/
-Dialect   : java (usage: match)
+Dialect   : java
+Usage     : match
 Status    : safe
 Complexity: linear
 Checker   : automaton
 ---
 Input     : /^(?:a++)+$/
-Dialect   : java (usage: match)
+Dialect   : java
+Usage     : match
 Status    : safe
 Complexity: linear
 Checker   : automaton
 ---
 Input         : /^(?:(?>a|a)|a)*$/
-Dialect       : java (usage: match)
+Dialect       : java
+Usage         : match
 Status        : vulnerable
 Complexity    : exponential
 Attack string : "a".repeat(31) + "あ"

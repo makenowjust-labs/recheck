@@ -124,7 +124,16 @@ class AgentCommand(threadSize: Int, io: RPC.IO = RPC.IO.stdio, gcDelay: FiniteDu
   def doCancel(token: Token): Unit =
     token.cancellation.cancel()
     val cancelled =
-      Diagnostics.Unknown(token.source, token.flags, token.dialect, None, Diagnostics.ErrorKind.Cancel, Seq.empty, None)
+      Diagnostics.Unknown(
+        token.source,
+        token.flags,
+        Diagnostics.Dialect.from(token.dialect),
+        None,
+        None,
+        Diagnostics.ErrorKind.Cancel,
+        Seq.empty,
+        None
+      )
     token.send(Right(cancelled))
 
   /** `"ping"` method implementation. */

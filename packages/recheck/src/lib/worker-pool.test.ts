@@ -63,13 +63,14 @@ test("check: with abort (3)", async () => {
   controller.abort();
   const diagnostics = await pool.check("^(a|a)*$", "", {
     signal,
-    dialect: { name: "perl", source: "string" },
+    dialect: { name: "perl", source: "string", usage: "match-loop" },
   });
   expect(diagnostics).toEqual({
     source: "^(a|a)*$",
     flags: "",
     dialect: { name: "perl", utf8: true, source: "string" },
     unitMode: null,
+    usage: null,
     status: "unknown",
     error: { kind: "cancel" },
     upperBound: null,

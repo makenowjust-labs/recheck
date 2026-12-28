@@ -30,12 +30,12 @@ import codes.quine.labs.resyntax.parser.SourceEncoding
 
 object IRBuilder:
 
-  /** Builds the IR of the parsed pattern with the flags in the dialect.
+  /** Builds the IR of the parsed pattern with the flags in the dialect, and resolves the usage of the dialect.
     *
     * It throws [[IRBuildingException]] for an error that needs the whole pattern (e.g. a reference to a non-existent
     * group, or a look-behind that the dialect does not allow).
     */
-  def build(result: ParseResult, flagSet: FlagSet, dialect: Dialect): IRPattern =
+  def build(result: ParseResult, flagSet: FlagSet, dialect: Dialect): IRBuildResult =
     val node = result.root
     val mode = result.mode
     val starts = startOptions(node)
@@ -86,7 +86,7 @@ object IRBuilder:
       else if featureSet.repeatsMatchByCutInLookAround then
         semanticAnalyzer.cutInLookAround.fold(ir)(cut => IRNode(IRNodeData.Unsupported(cut.data), cut.loc))
       else ir
-    IRPattern(
+    val pattern = IRPattern(
       // A full match is the match of `\A(?:P)\z`, whose `\A` is `anchored`.
       if featureSet.endAnchored then
         IRNode(IRNodeData.Sequence(Seq(root, IRNode(IRNodeData.Assert(IRAssertKind.TextEnd)))))
@@ -116,6 +116,7 @@ object IRBuilder:
       featureSet.notEmpty,
       featureSet.matchLoop
     )
+    IRBuildResult(pattern, featureSet.usage)
 
   /** Checks whether Perl takes the full case folding of the character under the flags (e.g. `ß` as `ss`). */
   private def perlFoldsMulti(value: Int, flags: IRCharFlagSet, perlUTF8Pattern: Boolean): Boolean =

@@ -1,5 +1,6 @@
 Input     : /^(a|a)*$/
-Dialect   : ruby (encoding: UTF-8, usage: match)
+Dialect   : ruby (encoding: UTF-8)
+Usage     : match
 Status    : safe
 Complexity: safe (fuzz)
 Checker   : fuzz
@@ -14,7 +15,8 @@ Refuted attacks:
   Runtime attack: refuted (finished in <time> ms on ruby <version>, timeout: 1000 ms)
 ---
 Input     : /^(a|a)*$/
-Dialect   : ruby (encoding: UTF-8, usage: match)
+Dialect   : ruby (encoding: UTF-8)
+Usage     : match
 Status    : safe
 Complexity: safe (fuzz)
 Checker   : fuzz

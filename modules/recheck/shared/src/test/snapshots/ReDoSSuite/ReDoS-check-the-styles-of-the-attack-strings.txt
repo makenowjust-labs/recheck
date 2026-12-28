@@ -1,5 +1,6 @@
 Input         : /^(?:a|a)*$/
-Dialect       : javascript (usage: match)
+Dialect       : javascript
+Usage         : match
 Status        : vulnerable
 Complexity    : exponential
 Attack string : 'a'.repeat(31) + 'あ'
@@ -7,7 +8,8 @@ Hotspot       : /^(?:<hot>a</>|<hot>a</>)*$/
 Checker       : automaton
 ---
 Input         : /^(?:a|a)*$/
-Dialect       : python (type: str, usage: match)
+Dialect       : python (type: str)
+Usage         : match
 Status        : vulnerable
 Complexity    : exponential
 Attack string : 'a' * 31 + 'あ'
@@ -15,7 +17,8 @@ Hotspot       : /^(?:<hot>a</>|<hot>a</>)*$/
 Checker       : automaton
 ---
 Input         : /^(?:a|a)*$/
-Dialect       : python (type: bytes, usage: match)
+Dialect       : python (type: bytes)
+Usage         : match
 Status        : vulnerable
 Complexity    : exponential
 Attack string : b'a' * 31 + b'!'
@@ -23,7 +26,8 @@ Hotspot       : /^(?:<hot>a</>|<hot>a</>)*$/
 Checker       : automaton
 ---
 Input         : /^(?:a|a)*$/n
-Dialect       : ruby (encoding: UTF-8, usage: match)
+Dialect       : ruby (encoding: UTF-8)
+Usage         : match
 Status        : vulnerable
 Complexity    : exponential
 Attack string : "a".b + "a".b * 31 + "!".b
@@ -31,7 +35,8 @@ Hotspot       : /^(?:<hot>a</>|<hot>a</>)*$/n
 Checker       : automaton
 ---
 Input         : /^(?:a|a)*$/
-Dialect       : java (usage: match)
+Dialect       : java
+Usage         : match
 Status        : vulnerable
 Complexity    : exponential
 Attack string : "a".repeat(31) + "あ"
@@ -39,7 +44,8 @@ Hotspot       : /^(?:<hot>a</>|<hot>a</>)*$/
 Checker       : automaton
 ---
 Input         : /^(?:a|a)*$/
-Dialect       : dotnet (usage: match)
+Dialect       : dotnet
+Usage         : match
 Status        : vulnerable
 Complexity    : exponential
 Attack string : string.Concat(Enumerable.Repeat("a", 31)) + "あ"
@@ -48,6 +54,7 @@ Checker       : automaton
 ---
 Input         : /^(?:a|a)*$/
 Dialect       : perl (utf8: true, source: literal)
+Usage         : match
 Status        : vulnerable
 Complexity    : exponential
 Attack string : "a" x 31 . "\x{3042}"
@@ -55,7 +62,8 @@ Hotspot       : /^(?:<hot>a</>|<hot>a</>)*$/
 Checker       : automaton
 ---
 Input         : /^(?:a|a)*$/
-Dialect       : pcre (usage: match)
+Dialect       : pcre
+Usage         : match
 Status        : vulnerable
 Complexity    : exponential
 Attack string : str_repeat('a', 31) . '!'
@@ -63,7 +71,8 @@ Hotspot       : /^(?:<hot>a</>|<hot>a</>)*$/
 Checker       : automaton
 ---
 Input         : /^(?:a|a)*$/
-Dialect       : python (type: str, usage: match)
+Dialect       : python (type: str)
+Usage         : match
 Status        : vulnerable
 Complexity    : exponential (fuzz)
 Attack string : 'a' * 31 + 'あ'

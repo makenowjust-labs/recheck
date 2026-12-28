@@ -18,12 +18,12 @@ const ParamInput: React.FC<{ param: Param; dialect: string }> = ({ param, dialec
   const values = selectValues(param, dialect);
   const byDialect = typeof type === 'object' && 'selectByDialect' in type;
 
-  // A value of another dialect is replaced with this dialect's default.
+  // A value of another dialect or build is replaced with the default of this one.
   React.useEffect(() => {
     if (byDialect && !values.includes(String(getValues(name)))) {
       setValue(name, values[0]);
     }
-  }, [byDialect, dialect]);
+  }, [byDialect, values.join()]);
 
   if (type === 'duration') {
     return <NumberInput name={name} defaultValue={defaultValue} step={100} />;

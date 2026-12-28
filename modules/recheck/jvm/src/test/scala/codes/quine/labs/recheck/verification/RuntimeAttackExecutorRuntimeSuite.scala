@@ -19,6 +19,8 @@ import codes.quine.labs.resyntax.charset.UString
 import codes.quine.labs.resyntax.charset.UnitMode
 import codes.quine.labs.resyntax.dialect.Dialect
 import codes.quine.labs.resyntax.dialect.PerlSource
+import codes.quine.labs.resyntax.dialect.UsageKind
+import codes.quine.labs.resyntax.ir.build.IRBuildResult
 
 class RuntimeAttackExecutorRuntimeSuite extends munit.FunSuite with RuntimeHelper:
 
@@ -39,12 +41,13 @@ class RuntimeAttackExecutorRuntimeSuite extends munit.FunSuite with RuntimeHelpe
       timeout: Duration = 1.second,
       command: Option[String] = None
   ): RuntimeAttack =
-    val mode = ReDoS.parse(source, flags, dialect).mode
+    val IRBuildResult(ir, usage) = ReDoS.parse(source, flags, dialect)
     val runtimeAttack = RuntimeAttackExecutor.execute(
       source,
       flags,
       dialect,
-      mode,
+      ir.mode,
+      usage,
       attack,
       runtimeAttackCommand = command.map(dialect.name -> _).toMap,
       runtimeAttackCompileTimeout = Duration.Inf,
@@ -88,14 +91,14 @@ class RuntimeAttackExecutorRuntimeSuite extends munit.FunSuite with RuntimeHelpe
   /** Checks that a search of `a*b|a` finishes on a long string of `a`, and the loops, which try `a*b` from each `a`,
     * time out.
     */
-  def assertMatchLoops(search: Dialect, command: Option[String] = None, flags: String = "")(loops: Dialect*)(using
+  def assertMatchLoops(search: Dialect, command: Option[String] = None)(loops: Dialect*)(using
       munit.Location
   ): Unit =
     val string = attack("a", 200_000, "")
     assertFinish(execute("a*b|a", "", search, string, command = command))
     for loop <- loops do
       assertEquals(
-        execute("a*b|a", flags, loop, string, command = command).result,
+        execute("a*b|a", "", loop, string, command = command).result,
         RuntimeAttackResult.Timeout,
         s"$loop"
       )
@@ -242,8 +245,8 @@ class RuntimeAttackExecutorRuntimeSuite extends munit.FunSuite with RuntimeHelpe
     val perlString = Dialect.Perl(source = PerlSource.String)
     assertFinish(execute("^(?:a|a)*$x", "", perlString, attack("a", 31, "")))
 
-  runtimeTest("Perl: the g modifier", "perl"):
-    assertMatchLoops(Dialect.Perl(), flags = "g")(Dialect.Perl())
+  runtimeTest("Perl: the usages", "perl"):
+    assertMatchLoops(Dialect.Perl())(Dialect.Perl(usage = Dialect.Perl.Usage.MatchLoop))
 
   runtimeTest("Perl: the C locale", "perl"):
     // Perl takes the locale of the environment, whose `\w` under `l` matches `é` in a UTF-8 locale.
@@ -417,6 +420,7 @@ class RuntimeAttackExecutorRuntimeSuite extends munit.FunSuite with RuntimeHelpe
         "",
         Dialect.JavaScript(),
         UnitMode.UTF16,
+        UsageKind.Match,
         exponential,
         runtimeAttackCommand = Map.empty,
         runtimeAttackCompileTimeout = Duration.Inf,

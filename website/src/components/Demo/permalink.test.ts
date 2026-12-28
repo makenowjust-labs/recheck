@@ -56,8 +56,9 @@ describe("makeSnapshot", () => {
     const diagnostics: Diagnostics = {
       source: "^(a|a)*$",
       flags: "",
-      dialect: { name: "javascript", usage: "match" },
+      dialect: { name: "javascript" },
       unitMode: "utf16",
+      usage: "match",
       status: "vulnerable",
       checker: "automaton",
       complexity: {
@@ -87,8 +88,9 @@ describe("makeSnapshot", () => {
     const diagnostics: Diagnostics = {
       source: "^(a|aa)\\1*$",
       flags: "",
-      dialect: { name: "javascript", usage: "match" },
+      dialect: { name: "javascript" },
       unitMode: "utf16",
+      usage: "match",
       status: "safe",
       checker: "fuzz",
       complexity: { type: "safe", summary: "safe (fuzz)", isFuzz: true },
@@ -118,8 +120,9 @@ describe("makeSnapshot", () => {
     const { upperBound: _, ...older } = {
       source: "a",
       flags: "",
-      dialect: { name: "javascript", usage: "match" },
+      dialect: { name: "javascript" },
       unitMode: "utf16",
+      usage: "match",
       status: "safe",
       checker: "automaton",
       complexity: { type: "safe", summary: "safe", isFuzz: false },
@@ -157,8 +160,9 @@ describe("makeSnapshot", () => {
     const diagnostics: Diagnostics = {
       source: "^(a|a)*$",
       flags: "",
-      dialect: { name: "javascript", usage: "match" },
+      dialect: { name: "javascript" },
       unitMode: "utf16",
+      usage: "match",
       status: "vulnerable",
       checker: "fuzz",
       complexity,
@@ -198,8 +202,9 @@ describe("makeSnapshot", () => {
     } = {
       source: "^(a|a)*$",
       flags: "",
-      dialect: { name: "javascript", usage: "match" },
+      dialect: { name: "javascript" },
       unitMode: "utf16",
+      usage: "match",
       status: "vulnerable",
       checker: "automaton",
       complexity: {
@@ -231,8 +236,9 @@ describe("makeSnapshot", () => {
     const diagnostics: Diagnostics = {
       source: "a",
       flags: "",
-      dialect: { name: "javascript", usage: "match" },
+      dialect: { name: "javascript" },
       unitMode: "utf16",
+      usage: "match",
       status: "safe",
       checker: "automaton",
       complexity: { type: "safe", summary: "safe", isFuzz: false },
@@ -253,8 +259,9 @@ describe("makeSnapshot", () => {
     const unknown: Diagnostics = {
       source: "a",
       flags: "",
-      dialect: { name: "javascript", usage: "match" },
+      dialect: { name: "javascript" },
       unitMode: null,
+      usage: null,
       status: "unknown",
       error: { kind: "timeout" },
       upperBound: null,

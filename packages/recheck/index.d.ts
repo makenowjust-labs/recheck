@@ -30,6 +30,7 @@ export type {
   JavaUsage,
   PCREUsage,
   Parameters,
+  PerlUsage,
   PythonUsage,
   RubyUsage,
 } from "./parameters";
@@ -63,6 +64,7 @@ export type SafeDiagnostics = {
   flags: string;
   dialect: Dialect;
   unitMode: UnitMode;
+  usage: Usage;
   status: "safe";
   complexity: SafeComplexity;
   upperBound: UpperBound | null;
@@ -78,6 +80,7 @@ export type VulnerableDiagnostics = {
   flags: string;
   dialect: Dialect;
   unitMode: UnitMode;
+  usage: Usage;
   status: "vulnerable";
   complexity: VulnerableComplexity;
   attack: AttackPattern;
@@ -121,6 +124,17 @@ export type UpperBound = {
  */
 export type UnitMode =
   "utf16" | "utf16-code-point" | "code-point" | "scalar-value" | "byte";
+
+/**
+ * Usage is how a program uses the pattern, which the pattern is checked for.
+ * It is the `usage` setting of the `dialect` parameter, or the usage that `auto` stands for.
+ */
+export type Usage =
+  | "match"
+  | "prefix-match"
+  | "full-match"
+  | "match-loop"
+  | "contiguous-match-loop";
 
 /**
  * RefutedAttack is an attack that the runtime-attack verification refuted before the result.
@@ -178,6 +192,10 @@ export type UnknownDiagnostics = {
    * The unit mode of the pattern, or `null` if the error happened on parsing the pattern.
    */
   unitMode: UnitMode | null;
+  /**
+   * The usage that the pattern is checked for, or `null` if the error happened on parsing the pattern.
+   */
+  usage: Usage | null;
   status: "unknown";
   error: Error;
   upperBound: UpperBound | null;

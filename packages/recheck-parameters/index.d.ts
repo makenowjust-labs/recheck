@@ -35,6 +35,8 @@ export type Setting = {
   "x-cli"?: string;
   "x-cli-help"?: string;
   "x-since"?: string;
+  "x-since-values"?: Record<string, string>;
+  "x-former-values"?: Record<string, string>;
 };
 
 export type Property = {

@@ -1,5 +1,6 @@
 Input  : /ssssssss/i
-Dialect: ruby (encoding: UTF-8, usage: match)
+Dialect: ruby (encoding: UTF-8)
+Usage  : (none)
 Status : unknown
 Error  : unsupported (Too many multi-character case foldings in a literal (limit 6) at 0)
 Checker: (none)

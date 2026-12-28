@@ -10,6 +10,7 @@ import codes.quine.labs.recheck.exception.UnexpectedException
 import codes.quine.labs.recheck.exec.ExecResult
 import codes.quine.labs.resyntax.charset.UnitMode
 import codes.quine.labs.resyntax.dialect.Dialect
+import codes.quine.labs.resyntax.dialect.UsageKind
 
 class RuntimeAttackExecutorSuite extends munit.FunSuite:
 
@@ -30,6 +31,7 @@ class RuntimeAttackExecutorSuite extends munit.FunSuite:
       "",
       Dialect.Perl(),
       UnitMode.CodePoint,
+      UsageKind.Match,
       attack,
       runtimeAttackCommand = Map.empty,
       runtimeAttackCompileTimeout = Duration.Inf,

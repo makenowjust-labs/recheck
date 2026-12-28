@@ -12,12 +12,13 @@ import codes.quine.labs.recheck.exception.UnexpectedException
 import codes.quine.labs.recheck.exec.ExecResult
 import codes.quine.labs.resyntax.charset.UnitMode
 import codes.quine.labs.resyntax.dialect.Dialect
+import codes.quine.labs.resyntax.dialect.UsageKind
 
 /** RuntimeAttackExecutor runs the attack strings of runtime-attack verification on the runtimes. */
 object RuntimeAttackExecutor:
 
-  /** Runs the attack string on the runtime of the dialect, where the pattern matches strings of the mode, and returns
-    * the runtime attack.
+  /** Runs the attack string on the runtime of the dialect, where the program of the usage matches strings of the mode,
+    * and returns the runtime attack.
     *
     * It returns `None` without running when this platform cannot run the runtime, or the dialect or the pattern is not
     * supported. It throws [[UnexpectedException]] when the runtime fails to run the program.
@@ -30,6 +31,7 @@ object RuntimeAttackExecutor:
       flags: String,
       dialect: Dialect,
       mode: UnitMode,
+      usage: UsageKind,
       attack: AttackPattern,
       // Parameters:
       runtimeAttackCommand: Map[String, String],
@@ -37,7 +39,7 @@ object RuntimeAttackExecutor:
       runtimeAttackTimeout: Duration
   )(using ctx: Context): Option[RuntimeAttack] = ctx.interrupt:
     val command = runtimeAttackCommand.get(dialect.name)
-    RuntimeAttackProgram.generate(source, flags, dialect, mode, attack) match
+    RuntimeAttackProgram.generate(source, flags, dialect, mode, usage, attack) match
       case Left(reason) =>
         ctx.log(s"runtime attack: not supported\n  reason: $reason")
         None

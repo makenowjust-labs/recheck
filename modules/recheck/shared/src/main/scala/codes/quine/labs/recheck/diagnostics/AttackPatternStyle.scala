@@ -1,6 +1,7 @@
 package codes.quine.labs.recheck
 package diagnostics
 
+import codes.quine.labs.recheck.diagnostics.Diagnostics.Dialect
 import codes.quine.labs.resyntax.charset.CharSet
 import codes.quine.labs.resyntax.charset.PropertyTable
 import codes.quine.labs.resyntax.charset.UChar
@@ -8,7 +9,6 @@ import codes.quine.labs.resyntax.charset.UString
 import codes.quine.labs.resyntax.charset.UTF16Encoding
 import codes.quine.labs.resyntax.charset.UTF8Encoding
 import codes.quine.labs.resyntax.charset.UnitMode
-import codes.quine.labs.resyntax.dialect.Dialect
 
 /** AttackPatternStyle is a notation of [[AttackPattern]] and similar classes. */
 sealed abstract class AttackPatternStyle extends Product with Serializable:
@@ -27,14 +27,14 @@ object AttackPatternStyle:
   def of(dialect: Dialect, mode: UnitMode): AttackPatternStyle =
     val bytes = mode == UnitMode.Byte
     dialect match
-      case _: Dialect.JavaScript => JavaScript(unicode = mode == UnitMode.UTF16CodePoint)
+      case Dialect.JavaScript => JavaScript(unicode = mode == UnitMode.UTF16CodePoint)
       // C++ has no expression repeating a string, so Python's literals show Boost.Regex's bytes or code points.
       case _: Dialect.Python | _: Dialect.PythonRegex | _: Dialect.BoostRegex => Python(bytes)
       case _: Dialect.Ruby                                                    => Ruby(bytes)
-      case _: Dialect.Java | _: Dialect.ICU                                   => Java
-      case _: Dialect.DotNet                                                  => CSharp
+      case Dialect.Java | Dialect.ICU                                         => Java
+      case Dialect.DotNet                                                     => CSharp
       case _: Dialect.Perl                                                    => Perl
-      case _: Dialect.PCRE                                                    => PHP(bytes)
+      case Dialect.PCRE                                                       => PHP(bytes)
 
   /** JavaScript is a JavaScript style specifier, e.g. `'a'.repeat(31) + '\x00'`.
     *

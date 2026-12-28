@@ -1,5 +1,6 @@
 Input         : /^(a|a)*$/
-Dialect       : pcre (usage: match)
+Dialect       : pcre
+Usage         : match
 Status        : vulnerable
 Complexity    : exponential
 Attack string : str_repeat('a', 31) . '!'

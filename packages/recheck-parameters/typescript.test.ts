@@ -17,7 +17,7 @@ describe("generateTypescriptType", () => {
       "(message: string) => void",
     );
     expect(generateTypescriptType(properties["runtimeAttackCommand"]!)).toBe(
-      '{ [name in Dialect["name"]]?: string }',
+      '{ [name in DialectSettings["name"]]?: string }',
     );
     expect(generateTypescriptType(settingsOf("java")["usage"]!)).toBe(
       "JavaUsage",

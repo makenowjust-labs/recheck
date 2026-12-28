@@ -1,5 +1,6 @@
 Input  : /^(a|a)*$/
-Dialect: javascript (usage: match)
+Dialect: javascript
+Usage  : match
 Status : unknown
 Error  : timeout
 Checker: automaton

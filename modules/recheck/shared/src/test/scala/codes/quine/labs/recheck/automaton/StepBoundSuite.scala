@@ -19,7 +19,7 @@ class StepBoundSuite extends munit.FunSuite:
       dialect: Dialect = Dialect.JavaScript(),
       maxNFASize: Int = Parameters.DefaultMaxNFASize
   ): Option[Double] =
-    val ir = ReDoS.parse(source, "", dialect)
+    val ir = ReDoS.parse(source, "", dialect).pattern
     StepBound.count(ir, limit, length, maxNFASize = maxNFASize)
 
   test("StepBound.count"):
@@ -71,7 +71,7 @@ class StepBoundSuite extends munit.FunSuite:
     def inputs(size: Int): Iterator[String] =
       if size == 0 then Iterator("") else inputs(size - 1).flatMap(s => "abc".iterator.map(s + _))
     for source <- sources do
-      val ir = ReDoS.parse(source, "", Dialect.JavaScript())
+      val ir = ReDoS.parse(source, "", Dialect.JavaScript()).pattern
       val program = FuzzProgram.from(ir).program
       val length = if ir.isStepBounded then ir.width.toInt else 6
       val bound = count(source, length).get
@@ -83,7 +83,7 @@ class StepBoundSuite extends munit.FunSuite:
   test("StepBound.count: the steps of the VM on long strings are not beyond the bound"):
     def check(source: String, matched: String): Unit =
       val input = matched + "!"
-      val ir = ReDoS.parse(source, "", Dialect.JavaScript())
+      val ir = ReDoS.parse(source, "", Dialect.JavaScript()).pattern
       val opts = Interpreter.Options(limit = Int.MaxValue, accelerationHitRatio = 0)
       val steps = Interpreter.run(FuzzProgram.from(ir).program, ir.mode.decode(input), opts).steps
       val bound = count(source, input.length).get
@@ -95,7 +95,7 @@ class StepBoundSuite extends munit.FunSuite:
       check("^(?:a|a){3}b*c$", "aaa" + "b" * size)
 
   test("StepBound.maxStepsOf"):
-    def maxStepsOf(source: String): Double = StepBound.maxStepsOf(ReDoS.parse(source, "", Dialect.JavaScript()))
+    def maxStepsOf(source: String): Double = StepBound.maxStepsOf(ReDoS.parse(source, "", Dialect.JavaScript()).pattern)
     assert(maxStepsOf("^(?:a|a){10}$") < 10_000)
     assert(maxStepsOf("^a{0,500}a{0,500}a{0,500}$") < Parameters.DefaultAttackLimit)
     assert(maxStepsOf("^a{0,1200}a{0,1200}a{0,1200}$") >= Parameters.DefaultAttackLimit)
@@ -106,7 +106,7 @@ class StepBoundSuite extends munit.FunSuite:
   test("StepBound.reaches"):
     def reaches(source: String): Boolean =
       StepBound.reaches(
-        ReDoS.parse(source, "", Dialect.JavaScript()),
+        ReDoS.parse(source, "", Dialect.JavaScript()).pattern,
         attackLimit = Parameters.DefaultAttackLimit,
         exponentialAttackLimit = Parameters.DefaultExponentialAttackLimit,
         maxGeneStringSize = Parameters.DefaultMaxGeneStringSize,

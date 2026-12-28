@@ -1,23 +1,27 @@
 Input     : /(a|a)*/
-Dialect   : python (type: str, usage: match)
+Dialect   : python (type: str)
+Usage     : match
 Status    : safe
 Complexity: linear
 Checker   : automaton
 ---
 Input     : /(a|a)*/
-Dialect   : python (type: str, usage: prefix-match)
+Dialect   : python (type: str)
+Usage     : prefix-match
 Status    : safe
 Complexity: linear
 Checker   : automaton
 ---
 Input     : /(a|a)*/
-Dialect   : boost-regex (type: char, usage: match)
+Dialect   : boost-regex (type: char)
+Usage     : match
 Status    : safe
 Complexity: linear
 Checker   : automaton
 ---
 Input         : /(a|a)*/
-Dialect       : java (usage: full-match)
+Dialect       : java
+Usage         : full-match
 Status        : vulnerable
 Complexity    : exponential
 Attack string : "a".repeat(31) + "あ"
@@ -25,7 +29,8 @@ Hotspot       : /(<hot>a</>|<hot>a</>)*/
 Checker       : automaton
 ---
 Input         : /(a|a)*/
-Dialect       : python (type: str, usage: full-match)
+Dialect       : python (type: str)
+Usage         : full-match
 Status        : vulnerable
 Complexity    : exponential
 Attack string : 'a' * 31 + 'あ'
@@ -33,7 +38,8 @@ Hotspot       : /(<hot>a</>|<hot>a</>)*/
 Checker       : automaton
 ---
 Input         : /(a|a)*/
-Dialect       : python-regex (type: str, usage: full-match)
+Dialect       : python-regex (type: str)
+Usage         : full-match
 Status        : vulnerable
 Complexity    : exponential
 Attack string : 'a' * 31 + 'あ'
@@ -41,7 +47,8 @@ Hotspot       : /(<hot>a</>|<hot>a</>)*/
 Checker       : automaton
 ---
 Input         : /(a|a)*/
-Dialect       : icu (usage: full-match)
+Dialect       : icu
+Usage         : full-match
 Status        : vulnerable
 Complexity    : exponential
 Attack string : "a".repeat(31) + "あ"
@@ -49,7 +56,8 @@ Hotspot       : /(<hot>a</>|<hot>a</>)*/
 Checker       : automaton
 ---
 Input         : /(a|a)*/
-Dialect       : boost-regex (type: char, usage: full-match)
+Dialect       : boost-regex (type: char)
+Usage         : full-match
 Status        : vulnerable
 Complexity    : exponential
 Attack string : b'a' * 31 + b'!'
@@ -57,7 +65,8 @@ Hotspot       : /(<hot>a</>|<hot>a</>)*/
 Checker       : automaton
 ---
 Input         : /a*b/
-Dialect       : python (type: str, usage: match)
+Dialect       : python (type: str)
+Usage         : match
 Status        : vulnerable
 Complexity    : 2nd degree polynomial
 Attack string : 'a' * 54773
@@ -65,7 +74,8 @@ Hotspot       : /<hot>a</>*b/
 Checker       : automaton
 ---
 Input         : /a*b/
-Dialect       : ruby (encoding: UTF-8, usage: match)
+Dialect       : ruby (encoding: UTF-8)
+Usage         : match
 Status        : vulnerable
 Complexity    : 2nd degree polynomial
 Attack string : "a" * 54773
@@ -73,7 +83,8 @@ Hotspot       : /<hot>a</>*b/
 Checker       : automaton
 ---
 Input         : /a*b/
-Dialect       : boost-regex (type: char, usage: match)
+Dialect       : boost-regex (type: char)
+Usage         : match
 Status        : vulnerable
 Complexity    : 2nd degree polynomial
 Attack string : b'a' * 54773
@@ -81,49 +92,57 @@ Hotspot       : /<hot>a</>*b/
 Checker       : automaton
 ---
 Input     : /a*b/
-Dialect   : java (usage: prefix-match)
+Dialect   : java
+Usage     : prefix-match
 Status    : safe
 Complexity: linear
 Checker   : automaton
 ---
 Input     : /a*b/
-Dialect   : python (type: str, usage: prefix-match)
+Dialect   : python (type: str)
+Usage     : prefix-match
 Status    : safe
 Complexity: linear
 Checker   : automaton
 ---
 Input     : /a*b/
-Dialect   : python-regex (type: str, usage: prefix-match)
+Dialect   : python-regex (type: str)
+Usage     : prefix-match
 Status    : safe
 Complexity: linear
 Checker   : automaton
 ---
 Input     : /a*b/
-Dialect   : ruby (encoding: UTF-8, usage: prefix-match)
+Dialect   : ruby (encoding: UTF-8)
+Usage     : prefix-match
 Status    : safe
 Complexity: linear
 Checker   : automaton
 ---
 Input     : /a*b/
-Dialect   : icu (usage: prefix-match)
+Dialect   : icu
+Usage     : prefix-match
 Status    : safe
 Complexity: linear
 Checker   : automaton
 ---
 Input     : /a*b/
-Dialect   : boost-regex (type: char, usage: prefix-match)
+Dialect   : boost-regex (type: char)
+Usage     : prefix-match
 Status    : safe
 Complexity: linear
 Checker   : automaton
 ---
 Input     : /a*b/
-Dialect   : java (usage: full-match)
+Dialect   : java
+Usage     : full-match
 Status    : safe
 Complexity: linear
 Checker   : automaton
 ---
 Input         : /a*a*/p
-Dialect       : python-regex (type: str, usage: prefix-match)
+Dialect       : python-regex (type: str)
+Usage         : prefix-match
 Status        : vulnerable
 Complexity    : 2nd degree polynomial
 Attack string : 'a' * 54773
@@ -131,13 +150,15 @@ Hotspot       : /<hot>a</>*<hot>a</>*/p
 Checker       : automaton
 ---
 Input     : /a*a*/
-Dialect   : python-regex (type: str, usage: prefix-match)
+Dialect   : python-regex (type: str)
+Usage     : prefix-match
 Status    : safe
 Complexity: linear
 Checker   : automaton
 ---
 Input         : /a*a*/p
-Dialect       : boost-regex (type: char, usage: prefix-match)
+Dialect       : boost-regex (type: char)
+Usage         : prefix-match
 Status        : vulnerable
 Complexity    : 2nd degree polynomial
 Attack string : b'a' * 54773
@@ -145,13 +166,15 @@ Hotspot       : /<hot>a</>*<hot>a</>*/p
 Checker       : automaton
 ---
 Input     : /a*a*/
-Dialect   : boost-regex (type: char, usage: prefix-match)
+Dialect   : boost-regex (type: char)
+Usage     : prefix-match
 Status    : safe
 Complexity: linear
 Checker   : automaton
 ---
 Input         : /(a|a)*/p
-Dialect       : python-regex (type: str, usage: full-match)
+Dialect       : python-regex (type: str)
+Usage         : full-match
 Status        : vulnerable
 Complexity    : exponential
 Attack string : 'a' * 31
@@ -159,7 +182,8 @@ Hotspot       : /(<hot>a</>|<hot>a</>)*/p
 Checker       : automaton
 ---
 Input         : /(a|a)*/p
-Dialect       : boost-regex (type: char, usage: full-match)
+Dialect       : boost-regex (type: char)
+Usage         : full-match
 Status        : vulnerable
 Complexity    : exponential
 Attack string : b'a' * 31

@@ -1,5 +1,6 @@
 Input         : /^(?:ß)*$/iV1
-Dialect       : python-regex (type: str, usage: match)
+Dialect       : python-regex (type: str)
+Usage         : match
 Status        : vulnerable
 Complexity    : exponential
 Attack string : 'ẞ' * 31 + 'あ'
@@ -7,7 +8,8 @@ Hotspot       : /^(?:<hot>ß</>)*$/iV1
 Checker       : automaton
 ---
 Input         : /^(?:ßa)*$/iV1
-Dialect       : python-regex (type: str, usage: match)
+Dialect       : python-regex (type: str)
+Usage         : match
 Status        : vulnerable
 Complexity    : exponential
 Attack string : 'ẞA' * 30 + 'ſ'
@@ -15,13 +17,15 @@ Hotspot       : /^(?:<hot>ßa</>)*$/iV1
 Checker       : automaton
 ---
 Input     : /^(?:ßs)*$/iV1
-Dialect   : python-regex (type: str, usage: match)
+Dialect   : python-regex (type: str)
+Usage     : match
 Status    : safe
 Complexity: linear
 Checker   : automaton
 ---
 Input         : /^[ß]*$/iV1
-Dialect       : python-regex (type: str, usage: match)
+Dialect       : python-regex (type: str)
+Usage         : match
 Status        : vulnerable
 Complexity    : exponential
 Attack string : 'ẞ' * 31 + 'あ'
@@ -29,7 +33,8 @@ Hotspot       : /^<hot>[ß]</>*$/iV1
 Checker       : automaton
 ---
 Input     : /^(?:ß)*$/i
-Dialect   : python-regex (type: str, usage: match)
+Dialect   : python-regex (type: str)
+Usage     : match
 Status    : safe
 Complexity: linear
 Checker   : automaton

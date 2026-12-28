@@ -18,6 +18,7 @@ import codes.quine.labs.resyntax.charset.UString
 import codes.quine.labs.resyntax.charset.UnitMode
 import codes.quine.labs.resyntax.dialect.Dialect
 import codes.quine.labs.resyntax.dialect.PerlSource
+import codes.quine.labs.resyntax.dialect.UsageKind
 
 /** RuntimeAttackProgram is a script for the runtime of a dialect, which matches the pattern against the attack string
   * once.
@@ -45,29 +46,29 @@ object RuntimeAttackProgram:
 
   val EngineErrorLine: String = "recheck:engine-error"
 
-  /** Generates the program of the pattern in the dialect, which matches strings of the mode, or returns why the pattern
-    * cannot be put in the program.
+  /** Generates the program of the pattern in the dialect for the usage, which matches strings of the mode, or returns
+    * why the pattern cannot be put in the program.
     */
   def generate(
       source: String,
       flags: String,
       dialect: Dialect,
       mode: UnitMode,
+      usage: UsageKind,
       attack: AttackPattern
   ): Either[String, RuntimeAttackProgram] =
     val pattern = encodeSource(source, dialect, mode)
     dialect match
-      case Dialect.JavaScript(usage) =>
-        Right(javascript(Executor.javascript, pattern, flags, mode, usage, attack))
-      case Dialect.Python(_, usage)      => Right(python(pattern, flags, mode, usage, attack))
-      case Dialect.PythonRegex(_, usage) => Right(pythonRegex(pattern, flags, mode, usage, attack))
-      case Dialect.Ruby(_, usage)        => Right(ruby(pattern, flags, mode, usage, attack))
-      case Dialect.Java(usage)           => Right(java(pattern, flags, mode, usage, attack))
-      case Dialect.DotNet(usage)         => Right(dotnet(pattern, flags, mode, usage, attack))
-      case perlDialect: Dialect.Perl     => perl(source, pattern, flags, perlDialect, mode, attack)
-      case Dialect.PCRE(usage)           => php(source, pattern, flags, mode, usage, attack)
-      case Dialect.ICU(usage)            => Right(icu(pattern, flags, mode, usage, attack))
-      case boost: Dialect.BoostRegex     => Right(boostRegex(pattern, flags, boost, attack))
+      case _: Dialect.JavaScript     => Right(javascript(Executor.javascript, pattern, flags, mode, usage, attack))
+      case _: Dialect.Python         => Right(python(pattern, flags, mode, usage, attack))
+      case _: Dialect.PythonRegex    => Right(pythonRegex(pattern, flags, mode, usage, attack))
+      case _: Dialect.Ruby           => Right(ruby(pattern, flags, mode, usage, attack))
+      case _: Dialect.Java           => Right(java(pattern, flags, mode, usage, attack))
+      case _: Dialect.DotNet         => Right(dotnet(pattern, flags, mode, usage, attack))
+      case perlDialect: Dialect.Perl => perl(source, pattern, flags, perlDialect, mode, usage, attack)
+      case _: Dialect.PCRE           => php(source, pattern, flags, mode, usage, attack)
+      case _: Dialect.ICU            => Right(icu(pattern, flags, mode, usage, attack))
+      case boost: Dialect.BoostRegex => Right(boostRegex(pattern, flags, boost, usage, attack))
 
   /** Returns the units of the mode that the engine of the dialect reads from the source.
     *
@@ -87,7 +88,7 @@ object RuntimeAttackProgram:
       pattern: UString,
       flags: String,
       mode: UnitMode,
-      usage: Dialect.JavaScript.Usage,
+      usage: UsageKind,
       attack: AttackPattern
   ): RuntimeAttackProgram =
     val style = AttackPatternStyle.JavaScript(unicode = mode == UnitMode.UTF16CodePoint)
@@ -131,11 +132,15 @@ object RuntimeAttackProgram:
     RuntimeAttackProgram(executor, script)
 
   /** Returns the statement matching `input` with the JavaScript regex `re` for the usage, and the flags of `re`. */
-  private def javascriptCall(flags: String, usage: Dialect.JavaScript.Usage): (String, String) = usage match
-    case Dialect.JavaScript.Usage.Match => ("re.exec(input);", flags)
+  private def javascriptCall(flags: String, usage: UsageKind): (String, String) = usage match
+    case UsageKind.Match => ("re.exec(input);", flags)
     // `matchAll` throws an error without the `g` flag.
-    case Dialect.JavaScript.Usage.MatchLoop =>
+    case UsageKind.MatchLoop =>
       ("for (const _ of input.matchAll(re));", if flags.contains('g') then flags else s"${flags}g")
+    // JavaScript has only the usages above.
+    // $COVERAGE-OFF$
+    case UsageKind.PrefixMatch | UsageKind.FullMatch | UsageKind.ContiguousMatchLoop => sys.error("unreachable")
+    // $COVERAGE-ON$
 
   /** Returns the Python program for `python3`, using the method of `re` that the usage tells (e.g. `search`) in the C
     * locale.
@@ -144,7 +149,7 @@ object RuntimeAttackProgram:
       pattern: UString,
       flags: String,
       mode: UnitMode,
-      usage: Dialect.Python.Usage,
+      usage: UsageKind,
       attack: AttackPattern
   ): RuntimeAttackProgram =
     val style = AttackPatternStyle.Python(bytes = mode == UnitMode.Byte)
@@ -178,7 +183,7 @@ object RuntimeAttackProgram:
       pattern: UString,
       flags: String,
       mode: UnitMode,
-      usage: Dialect.Python.Usage,
+      usage: UsageKind,
       attack: AttackPattern
   ): RuntimeAttackProgram =
     val style = AttackPatternStyle.Python(bytes = mode == UnitMode.Byte)
@@ -218,13 +223,13 @@ object RuntimeAttackProgram:
   /** Returns the indented lines matching `string` with the compiled Python pattern of the variable for the usage, whose
     * methods `re` and `regex` share.
     */
-  private def pythonCall(pattern: String, usage: Dialect.Python.Usage): String =
+  private def pythonCall(pattern: String, usage: UsageKind): String =
     val lines = usage match
-      case Dialect.Python.Usage.Match               => Seq(s"$pattern.search(string)")
-      case Dialect.Python.Usage.PrefixMatch         => Seq(s"$pattern.match(string)")
-      case Dialect.Python.Usage.FullMatch           => Seq(s"$pattern.fullmatch(string)")
-      case Dialect.Python.Usage.MatchLoop           => Seq(s"for _ in $pattern.finditer(string): pass")
-      case Dialect.Python.Usage.ContiguousMatchLoop =>
+      case UsageKind.Match               => Seq(s"$pattern.search(string)")
+      case UsageKind.PrefixMatch         => Seq(s"$pattern.match(string)")
+      case UsageKind.FullMatch           => Seq(s"$pattern.fullmatch(string)")
+      case UsageKind.MatchLoop           => Seq(s"for _ in $pattern.finditer(string): pass")
+      case UsageKind.ContiguousMatchLoop =>
         Seq(
           s"pos, match = 0, $pattern.match(string)",
           "while match and match.end() > pos:",
@@ -242,7 +247,7 @@ object RuntimeAttackProgram:
       pattern: UString,
       flags: String,
       mode: UnitMode,
-      usage: Dialect.Ruby.Usage,
+      usage: UsageKind,
       attack: AttackPattern
   ): RuntimeAttackProgram =
     val style = AttackPatternStyle.Ruby(bytes = mode == UnitMode.Byte)
@@ -258,13 +263,19 @@ object RuntimeAttackProgram:
       if prefix.isEmpty then style.literal(pattern)
       else s"${style.literal(mode.decode(prefix))} + ${style.literal(pattern)}"
     val input = attack.toString(style)
-    val call = usage match
-      case Dialect.Ruby.Usage.Match               => "regex.match?(string)"
-      case Dialect.Ruby.Usage.PrefixMatch         => "string.start_with?(regex)"
-      case Dialect.Ruby.Usage.MatchLoop           => "string.scan(regex) {}"
-      case Dialect.Ruby.Usage.ContiguousMatchLoop =>
-        "scanner = StringScanner.new(string, fixed_anchor: true)\n  nil while scanner.skip(regex).to_i > 0"
-    val library = if usage == Dialect.Ruby.Usage.ContiguousMatchLoop then "require \"strscan\"\n" else ""
+    val (library, call) = usage match
+      case UsageKind.Match               => ("", "regex.match?(string)")
+      case UsageKind.PrefixMatch         => ("", "string.start_with?(regex)")
+      case UsageKind.MatchLoop           => ("", "string.scan(regex) {}")
+      case UsageKind.ContiguousMatchLoop =>
+        (
+          "require \"strscan\"\n",
+          "scanner = StringScanner.new(string, fixed_anchor: true)\n  nil while scanner.skip(regex).to_i > 0"
+        )
+      // Ruby has no full match.
+      // $COVERAGE-OFF$
+      case UsageKind.FullMatch => sys.error("unreachable")
+      // $COVERAGE-ON$
     val script =
       s"""|$library$$stdout.sync = true
           |Regexp.timeout = nil if Regexp.respond_to?(:timeout=)
@@ -290,7 +301,7 @@ object RuntimeAttackProgram:
       pattern: UString,
       flags: String,
       mode: UnitMode,
-      usage: Dialect.Java.Usage,
+      usage: UsageKind,
       attack: AttackPattern
   ): RuntimeAttackProgram =
     val options = flags.distinct.filter(c => "cdimsuxU".contains(c))
@@ -370,7 +381,7 @@ object RuntimeAttackProgram:
       pattern: UString,
       flags: String,
       mode: UnitMode,
-      usage: Dialect.DotNet.Usage,
+      usage: UsageKind,
       attack: AttackPattern
   ): RuntimeAttackProgram =
     val options = flags.distinct.filter(c => "eilmnsx".contains(c))
@@ -445,7 +456,7 @@ object RuntimeAttackProgram:
       pattern: UString,
       flags: String,
       mode: UnitMode,
-      usage: Dialect.ICU.Usage,
+      usage: UsageKind,
       attack: AttackPattern
   ): RuntimeAttackProgram =
     val options = flags.distinct.filter(c => "dimswx".contains(c))
@@ -571,12 +582,18 @@ object RuntimeAttackProgram:
     * `match_results` and the match flags, or its function of `u32regex` (e.g. `u32regex_search`), with Boost.Regex's
     * default limits: the complexity limit gives an engine limit, and the stack limit and the memory give engine errors.
     */
-  private def boostRegex(pattern: UString, flags: String, dialect: Dialect.BoostRegex, attack: AttackPattern) =
+  private def boostRegex(
+      pattern: UString,
+      flags: String,
+      dialect: Dialect.BoostRegex,
+      usage: UsageKind,
+      attack: AttackPattern
+  ): RuntimeAttackProgram =
     val options = flags.distinct.filter(c => "EILMNSZcipx".contains(c))
     val executor =
       if hasICU(dialect) then BoostRegexExecutor(BoostRegexICUSource, hasICU = true)
       else BoostRegexExecutor(BoostRegexSource, hasICU = false)
-    RuntimeAttackProgram(executor, encodeData(dialect.usage.name, options, pattern, attack, wideUnits))
+    RuntimeAttackProgram(executor, encodeData(usage.name, options, pattern, attack, wideUnits))
 
   private def hasICU(dialect: Dialect.BoostRegex): Boolean = dialect.`type` == Dialect.BoostRegex.Type.U32Regex
 
@@ -755,7 +772,7 @@ object RuntimeAttackProgram:
     * dialect tells.
     *
     * A regex literal (the default of recheck's Perl dialect) is put in the program, and a string is interpolated into
-    * `qr` at runtime. With the `g` flag, the program repeats the search until it finds no match.
+    * `qr` at runtime. For `MatchLoop`, the program repeats the search until it finds no match.
     */
   private def perl(
       source: String,
@@ -763,6 +780,7 @@ object RuntimeAttackProgram:
       flags: String,
       dialect: Dialect.Perl,
       mode: UnitMode,
+      usage: UsageKind,
       attack: AttackPattern
   ): Either[String, RuntimeAttackProgram] =
     // `qr` takes only these modifiers, and the others do not change a match.
@@ -789,8 +807,13 @@ object RuntimeAttackProgram:
     regex.map: regex =>
       val input = attack.toString(AttackPatternStyle.Perl)
       val pragma = if bytes then "" else "use utf8;\n"
-      val call =
-        if flags.contains('g') then "1 while $input =~ /$regex/g;" else "my $matched = $input =~ $regex;"
+      val call = usage match
+        case UsageKind.Match     => "my $matched = $input =~ $regex;"
+        case UsageKind.MatchLoop => "1 while $input =~ /$regex/g;"
+        // Perl has only the usages above.
+        // $COVERAGE-OFF$
+        case UsageKind.PrefixMatch | UsageKind.FullMatch | UsageKind.ContiguousMatchLoop => sys.error("unreachable")
+        // $COVERAGE-ON$
       val script =
         s"""|${pragma}use POSIX ();
             |use Time::HiRes ();
@@ -838,12 +861,16 @@ object RuntimeAttackProgram:
       pattern: UString,
       flags: String,
       mode: UnitMode,
-      usage: Dialect.PCRE.Usage,
+      usage: UsageKind,
       attack: AttackPattern
   ): Either[String, RuntimeAttackProgram] =
     val function = usage match
-      case Dialect.PCRE.Usage.Match     => "preg_match"
-      case Dialect.PCRE.Usage.MatchLoop => "preg_match_all"
+      case UsageKind.Match     => "preg_match"
+      case UsageKind.MatchLoop => "preg_match_all"
+      // PHP has only the usages above.
+      // $COVERAGE-OFF$
+      case UsageKind.PrefixMatch | UsageKind.FullMatch | UsageKind.ContiguousMatchLoop => sys.error("unreachable")
+      // $COVERAGE-ON$
     PHPDelimiters
       .find(c => !source.contains(c))
       .toRight("The pattern cannot be a PHP regex, since it contains every delimiter")

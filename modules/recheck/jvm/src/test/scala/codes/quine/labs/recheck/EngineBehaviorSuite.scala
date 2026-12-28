@@ -26,6 +26,7 @@ import codes.quine.labs.resyntax.charset.UString
 import codes.quine.labs.resyntax.charset.UnitMode
 import codes.quine.labs.resyntax.dialect.Dialect
 import codes.quine.labs.resyntax.dialect.PerlSource
+import codes.quine.labs.resyntax.dialect.UsageKind
 import codes.quine.labs.resyntax.ir.IRNodeData
 
 class EngineBehaviorSuite extends munit.FunSuite with RuntimeHelper:
@@ -44,10 +45,10 @@ class EngineBehaviorSuite extends munit.FunSuite with RuntimeHelper:
       case IRNodeData.Sequence(nodes) => last(nodes.last.data)
       case data                       => fail(s"Unexpected: $data")
 
-    last(ReDoS.parse(source, flags, dialect).node.data)
+    last(ReDoS.parse(source, flags, dialect).pattern.node.data)
 
   def matches(source: String, flags: String, dialect: Dialect, input: UString): Boolean =
-    val ir = ReDoS.parse(source, flags, dialect)
+    val ir = ReDoS.parse(source, flags, dialect).pattern
     val program = ProgramBuilder.build(ir, false)
     Interpreter.run(program, input, options).status == Interpreter.Status.Ok
 
@@ -64,7 +65,7 @@ class EngineBehaviorSuite extends munit.FunSuite with RuntimeHelper:
     for flags <- Seq("", "u") do
       val inputs = surrogateInputs.map(style.literal).mkString(", ")
       val script = s"for (const s of [$inputs]) console.log('case:' + /$surrogates/$flags.test(s));"
-      val mode = ReDoS.parse(surrogates, flags, Dialect.JavaScript()).mode
+      val mode = ReDoS.parse(surrogates, flags, Dialect.JavaScript()).pattern.mode
       val model = surrogateInputs.map: s =>
         matches(surrogates, flags, Dialect.JavaScript(), mode.decode(UnitMode.UTF16.encode(s))).toString
       assertEquals(cases(NodeExecutor, script), model, flags)
@@ -161,9 +162,9 @@ class EngineBehaviorSuite extends munit.FunSuite with RuntimeHelper:
     // The program matches `0x80..0xFF` as recheck's character sets have them.
     def check(source: String, dialect: Dialect.Perl): Unit =
       val modeled = (0x80 to 0xff).filter(chars(source, "", dialect).contains)
-      val mode = ReDoS.parse(source, "", dialect).mode
+      val mode = ReDoS.parse(source, "", dialect).pattern.mode
       val attack = AttackPattern(Seq((UString.empty, UString('a'), 0)), UString.empty, 1)
-      val program = RuntimeAttackProgram.generate(source, "", dialect, mode, attack).toOption.get
+      val program = RuntimeAttackProgram.generate(source, "", dialect, mode, UsageKind.Match, attack).toOption.get
       val lines = program.script.linesIterator.toSeq
       val pragma = lines.filter(_ == "use utf8;")
       val regex = lines.find(_.startsWith("my $regex = ")).get
@@ -328,7 +329,7 @@ class EngineBehaviorSuite extends munit.FunSuite with RuntimeHelper:
     // A subject with a surrogate is invalid UTF-8, which `preg_match` rejects.
     val source = "[^\\x00-\\x{D7FF}]"
     val subjects = UString(0xd7ff, 0xd800, 0xdbff, 0xdc00, 0xdfff, 0xe000, 0x10000)
-    val universe = ReDoS.parse(source, "u", Dialect.PCRE()).universe
+    val universe = ReDoS.parse(source, "u", Dialect.PCRE()).pattern.universe
     val set = chars(source, "u", Dialect.PCRE())
     val model = subjects.iterator.map: c =>
       if !universe.contains(c) then "false" else if set.contains(c) then "1" else "0"
@@ -382,7 +383,7 @@ class EngineBehaviorSuite extends munit.FunSuite with RuntimeHelper:
   ): Seq[String] =
     patterns.map: (source, subjects) =>
       try
-        val ir = ReDoS.parse(wholePattern(source, end), flags, dialect)
+        val ir = ReDoS.parse(wholePattern(source, end), flags, dialect).pattern
         val program = ProgramBuilder.build(ir, false)
         subjects
           .map: s =>
@@ -605,7 +606,7 @@ class EngineBehaviorSuite extends munit.FunSuite with RuntimeHelper:
   /** Returns recheck's spans of the match on each subject, as `0-3 1-3` (`-` for an unset capture), or `none`. */
   def openCaptureModel(patterns: Seq[(String, Seq[String])], dialect: Dialect): Seq[String] =
     for (source, subjects) <- patterns; subject <- subjects yield
-      val ir = ReDoS.parse(source, "", dialect)
+      val ir = ReDoS.parse(source, "", dialect).pattern
       val result = Interpreter.run(ProgramBuilder.build(ir, false), ir.mode.decode(subject), options)
       result.captures.fold("none"): captures =>
         captures.grouped(2).map(c => if c(0) < 0 || c(1) < 0 then "-" else s"${c(0)}-${c(1)}").mkString(" ")
@@ -817,7 +818,7 @@ class EngineBehaviorSuite extends munit.FunSuite with RuntimeHelper:
   def dotNetModel(patterns: Seq[(String, String, String)]): Seq[String] =
     patterns.map: (source, flags, subject) =>
       try
-        val ir = ReDoS.parse(source, flags, Dialect.DotNet())
+        val ir = ReDoS.parse(source, flags, Dialect.DotNet()).pattern
         val result = Interpreter.run(ProgramBuilder.build(ir, false), ir.mode.decode(subject), options)
         result.captures.filter(_ => result.status == Interpreter.Status.Ok) match
           case Some(captures) => captures.grouped(2).map(g => s"${g(0)},${g(1)}").mkString(" ")
@@ -1107,7 +1108,7 @@ class EngineBehaviorSuite extends munit.FunSuite with RuntimeHelper:
   def pythonRegexModel(patterns: Seq[(String, String, String)], dialect: Dialect): Seq[String] =
     patterns.map: (source, flags, subject) =>
       try
-        val ir = ReDoS.parse(source, flags, dialect)
+        val ir = ReDoS.parse(source, flags, dialect).pattern
         val result = Interpreter.run(ProgramBuilder.build(ir, false), ir.mode.decode(subject), options)
         result.captures.filter(_ => result.status == Interpreter.Status.Ok) match
           case Some(captures) => captures.grouped(2).map(g => s"${g(0)},${g(1)}").mkString(" ")
@@ -1686,7 +1687,7 @@ class EngineBehaviorSuite extends munit.FunSuite with RuntimeHelper:
   def icuModel(patterns: Seq[(String, String, String)]): Seq[String] =
     patterns.map: (source, flags, subject) =>
       try
-        val ir = ReDoS.parse(source, flags, Dialect.ICU())
+        val ir = ReDoS.parse(source, flags, Dialect.ICU()).pattern
         val input = ir.mode.decode(subject)
         val result = Interpreter.run(ProgramBuilder.build(ir, false), input, options)
         def utf16(n: Int): Int = if n < 0 then n else ir.mode.encode(input.slice(0, n)).length
@@ -2132,7 +2133,7 @@ class EngineBehaviorSuite extends munit.FunSuite with RuntimeHelper:
   def boostRegexModel(cases: Seq[(String, String, String, String)]): Seq[String] =
     cases.map: (tpe, flags, source, subject) =>
       try
-        val ir = ReDoS.parse(source, flags, boostRegexDialect(tpe))
+        val ir = ReDoS.parse(source, flags, boostRegexDialect(tpe)).pattern
         val program = ProgramBuilder.build(ir, false)
         val result = Interpreter.run(program, boostRegexUnits(tpe, subject), options)
         result.captures.filter(_ => result.status == Interpreter.Status.Ok) match
@@ -2282,11 +2283,12 @@ class EngineBehaviorSuite extends munit.FunSuite with RuntimeHelper:
   /** Returns recheck's results of the cases of the usages: for each case, the spans of the matches or `none` in each
     * dialect.
     */
-  def usageModel(usageCases: Seq[(String, String)], dialects: Seq[Dialect], flags: String = ""): Seq[String] =
+  def usageModel(usageCases: Seq[(String, String)], dialects: Seq[Dialect]): Seq[String] =
     usageCases.map: (source, subject) =>
       dialects
+        .filter(_.usageKind.isDefined)
         .map: dialect =>
-          val ir = ReDoS.parse(source, flags, dialect)
+          val ir = ReDoS.parse(source, "", dialect).pattern
           val program = ProgramBuilder.build(ir, false)
           val result = Interpreter.run(program, ir.mode.decode(subject), options)
           if result.matches.isEmpty then "none" else result.matches.map((s, e) => s"$s,$e").mkString(";")
@@ -2394,18 +2396,20 @@ class EngineBehaviorSuite extends munit.FunSuite with RuntimeHelper:
     assertEquals(cases(DotNetExecutor(SourceFile("Main.cs", program))), usageModel(all, dialects))
 
   // Checked with Perl.
-  runtimeTest("Perl: the g modifier", "perl"):
+  runtimeTest("Perl: the usages", "perl"):
     val all = usageCases ++ leadingSearchBeginCases ++ resetMatchStartCases
     val pairs = usageLiterals(AttackPatternStyle.Perl, all)
     val script =
       s"""|for (${pairs.map(p => s"[$p]").mkString(", ")}) {
           |  my ($$p, $$s) = @$$_;
           |  my ($$r, @spans) = qr/$$p/;
+          |  my $$one = $$s =~ $$r ? "$$-[0],$$+[0]" : "none";
           |  push @spans, "$$-[0],$$+[0]" while $$s =~ /$$r/g;
-          |  print "case:", (join(";", @spans) || "none"), "\\n";
+          |  print "case:$$one ", (join(";", @spans) || "none"), "\\n";
           |}
           |""".stripMargin
-    assertEquals(cases(PerlExecutor, script), usageModel(all, Seq(Dialect.Perl()), "g"))
+    val dialects = Dialect.Perl.Usage.values.toSeq.map(usage => Dialect.Perl(usage = usage))
+    assertEquals(cases(PerlExecutor, script), usageModel(all, dialects))
 
   // Checked with PHP and PCRE2.
   runtimeTest("PCRE: the usages", "php"):

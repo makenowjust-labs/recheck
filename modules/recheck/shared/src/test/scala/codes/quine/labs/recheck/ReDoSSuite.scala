@@ -12,6 +12,7 @@ import codes.quine.labs.recheck.parameters.Parameters
 import codes.quine.labs.resyntax.dialect.Dialect
 import codes.quine.labs.resyntax.dialect.Dialect.*
 import codes.quine.labs.resyntax.dialect.PerlSource
+import codes.quine.labs.resyntax.dialect.UsageKind
 import codes.quine.labs.resyntax.parser.Parser
 
 class ReDoSSuite extends munit.FunSuite with SnapshotHelper:
@@ -131,6 +132,10 @@ class ReDoSSuite extends munit.FunSuite with SnapshotHelper:
       check("a*b|a", ICU(ICU.Usage.ContiguousMatchLoop)),
       check("a*b|a", Perl()),
       check("a*b|a", Perl(), "g"),
+      check("a*b|a", Perl(usage = Perl.Usage.MatchLoop)),
+      check("a*b|a", Perl(usage = Perl.Usage.Match), "g"),
+      check("a*b|a", JavaScript(), "g"),
+      check("a*b|a", JavaScript(JavaScript.Usage.Match), "g"),
       // A contiguous match loop ends at a failure.
       check("[^;=]*=[^;]*;", BoostRegex(usage = BoostRegex.Usage.MatchLoop)),
       check("[^;=]*=[^;]*;", BoostRegex(usage = BoostRegex.Usage.ContiguousMatchLoop)),
@@ -397,7 +402,7 @@ class ReDoSSuite extends munit.FunSuite with SnapshotHelper:
     Seq(check("^(a|a)*$", Python(Python.Type.Bytes)))
 
   testDiagnostics("ReDoS.check: the dialect of the diagnostics"):
-    // The diagnostics have the dialect as given, before and after parsing the pattern.
+    // The diagnostics have the usage that `auto` stands for, and none for a pattern that cannot be parsed.
     for
       dialect <- Seq(Python(Python.Type.Bytes), Ruby(Ruby.Encoding.ASCII8Bit), Perl(), Perl(false, PerlSource.String))
       source <- Seq("^a$", "^(a|a)*$", "(a")
@@ -448,6 +453,16 @@ class ReDoSSuite extends munit.FunSuite with SnapshotHelper:
       ReDoS.check("^(?:a|a){3,}", "", params.copy(maxNFASize = 3)),
       ReDoS.check("^.*$", "", params.copy(maxPatternSize = 1))
     )
+
+  test("ReDoS.check: the usage of the diagnostics"):
+    def usageOf(dialect: Dialect, flags: String): UsageKind = check("a", dialect, flags) match
+      case d: Diagnostics.Safe => d.usage
+      case d                   => fail(s"Unexpected: $d")
+
+    assertEquals(usageOf(JavaScript(), ""), UsageKind.Match)
+    assertEquals(usageOf(JavaScript(), "g"), UsageKind.MatchLoop)
+    assertEquals(usageOf(JavaScript(JavaScript.Usage.Match), "g"), UsageKind.Match)
+    assertEquals(usageOf(Java(Java.Usage.FullMatch), ""), UsageKind.FullMatch)
 
   test("ReDoS.check: the attack string is within maxRuntimeAttackStringSize"):
     def attackSize(source: String, checker: Checker, maxSize: Int): Option[Long] =
