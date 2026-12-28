@@ -23,6 +23,8 @@ class BackReferenceExpansionSuite extends munit.FunSuite:
     assertEquals(groups("^(a+)\\1$"), None)
     assertEquals(groups("^(a(?=b))\\1$"), None)
     assertEquals(groups("^(?>(a))\\1$", "", Dialect.PCRE()), None)
+    assertEquals(groups("^(?|(a)|(?>([bc])))\\1$", "", Dialect.PCRE()), None)
+    assertEquals(groups("^(?|(a)|([bc]))\\1$", "", Dialect.PCRE()), Some(Set(1)))
     // python-regex's iteration changing the group is not empty.
     assertEquals(groups("^(?:(a|)\\1)*$", "", Dialect.PythonRegex()), None)
     assertEquals(groups("^(?:(a|)\\1)+$", "", Dialect.PCRE()), Some(Set(1)))

@@ -60,7 +60,7 @@ object BackReferenceExpansion:
 
     val groups = refs.flatMap(_._1).toSet
     val bodies = plainCaptures(pattern.node)
-    if !groups.forall(bodies.contains) then return None
+    if !groups.forall(bodies.contains) || !arePlain(pattern.node, groups) then return None
     if pattern.emptyIteration.countsReferencedCaptures && hasEmptyRepeatedGroup(pattern.node, groups) then return None
     val sizes = for g <- groups.toSeq yield
       val eq = equivalenceOf(pattern, g)
@@ -86,13 +86,15 @@ object BackReferenceExpansion:
       case IRNodeData.LookBehind(_, n, _)                                => n
       case IRNodeData.NonAtomicLookBehind(n, _)                          => n
       case IRNodeData.Conditional(IRCondition.LookBehind(_, n, _), _, _) => n
-    val plain = plainCaptures(pattern.node)
-    val captures = pattern.node.collect { case IRNodeData.Capture(i, _, _) => i }.groupBy(identity)
-    def isPlain(g: Int): Boolean = plain.get(g).fold(0)(_.size) == captures.get(g).fold(0)(_.size)
-
     val isExpanded =
-      !pattern.captures.keptOnBacktracking && lookBehinds.forall(tests(_).isEmpty) && groups.forall(isPlain)
+      !pattern.captures.keptOnBacktracking && lookBehinds.forall(tests(_).isEmpty) && arePlain(pattern.node, groups)
     Option.when(isExpanded)(groups)
+
+  /** Tests whether no look-around or atomic group holds a capture of the groups, which may share an index. */
+  private def arePlain(node: IRNode, groups: Set[Int]): Boolean =
+    val plain = plainCaptures(node)
+    val captures = node.collect { case IRNodeData.Capture(i, _, _) => i }.groupBy(identity)
+    groups.forall(g => plain.get(g).fold(0)(_.size) == captures.get(g).fold(0)(_.size))
 
   /** Tests whether a repetition whose iteration may match the empty string holds one of the groups. */
   private def hasEmptyRepeatedGroup(node: IRNode, groups: Set[Int]): Boolean = node.exists:
