@@ -291,39 +291,36 @@ object FuzzChecker:
       maxNFASize: Int,
       maxRepeatCount: Int
   )(using ctx: Context): Option[Seq[Complexity.Vulnerable[UChar]]] =
-    // The repetitions left may hide a large constant in a linear bound (e.g. the `2^50` paths of `(a?){50}`).
-    if approximated.repeatCount >= maxRepeatCount then
-      ctx.log("fuzz: no upper bound for too many repeats")
+    val bound =
+      try
+        val simplified = EpsNFABuilder.buildSimplified(approximated, false, maxNFASize)
+        Option.when(simplified.isUpperBound):
+          val orderedNFA = simplified.epsNFA.restrictInputs(simplified.orderedNFA)
+          // The look-ahead DFA of the upper bound has the single state.
+          // The complexities are taken here, since the search for them may throw `UnsupportedException` too.
+          AutomatonChecker
+            .check(
+              orderedNFA.mapAlphabet(alphabetRepresentative.of),
+              true,
+              maxDFASize = Int.MaxValue,
+              maxNFASize = maxNFASize
+            )
+            .collect { case v: Complexity.Vulnerable[UChar] => v }
+            .take(complexityCount)
+            .toVector
+      catch
+        case _: UnsupportedException => None
+    // A linear bound may hide a large constant (e.g. the `2^50` paths of `(a?){50}`).
+    def reaches: Boolean = StepBound.reaches(
+      pattern,
+      attackLimit.min(exponentialAttackLimit),
+      maxNFASize = maxNFASize,
+      maxRepeatCount = maxRepeatCount
+    )
+    if bound.exists(_.isEmpty) && reaches then
+      ctx.log("fuzz: no upper bound for too many steps")
       None
-    else
-      val bound =
-        try
-          val simplified = EpsNFABuilder.buildSimplified(approximated, false, maxNFASize)
-          Option.when(simplified.isUpperBound):
-            val orderedNFA = simplified.epsNFA.restrictInputs(simplified.orderedNFA)
-            // The look-ahead DFA of the upper bound has the single state.
-            // The complexities are taken here, since the search for them may throw `UnsupportedException` too.
-            AutomatonChecker
-              .check(
-                orderedNFA.mapAlphabet(alphabetRepresentative.of),
-                true,
-                maxDFASize = Int.MaxValue,
-                maxNFASize = maxNFASize
-              )
-              .collect { case v: Complexity.Vulnerable[UChar] => v }
-              .take(complexityCount)
-              .toVector
-        catch case _: UnsupportedException => None
-      def reaches: Boolean = StepBound.reaches(
-        pattern,
-        attackLimit.min(exponentialAttackLimit),
-        maxNFASize = maxNFASize,
-        maxRepeatCount = maxRepeatCount
-      )
-      if bound.exists(_.isEmpty) && reaches then
-        ctx.log("fuzz: no upper bound for too many steps")
-        None
-      else bound
+    else bound
 
   /** Trace is a summary of IR execution. */
   private[fuzz] final case class Trace(

@@ -227,8 +227,10 @@ class FuzzCheckerSuite extends munit.FunSuite with RuntimeAttackerHelper:
     assertEquals(upperBound("^([a-z]+)=\\1$"), Some(Seq.empty))
     // A non-atomic look-around makes no bound.
     assertEquals(upperBound("^(?*a+)b+$", Dialect.PCRE()), None)
-    // Nor do the repetitions that stay with too many repeats, whose bound would hide the `2^50` paths of `(a?){50}`.
+    // Nor do the `2^50` paths of `(a?){50}`, whose repetition stays.
     assertEquals(upperBound("^(a?){50}a{50}$"), None)
+    // The repetition in a look-behind stays too, but it has the only path.
+    assertEquals(upperBound("^a*(?<=a{30})b"), Some(Seq.empty))
     // A linear bound would hide the `3^20` paths too, but the other bounds stay.
     assertEquals(upperBound("^(?:a|a|a){20}b*$"), None)
     // The steps are `2^22 - 2` and `2^21 * 25`, where the bound approximates `b{25}` by `b+`.
@@ -294,6 +296,8 @@ class FuzzCheckerSuite extends munit.FunSuite with RuntimeAttackerHelper:
     // So do the steps of the counts, whatever the degree is.
     assert(!isLinearBeyondCounts("^(?:a|a){18}b{0,24}b{0,25}$"))
     assert(isLinearBeyondCounts("^(?:a|a){10}b{0,24}b{0,25}$"))
+    // The repetitions iterating once are many, whose counts add up to 25.
+    assert(isLinearBeyondCounts("^(?:a{25}|" + (1 to 24).map(i => s"b{$i}c").mkString("|") + "|.*?=[^&]{100}!)"))
     // The repetition is not the only loop reading the characters again.
     assert(!isLinearBeyondCounts("^.*?=[^&]{100}[^&]*!"))
     assert(!isLinearBeyondCounts("^.*?=[^&]*!"))
