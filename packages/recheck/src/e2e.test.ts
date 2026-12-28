@@ -60,6 +60,13 @@ const cases: Case[] = [
     status: "vulnerable",
     summary: "2nd degree polynomial",
   },
+  // Lone surrogates too.
+  {
+    source: "\ud800[^\udc00]*\udc00",
+    flags: "",
+    status: "vulnerable",
+    summary: "2nd degree polynomial",
+  },
 ];
 
 const expectDiagnostics = (diagnostics: Diagnostics, expected: Case): void => {

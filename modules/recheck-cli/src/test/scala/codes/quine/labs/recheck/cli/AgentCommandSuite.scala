@@ -5,7 +5,26 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import scala.concurrent.duration.*
 
+import io.circe.Decoder
+import io.circe.Json
+import io.circe.syntax.*
+
+import codes.quine.labs.recheck.parameters.Parameters
+
 class AgentCommandSuite extends munit.FunSuite:
+  test("AgentCommand.CheckParams.decode"):
+    def decode(source: Json): Decoder.Result[AgentCommand.CheckParams] =
+      AgentCommand.CheckParams.decode.decodeJson(
+        Json.obj("source" := source, "flags" := "u", "params" := Json.obj())
+      )
+
+    assertEquals(decode("a".asJson), Right(AgentCommand.CheckParams("a", "u", Parameters())))
+    assertEquals(decode(Seq(0x61, 0xd800).asJson), Right(AgentCommand.CheckParams("a\ud800", "u", Parameters())))
+    assertEquals(
+      decode(Seq(0x10000).asJson).left.map(_.getMessage),
+      Left("DecodingFailure at .source: Invalid unit in UTF16 mode: 10000")
+    )
+
   test("AgentCommand.run"):
     val simple = """"method":"check","params":{"source":"a","flags":"","params":{}}"""
     val complex =
@@ -55,6 +74,33 @@ class AgentCommandSuite extends munit.FunSuite:
         """{"jsonrpc":"2.0+push","id":4,"message":"parse: start"}""",
         """{"jsonrpc":"2.0+push","id":4,"result":{"source":"a","flags":"","dialect":{"name":"javascript","usage":"match"},"unitMode":"utf16","status":"safe","complexity":{"type":"safe","summary":"safe","isFuzz":false},"upperBound":null,"refutedAttacks":[],"checker":"automaton"}}""",
         """{"jsonrpc":"2.0+push","id":5,"result":{"source":"(a|b|aba)*$","flags":"","dialect":{"name":"perl","utf8":true,"source":"literal"},"unitMode":null,"status":"unknown","error":{"kind":"cancel"},"upperBound":null,"refutedAttacks":[],"checker":null}}"""
+      )
+    )
+
+  test("AgentCommand#handleCheck: lone surrogate"):
+    val out = Seq.newBuilder[String]
+    val answered = new Semaphore(0)
+    val io = new RPC.IO:
+      def read(): Iterator[String] =
+        val check = """"method":"check","params":{"source":"\ud800","flags":"","params":{"logger":[]}}"""
+        Iterator(s"""{"jsonrpc":"${RPC.JsonRPCVersion}","id":0,$check}""") ++
+          Iterator(()).flatMap: _ =>
+            answered.tryAcquire(4, 10, TimeUnit.SECONDS)
+            Iterator.empty
+
+      def write(line: String): Unit =
+        out.addOne(line)
+        answered.release()
+
+    new AgentCommand(1, io).run()
+    val units = "parse: finish\n  pattern: /\ud800/".map(_.toInt).mkString("[", ",", "]")
+    assertEquals(
+      out.result(),
+      Seq(
+        """{"jsonrpc":"2.0+push","id":0,"message":"parse: start"}""",
+        s"""{"jsonrpc":"2.0+push","id":0,"message":$units}""",
+        """{"jsonrpc":"2.0+push","id":0,"message":"automaton: constant pattern"}""",
+        """{"jsonrpc":"2.0+push","id":0,"result":{"source":[55296],"flags":"","dialect":{"name":"javascript","usage":"match"},"unitMode":"utf16","status":"safe","complexity":{"type":"safe","summary":"safe","isFuzz":false},"upperBound":null,"refutedAttacks":[],"checker":"automaton"}}"""
       )
     )
 

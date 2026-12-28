@@ -1,6 +1,8 @@
 // @ts-expect-error
 import * as bundle from "../../../../target/recheck-js-opt/recheck.js";
 
+import { decodeDiagnostics } from "./codec";
+
 import type { Diagnostics, Parameters } from "../..";
 import type { Runner } from "./runner";
 
@@ -15,5 +17,5 @@ export function check(
   params: Parameters = {},
   runner?: Runner,
 ): Diagnostics {
-  return bundle.check(source, flags, params, runner);
+  return decodeDiagnostics(bundle.check(source, flags, params, runner));
 }

@@ -36,7 +36,7 @@ given encodeDiagnostics: Encoder[Diagnostics] with
   def apply(d: Diagnostics): Json = d match
     case Diagnostics.Safe(source, flags, dialect, unitMode, complexity, refutedAttacks, checker, upperBound) =>
       Json.obj(
-        "source" := source,
+        "source" -> encodeString(source),
         "flags" := flags,
         "dialect" := dialect,
         "unitMode" := unitMode,
@@ -60,7 +60,7 @@ given encodeDiagnostics: Encoder[Diagnostics] with
           upperBound
         ) =>
       Json.obj(
-        "source" := source,
+        "source" -> encodeString(source),
         "flags" := flags,
         "dialect" := dialect,
         "unitMode" := unitMode,
@@ -75,7 +75,7 @@ given encodeDiagnostics: Encoder[Diagnostics] with
       )
     case Diagnostics.Unknown(source, flags, dialect, unitMode, error, refutedAttacks, checker, upperBound) =>
       Json.obj(
-        "source" := source,
+        "source" -> encodeString(source),
         "flags" := flags,
         "dialect" := dialect,
         "unitMode" := unitMode,
@@ -276,13 +276,16 @@ given encodeErrorKind: Encoder[ErrorKind] with
     case ErrorKind.Cancel =>
       Json.obj("kind" := "cancel")
     case ErrorKind.Unsupported(message) =>
-      Json.obj("kind" := "unsupported", "message" := message)
+      Json.obj("kind" := "unsupported", "message" -> encodeString(message))
     case ErrorKind.InvalidRegExp(message) =>
-      Json.obj("kind" := "invalid", "message" := message)
+      Json.obj("kind" := "invalid", "message" -> encodeString(message))
     case ErrorKind.RuntimeAttacksRefuted =>
       Json.obj("kind" := "runtime-attacks-refuted")
     case ErrorKind.Unexpected(message) =>
-      Json.obj("kind" := "unexpected", "message" := message)
+      Json.obj("kind" := "unexpected", "message" -> encodeString(message))
+
+/** An `Encoder` for `String`, which gives the array of the UTF-16 code units when they have a lone surrogate. */
+val encodeString: Encoder[String] = encodeUString(UnitMode.UTF16).contramap(UnitMode.UTF16.decode)
 
 /** Returns an `Encoder` for `UString` of the unit mode, which gives the string of the mode, or the array of the units
   * when they have a surrogate code point in the code point modes, a lone surrogate in `UTF16` mode, or a byte above
@@ -309,6 +312,9 @@ def decodeUString(mode: UnitMode): Decoder[UString] =
       case Some(u) => Left(f"Invalid unit in $mode mode: $u%X")
       case None    => Right(UString.from(us))
   (c: HCursor) => if c.value.isArray then fromUnits(c) else fromString(c)
+
+/** A `Decoder` for `String`, which reads a string or an array of UTF-16 code units. */
+val decodeString: Decoder[String] = decodeUString(UnitMode.UTF16).map(UnitMode.UTF16.encode)
 
 /** Tests whether the UTF-16 code units have a surrogate that is not a part of a surrogate pair. */
 private def hasLoneSurrogate(s: UString): Boolean =

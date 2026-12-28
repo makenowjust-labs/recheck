@@ -12,6 +12,8 @@ import io.circe.generic.semiauto.*
 import io.circe.parser.decode
 import io.circe.syntax.*
 
+import codes.quine.labs.recheck.codec.encodeString
+
 /** A lightweight JSON-RPC (plus alpha) implementation via stdio.
   *
   * This totally implements [[https://www.jsonrpc.org/specification JSON-RPC 2.0 specification]]. However, batch
@@ -117,7 +119,7 @@ object RPC:
     final val InternalErrorCode = -32603
     // $COVERAGE-ON$
 
-    given encode: Encoder[Error] = deriveEncoder
+    given encode: Encoder[Error] = e => Json.obj("code" := e.code, "message" -> encodeString(e.message))
 
   /** IO is an abstraction of I/O for JSON-RPC implementation. */
   trait IO:

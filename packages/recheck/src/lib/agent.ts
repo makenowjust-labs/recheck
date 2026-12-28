@@ -1,5 +1,7 @@
 import { spawn } from "child_process";
 
+import { decodeDiagnostics, decodeString } from "./codec";
+
 import type { ChildProcess, StdioNull, StdioPipe } from "child_process";
 
 import type { Diagnostics, HasAbortSignal, Parameters } from "../..";
@@ -84,7 +86,7 @@ export class Agent {
       }
 
       if (message != undefined) {
-        ref.subscribe?.(message);
+        ref.subscribe?.(decodeString(message));
         return;
       }
 
@@ -95,7 +97,7 @@ export class Agent {
       }
 
       if (error !== undefined) {
-        ref.reject(new Error(error.message));
+        ref.reject(new Error(decodeString(error.message)));
         this.unregisterRef(id);
       }
     };
@@ -227,5 +229,5 @@ export async function check(
     });
   }
 
-  return await promise;
+  return decodeDiagnostics(await promise);
 }

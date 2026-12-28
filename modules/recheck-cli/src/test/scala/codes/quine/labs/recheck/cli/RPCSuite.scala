@@ -47,6 +47,13 @@ class RPCSuite extends munit.FunSuite:
     )
     assert(clue(RPC.Request.decode.decodeJson(Json.obj())).isLeft)
 
+  test("RPC.Error.encode"):
+    assertEquals(RPC.Error.encode(RPC.Error(1, "foo")), Json.obj("code" := 1, "message" := "foo"))
+    assertEquals(
+      RPC.Error.encode(RPC.Error(1, "\ud800")),
+      Json.obj("code" := 1, "message" := Json.arr(Json.fromInt(0xd800)))
+    )
+
   test("RPC.IO.stdio"):
     val newIn = new ByteArrayInputStream("hello\nworld".getBytes(StandardCharsets.UTF_8))
     val newOut = new ByteArrayOutputStream()

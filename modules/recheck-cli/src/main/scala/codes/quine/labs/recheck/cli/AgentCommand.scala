@@ -11,10 +11,14 @@ import scala.concurrent.duration.*
 import scala.util.control.NonFatal
 
 import io.circe.Decoder
+import io.circe.Encoder
+import io.circe.HCursor
 import io.circe.generic.semiauto.*
 
 import codes.quine.labs.recheck.ReDoS
 import codes.quine.labs.recheck.cli.AgentCommand.*
+import codes.quine.labs.recheck.codec.decodeString
+import codes.quine.labs.recheck.codec.encodeString
 import codes.quine.labs.recheck.codec.given
 import codes.quine.labs.recheck.context.CancellationTokenSource
 import codes.quine.labs.recheck.context.Context
@@ -36,7 +40,12 @@ object AgentCommand:
   final case class CheckParams(source: String, flags: String, params: Parameters)
 
   object CheckParams:
-    given decode: Decoder[CheckParams] = deriveDecoder
+    given decode: Decoder[CheckParams] = (c: HCursor) =>
+      for
+        source <- c.get("source")(using decodeString)
+        flags <- c.get[String]("flags")
+        params <- c.get[Parameters]("params")
+      yield CheckParams(source, flags, params)
 
   /** `"cancel"` method parameter. */
   final case class CancelParams(id: RPC.ID)
@@ -128,6 +137,7 @@ class AgentCommand(threadSize: Int, io: RPC.IO = RPC.IO.stdio, gcDelay: FiniteDu
     System.gc()
 
   def run(): Unit =
+    given Encoder[String] = encodeString
     try
       RPC.run(io)(
         "check" -> RPC.RequestHandler(handleCheck),
