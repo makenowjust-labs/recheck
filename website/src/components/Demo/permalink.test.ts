@@ -56,7 +56,7 @@ describe("makeSnapshot", () => {
     const diagnostics: Diagnostics = {
       source: "^(a|a)*$",
       flags: "",
-      dialect: { name: "javascript" },
+      dialect: { name: "javascript", usage: "match" },
       unitMode: "utf16",
       status: "vulnerable",
       checker: "automaton",
@@ -87,7 +87,7 @@ describe("makeSnapshot", () => {
     const diagnostics: Diagnostics = {
       source: "^(a|aa)\\1*$",
       flags: "",
-      dialect: { name: "javascript" },
+      dialect: { name: "javascript", usage: "match" },
       unitMode: "utf16",
       status: "safe",
       checker: "fuzz",
@@ -118,7 +118,7 @@ describe("makeSnapshot", () => {
     const { upperBound: _, ...older } = {
       source: "a",
       flags: "",
-      dialect: { name: "javascript" },
+      dialect: { name: "javascript", usage: "match" },
       unitMode: "utf16",
       status: "safe",
       checker: "automaton",
@@ -157,7 +157,7 @@ describe("makeSnapshot", () => {
     const diagnostics: Diagnostics = {
       source: "^(a|a)*$",
       flags: "",
-      dialect: { name: "javascript" },
+      dialect: { name: "javascript", usage: "match" },
       unitMode: "utf16",
       status: "vulnerable",
       checker: "fuzz",
@@ -198,7 +198,7 @@ describe("makeSnapshot", () => {
     } = {
       source: "^(a|a)*$",
       flags: "",
-      dialect: { name: "javascript" },
+      dialect: { name: "javascript", usage: "match" },
       unitMode: "utf16",
       status: "vulnerable",
       checker: "automaton",
@@ -231,7 +231,7 @@ describe("makeSnapshot", () => {
     const diagnostics: Diagnostics = {
       source: "a",
       flags: "",
-      dialect: { name: "javascript" },
+      dialect: { name: "javascript", usage: "match" },
       unitMode: "utf16",
       status: "safe",
       checker: "automaton",
@@ -253,7 +253,7 @@ describe("makeSnapshot", () => {
     const unknown: Diagnostics = {
       source: "a",
       flags: "",
-      dialect: { name: "javascript" },
+      dialect: { name: "javascript", usage: "match" },
       unitMode: null,
       status: "unknown",
       error: { kind: "timeout" },

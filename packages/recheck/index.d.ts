@@ -1,3 +1,5 @@
+import type { Dialect, Parameters } from "./parameters";
+
 /**
  * Checks whether the given RegExp pattern is ReDoS vulnerable or safe.
  * It takes an optional argument to specify parameters.
