@@ -97,12 +97,13 @@ object BackReferenceExpansion:
 
     def hasForwardTest: Boolean =
       val nodes = pattern.node.collect { case data @ (_: IRNodeData.Conditional | _: IRNodeData.Capture) => data }
-      nodes.tails.exists:
-        case IRNodeData.Conditional(IRCondition.Captured(indices), _, _) +: rest =>
-          rest.exists:
-            case IRNodeData.Capture(i, _, _) => indices.contains(i)
-            case _                           => false
-        case _ => false
+      val following = mutable.Set.empty[Int]
+      nodes.reverseIterator.exists:
+        case IRNodeData.Capture(i, _, _) =>
+          following.add(i)
+          false
+        case IRNodeData.Conditional(IRCondition.Captured(indices), _, _) => indices.exists(following.contains)
+        case _                                                           => false
 
     val unsupported = pattern.captures.keptOnBacktracking || lookBehinds.exists(tests(_).nonEmpty) ||
       (pattern.captures.approximatesOpenTest && hasOpenTest) ||
