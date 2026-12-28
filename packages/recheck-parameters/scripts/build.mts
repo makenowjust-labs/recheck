@@ -106,7 +106,7 @@ const generateDialectDts = (dialect: Property): string[] => {
       ],
       "",
     ),
-    'export type DialectParameter = Dialect["name"] | DialectSettings;',
+    'export type DialectParameter = DialectSettings["name"] | DialectSettings;',
     "",
   ];
 };

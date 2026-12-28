@@ -21,7 +21,6 @@ import codes.quine.labs.resyntax.ast.SourceLocation
 import codes.quine.labs.resyntax.charset.CharSet
 import codes.quine.labs.resyntax.charset.UnitMode
 import codes.quine.labs.resyntax.dialect.Dialect
-import codes.quine.labs.resyntax.dialect.UsageKind
 
 class RuntimeAttackerSuite extends munit.FunSuite:
 
@@ -51,9 +50,9 @@ class RuntimeAttackerSuite extends munit.FunSuite:
       results: Seq[Option[RuntimeAttack]],
       maxRefutedAttacks: Int = 100
   ): (DiagnosticsState, RuntimeAttacker) =
-    val state = new DiagnosticsState("^a*a*$", "", Dialect.JavaScript())
+    val state = new DiagnosticsState("^a*a*$", "", Diagnostics.Dialect.JavaScript)
     state.unitMode = Some(UnitMode.UTF16)
-    state.usage = Some(UsageKind.Match)
+    state.usage = Some(Diagnostics.Usage.Match)
     state.checker = Some(Diagnostics.Checker.Automaton)
     val rest = results.iterator
     val limit = Parameters.DefaultRuntimeAttackLimit
@@ -75,9 +74,9 @@ class RuntimeAttackerSuite extends munit.FunSuite:
     Diagnostics.Vulnerable(
       "^a*a*$",
       "",
-      Dialect.JavaScript(),
+      Diagnostics.Dialect.JavaScript,
       UnitMode.UTF16,
-      UsageKind.Match,
+      Diagnostics.Usage.Match,
       AttackComplexity.Polynomial(degree, false),
       attackOf("", "a", "", 10),
       hotspot,

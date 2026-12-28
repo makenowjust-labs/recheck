@@ -11,17 +11,15 @@ import codes.quine.labs.recheck.exception.TimeoutException
 import codes.quine.labs.recheck.exception.UnexpectedException
 import codes.quine.labs.recheck.exception.UnsupportedException
 import codes.quine.labs.resyntax.charset.UnitMode
-import codes.quine.labs.resyntax.dialect.Dialect
-import codes.quine.labs.resyntax.dialect.UsageKind
 
 /** DiagnosticsState is the state of a checking of a RegExp, which builds the diagnostics of the checking. */
-final class DiagnosticsState(source: String, flags: String, dialect: Dialect):
+final class DiagnosticsState(source: String, flags: String, dialect: Diagnostics.Dialect):
 
   /** The unit mode of the pattern, or `None` before the pattern is parsed. */
   var unitMode: Option[UnitMode] = None
 
   /** The usage that the pattern is checked for, or `None` before the pattern is parsed. */
-  var usage: Option[UsageKind] = None
+  var usage: Option[Diagnostics.Usage] = None
 
   /** The checker that runs now or ran last, or `None` before any checker runs. */
   var checker: Option[Diagnostics.Checker] = None

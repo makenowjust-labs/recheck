@@ -12,7 +12,6 @@ import codes.quine.labs.recheck.parameters.Parameters
 import codes.quine.labs.resyntax.dialect.Dialect
 import codes.quine.labs.resyntax.dialect.Dialect.*
 import codes.quine.labs.resyntax.dialect.PerlSource
-import codes.quine.labs.resyntax.dialect.UsageKind
 import codes.quine.labs.resyntax.parser.Parser
 
 class ReDoSSuite extends munit.FunSuite with SnapshotHelper:
@@ -402,7 +401,7 @@ class ReDoSSuite extends munit.FunSuite with SnapshotHelper:
     Seq(check("^(a|a)*$", Python(Python.Type.Bytes)))
 
   testDiagnostics("ReDoS.check: the dialect of the diagnostics"):
-    // The diagnostics have the usage that `auto` stands for, but `auto` itself for a pattern that cannot be parsed.
+    // The diagnostics have the usage that `auto` stands for, and none for a pattern that cannot be parsed.
     for
       dialect <- Seq(Python(Python.Type.Bytes), Ruby(Ruby.Encoding.ASCII8Bit), Perl(), Perl(false, PerlSource.String))
       source <- Seq("^a$", "^(a|a)*$", "(a")
@@ -455,20 +454,24 @@ class ReDoSSuite extends munit.FunSuite with SnapshotHelper:
     )
 
   test("ReDoS.check: the usage of the diagnostics"):
-    def usageOf(dialect: Dialect, flags: String): UsageKind = check("a", dialect, flags) match
+    import Diagnostics.Usage
+
+    def usageOf(dialect: Dialect, flags: String): Usage = check("a", dialect, flags) match
       case d: Diagnostics.Safe => d.usage
       case d                   => fail(s"Unexpected: $d")
 
     val all =
       Seq(JavaScript(), Java(), DotNet(), PCRE(), Python(), PythonRegex(), Ruby(), Perl(), ICU(), BoostRegex())
-    for dialect <- all do assertEquals(usageOf(dialect, ""), UsageKind.Match, dialect)
-    for dialect <- Seq(JavaScript(), Perl()) do assertEquals(usageOf(dialect, "g"), UsageKind.MatchLoop, dialect)
+    for dialect <- all do assertEquals(usageOf(dialect, ""), Usage.Match, dialect)
+    for dialect <- Seq(JavaScript(), Perl()) do assertEquals(usageOf(dialect, "g"), Usage.MatchLoop, dialect)
     // An explicit usage is followed with or without `g`.
-    val matches = Seq(JavaScript(JavaScript.Usage.Match), Perl(usage = Perl.Usage.Match))
-    val matchLoops = Seq(JavaScript(JavaScript.Usage.MatchLoop), Perl(usage = Perl.Usage.MatchLoop))
-    for dialect <- matches ++ matchLoops; flags <- Seq("", "g") do
-      assertEquals(usageOf(dialect, flags), dialect.usageKind, dialect)
-    assertEquals(usageOf(Java(Java.Usage.FullMatch), ""), UsageKind.FullMatch)
+    for flags <- Seq("", "g") do
+      for dialect <- Seq(JavaScript(JavaScript.Usage.Match), Perl(usage = Perl.Usage.Match)) do
+        assertEquals(usageOf(dialect, flags), Usage.Match, dialect)
+      for dialect <- Seq(JavaScript(JavaScript.Usage.MatchLoop), Perl(usage = Perl.Usage.MatchLoop)) do
+        assertEquals(usageOf(dialect, flags), Usage.MatchLoop, dialect)
+    for usage <- Java.Usage.values if usage != Java.Usage.Auto do
+      assertEquals(usageOf(Java(usage), "").name, usage.name)
 
   test("ReDoS.check: the attack string is within maxRuntimeAttackStringSize"):
     def attackSize(source: String, checker: Checker, maxSize: Int): Option[Long] =

@@ -718,7 +718,7 @@ properties:
     default: {}
     x-scala-type: "Map[String, String]"
     x-scala-default: "Map.empty"
-    x-typescript-type: "{ [name in Dialect[\"name\"]]?: string }"
+    x-typescript-type: "{ [name in DialectSettings[\"name\"]]?: string }"
     x-cli: "runtime-attack-command"
     x-cli-metavar: "dialect:command"
     x-exclude: ["playground"]

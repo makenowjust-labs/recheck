@@ -127,7 +127,7 @@ class AgentCommand(threadSize: Int, io: RPC.IO = RPC.IO.stdio, gcDelay: FiniteDu
       Diagnostics.Unknown(
         token.source,
         token.flags,
-        token.dialect,
+        Diagnostics.Dialect.from(token.dialect),
         None,
         None,
         Diagnostics.ErrorKind.Cancel,

@@ -58,7 +58,7 @@ object ReDoS:
       token: Option[CancellationToken] = None
   ): Diagnostics =
     given ctx: Context = Context(params.timeout, token, params.logger)
-    val state = new DiagnosticsState(source, flags, params.dialect)
+    val state = new DiagnosticsState(source, flags, Diagnostics.Dialect.from(params.dialect))
 
     try
       val ir = parse(source, flags, params.dialect)
@@ -120,9 +120,14 @@ object ReDoS:
     ir
 
   /** Returns the usage that the pattern is checked for, where `Auto` is `MatchLoop` if the IR repeats the search. */
-  private[recheck] def usageOf(dialect: Dialect, ir: IRPattern): UsageKind = dialect.usageKind match
-    case UsageKind.Auto => if ir.matchLoop.isDefined then UsageKind.MatchLoop else UsageKind.Match
-    case usage          => usage
+  private[recheck] def usageOf(dialect: Dialect, ir: IRPattern): Diagnostics.Usage = dialect.usageKind match
+    case UsageKind.Auto =>
+      if ir.matchLoop.isDefined then Diagnostics.Usage.MatchLoop else Diagnostics.Usage.Match
+    case UsageKind.Match               => Diagnostics.Usage.Match
+    case UsageKind.PrefixMatch         => Diagnostics.Usage.PrefixMatch
+    case UsageKind.FullMatch           => Diagnostics.Usage.FullMatch
+    case UsageKind.MatchLoop           => Diagnostics.Usage.MatchLoop
+    case UsageKind.ContiguousMatchLoop => Diagnostics.Usage.ContiguousMatchLoop
 
   private def parseFlags(flags: String, dialect: Dialect): FlagSet =
     try FlagSet.parse(flags, dialect)

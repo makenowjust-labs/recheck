@@ -3,6 +3,7 @@ package codes.quine.labs.recheck.verification
 import codes.quine.labs.recheck.ReDoS
 import codes.quine.labs.recheck.context.Context
 import codes.quine.labs.recheck.diagnostics.AttackPattern
+import codes.quine.labs.recheck.diagnostics.Diagnostics.Usage
 import codes.quine.labs.recheck.exec.BoostRegexExecutor
 import codes.quine.labs.recheck.exec.BrowserExecutor
 import codes.quine.labs.recheck.exec.DotNetExecutor
@@ -20,7 +21,6 @@ import codes.quine.labs.resyntax.charset.UString
 import codes.quine.labs.resyntax.charset.UnitMode
 import codes.quine.labs.resyntax.dialect.Dialect
 import codes.quine.labs.resyntax.dialect.PerlSource
-import codes.quine.labs.resyntax.dialect.UsageKind
 
 class RuntimeAttackProgramSuite extends munit.FunSuite:
 
@@ -65,7 +65,7 @@ class RuntimeAttackProgramSuite extends munit.FunSuite:
         mode.decode("foo"),
         "i",
         mode,
-        UsageKind.Match,
+        Usage.Match,
         attack
       )
 
@@ -450,7 +450,7 @@ class RuntimeAttackProgramSuite extends munit.FunSuite:
   test("RuntimeAttackProgram.generate: Perl unsafe patterns"):
     def generate(source: String): Either[String, RuntimeAttackProgram] =
       val mode = modeOf(source, "", Dialect.Perl())
-      RuntimeAttackProgram.generate(source, "", Dialect.Perl(), mode, UsageKind.Match, attack)
+      RuntimeAttackProgram.generate(source, "", Dialect.Perl(), mode, Usage.Match, attack)
 
     val unsafe = "The pattern cannot be a Perl regex literal, which would interpolate a variable or run code"
     assert(generate("a$|b$").isRight)
@@ -497,7 +497,7 @@ class RuntimeAttackProgramSuite extends munit.FunSuite:
 
   test("RuntimeAttackProgram.generate: Perl code in patterns"):
     def isGenerated(source: String): Boolean =
-      RuntimeAttackProgram.generate(source, "", Dialect.Perl(), UnitMode.CodePoint, UsageKind.Match, attack).isRight
+      RuntimeAttackProgram.generate(source, "", Dialect.Perl(), UnitMode.CodePoint, Usage.Match, attack).isRight
 
     assert(isGenerated("a$"))
     assert(isGenerated("\\$x"))

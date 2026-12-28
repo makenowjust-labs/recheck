@@ -10,6 +10,7 @@ import codes.quine.labs.recheck.ReDoS
 import codes.quine.labs.recheck.RuntimeHelper
 import codes.quine.labs.recheck.context.Context
 import codes.quine.labs.recheck.diagnostics.AttackPattern
+import codes.quine.labs.recheck.diagnostics.Diagnostics.Usage
 import codes.quine.labs.recheck.diagnostics.RuntimeAttack
 import codes.quine.labs.recheck.diagnostics.RuntimeAttackResult
 import codes.quine.labs.recheck.exception.TimeoutException
@@ -19,7 +20,6 @@ import codes.quine.labs.resyntax.charset.UString
 import codes.quine.labs.resyntax.charset.UnitMode
 import codes.quine.labs.resyntax.dialect.Dialect
 import codes.quine.labs.resyntax.dialect.PerlSource
-import codes.quine.labs.resyntax.dialect.UsageKind
 
 class RuntimeAttackExecutorRuntimeSuite extends munit.FunSuite with RuntimeHelper:
 
@@ -419,7 +419,7 @@ class RuntimeAttackExecutorRuntimeSuite extends munit.FunSuite with RuntimeHelpe
         "",
         Dialect.JavaScript(),
         UnitMode.UTF16,
-        UsageKind.Match,
+        Usage.Match,
         exponential,
         runtimeAttackCommand = Map.empty,
         runtimeAttackCompileTimeout = Duration.Inf,

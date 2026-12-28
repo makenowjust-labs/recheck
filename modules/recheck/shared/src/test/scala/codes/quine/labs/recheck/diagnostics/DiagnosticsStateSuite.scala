@@ -13,8 +13,6 @@ import codes.quine.labs.recheck.exception.TimeoutException
 import codes.quine.labs.recheck.exception.UnexpectedException
 import codes.quine.labs.recheck.exception.UnsupportedException
 import codes.quine.labs.resyntax.charset.UnitMode
-import codes.quine.labs.resyntax.dialect.Dialect
-import codes.quine.labs.resyntax.dialect.UsageKind
 
 class DiagnosticsStateSuite extends munit.FunSuite:
 
@@ -33,9 +31,9 @@ class DiagnosticsStateSuite extends munit.FunSuite:
 
   /** Returns the state of a checking by the fuzz checker with a refuted attack and an upper bound. */
   def fuzzState(): DiagnosticsState =
-    val state = new DiagnosticsState("a", "i", Dialect.JavaScript())
+    val state = new DiagnosticsState("a", "i", Diagnostics.Dialect.JavaScript)
     state.unitMode = Some(UnitMode.UTF16)
-    state.usage = Some(UsageKind.Match)
+    state.usage = Some(Diagnostics.Usage.Match)
     state.checker = Some(Diagnostics.Checker.Fuzz)
     state.upperBound = Some(upperBound)
     state.refutedAttacks += refutedAttack
@@ -47,9 +45,9 @@ class DiagnosticsStateSuite extends munit.FunSuite:
       Diagnostics.Safe(
         "a",
         "i",
-        Dialect.JavaScript(),
+        Diagnostics.Dialect.JavaScript,
         UnitMode.UTF16,
-        UsageKind.Match,
+        Diagnostics.Usage.Match,
         AttackComplexity.Safe(true),
         Seq(refutedAttack),
         Diagnostics.Checker.Fuzz,
@@ -63,9 +61,9 @@ class DiagnosticsStateSuite extends munit.FunSuite:
       Diagnostics.Vulnerable(
         "a",
         "i",
-        Dialect.JavaScript(),
+        Diagnostics.Dialect.JavaScript,
         UnitMode.UTF16,
-        UsageKind.Match,
+        Diagnostics.Usage.Match,
         AttackComplexity.Exponential(true),
         attack,
         Hotspot.empty,
@@ -81,9 +79,9 @@ class DiagnosticsStateSuite extends munit.FunSuite:
       Diagnostics.Unknown(
         "a",
         "i",
-        Dialect.JavaScript(),
+        Diagnostics.Dialect.JavaScript,
         Some(UnitMode.UTF16),
-        Some(UsageKind.Match),
+        Some(Diagnostics.Usage.Match),
         error,
         Seq(refutedAttack),
         Some(Diagnostics.Checker.Fuzz),
@@ -103,11 +101,11 @@ class DiagnosticsStateSuite extends munit.FunSuite:
     // Before the pattern is parsed and any checker runs, the diagnostics have none of the unit mode, the usage and the
     // checker.
     assertEquals(
-      new DiagnosticsState("a", "i", Dialect.JavaScript()).unknown(new InvalidRegExpException("foo")),
+      new DiagnosticsState("a", "i", Diagnostics.Dialect.JavaScript).unknown(new InvalidRegExpException("foo")),
       Diagnostics.Unknown(
         "a",
         "i",
-        Dialect.JavaScript(),
+        Diagnostics.Dialect.JavaScript,
         None,
         None,
         Diagnostics.ErrorKind.InvalidRegExp("foo"),

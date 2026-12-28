@@ -2,8 +2,8 @@ package codes.quine.labs.recheck
 package diagnostics
 
 import codes.quine.labs.resyntax.charset.UnitMode
-import codes.quine.labs.resyntax.dialect.Dialect
-import codes.quine.labs.resyntax.dialect.UsageKind
+import codes.quine.labs.resyntax.dialect.Dialect as DialectParameter
+import codes.quine.labs.resyntax.dialect.PerlSource
 
 /** Diagnostics is what `ReDoS.check` reports: the evidence for judging the ReDoS risk of a RegExp, not a verdict. */
 sealed abstract class Diagnostics extends Product with Serializable
@@ -17,7 +17,7 @@ object Diagnostics:
       flags: String,
       dialect: Dialect,
       unitMode: UnitMode,
-      usage: UsageKind,
+      usage: Usage,
       complexity: AttackComplexity.Safe,
       refutedAttacks: Seq[RefutedAttack],
       checker: Checker,
@@ -39,7 +39,7 @@ object Diagnostics:
       flags: String,
       dialect: Dialect,
       unitMode: UnitMode,
-      usage: UsageKind,
+      usage: Usage,
       complexity: AttackComplexity.Vulnerable,
       attack: AttackPattern,
       hotspot: Hotspot,
@@ -70,7 +70,7 @@ object Diagnostics:
       /** The unit mode of the pattern, or `None` when the error happened on parsing the pattern. */
       unitMode: Option[UnitMode],
       /** The usage that the pattern is checked for, or `None` when the error happened on parsing the pattern. */
-      usage: Option[UsageKind],
+      usage: Option[Usage],
       error: ErrorKind,
       refutedAttacks: Seq[RefutedAttack],
       checker: Option[Checker],
@@ -112,16 +112,91 @@ object Diagnostics:
             |  Runtime attack: ${r.runtimeAttack}""".stripMargin
       items.mkString("\n\nRefuted attacks:\n", "\n", "")
 
-  /** Returns the dialect with its settings other than `usage` on one line (e.g. `python (type: str)`). */
+  /** Returns the dialect with its settings on one line (e.g. `python (type: str)`). */
   private def show(dialect: Dialect): String =
     val settings = dialect match
-      case Dialect.Python(tpe, _)        => Seq(s"type: ${tpe.name}")
-      case Dialect.PythonRegex(tpe, _)   => Seq(s"type: ${tpe.name}")
-      case Dialect.Ruby(encoding, _)     => Seq(s"encoding: ${encoding.name}")
-      case Dialect.Perl(utf8, source, _) => Seq(s"utf8: $utf8", s"source: ${source.name}")
-      case Dialect.BoostRegex(tpe, _)    => Seq(s"type: ${tpe.name}")
-      case _: Dialect.JavaScript | _: Dialect.Java | _: Dialect.DotNet | _: Dialect.PCRE | _: Dialect.ICU => Seq.empty
+      case Dialect.Python(tpe)        => Seq(s"type: ${tpe.name}")
+      case Dialect.PythonRegex(tpe)   => Seq(s"type: ${tpe.name}")
+      case Dialect.Ruby(encoding)     => Seq(s"encoding: ${encoding.name}")
+      case Dialect.Perl(utf8, source) => Seq(s"utf8: $utf8", s"source: ${source.name}")
+      case Dialect.BoostRegex(tpe)    => Seq(s"type: ${tpe.name}")
+      case Dialect.JavaScript | Dialect.Java | Dialect.DotNet | Dialect.PCRE | Dialect.ICU => Seq.empty
     if settings.isEmpty then dialect.name else settings.mkString(s"${dialect.name} (", ", ", ")")
+
+  /** Dialect is the dialect of the pattern, with the settings of the `dialect` parameter other than `usage`. */
+  enum Dialect:
+
+    case JavaScript
+
+    case Java
+
+    case DotNet
+
+    case PCRE
+
+    case Python(`type`: DialectParameter.Python.Type)
+
+    case PythonRegex(`type`: DialectParameter.Python.Type)
+
+    case Ruby(encoding: DialectParameter.Ruby.Encoding)
+
+    case Perl(utf8: Boolean, source: PerlSource)
+
+    case ICU
+
+    case BoostRegex(`type`: DialectParameter.BoostRegex.Type)
+
+    def name: String = this match
+      case JavaScript     => "javascript"
+      case Java           => "java"
+      case DotNet         => "dotnet"
+      case PCRE           => "pcre"
+      case _: Python      => "python"
+      case _: PythonRegex => "python-regex"
+      case _: Ruby        => "ruby"
+      case _: Perl        => "perl"
+      case ICU            => "icu"
+      case _: BoostRegex  => "boost-regex"
+
+  object Dialect:
+
+    /** Returns the dialect of the `dialect` parameter. */
+    def from(dialect: DialectParameter): Dialect = dialect match
+      case _: DialectParameter.JavaScript         => JavaScript
+      case _: DialectParameter.Java               => Java
+      case _: DialectParameter.DotNet             => DotNet
+      case _: DialectParameter.PCRE               => PCRE
+      case DialectParameter.Python(tpe, _)        => Python(tpe)
+      case DialectParameter.PythonRegex(tpe, _)   => PythonRegex(tpe)
+      case DialectParameter.Ruby(encoding, _)     => Ruby(encoding)
+      case DialectParameter.Perl(utf8, source, _) => Perl(utf8, source)
+      case _: DialectParameter.ICU                => ICU
+      case DialectParameter.BoostRegex(tpe, _)    => BoostRegex(tpe)
+
+  /** Usage is the usage that the pattern is checked for, which is the one that `auto` stands for if it is given. */
+  enum Usage:
+
+    /** Match is the first match from each position of the input. */
+    case Match
+
+    /** PrefixMatch is a match only at the start of the input. */
+    case PrefixMatch
+
+    /** FullMatch is a match of the whole input. */
+    case FullMatch
+
+    /** MatchLoop is a loop of the search from the end of the last match. */
+    case MatchLoop
+
+    /** ContiguousMatchLoop is a loop of a match only at the end of the last match. */
+    case ContiguousMatchLoop
+
+    def name: String = this match
+      case Match               => "match"
+      case PrefixMatch         => "prefix-match"
+      case FullMatch           => "full-match"
+      case MatchLoop           => "match-loop"
+      case ContiguousMatchLoop => "contiguous-match-loop"
 
   /** Checker is the checker that gives the diagnostics. */
   enum Checker:

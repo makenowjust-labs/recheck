@@ -2,6 +2,7 @@ package codes.quine.labs.recheck.verification
 
 import codes.quine.labs.recheck.diagnostics.AttackPattern
 import codes.quine.labs.recheck.diagnostics.AttackPatternStyle
+import codes.quine.labs.recheck.diagnostics.Diagnostics.Usage
 import codes.quine.labs.recheck.exec.BoostRegexExecutor
 import codes.quine.labs.recheck.exec.BrowserExecutor
 import codes.quine.labs.recheck.exec.DotNetExecutor
@@ -18,7 +19,6 @@ import codes.quine.labs.resyntax.charset.UString
 import codes.quine.labs.resyntax.charset.UnitMode
 import codes.quine.labs.resyntax.dialect.Dialect
 import codes.quine.labs.resyntax.dialect.PerlSource
-import codes.quine.labs.resyntax.dialect.UsageKind
 
 /** RuntimeAttackProgram is a script for the runtime of a dialect, which matches the pattern against the attack string
   * once.
@@ -54,7 +54,7 @@ object RuntimeAttackProgram:
       flags: String,
       dialect: Dialect,
       mode: UnitMode,
-      usage: UsageKind,
+      usage: Usage,
       attack: AttackPattern
   ): Either[String, RuntimeAttackProgram] =
     val pattern = encodeSource(source, dialect, mode)
@@ -88,7 +88,7 @@ object RuntimeAttackProgram:
       pattern: UString,
       flags: String,
       mode: UnitMode,
-      usage: UsageKind,
+      usage: Usage,
       attack: AttackPattern
   ): RuntimeAttackProgram =
     val style = AttackPatternStyle.JavaScript(unicode = mode == UnitMode.UTF16CodePoint)
@@ -132,8 +132,8 @@ object RuntimeAttackProgram:
     RuntimeAttackProgram(executor, script)
 
   /** Returns the statement matching `input` with the JavaScript regex `re` for the usage, and the flags of `re`. */
-  private def javascriptCall(flags: String, usage: UsageKind): (String, String) =
-    if usage == UsageKind.MatchLoop then
+  private def javascriptCall(flags: String, usage: Usage): (String, String) =
+    if usage == Usage.MatchLoop then
       // `matchAll` throws an error without the `g` flag.
       ("for (const _ of input.matchAll(re));", if flags.contains('g') then flags else s"${flags}g")
     else ("re.exec(input);", flags)
@@ -145,7 +145,7 @@ object RuntimeAttackProgram:
       pattern: UString,
       flags: String,
       mode: UnitMode,
-      usage: UsageKind,
+      usage: Usage,
       attack: AttackPattern
   ): RuntimeAttackProgram =
     val style = AttackPatternStyle.Python(bytes = mode == UnitMode.Byte)
@@ -179,7 +179,7 @@ object RuntimeAttackProgram:
       pattern: UString,
       flags: String,
       mode: UnitMode,
-      usage: UsageKind,
+      usage: Usage,
       attack: AttackPattern
   ): RuntimeAttackProgram =
     val style = AttackPatternStyle.Python(bytes = mode == UnitMode.Byte)
@@ -219,19 +219,19 @@ object RuntimeAttackProgram:
   /** Returns the indented lines matching `string` with the compiled Python pattern of the variable for the usage, whose
     * methods `re` and `regex` share.
     */
-  private def pythonCall(pattern: String, usage: UsageKind): String =
+  private def pythonCall(pattern: String, usage: Usage): String =
     val lines = usage match
-      case UsageKind.PrefixMatch         => Seq(s"$pattern.match(string)")
-      case UsageKind.FullMatch           => Seq(s"$pattern.fullmatch(string)")
-      case UsageKind.MatchLoop           => Seq(s"for _ in $pattern.finditer(string): pass")
-      case UsageKind.ContiguousMatchLoop =>
+      case Usage.Match               => Seq(s"$pattern.search(string)")
+      case Usage.PrefixMatch         => Seq(s"$pattern.match(string)")
+      case Usage.FullMatch           => Seq(s"$pattern.fullmatch(string)")
+      case Usage.MatchLoop           => Seq(s"for _ in $pattern.finditer(string): pass")
+      case Usage.ContiguousMatchLoop =>
         Seq(
           s"pos, match = 0, $pattern.match(string)",
           "while match and match.end() > pos:",
           "    pos = match.end()",
           s"    match = $pattern.match(string, pos)"
         )
-      case _ => Seq(s"$pattern.search(string)")
     lines.map("    " + _).mkString("\n")
 
   /** Returns the Ruby program for `ruby` without `Regexp.timeout`, using the method that the usage tells (e.g.
@@ -243,7 +243,7 @@ object RuntimeAttackProgram:
       pattern: UString,
       flags: String,
       mode: UnitMode,
-      usage: UsageKind,
+      usage: Usage,
       attack: AttackPattern
   ): RuntimeAttackProgram =
     val style = AttackPatternStyle.Ruby(bytes = mode == UnitMode.Byte)
@@ -260,12 +260,12 @@ object RuntimeAttackProgram:
       else s"${style.literal(mode.decode(prefix))} + ${style.literal(pattern)}"
     val input = attack.toString(style)
     val call = usage match
-      case UsageKind.PrefixMatch         => "string.start_with?(regex)"
-      case UsageKind.MatchLoop           => "string.scan(regex) {}"
-      case UsageKind.ContiguousMatchLoop =>
+      case Usage.PrefixMatch         => "string.start_with?(regex)"
+      case Usage.MatchLoop           => "string.scan(regex) {}"
+      case Usage.ContiguousMatchLoop =>
         "scanner = StringScanner.new(string, fixed_anchor: true)\n  nil while scanner.skip(regex).to_i > 0"
       case _ => "regex.match?(string)"
-    val library = if usage == UsageKind.ContiguousMatchLoop then "require \"strscan\"\n" else ""
+    val library = if usage == Usage.ContiguousMatchLoop then "require \"strscan\"\n" else ""
     val script =
       s"""|$library$$stdout.sync = true
           |Regexp.timeout = nil if Regexp.respond_to?(:timeout=)
@@ -291,7 +291,7 @@ object RuntimeAttackProgram:
       pattern: UString,
       flags: String,
       mode: UnitMode,
-      usage: UsageKind,
+      usage: Usage,
       attack: AttackPattern
   ): RuntimeAttackProgram =
     val options = flags.distinct.filter(c => "cdimsuxU".contains(c))
@@ -371,7 +371,7 @@ object RuntimeAttackProgram:
       pattern: UString,
       flags: String,
       mode: UnitMode,
-      usage: UsageKind,
+      usage: Usage,
       attack: AttackPattern
   ): RuntimeAttackProgram =
     val options = flags.distinct.filter(c => "eilmnsx".contains(c))
@@ -446,7 +446,7 @@ object RuntimeAttackProgram:
       pattern: UString,
       flags: String,
       mode: UnitMode,
-      usage: UsageKind,
+      usage: Usage,
       attack: AttackPattern
   ): RuntimeAttackProgram =
     val options = flags.distinct.filter(c => "dimswx".contains(c))
@@ -576,7 +576,7 @@ object RuntimeAttackProgram:
       pattern: UString,
       flags: String,
       dialect: Dialect.BoostRegex,
-      usage: UsageKind,
+      usage: Usage,
       attack: AttackPattern
   ): RuntimeAttackProgram =
     val options = flags.distinct.filter(c => "EILMNSZcipx".contains(c))
@@ -770,7 +770,7 @@ object RuntimeAttackProgram:
       flags: String,
       dialect: Dialect.Perl,
       mode: UnitMode,
-      usage: UsageKind,
+      usage: Usage,
       attack: AttackPattern
   ): Either[String, RuntimeAttackProgram] =
     // `qr` takes only these modifiers, and the others do not change a match.
@@ -798,7 +798,7 @@ object RuntimeAttackProgram:
       val input = attack.toString(AttackPatternStyle.Perl)
       val pragma = if bytes then "" else "use utf8;\n"
       val call =
-        if usage == UsageKind.MatchLoop then "1 while $input =~ /$regex/g;"
+        if usage == Usage.MatchLoop then "1 while $input =~ /$regex/g;"
         else "my $matched = $input =~ $regex;"
       val script =
         s"""|${pragma}use POSIX ();
@@ -847,10 +847,10 @@ object RuntimeAttackProgram:
       pattern: UString,
       flags: String,
       mode: UnitMode,
-      usage: UsageKind,
+      usage: Usage,
       attack: AttackPattern
   ): Either[String, RuntimeAttackProgram] =
-    val function = if usage == UsageKind.MatchLoop then "preg_match_all" else "preg_match"
+    val function = if usage == Usage.MatchLoop then "preg_match_all" else "preg_match"
     PHPDelimiters
       .find(c => !source.contains(c))
       .toRight("The pattern cannot be a PHP regex, since it contains every delimiter")
