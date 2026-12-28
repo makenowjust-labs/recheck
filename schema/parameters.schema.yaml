@@ -476,6 +476,7 @@ properties:
       The maximum number of times that the fuzz checker boosts an attack candidate.
 
       Each time, it adds a character or a repetition of a character to the string of the steepest candidate, and it goes on from the one whose steps grow steeper.
+      It also adds characters to the string of a failed attack in the same way, to reach the limit of the steps with a fixed string.
       With `0`, it attacks with the candidates as they are.
     type: integer
     default: 10

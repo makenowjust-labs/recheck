@@ -84,6 +84,7 @@ private[fuzz] final class Attacker(
     val maxBoostIteration: Int,
     val maxDegree: Int,
     val maxExtraDegree: Int,
+    val maxGeneStringSize: Int,
     val maxIncubationBoundedWidth: Int
 )(using val ctx: Context):
 
@@ -122,6 +123,9 @@ private[fuzz] final class Attacker(
 
   /** The fingerprints of the candidates that [[boost]] tried. */
   val boostedFingerprints: mutable.Set[FString.Fingerprint] = mutable.Set.empty
+
+  /** The strings that [[extend]] started from. */
+  val extendedStrings: mutable.Set[IndexedSeq[FString.FChar]] = mutable.Set.empty
 
   /** Returns the step limit of the attacks of the growth. */
   def attackLimitOf(growth: Growth): Int = growth match
@@ -255,7 +259,86 @@ private[fuzz] final class Attacker(
         runtimeAttacker.attack(complexity, attack, hotspot)
       case None =>
         failedFingerprints.add(fingerprint)
-        None
+        extend(candidate).flatMap(tryAttack)
+
+  /** Extends the string of the candidate growing exponentially, whose attack fails, to a string without repetitions
+    * whose steps reach the limit, or returns `None` if it finds none.
+    *
+    * The repetitions of a string share its repeat count, but a pattern may need a separate count for each part (e.g.
+    * `a` 21 times and `b` 24 times for `^(?:a|a){21}b{25}$`). So it adds the character that increases the steps the
+    * most and the copies of the characters before it again and again, up to `maxBoostIteration` times.
+    */
+  def extend(candidate: Candidate): Option[Candidate] = interrupt:
+    // The runs without the memoization take too long to try many strings.
+    val memoizes = fuzz.usesAccelerationOnAttack(accelerationMode)
+    val mayReach = triesExponential && pattern.stepCount >= exponentialAttackLimit
+    if maxBoostIteration <= 0 || !memoizes || !mayReach || candidate.measurement.growth != Growth.Exponential then
+      return None
+
+    type Chars = IndexedSeq[FString.FChar]
+
+    // The steps on the string, where the ones reaching the limit are the largest.
+    def stepsOf(seq: Chars): Long = interrupt:
+      val str = FString(1, seq)
+      if seq.size >= maxGeneStringSize || !str.admitsAnyRepeatCount(pattern.mode) then 0
+      else stepsOn(str, 1, memoizes, exponentialAttackLimit, attackTimeout).getOrElse(Long.MaxValue)
+
+    // The string without the parts that the steps do not need, from the larger ones.
+    def reduced(seq: Chars): Chars =
+      var current = seq
+      var steps = stepsOf(seq)
+      var size = seq.size
+      while size > 1 do
+        size = (size + 1) / 2
+        var pos = 0
+        while pos < current.size do
+          val next = current.patch(pos, Seq.empty, size)
+          val nextSteps = stepsOf(next)
+          if nextSteps >= steps then
+            current = next
+            steps = nextSteps
+          else pos += size
+      current
+
+    // The string with the copies of the part before the position, as many as they increase the steps.
+    def copied(seq: Chars, pos: Int, size: Int): Chars =
+      val part = seq.slice(pos - size, pos)
+      var current = seq
+      def add(count: Int): Boolean =
+        val next = current.patch(pos, IndexedSeq.fill(count)(part).flatten, 0)
+        val increases = stepsOf(next) > stepsOf(current)
+        if increases then current = next
+        increases
+      var count = 1
+      while add(count) do count *= 2
+      while count > 1 do
+        count /= 2
+        add(count)
+      current
+
+    val chars = fuzz.alphabet.pairs.map((set, _) => FString.Wrap(alphabetRepresentative.of(set))).distinct
+
+    def next(seq: Chars): Option[Chars] =
+      val additions = for pos <- 0 to seq.size; c <- chars yield (seq.patch(pos, Seq(c), 0), pos + 1)
+      val (added, pos) = additions.maxBy((seq, _) => stepsOf(seq))
+      Option.when(stepsOf(added) > stepsOf(seq)):
+        reduced((1 to pos).iterator.map(copied(added, pos, _)).maxBy(stepsOf))
+
+    val str = candidate.str
+    val count = if str.isConstant then str.n else candidate.measurement.last + 1
+    var best = reduced(FString(str.copy(n = count).toUString).seq)
+    if !extendedStrings.add(best) then return None
+
+    log(s"fuzz: extend ${FString(1, best)}")
+    var continues = true
+    var iteration = 0
+    while continues && iteration < maxBoostIteration && stepsOf(best) < exponentialAttackLimit do
+      val extended = next(best)
+      continues = extended.isDefined
+      best = extended.getOrElse(best)
+      iteration += 1
+    Option.when(stepsOf(best) >= exponentialAttackLimit):
+      Candidate(FString(1, best), Measurement(Growth.Exponential, 1, 0, true))
 
   /** Returns the size of the input of the string on the repeat count. */
   def sizeOn(str: FString, count: Int): Long =

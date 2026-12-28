@@ -46,6 +46,7 @@ class AttackerSuite extends munit.FunSuite with RuntimeAttackerHelper:
       maxBoostIteration = maxBoostIteration,
       maxDegree = DefaultMaxDegree,
       maxExtraDegree = maxExtraDegree,
+      maxGeneStringSize = DefaultMaxGeneStringSize,
       maxIncubationBoundedWidth = DefaultMaxIncubationBoundedWidth
     )
 
@@ -224,6 +225,27 @@ class AttackerSuite extends munit.FunSuite with RuntimeAttackerHelper:
     // No candidate is boosted with `maxBoostIteration` of 0.
     val unboosted = attackerOf(attacker.pattern, maxBoostIteration = 0)
     assertEquals(unboosted.boost(candidatesOf(unboosted, FString(1, seq)).head), None)
+
+  test("Attacker#extend"):
+    def extend(source: String, c: Char, maxBoostIteration: Int = Parameters.DefaultMaxBoostIteration): Option[String] =
+      val attacker = attackerOf(ReDoS.parse(source, "", Dialect.JavaScript()), maxBoostIteration = maxBoostIteration)
+      val candidate = Candidate(repeatOf(c, 1), Measurement(Growth.Exponential, 1, 10, true))
+      val extended = attacker.extend(candidate)
+      // A string is extended once.
+      assertEquals(attacker.extend(candidate), None)
+      extended.map(_.str.toUString.iterator.map(_.toChar).mkString)
+
+    // The steps are `2^22 - 2` on `a`, and `2^21` on each `b`.
+    assertEquals(extend("^(?:a|a){21}b{25}$", 'a'), Some("a" * 21 + "b" * 22))
+    assertEquals(extend("^(?:a|a){21}(?:bc){12}$", 'a'), Some("a" * 21 + "bc" * 11))
+    assertEquals(extend("^(?:a|a){21}(?=b{25}$)", 'a'), Some("a" * 21 + "b" * 22))
+    // The steps cannot reach the limit.
+    assertEquals(extend("^(?:a|a){20}b{20}$", 'a'), None)
+    assertEquals(extend("^(?:a|a){21}b{25}$", 'a', maxBoostIteration = 0), None)
+    // A string growing polynomially is not extended.
+    val attacker = attackerOf(ReDoS.parse("^(?:a|a){21}b{25}$", "", Dialect.JavaScript()))
+    val quadratic = Measurement(Growth.Polynomial(1, 1, Vector(1, 3, 2)), 1, 10, false)
+    assertEquals(attacker.extend(Candidate(repeatOf('a', 1), quadratic)), None)
 
   test("Attacker#attack: the degree is exact"):
     // The steps of the lower degrees are many, which a slope of the steps takes for the cubic growth.

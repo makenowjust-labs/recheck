@@ -144,6 +144,7 @@ object FuzzChecker:
           maxBoostIteration = maxBoostIteration,
           maxDegree = maxDegree,
           maxExtraDegree = maxExtraDegree,
+          maxGeneStringSize = maxGeneStringSize,
           maxIncubationBoundedWidth = maxIncubationBoundedWidth
         )
         lazy val checker = new FuzzChecker(

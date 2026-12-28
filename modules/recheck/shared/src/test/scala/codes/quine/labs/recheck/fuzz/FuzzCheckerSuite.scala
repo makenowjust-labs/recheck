@@ -140,6 +140,9 @@ class FuzzCheckerSuite extends munit.FunSuite with RuntimeAttackerHelper:
     assert(!check("^(?:a|a){24}$", ""))
     assert(check("^(?:a|a){25}$", ""))
     assert(check("^(?:a|a|a){20}$", ""))
+    // The repetitions need separate counts.
+    assert(check("^(?:a|a){21}b{25}$", ""))
+    assert(!check("^(?:a|a){20}b{20}$", ""))
 
   /** Builds a checker of the pattern with the default parameters, except the given ones. */
   def checkerOf(
@@ -168,6 +171,7 @@ class FuzzCheckerSuite extends munit.FunSuite with RuntimeAttackerHelper:
       maxBoostIteration = DefaultMaxBoostIteration,
       maxDegree = DefaultMaxDegree,
       maxExtraDegree = DefaultMaxExtraDegree,
+      maxGeneStringSize = DefaultMaxGeneStringSize,
       maxIncubationBoundedWidth = DefaultMaxIncubationBoundedWidth
     )
     new FuzzChecker(
