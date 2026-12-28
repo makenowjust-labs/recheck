@@ -364,11 +364,10 @@ class EpsNFABuilderSuite extends munit.FunSuite:
     check("^(?(?=a)(a)|b)(?(1)b|c)$", Dialect.PCRE())("ab", "bc")("ac", "bb")
     check("^(a|b)?(?(1)\\1|c)$", Dialect.PCRE(), Dialect.Python(), Dialect.Ruby())("aa", "bb", "c")("ab", "ac")
     // An empty iteration of a repetition may set a capture, which the next one tests in Python.
-    check("^(?:((?(1)a))?)+$", Dialect.Python())("", "a", "aa")("b")
-    check("^(?:((?(1)a))?)+$", Dialect.PCRE())("")("a")
-    // Ruby unsets a capture while it is open.
-    check("^(a(?(1)b|c))+$", Dialect.PCRE(), Dialect.Python(), Dialect.DotNet())("ac", "acab")("ab", "acac")
-    check("^(a(?(1)b|c))+$", Dialect.Ruby())("ac", "acac")("ab", "acab")
+    check("^(?:(?:(?(1)a)())?)+$", Dialect.Python())("", "a", "aa")("b")
+    check("^(?:(?:(?(1)a)())?)+$", Dialect.PCRE())("")("a")
+    // A conditional in the group that it tests sees the capture of the last iteration.
+    check("^(a(?(1)b|c))+$", Dialect.PCRE(), Dialect.DotNet())("ac", "acab")("ab", "acac")
     // Ruby tests only the first group of a name.
     check("^(?:(?<x>a)|(?<x>b))(?(<x>)c|d)$", Dialect.Ruby())("ac", "bd")("ad", "bc")
     check("(?J)^(?:(?<x>a)|(?<x>b)|e)(?(<x>)c|d)$", Dialect.PCRE())("ac", "bc", "ed")("ad", "bd", "ec")

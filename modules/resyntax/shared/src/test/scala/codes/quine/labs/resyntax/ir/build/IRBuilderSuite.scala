@@ -639,6 +639,9 @@ class IRBuilderSuite extends munit.FunSuite with IRHelper:
     assert(patternOf(Java()).captures.heldAfterAtomicMatch)
     assert(patternOf(DotNet()).captures.restoredByNegativeCondition)
     assert(patternOf(Ruby()).captures.unsetWhileOpen)
+    assert(patternOf(Ruby()).captures.approximatesOpenTest)
+    assert(patternOf(Python()).captures.approximatesOpenTest)
+    assert(!patternOf(PCRE()).captures.approximatesOpenTest)
     assert(patternOf(Ruby()).captures.startsFromAttempt)
     assertEquals(
       patternOf(PCRE()).emptyIteration,

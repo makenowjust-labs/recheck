@@ -74,7 +74,8 @@ object BackReferenceExpansion:
   /** Returns the groups that the conditionals of the pattern test, if every one of them is expanded, or `None`.
     *
     * A conditional is expanded if no look-behind holds it, neither look-arounds nor atomic groups hold the tested
-    * groups, and the dialect restores the captures on backtracking (not Perl).
+    * groups, and the dialect restores the captures on backtracking (not Perl). Where a test in the tested group is
+    * approximate (Python and Ruby), no conditional is in the group that it tests.
     */
   def testedGroups(pattern: IRPattern): Option[Set[Int]] =
     def tests(node: IRNode): Seq[Int] =
@@ -86,9 +87,13 @@ object BackReferenceExpansion:
       case IRNodeData.LookBehind(_, n, _)                                => n
       case IRNodeData.NonAtomicLookBehind(n, _)                          => n
       case IRNodeData.Conditional(IRCondition.LookBehind(_, n, _), _, _) => n
-    val isExpanded =
-      !pattern.captures.keptOnBacktracking && lookBehinds.forall(tests(_).isEmpty) && arePlain(pattern.node, groups)
-    Option.when(isExpanded)(groups)
+    def hasOpenTest: Boolean = pattern.node.exists:
+      case IRNodeData.Capture(i, _, n) => tests(n).contains(i)
+      case _                           => false
+
+    val unsupported = pattern.captures.keptOnBacktracking || lookBehinds.exists(tests(_).nonEmpty) ||
+      (pattern.captures.approximatesOpenTest && hasOpenTest)
+    Option.when(!unsupported && arePlain(pattern.node, groups))(groups)
 
   /** Tests whether no look-around or atomic group holds a capture of the groups, which may share an index. */
   private def arePlain(node: IRNode, groups: Set[Int]): Boolean =
@@ -169,10 +174,8 @@ object BackReferenceExpansion:
     */
   final case class CaptureRecord(closed: Map[Int, Vector[CharSet]], open: Map[Int, Vector[CharSet]]):
 
-    def update(mark: CaptureMark, referred: Set[Int], unsetWhileOpen: Boolean): CaptureRecord = mark match
-      case CaptureMark.Begin(i) =>
-        val opened = if referred.contains(i) then open.updated(i, Vector.empty) else open
-        CaptureRecord(if unsetWhileOpen then closed - i else closed, opened)
+    def update(mark: CaptureMark, referred: Set[Int]): CaptureRecord = mark match
+      case CaptureMark.Begin(i) => if referred.contains(i) then copy(open = open.updated(i, Vector.empty)) else this
       case CaptureMark.End(i)   => CaptureRecord(closed.updated(i, open.getOrElse(i, Vector.empty)), open - i)
       case CaptureMark.Unset(i) => CaptureRecord(closed - i, open - i)
 
@@ -186,15 +189,13 @@ object BackReferenceExpansion:
 
   /** Expands the ε-transitions of the states of `uses` in the ε-NFA into the transitions by what the groups captured.
     *
-    * The marks of the groups are folded into the states, which record the values of the `referred` groups. A group is
-    * unset from where it opens until it closes with `unsetWhileOpen`. A reference to the groups none of which is set
-    * matches the empty string with `unsetMatchesEmpty`, or fails.
+    * The marks of the groups are folded into the states, which record the values of the `referred` groups. A reference
+    * to the groups none of which is set matches the empty string with `unsetMatchesEmpty`, or fails.
     */
   def expand(
       nfa: EpsNFA[Int],
       uses: Map[Int, CaptureUse],
       referred: Set[Int],
-      unsetWhileOpen: Boolean,
       unsetMatchesEmpty: Boolean,
       // Parameters:
       maxNFASize: Int
@@ -243,7 +244,7 @@ object BackReferenceExpansion:
                     val pairs = chs.toVector.map(alphabet.pairs.indexOf).sorted
                     tau(from) = Eps(pairs.map(i => visit(State(q, captures, -i - 1))))
                 case Some(MarkCapture(mark, q1)) =>
-                  tau(from) = Eps(Vector(same(captures.update(mark, referred, unsetWhileOpen))(q1)))
+                  tau(from) = Eps(Vector(same(captures.update(mark, referred))(q1)))
                 // The inner expression of a look-behind uses no capture.
                 case Some(LookBehindAssert(negative, init, q1)) =>
                   tau(from) = LookBehindAssert(negative, withoutCaptures(init), same(captures)(q1))

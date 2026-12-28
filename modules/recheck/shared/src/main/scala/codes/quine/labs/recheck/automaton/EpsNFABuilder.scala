@@ -61,7 +61,6 @@ object EpsNFABuilder:
             built,
             builder.captureUses.toMap,
             referred,
-            unsetWhileOpen = pattern.captures.unsetWhileOpen,
             unsetMatchesEmpty = pattern.backReference.unsetMatchesEmpty,
             maxNFASize
           )

@@ -118,6 +118,8 @@ final case class IRFeatureSet(
     restoresCapturesByNegativeCondition: Boolean,
     // Ruby
     unsetsCapturesWhileOpen: Boolean,
+    // Python, Ruby
+    approximatesOpenCaptureTest: Boolean,
     // Ruby
     startsMatchFromAttempt: Boolean,
     // JavaScript: Reject, Boost.Regex, Java, python-regex: ExitAll, Python, Ruby: ExitOptional, the others: ExitFromMin
@@ -588,6 +590,7 @@ object IRFeatureSet:
       holdsCapturesAfterAtomicMatch = isJava,
       restoresCapturesByNegativeCondition = isDotNet,
       unsetsCapturesWhileOpen = isRuby,
+      approximatesOpenCaptureTest = isPython || isRuby,
       startsMatchFromAttempt = isRuby,
       unboundedEmptyIteration =
         if isJavaScript then IREmptyIteration.Reject

@@ -474,6 +474,10 @@ final case class IRCaptureSemantics(
       * Otherwise, they see the value of the capture before it opens.
       */
     unsetWhileOpen: Boolean,
+    /** Whether a capture test in the tested capture is approximate, as the engine sees the end of the last match or of
+      * a failed attempt of the capture there (Python and Ruby).
+      */
+    approximatesOpenTest: Boolean,
     /** Whether `\K` in a look-behind before the position where the match is tried sets the start of the match to that
       * position (Ruby).
       */

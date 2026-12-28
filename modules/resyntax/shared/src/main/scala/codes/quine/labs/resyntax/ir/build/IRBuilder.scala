@@ -99,6 +99,7 @@ object IRBuilder:
         heldAfterAtomicMatch = featureSet.holdsCapturesAfterAtomicMatch,
         restoredByNegativeCondition = featureSet.restoresCapturesByNegativeCondition,
         unsetWhileOpen = featureSet.unsetsCapturesWhileOpen,
+        approximatesOpenTest = featureSet.approximatesOpenCaptureTest,
         startsFromAttempt = featureSet.startsMatchFromAttempt
       ),
       IREmptyIterationSemantics(

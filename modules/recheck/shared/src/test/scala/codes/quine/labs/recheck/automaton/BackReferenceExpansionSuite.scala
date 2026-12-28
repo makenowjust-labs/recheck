@@ -48,6 +48,13 @@ class BackReferenceExpansionSuite extends munit.FunSuite:
     assertEquals(testedGroups("^(a)?(?<*(?(1)a|b))$"), None)
     // Perl does not restore the captures on backtracking.
     assertEquals(testedGroups("^(a)?(?(1)b|c)$", Dialect.Perl()), None)
+    // A test in the tested group is approximate in Python and Ruby.
+    for dialect <- Seq(Dialect.Python(), Dialect.Ruby()) do
+      assertEquals(testedGroups("^(?:(a(?(1)b|c))x)+$", dialect), None)
+      assertEquals(testedGroups("^(a(?=(?(1)b|c)).)+$", dialect), None)
+      assertEquals(testedGroups("^(a)?(b(?(1)b|c))+$", dialect), Some(Set(1)))
+    for dialect <- Seq(Dialect.PCRE(), Dialect.DotNet()) do
+      assertEquals(testedGroups("^(?:(a(?(1)b|c))x)+$", dialect), Some(Set(1)))
 
   test("BackReferenceExpansion.refinements"):
     val pattern = ReDoS.parse("^([\\q{ab}c])\\1$", "v", Dialect.JavaScript())
