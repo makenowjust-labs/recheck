@@ -393,3 +393,13 @@ class EpsNFASuite extends munit.FunSuite:
     )
     interceptMessage[UnsupportedException]("look-ahead DFA size is too large"):
       lookBehind.toOrderedNFA(false, maxDFASize = 1, maxNFASize = Int.MaxValue)
+    val length = 100000
+    val any = buildAlphabet(Seq.empty).any
+    val long = EpsNFA(
+      buildAlphabet(Seq.empty),
+      (0 to length).toSet,
+      0,
+      (0 until length).map(q => q -> Eps(Seq(q + 1))).toMap.updated(length, Consume(any, 0))
+    )
+    val longState = (normal, Branch.Leaf(Stop.Read(length, Set(normal))), d0)
+    assertEquals(long.toOrderedNFA(false, Int.MaxValue, Int.MaxValue).stateSet, Set(longState))

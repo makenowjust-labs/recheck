@@ -1,6 +1,7 @@
 package codes.quine.labs.recheck.cli
 
 import java.util.concurrent.Semaphore
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import scala.concurrent.duration.*
 
@@ -55,6 +56,35 @@ class AgentCommandSuite extends munit.FunSuite:
         """{"jsonrpc":"2.0+push","id":4,"result":{"source":"a","flags":"","dialect":{"name":"javascript","usage":"match"},"unitMode":"utf16","status":"safe","complexity":{"type":"safe","summary":"safe","isFuzz":false},"upperBound":null,"refutedAttacks":[],"checker":"automaton"}}""",
         """{"jsonrpc":"2.0+push","id":5,"result":{"source":"(a|b|aba)*$","flags":"","dialect":{"name":"perl","utf8":true,"source":"literal"},"unitMode":null,"status":"unknown","error":{"kind":"cancel"},"upperBound":null,"refutedAttacks":[],"checker":null}}"""
       )
+    )
+
+  test("AgentCommand#handleCheck: error"):
+    def answer(error: Throwable): Seq[String] =
+      val out = Seq.newBuilder[String]
+      val answered = new Semaphore(0)
+      val io = new RPC.IO:
+        def read(): Iterator[String] =
+          val check = """"method":"check","params":{"source":"a","flags":"","params":{"logger":[]}}"""
+          Iterator(s"""{"jsonrpc":"${RPC.JsonRPCVersion}","id":0,$check}""") ++
+            Iterator(()).flatMap: _ =>
+              answered.tryAcquire(10, TimeUnit.SECONDS)
+              Iterator.empty
+
+        def write(line: String): Unit =
+          if line.contains("\"message\":\"parse: start\"") then throw error
+          out.addOne(line)
+          answered.release()
+
+      new AgentCommand(1, io).run()
+      out.result()
+
+    assertEquals(
+      answer(new StackOverflowError),
+      Seq("""{"jsonrpc":"2.0+push","id":0,"error":{"code":-32603,"message":"java.lang.StackOverflowError"}}""")
+    )
+    assertEquals(
+      answer(new IllegalStateException("bug")),
+      Seq("""{"jsonrpc":"2.0+push","id":0,"error":{"code":-32603,"message":"java.lang.IllegalStateException: bug"}}""")
     )
 
   test("AgentCommand#gc"):

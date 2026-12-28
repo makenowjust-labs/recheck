@@ -77,7 +77,7 @@ export class Agent {
         return;
       }
 
-      const { id, message, result } = JSON.parse(line);
+      const { id, message, result, error } = JSON.parse(line);
       const ref = this.refs.get(id) ?? null;
       if (ref === null) {
         return;
@@ -90,6 +90,12 @@ export class Agent {
 
       if (result !== undefined) {
         ref.resolve(result);
+        this.unregisterRef(id);
+        return;
+      }
+
+      if (error !== undefined) {
+        ref.reject(new Error(error.message));
         this.unregisterRef(id);
       }
     };

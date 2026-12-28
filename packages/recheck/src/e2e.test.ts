@@ -10,7 +10,7 @@ import * as cjs from "../index.js";
 import * as esm from "../index.mjs";
 import * as env from "./lib/env";
 
-import type { Diagnostics } from "..";
+import type { Diagnostics, Parameters } from "..";
 
 const entries = [
   ["index.js", cjs],
@@ -91,5 +91,11 @@ describe.each(entries)(
         expectDiagnostics(diagnostics, expected);
       });
     }
+
+    test("check: invalid parameters", async () => {
+      const params = { timeout: "invalid" } as unknown as Parameters;
+      await expect(check("a", "", params)).rejects.toThrow("timeout");
+      expect((await check("a", "")).status).toBe("safe");
+    });
   },
 );

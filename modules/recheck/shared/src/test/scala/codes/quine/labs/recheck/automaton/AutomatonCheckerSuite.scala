@@ -6,9 +6,11 @@ import scala.util.Success
 import scala.util.Try
 
 import codes.quine.labs.recheck.automaton.Complexity.*
+import codes.quine.labs.recheck.context.CancellationTokenSource
 import codes.quine.labs.recheck.context.Context
 import codes.quine.labs.recheck.diagnostics.Hotspot
 import codes.quine.labs.recheck.diagnostics.Hotspot.*
+import codes.quine.labs.recheck.exception.CancelException
 import codes.quine.labs.recheck.exception.UnsupportedException
 import codes.quine.labs.recheck.parameters.Parameters
 import codes.quine.labs.resyntax.charset.CharSet
@@ -82,6 +84,8 @@ class AutomatonCheckerSuite extends munit.FunSuite:
     assertEquals(check("^(?>a*)a*b", "", Dialect.PCRE()), Success(Linear))
     // A back-reference just after a look-ahead of its capture is an atomic group.
     assertEquals(check("^(?=(a*))\\1a*b", ""), Success(Linear))
+    // The capture is marked for the back-reference, which is not built.
+    assertEquals(check("^(a)(?:\\1){0}b*$", ""), Success(Linear))
 
   test("AutomatonChecker.check: polynomial"):
     val a = CharSet.single('a')
@@ -223,6 +227,19 @@ class AutomatonCheckerSuite extends munit.FunSuite:
     val spots = Seq(Spot(1, 2, Cold), Spot(2, 5, Hot), Spot(6, 7, Warm), Spot(7, 10, Hot), Spot(11, 12, Cold))
     assertEquals(hotspot("^x[^]*a[^]*a$"), Hotspot(spots))
     assertEquals(hotspot("^x[^]*a[^]*a$", isUpperBound = true), Hotspot(spots))
+
+  test("AutomatonChecker.check: cancel on building the hotspot"):
+    val source = new CancellationTokenSource
+    val logger: Context.Logger = message => if message == "automaton: build the hotspot" then source.cancel()
+    given ctx: Context = Context(token = Some(source.token), logger = Some(logger))
+    val nfa = EpsNFABuilder
+      .build(
+        ReDoS.parse("^(?:a|a)*$", "", Dialect.JavaScript()),
+        Parameters.DefaultMaxBackReferenceStrings,
+        Int.MaxValue
+      )
+      .toOrderedNFA(false, Int.MaxValue, Int.MaxValue)
+    intercept[CancelException](AutomatonChecker.check(nfa, false, Int.MaxValue, Int.MaxValue).nextOption())
 
   test("AutomatonChecker.check: complexities of look-behinds"):
     // The complexities of the inner expressions of the look-behinds merge into the others, from the worst.

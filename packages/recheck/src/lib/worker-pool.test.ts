@@ -17,6 +17,14 @@ test("check", async () => {
   expect(diagnostics.status).toBe("vulnerable");
 });
 
+test("check: with error", async () => {
+  const pool = start();
+
+  await expect(pool.check("test-error", "")).rejects.toThrow("error");
+  const diagnostics = await pool.check("^(a|a)*$", "");
+  expect(diagnostics.status).toBe("vulnerable");
+});
+
 test("check: with logger", async () => {
   expect.assertions(2);
 
