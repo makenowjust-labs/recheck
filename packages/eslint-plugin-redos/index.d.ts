@@ -10,7 +10,8 @@ declare const plugin: {
   },
   configs: {
     recommended: Linter.LegacyConfig;
-    flat: {
+    // `ESLint.Plugin` requires every value of `configs` to be a config.
+    flat: Linter.Config & {
       recommended: Linter.Config;
     };
   };
