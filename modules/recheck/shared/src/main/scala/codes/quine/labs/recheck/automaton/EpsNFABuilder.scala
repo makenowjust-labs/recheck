@@ -532,6 +532,7 @@ private class EpsNFABuilder(
     for q <- groupPath do
       // The copy of `\K` resets the reported match too (see `rejectEmpty`).
       if resetMatchStarts.contains(q) then resetMatchStarts.add(test(q))
+      for reference <- references.get(q) do references(test(q)) = reference
       // The copy shares the inner expressions of the look-arounds and the tests of the nested atomic groups.
       val t = transitions.get(q) match
         case Some(Eps(qs))                              => Eps(qs.map(test))

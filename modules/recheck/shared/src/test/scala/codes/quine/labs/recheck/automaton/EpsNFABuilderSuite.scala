@@ -574,6 +574,9 @@ class EpsNFABuilderSuite extends munit.FunSuite:
     assert(!matches("x(?>(?<=x)a|ab)c", "", Dialect.Java(), "xabc"))
     assert(!matches("(?>(?>a|ab)|abc)c", "", Dialect.Java(), "abcc"))
     assert(matches("(?>(?>a|ab)|abc)c", "", Dialect.Java(), "ac"))
+    // The tests read the captures too.
+    assert(matches("^(a|b)(?>\\1|c)$", "", Dialect.PCRE(), "ac"))
+    assert(!matches("^(a|b)(?>\\1|ac)$", "", Dialect.PCRE(), "aac"))
     // .NET matches the inner expression of a look-behind backward, where an atomic group finds its first success.
     assert(matches("(?<=(?>a|ab)c)d", "", Dialect.DotNet(), "abcd"))
     // An atomic group in the inner expression of a look-behind matched forward finds its first success forward.
