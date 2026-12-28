@@ -227,6 +227,9 @@ class FuzzCheckerSuite extends munit.FunSuite with RuntimeAttackerHelper:
     assertEquals(upperBound("^(a?){50}a{50}$"), None)
     // A linear bound would hide the `3^20` paths too, but the other bounds stay.
     assertEquals(upperBound("^(?:a|a|a){20}b*$"), None)
+    // The steps are `2^22 - 2` and `2^21 * 25`, where the bound approximates `b{25}` by `b+`.
+    assertEquals(upperBound("^(?:a|a){21}b{25}$"), None)
+    assertEquals(upperBound("^(?:a|a){20}b{25}$"), Some(Seq.empty))
     assertEquals(
       upperBound("^(?:a|a|a){20}b*b*$").get.head.toAttackComplexity,
       AttackComplexity.Polynomial(2, false)
@@ -263,6 +266,9 @@ class FuzzCheckerSuite extends munit.FunSuite with RuntimeAttackerHelper:
     // The steps on so many characters reach the limit.
     assert(!isLinearBeyondCounts("^.*?=[^&]{30000}!"))
     assert(!isLinearBeyondCounts("^.*?=[^&]{100}!", boundedWidthRatio = 1000))
+    // So do the steps of the counts, whatever the degree is.
+    assert(!isLinearBeyondCounts("^(?:a|a){18}b{0,24}b{0,25}$"))
+    assert(isLinearBeyondCounts("^(?:a|a){10}b{0,24}b{0,25}$"))
     // The repetition is not the only loop reading the characters again.
     assert(!isLinearBeyondCounts("^.*?=[^&]{100}[^&]*!"))
     assert(!isLinearBeyondCounts("^.*?=[^&]*!"))

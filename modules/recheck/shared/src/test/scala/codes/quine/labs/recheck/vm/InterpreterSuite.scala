@@ -1102,6 +1102,15 @@ class InterpreterSuite extends munit.FunSuite:
       assertEquals(Interpreter.run(program, input, opts).steps, 2046)
       assertEquals(Interpreter.run(program, input, opts.copy(limit = 1500)).status, Status.Limit)
 
+  test("Interpreter.run: the limit reached by the last path"):
+    val ir = ReDoS.parse("^(?:a|a){10}b$", "", JavaScript())
+    val program = ProgramBuilder.build(ir, false)
+    val input = ir.mode.decode("a" * 10 + "b!")
+    for usesAcceleration <- Seq(false, true) do
+      val opts = options(program, usesAcceleration)
+      assertEquals(Interpreter.run(program, input, opts.copy(limit = 3070)).status, Status.Limit)
+      assertEquals(Interpreter.run(program, input, opts.copy(limit = 3071)).status, Status.Fail)
+
   test("Interpreter.run: the limit of a repeated search"):
     // The searches share the steps.
     val ir = ReDoS.parse("a*b|a", "", JavaScript(JavaScript.Usage.MatchLoop))

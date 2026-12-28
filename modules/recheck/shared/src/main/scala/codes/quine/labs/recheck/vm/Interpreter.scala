@@ -499,6 +499,9 @@ private[vm] class Interpreter(program: Program, input: UString, options: Options
 
   /** Runs matching loop. */
   private def runLoop(initialFrame: Frame): (Status, Option[Vector[Int]]) =
+    // The searches before may have reached the limit.
+    if options.limit <= steps then return (Status.Limit, None)
+
     var frame = initialFrame
 
     // $COVERAGE-OFF$
@@ -506,8 +509,6 @@ private[vm] class Interpreter(program: Program, input: UString, options: Options
       iterations += 1
       interruptPeriodically(iterations):
         // $COVERAGE-ON$
-
-        if options.limit <= steps then return (Status.Limit, None)
 
         // When acceleration mode is enabled and current block is junction,
         // it tries to retrieve a result from memoization table, or adds a junction information.
@@ -526,8 +527,6 @@ private[vm] class Interpreter(program: Program, input: UString, options: Options
               if options.needsHeatmap then
                 val diffHeats = diff.heats.get
                 for k <- diffHeats.indices do heats(k) += diffHeats(k)
-              // No iteration follows if it is the last state to try.
-              if options.limit <= steps then return (Status.Limit, None)
             case None =>
               val junction = Junction(state, steps, Option.when(options.needsHeatmap)(IArray.from(heats)), tick())
               frame.junctions = junction :: frame.junctions
@@ -680,6 +679,9 @@ private[vm] class Interpreter(program: Program, input: UString, options: Options
               frame.rollback = Some(nextRollback)
               frame.fallback = nextFallback
               false)
+
+        // No iteration follows if it is the last path to try.
+        if options.limit <= steps then return (Status.Limit, None)
 
         if failed then
           val captures = memoizedCaptures.getOrElse(frame.captures)

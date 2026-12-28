@@ -181,9 +181,10 @@ object FuzzChecker:
       maxNFASize: Int,
       maxRepeatCount: Int
   )(using ctx: Context): Option[Seq[Complexity.Vulnerable[UChar]]] =
-    val approximated = pattern.dropUniversalTail.approximateRepeats(maxRepeatCount)
+    val tail = pattern.dropUniversalTail
     upperBoundOf(
-      approximated,
+      tail.approximateRepeats(maxRepeatCount),
+      tail.stepCount,
       maxInitialGenerationSize.max(1),
       alphabetRepresentative = alphabetRepresentative,
       attackLimit = attackLimit,
@@ -205,9 +206,10 @@ object FuzzChecker:
       maxNFASize: Int,
       maxRepeatCount: Int
   )(using ctx: Context): Option[Seq[Complexity.Vulnerable[UChar]]] =
-    val flattened = pattern.dropUniversalTail.flattenRepeats(maxRepeatCount)
+    val tail = pattern.dropUniversalTail
     upperBoundOf(
-      flattened,
+      tail.flattenRepeats(maxRepeatCount),
+      tail.stepCount,
       1,
       alphabetRepresentative = alphabetRepresentative,
       attackLimit = attackLimit,
@@ -250,9 +252,12 @@ object FuzzChecker:
 
   /** Checks the upper bound of the approximated pattern, and returns its vulnerable complexities from the worst, up to
     * `complexityCount`.
+    *
+    * `stepCount` is of the pattern before the approximation, which loses the counts of the repetitions.
     */
   private def upperBoundOf(
       approximated: IRPattern,
+      stepCount: Double,
       complexityCount: Int,
       // Parameters:
       alphabetRepresentative: AlphabetRepresentative,
@@ -284,7 +289,7 @@ object FuzzChecker:
               .take(complexityCount)
               .toVector
         catch case _: UnsupportedException => None
-      if bound.exists(_.isEmpty) && approximated.stepCount >= attackLimit.min(exponentialAttackLimit) then
+      if bound.exists(_.isEmpty) && stepCount >= attackLimit.min(exponentialAttackLimit) then
         ctx.log("fuzz: no upper bound for too many steps")
         None
       else bound
