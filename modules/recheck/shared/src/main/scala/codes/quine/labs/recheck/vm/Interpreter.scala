@@ -4,6 +4,7 @@ import scala.annotation.tailrec
 import scala.collection.mutable
 import scala.compiletime.uninitialized
 import scala.concurrent.duration.Duration
+import scala.util.control.NoStackTrace
 import scala.util.hashing.MurmurHash3
 
 import codes.quine.labs.recheck.context.Context
@@ -17,6 +18,7 @@ import codes.quine.labs.recheck.vm.Interpreter.CoverageLocation
 import codes.quine.labs.recheck.vm.Interpreter.Diff
 import codes.quine.labs.recheck.vm.Interpreter.FailedPoint
 import codes.quine.labs.recheck.vm.Interpreter.Junction
+import codes.quine.labs.recheck.vm.Interpreter.LimitException
 import codes.quine.labs.recheck.vm.Interpreter.MatchState
 import codes.quine.labs.recheck.vm.Interpreter.Options
 import codes.quine.labs.recheck.vm.Interpreter.Result
@@ -45,6 +47,9 @@ object Interpreter:
 
   /** The lookups of the memoization table between the tests of its hits, a power of two. */
   private val MemoProbeSize = 4096
+
+  /** LimitException stops a run whose steps reach the limit. */
+  private object LimitException extends Exception with NoStackTrace
 
   /** Runs a program on a given input.
     *
@@ -115,7 +120,7 @@ object Interpreter:
 
       override def toString: String = "fail"
 
-    /** Limit is the status of a matching that exceeds the limit of steps. */
+    /** Limit is the status of a matching whose steps reach the limit, whether it would succeed or not. */
     case object Limit extends Status:
 
       override def toString: String = "limit"
@@ -325,8 +330,16 @@ private[vm] class Interpreter(program: Program, input: UString, options: Options
     /** Fallback is a fallback frame for rollback when `rollback` instruction has no rollback successor label. */
     final case class Fallback(fallback: Option[Frame], junctions: Int) extends Rollback
 
-  /** A number of current execution step. */
+  /** A number of current execution step, which only `addSteps` changes. */
   private var steps: Int = 0
+
+  /** Adds the steps, and stops the run if they reach the limit.
+    *
+    * The coverage and the heat of the steps must be recorded before it.
+    */
+  private def addSteps(n: Int): Unit =
+    steps = (steps.toLong + n).min(Int.MaxValue).toInt
+    if options.limit <= steps then throw LimitException
 
   /** A memoization table. */
   private val memoTable: mutable.Map[MatchState, Diff] = mutable.Map.empty
@@ -433,7 +446,7 @@ private[vm] class Interpreter(program: Program, input: UString, options: Options
           val (status, captures) = search(main, 0)
           for captures <- captures do matches.addOne((captures(0), captures(1)))
           result(status, captures)
-    catch case _: ArithmeticException => result(Status.Limit, None)
+    catch case LimitException => result(Status.Limit, None)
 
   /** Repeats the search, whose next one starts from the label and the position, where `last` is the captures of the
     * last match.
@@ -499,9 +512,6 @@ private[vm] class Interpreter(program: Program, input: UString, options: Options
 
   /** Runs matching loop. */
   private def runLoop(initialFrame: Frame): (Status, Option[Vector[Int]]) =
-    // The searches before may have reached the limit.
-    if options.limit <= steps then return (Status.Limit, None)
-
     var frame = initialFrame
 
     // $COVERAGE-OFF$
@@ -523,10 +533,10 @@ private[vm] class Interpreter(program: Program, input: UString, options: Options
               memoized = true
               memoizedCaptures = Some(diff.failedCaptures)
               if diff.held.nonEmpty then for (index, (begin, end)) <- diff.held do held(index) = (begin, end, tick())
-              steps = Math.addExact(steps, diff.steps)
               if options.needsHeatmap then
                 val diffHeats = diff.heats.get
                 for k <- diffHeats.indices do heats(k) += diffHeats(k)
+              addSteps(diff.steps)
             case None =>
               val junction = Junction(state, steps, Option.when(options.needsHeatmap)(IArray.from(heats)), tick())
               frame.junctions = junction :: frame.junctions
@@ -679,9 +689,6 @@ private[vm] class Interpreter(program: Program, input: UString, options: Options
               frame.rollback = Some(nextRollback)
               frame.fallback = nextFallback
               false)
-
-        // No iteration follows if it is the last path to try.
-        if options.limit <= steps then return (Status.Limit, None)
 
         if failed then
           val captures = memoizedCaptures.getOrElse(frame.captures)
@@ -993,12 +1000,13 @@ private[vm] class Interpreter(program: Program, input: UString, options: Options
   ): Boolean =
     val candidates = refCandidates(frame, ref)
     var width: Option[Int] = None
+    var compared = 0
     val it = candidates.iterator
     while width.isEmpty && it.hasNext do
       it.next() match
         case Some(s) =>
           val (count, w) = compare(s, frame.pos, back, ref)
-          steps = Math.addExact(steps, count)
+          compared += count
           width = w
         case None => width = Some(0)
     val ok = width.isDefined
@@ -1007,13 +1015,12 @@ private[vm] class Interpreter(program: Program, input: UString, options: Options
     if ok then
       if options.needsHeatmap && inst.heatIndex >= 0 then heats(inst.heatIndex) += 1
       frame.pos += (if back then -width.get else width.get)
-      true
-    else
-      if options.needsFailedPoints then
-        val capture = candidates.headOption.flatten
-        val point = FailedPoint(CoverageLocation(inst.id, frame.counters), frame.pos, ref, capture)
-        failedPoints.add(point)
-      false
+    else if options.needsFailedPoints then
+      val capture = candidates.headOption.flatten
+      val point = FailedPoint(CoverageLocation(inst.id, frame.counters), frame.pos, ref, capture)
+      failedPoints.add(point)
+    addSteps(compared)
+    ok
 
   /** Runs a given `read` instruction. */
   private def instRead(frame: Frame, inst: Inst.Read): Boolean = inst match
@@ -1024,7 +1031,7 @@ private[vm] class Interpreter(program: Program, input: UString, options: Options
       if options.needsCoverage then cover(inst, frame.counters, ok)
       if ok then
         if options.needsHeatmap && inst.heatIndex >= 0 then heats(inst.heatIndex) += 1
-        steps = Math.addExact(steps, 1)
+        addSteps(1)
         frame.pos += 1
         true
       else
@@ -1041,10 +1048,10 @@ private[vm] class Interpreter(program: Program, input: UString, options: Options
     */
   private def countReads(frame: Frame, inst: Inst.HeatSource, kind: ReadKind, n: Int, ok: Boolean): Unit =
     if options.needsHeatmap && inst.heatIndex >= 0 then heats(inst.heatIndex) += n
-    steps = Math.addExact(steps, n)
     lazy val loc = CoverageLocation(inst.id, frame.counters :+ n)
     if options.needsCoverage then coverage.add(CoverageItem(loc, ok))
     if !ok && options.needsFailedPoints then failedPoints.add(FailedPoint(loc, frame.pos, kind, None))
+    addSteps(n)
 
   /** Runs a given `read-back` instruction. */
   private def instReadBack(frame: Frame, inst: Inst.ReadBack): Boolean = inst match
@@ -1055,7 +1062,7 @@ private[vm] class Interpreter(program: Program, input: UString, options: Options
       if options.needsCoverage then cover(inst, frame.counters, ok)
       if ok then
         if options.needsHeatmap && inst.heatIndex >= 0 then heats(inst.heatIndex) += 1
-        steps = Math.addExact(steps, 1)
+        addSteps(1)
         frame.pos -= 1
         true
       else
