@@ -99,6 +99,17 @@ describe.each(entries)(
       });
     }
 
+    test("checkSync: logger", () => {
+      const logs: string[] = [];
+      const diagnostics = checkSync("^(a|a)+$", "", {
+        checker: "automaton",
+        logger: (message: string) => logs.push(message),
+      });
+      expect(diagnostics.status).toBe("vulnerable");
+      expect(logs[0]).toBe("parse: start");
+      expect(logs.length).toBeGreaterThan(1);
+    });
+
     test("check: invalid parameters", async () => {
       const params = { timeout: "invalid" } as unknown as Parameters;
       await expect(check("a", "", params)).rejects.toThrow("timeout");
