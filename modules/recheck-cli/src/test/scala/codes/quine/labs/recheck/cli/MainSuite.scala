@@ -243,3 +243,4 @@ class MainSuite extends munit.FunSuite:
     val (out, err, status) = runMain(Seq("--json", "--checker=automaton", "/(a|a)*$/"))
     assertEquals((err, status), ("", 1))
     assertEquals(parse(out), Right(encodeDiagnostics(ReDoS.check("(a|a)*$", "", params))))
+    assert(clue(runMain(Seq("--json", "/\ud800/"))._1).contains(""""source":[55296]"""))

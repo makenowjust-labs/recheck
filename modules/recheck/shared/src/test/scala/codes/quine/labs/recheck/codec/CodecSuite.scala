@@ -204,6 +204,31 @@ class CodecSuite extends munit.FunSuite:
         "checker" := "fuzz"
       )
     )
+    for d <- Seq(
+        Diagnostics.Safe(
+          "\ud800",
+          "",
+          Dialect.JavaScript(),
+          UnitMode.UTF16,
+          AttackComplexity.Linear,
+          Seq.empty,
+          Diagnostics.Checker.Fuzz
+        ),
+        Diagnostics.Vulnerable(
+          "\ud800",
+          "",
+          Dialect.JavaScript(),
+          UnitMode.UTF16,
+          AttackComplexity.Exponential(false),
+          AttackPattern(Seq.empty, UString.empty, 0),
+          Hotspot(Seq.empty),
+          None,
+          Seq.empty,
+          Diagnostics.Checker.Automaton
+        ),
+        Diagnostics.Unknown("\ud800", "", Dialect.JavaScript(), None, ErrorKind.Cancel, Seq.empty, None)
+      )
+    do assertEquals(encodeDiagnostics(d).hcursor.get[Json]("source"), Right(Json.arr(Json.fromInt(0xd800))))
 
   test("codec.encodeRefutedAttack"):
     assertEquals(
@@ -344,6 +369,12 @@ class CodecSuite extends munit.FunSuite:
     assertEquals(encodeErrorKind(ErrorKind.InvalidRegExp("foo")), Json.obj("kind" := "invalid", "message" := "foo"))
     assertEquals(encodeErrorKind(ErrorKind.RuntimeAttacksRefuted), Json.obj("kind" := "runtime-attacks-refuted"))
     assertEquals(encodeErrorKind(ErrorKind.Unexpected("foo")), Json.obj("kind" := "unexpected", "message" := "foo"))
+    for error <- Seq(ErrorKind.Unsupported("\ud800"), ErrorKind.InvalidRegExp("\ud800"), ErrorKind.Unexpected("\ud800"))
+    do assertEquals(encodeErrorKind(error).hcursor.get[Json]("message"), Right(Json.arr(Json.fromInt(0xd800))))
+
+  test("codec.encodeString"):
+    assertEquals(encodeString("a😀"), Json.fromString("a😀"))
+    assertEquals(encodeString("a\ud800"), Json.arr(Json.fromInt(0x61), Json.fromInt(0xd800)))
 
   test("codec.encodeUString"):
     assertEquals(encodeUString(UnitMode.UTF16)(UString(0x61, 0xd83d, 0xde00)), Json.fromString("a😀"))

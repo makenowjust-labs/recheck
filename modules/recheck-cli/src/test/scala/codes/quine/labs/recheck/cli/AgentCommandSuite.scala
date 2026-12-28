@@ -58,6 +58,33 @@ class AgentCommandSuite extends munit.FunSuite:
       )
     )
 
+  test("AgentCommand#handleCheck: lone surrogate"):
+    val out = Seq.newBuilder[String]
+    val answered = new Semaphore(0)
+    val io = new RPC.IO:
+      def read(): Iterator[String] =
+        val check = """"method":"check","params":{"source":"\ud800","flags":"","params":{"logger":[]}}"""
+        Iterator(s"""{"jsonrpc":"${RPC.JsonRPCVersion}","id":0,$check}""") ++
+          Iterator(()).flatMap: _ =>
+            answered.tryAcquire(4, 10, TimeUnit.SECONDS)
+            Iterator.empty
+
+      def write(line: String): Unit =
+        out.addOne(line)
+        answered.release()
+
+    new AgentCommand(1, io).run()
+    val units = "parse: finish\n  pattern: /\ud800/".map(_.toInt).mkString("[", ",", "]")
+    assertEquals(
+      out.result(),
+      Seq(
+        """{"jsonrpc":"2.0+push","id":0,"message":"parse: start"}""",
+        s"""{"jsonrpc":"2.0+push","id":0,"message":$units}""",
+        """{"jsonrpc":"2.0+push","id":0,"message":"automaton: constant pattern"}""",
+        """{"jsonrpc":"2.0+push","id":0,"result":{"source":[55296],"flags":"","dialect":{"name":"javascript","usage":"match"},"unitMode":"utf16","status":"safe","complexity":{"type":"safe","summary":"safe","isFuzz":false},"upperBound":null,"refutedAttacks":[],"checker":"automaton"}}"""
+      )
+    )
+
   test("AgentCommand#handleCheck: error"):
     def answer(error: Throwable): Seq[String] =
       val out = Seq.newBuilder[String]
