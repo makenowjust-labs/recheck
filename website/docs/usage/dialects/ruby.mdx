@@ -105,6 +105,8 @@ The encodings EUC-JP (`/e`) and Windows-31J (`/s`) are not supported, and their 
 - An iteration matching the empty string is not handled as Ruby does: Onigmo repeats copies of the node for a bounded repetition depending on the size of its compiled code, and it checks the captures in an empty iteration.
 - Onigmo does not restore the end of a group on backtracking inside the group, so a back-reference to the group or a conditional on it in the group can see the end of a failed attempt, and `recheck` does not reproduce it.
   For example, `^(a|ab\1)*$` matches `"aba"` in Ruby, but not in `recheck`.
+  Neither does it restore a group for a conditional before the group (e.g. `^(?:|(?(1)a|x))(a|b)c$` matches `"abc"` in Ruby, but not in `recheck`).
+- Onigmo reads a conditional whose only branch is a non-capturing group of two alternatives as the one of the two branches (e.g. `(?(1)(?:b|c))` as `(?(1)b|c)`), and `recheck` does not reproduce it.
 
 ### Optimizations
 

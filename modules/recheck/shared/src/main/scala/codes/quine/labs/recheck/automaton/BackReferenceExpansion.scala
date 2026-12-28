@@ -41,8 +41,8 @@ object BackReferenceExpansion:
     * neither look-arounds nor atomic groups hold them, which would carry the captures to where the states do not.
     * Neither does the pattern have a look-behind, nor `(*NOTEMPTY)`, and the dialect restores the captures on
     * backtracking (not Perl), chooses the first set group of a name (not Ruby), and compares character by character
-    * (not the full case folding). Where an iteration changing a referred group is not empty (python-regex), which the
-    * states do not tell, no repetition that may match the empty string holds the groups.
+    * (not the full case folding). Where whether an iteration is empty depends on the groups in it (python-regex and
+    * Ruby), which the states do not tell, no repetition that may match the empty string holds the groups.
     */
   def groups(pattern: IRPattern, /* Parameters: */ maxBackReferenceStrings: Int): Option[Set[Int]] =
     val refs = pattern.node.collect { case IRNodeData.BackReference(indices, eq, folding) => (indices, eq, folding) }
@@ -61,7 +61,9 @@ object BackReferenceExpansion:
     val groups = refs.flatMap(_._1).toSet
     val bodies = plainCaptures(pattern.node)
     if !groups.forall(bodies.contains) || !arePlain(pattern.node, groups) then return None
-    if pattern.emptyIteration.countsReferencedCaptures && hasEmptyRepeatedGroup(pattern.node, groups) then return None
+    val dependsOnCaptures =
+      pattern.emptyIteration.countsReferencedCaptures || pattern.emptyIteration.approximatesCaptures
+    if dependsOnCaptures && hasEmptyRepeatedGroup(pattern.node, groups) then return None
     val sizes = for g <- groups.toSeq yield
       val eq = equivalenceOf(pattern, g)
       bodies(g)
@@ -75,7 +77,9 @@ object BackReferenceExpansion:
     *
     * A conditional is expanded if no look-behind holds it, neither look-arounds nor atomic groups hold the tested
     * groups, and the dialect restores the captures on backtracking (not Perl). Where a test in the tested group is
-    * approximate (Python and Ruby), no conditional is in the group that it tests.
+    * approximate (Python and Ruby), no conditional is in the group that it tests. Where a test before the tested group
+    * and an empty iteration with the group are approximate too (Ruby), no conditional is before the group that it
+    * tests, and no repetition that may match the empty string holds the groups.
     */
   def testedGroups(pattern: IRPattern): Option[Set[Int]] =
     def tests(node: IRNode): Seq[Int] =
@@ -91,8 +95,19 @@ object BackReferenceExpansion:
       case IRNodeData.Capture(i, _, n) => tests(n).contains(i)
       case _                           => false
 
+    def hasForwardTest: Boolean =
+      val nodes = pattern.node.collect { case data @ (_: IRNodeData.Conditional | _: IRNodeData.Capture) => data }
+      nodes.tails.exists:
+        case IRNodeData.Conditional(IRCondition.Captured(indices), _, _) +: rest =>
+          rest.exists:
+            case IRNodeData.Capture(i, _, _) => indices.contains(i)
+            case _                           => false
+        case _ => false
+
     val unsupported = pattern.captures.keptOnBacktracking || lookBehinds.exists(tests(_).nonEmpty) ||
-      (pattern.captures.approximatesOpenTest && hasOpenTest)
+      (pattern.captures.approximatesOpenTest && hasOpenTest) ||
+      (pattern.captures.approximatesForwardTest && hasForwardTest) ||
+      (pattern.emptyIteration.approximatesCaptures && hasEmptyRepeatedGroup(pattern.node, groups))
     Option.when(!unsupported && arePlain(pattern.node, groups))(groups)
 
   /** Tests whether no look-around or atomic group holds a capture of the groups, which may share an index. */
@@ -101,9 +116,10 @@ object BackReferenceExpansion:
     val captures = node.collect { case IRNodeData.Capture(i, _, _) => i }.groupBy(identity)
     groups.forall(g => plain.get(g).fold(0)(_.size) == captures.get(g).fold(0)(_.size))
 
-  /** Tests whether a repetition whose iteration may match the empty string holds one of the groups. */
+  /** Tests whether a repetition of two or more iterations that may match the empty string holds one of the groups. */
   private def hasEmptyRepeatedGroup(node: IRNode, groups: Set[Int]): Boolean = node.exists:
-    case IRNodeData.Repeat(n, _) =>
+    case IRNodeData.Repeat(_, IRQuantifier.Bounded(_, 0 | 1, _)) => false
+    case IRNodeData.Repeat(n, _)                                 =>
       n.canMatchEmpty && n.exists:
         case IRNodeData.Capture(i, _, _) => groups.contains(i)
         case _                           => false

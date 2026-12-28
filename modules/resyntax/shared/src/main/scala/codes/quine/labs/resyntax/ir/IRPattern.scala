@@ -478,6 +478,10 @@ final case class IRCaptureSemantics(
       * a failed attempt of the capture there (Python and Ruby).
       */
     approximatesOpenTest: Boolean,
+    /** Whether a capture test before the tested capture in the pattern is approximate, as backtracking keeps the
+      * capture of the failed matching for it (Ruby).
+      */
+    approximatesForwardTest: Boolean,
     /** Whether `\K` in a look-behind before the position where the match is tried sets the start of the match to that
       * position (Ruby).
       */
@@ -495,7 +499,11 @@ final case class IREmptyIterationSemantics(
     /** Whether an iteration that changes a capture that a back-reference refers to is not empty, even if it does not
       * advance (python-regex).
       */
-    countsReferencedCaptures: Boolean
+    countsReferencedCaptures: Boolean,
+    /** Whether the handling of an iteration that has a capture is approximate, as whether it is empty depends on the
+      * capture (Ruby).
+      */
+    approximatesCaptures: Boolean
 )
 
 /** IREmptyIteration is how a repetition handles an iteration matching the empty string. */

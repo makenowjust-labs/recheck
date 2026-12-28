@@ -642,15 +642,28 @@ class IRBuilderSuite extends munit.FunSuite with IRHelper:
     assert(patternOf(Ruby()).captures.approximatesOpenTest)
     assert(patternOf(Python()).captures.approximatesOpenTest)
     assert(!patternOf(PCRE()).captures.approximatesOpenTest)
+    assert(patternOf(Ruby()).captures.approximatesForwardTest)
+    assert(!patternOf(Python()).captures.approximatesForwardTest)
+    assert(patternOf(Ruby()).emptyIteration.approximatesCaptures)
     assert(patternOf(Ruby()).captures.startsFromAttempt)
     assertEquals(
       patternOf(PCRE()).emptyIteration,
-      IREmptyIterationSemantics(IREmptyIteration.ExitFromMin, IREmptyIteration.Ignore, countsReferencedCaptures = false)
+      IREmptyIterationSemantics(
+        IREmptyIteration.ExitFromMin,
+        IREmptyIteration.Ignore,
+        countsReferencedCaptures = false,
+        approximatesCaptures = false
+      )
     )
     assertEquals(patternOf(Python()).emptyIteration.bounded, IREmptyIteration.ExitOptional)
     assertEquals(
       patternOf(PythonRegex()).emptyIteration,
-      IREmptyIterationSemantics(IREmptyIteration.ExitAll, IREmptyIteration.ExitAll, countsReferencedCaptures = true)
+      IREmptyIterationSemantics(
+        IREmptyIteration.ExitAll,
+        IREmptyIteration.ExitAll,
+        countsReferencedCaptures = true,
+        approximatesCaptures = false
+      )
     )
     assertEquals(patternOf(Perl()).backtrackControl, IRBacktrackControlSemantics(true, true))
     assertEquals(patternOf(PCRE()).backtrackControl, IRBacktrackControlSemantics(false, false))
@@ -809,7 +822,7 @@ class IRBuilderSuite extends munit.FunSuite with IRHelper:
   test("IRBuilder.build: ICU's empty iterations"):
     assertEquals(
       build("a", "", ICU()).emptyIteration,
-      IREmptyIterationSemantics(IREmptyIteration.ExitFromMin, IREmptyIteration.Ignore, false)
+      IREmptyIterationSemantics(IREmptyIteration.ExitFromMin, IREmptyIteration.Ignore, false, false)
     )
 
   // Boost.Regex's verbs but `(*FAIL)` and its conditionals are unsupported.
@@ -888,7 +901,7 @@ class IRBuilderSuite extends munit.FunSuite with IRHelper:
   test("IRBuilder.build: Boost.Regex's empty iterations"):
     assertEquals(
       build("a", "", BoostRegex()).emptyIteration,
-      IREmptyIterationSemantics(IREmptyIteration.ExitAll, IREmptyIteration.ExitAll, false)
+      IREmptyIterationSemantics(IREmptyIteration.ExitAll, IREmptyIteration.ExitAll, false, false)
     )
   check("(?<=ab)", "", BoostRegex())(
     LookBehind(false, Sequence(char('a'), char('b')), Forward(Seq(IRLookBehindStartRange(2, 2))))

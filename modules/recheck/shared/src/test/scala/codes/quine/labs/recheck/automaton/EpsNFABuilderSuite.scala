@@ -355,7 +355,11 @@ class EpsNFABuilderSuite extends munit.FunSuite:
     // Backtracking restores the captures, and an iteration keeps the ones of the last iterations.
     check("^(?:(a)|a)(?(1)b|c)$", all*)("ab", "ac")("a")
     check("^(?:(a)|b)*(?(1)c|d)$", all*)("abc", "bd", "d")("abd", "bc")
-    check("^(?:(a)(?(2)b|c)|(d))*$", all*)("ac", "dab")("ab", "dac", "acdac")
+    check("^(?:(a)(?(2)b|c)|(d))*$", Dialect.PCRE(), Dialect.Python(), Dialect.DotNet())("ac", "dab")(
+      "ab",
+      "dac",
+      "acdac"
+    )
     // Look-aheads and atomic groups read the captures before them.
     check("^(a)?(?=(?(1)b|c)).$", all*)("ab", "c")("ac", "b")
     check("^(a)?(?>(?(1)b|c)|bd)$", all*)("ab", "c", "bd")("abd", "ac")

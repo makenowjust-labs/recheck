@@ -100,12 +100,14 @@ object IRBuilder:
         restoredByNegativeCondition = featureSet.restoresCapturesByNegativeCondition,
         unsetWhileOpen = featureSet.unsetsCapturesWhileOpen,
         approximatesOpenTest = featureSet.approximatesOpenCaptureTest,
+        approximatesForwardTest = featureSet.approximatesForwardCaptureTest,
         startsFromAttempt = featureSet.startsMatchFromAttempt
       ),
       IREmptyIterationSemantics(
         featureSet.unboundedEmptyIteration,
         featureSet.boundedEmptyIteration,
-        featureSet.countsReferencedCaptures
+        featureSet.countsReferencedCaptures,
+        featureSet.approximatesCapturesInEmptyIteration
       ),
       IRBacktrackControlSemantics(featureSet.thenPassesAssertions, featureSet.acceptEndsAtomic),
       featureSet.anchored,
