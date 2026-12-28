@@ -132,11 +132,15 @@ object RuntimeAttackProgram:
     RuntimeAttackProgram(executor, script)
 
   /** Returns the statement matching `input` with the JavaScript regex `re` for the usage, and the flags of `re`. */
-  private def javascriptCall(flags: String, usage: UsageKind): (String, String) =
-    if usage == UsageKind.MatchLoop then
-      // `matchAll` throws an error without the `g` flag.
+  private def javascriptCall(flags: String, usage: UsageKind): (String, String) = usage match
+    case UsageKind.Match => ("re.exec(input);", flags)
+    // `matchAll` throws an error without the `g` flag.
+    case UsageKind.MatchLoop =>
       ("for (const _ of input.matchAll(re));", if flags.contains('g') then flags else s"${flags}g")
-    else ("re.exec(input);", flags)
+    // JavaScript has only the usages above.
+    // $COVERAGE-OFF$
+    case UsageKind.PrefixMatch | UsageKind.FullMatch | UsageKind.ContiguousMatchLoop => sys.error("unreachable")
+    // $COVERAGE-ON$
 
   /** Returns the Python program for `python3`, using the method of `re` that the usage tells (e.g. `search`) in the C
     * locale.
@@ -259,17 +263,19 @@ object RuntimeAttackProgram:
       if prefix.isEmpty then style.literal(pattern)
       else s"${style.literal(mode.decode(prefix))} + ${style.literal(pattern)}"
     val input = attack.toString(style)
-    val call = usage match
-      case UsageKind.Match               => "regex.match?(string)"
-      case UsageKind.PrefixMatch         => "string.start_with?(regex)"
-      case UsageKind.MatchLoop           => "string.scan(regex) {}"
+    val (library, call) = usage match
+      case UsageKind.Match               => ("", "regex.match?(string)")
+      case UsageKind.PrefixMatch         => ("", "string.start_with?(regex)")
+      case UsageKind.MatchLoop           => ("", "string.scan(regex) {}")
       case UsageKind.ContiguousMatchLoop =>
-        "scanner = StringScanner.new(string, fixed_anchor: true)\n  nil while scanner.skip(regex).to_i > 0"
+        (
+          "require \"strscan\"\n",
+          "scanner = StringScanner.new(string, fixed_anchor: true)\n  nil while scanner.skip(regex).to_i > 0"
+        )
       // Ruby has no full match.
       // $COVERAGE-OFF$
       case UsageKind.FullMatch => sys.error("unreachable")
       // $COVERAGE-ON$
-    val library = if usage == UsageKind.ContiguousMatchLoop then "require \"strscan\"\n" else ""
     val script =
       s"""|$library$$stdout.sync = true
           |Regexp.timeout = nil if Regexp.respond_to?(:timeout=)
@@ -801,9 +807,13 @@ object RuntimeAttackProgram:
     regex.map: regex =>
       val input = attack.toString(AttackPatternStyle.Perl)
       val pragma = if bytes then "" else "use utf8;\n"
-      val call =
-        if usage == UsageKind.MatchLoop then "1 while $input =~ /$regex/g;"
-        else "my $matched = $input =~ $regex;"
+      val call = usage match
+        case UsageKind.Match     => "my $matched = $input =~ $regex;"
+        case UsageKind.MatchLoop => "1 while $input =~ /$regex/g;"
+        // Perl has only the usages above.
+        // $COVERAGE-OFF$
+        case UsageKind.PrefixMatch | UsageKind.FullMatch | UsageKind.ContiguousMatchLoop => sys.error("unreachable")
+        // $COVERAGE-ON$
       val script =
         s"""|${pragma}use POSIX ();
             |use Time::HiRes ();
@@ -854,7 +864,13 @@ object RuntimeAttackProgram:
       usage: UsageKind,
       attack: AttackPattern
   ): Either[String, RuntimeAttackProgram] =
-    val function = if usage == UsageKind.MatchLoop then "preg_match_all" else "preg_match"
+    val function = usage match
+      case UsageKind.Match     => "preg_match"
+      case UsageKind.MatchLoop => "preg_match_all"
+      // PHP has only the usages above.
+      // $COVERAGE-OFF$
+      case UsageKind.PrefixMatch | UsageKind.FullMatch | UsageKind.ContiguousMatchLoop => sys.error("unreachable")
+      // $COVERAGE-ON$
     PHPDelimiters
       .find(c => !source.contains(c))
       .toRight("The pattern cannot be a PHP regex, since it contains every delimiter")

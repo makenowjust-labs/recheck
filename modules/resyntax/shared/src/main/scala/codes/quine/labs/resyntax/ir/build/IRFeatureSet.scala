@@ -531,6 +531,13 @@ object IRFeatureSet:
     val usage = dialect.usageKind.getOrElse:
       if (isJavaScript || isPerl) && flagSet.global then UsageKind.MatchLoop else UsageKind.Match
 
+    val (anchorsStart, anchorsEnd, repeatsSearch) = usage match
+      case UsageKind.Match               => (false, false, false)
+      case UsageKind.PrefixMatch         => (true, false, false)
+      case UsageKind.FullMatch           => (true, true, false)
+      case UsageKind.MatchLoop           => (false, false, true)
+      case UsageKind.ContiguousMatchLoop => (true, false, false)
+
     IRFeatureSet(
       caretIsLineBegin = isRuby,
       dollarIsLineEnd = isRuby,
@@ -715,9 +722,8 @@ object IRFeatureSet:
       dotAllMatchesCRLF = isICU,
       validatesCharName = isICU || isJava || isPython || isPythonRegex,
       usage = usage,
-      anchored = isJavaScript && flagSet.sticky || isPCRE && flagSet.anchored ||
-        usage != UsageKind.Match && usage != UsageKind.MatchLoop,
-      endAnchored = usage == UsageKind.FullMatch,
+      anchored = isJavaScript && flagSet.sticky || isPCRE && flagSet.anchored || anchorsStart,
+      endAnchored = anchorsEnd,
       matchLoop = usage match
         case UsageKind.ContiguousMatchLoop => Some(IRMatchLoop.Stop)
         case UsageKind.MatchLoop           =>
@@ -725,8 +731,8 @@ object IRFeatureSet:
           else if isBoostRegex || isPerl || isPython || isPythonRegex then Some(IRMatchLoop.Retry)
           else Some(IRMatchLoop.Advance(movesSearchStart = isJavaScript || isRuby))
         case UsageKind.Match | UsageKind.PrefixMatch | UsageKind.FullMatch => None,
-      startsBeforeSticky = isPerl && usage == UsageKind.MatchLoop,
-      repeatsMatchByCutInLookAround = (isBoostRegex || isPythonRegex) && usage == UsageKind.MatchLoop,
+      startsBeforeSticky = isPerl && repeatsSearch,
+      repeatsMatchByCutInLookAround = (isBoostRegex || isPythonRegex) && repeatsSearch,
       longestMatch = (isBoostRegex || isPythonRegex) && flagSet.preserve,
       notEmpty =
         if isBoostRegex && flagSet.notEmpty || isPCRE && startOptions.contains("NOTEMPTY") then IRNotEmpty.Anywhere
