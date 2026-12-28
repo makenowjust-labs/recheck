@@ -8,7 +8,6 @@
     "erasableSyntaxOnly": true,
     "types": ["jest", "node"],
     "strict": true,
-    "skipLibCheck": true,
     "forceConsistentCasingInFileNames": true
   }
 }
