@@ -14,6 +14,7 @@ import codes.quine.labs.resyntax.ir.IRCondition
 import codes.quine.labs.resyntax.ir.IRNode
 import codes.quine.labs.resyntax.ir.IRNodeData
 import codes.quine.labs.resyntax.ir.IRNotEmpty
+import codes.quine.labs.resyntax.ir.IROpenCapture
 import codes.quine.labs.resyntax.ir.IRPattern
 import codes.quine.labs.resyntax.ir.IRQuantifier
 
@@ -76,25 +77,19 @@ object BackReferenceExpansion:
   /** Returns the groups that the conditionals of the pattern test, if every one of them is expanded, or `None`.
     *
     * A conditional is expanded if no look-behind holds it, neither look-arounds nor atomic groups hold the tested
-    * groups, and the dialect restores the captures on backtracking (not Perl). Where a test in the tested group is
-    * approximate (Python and Ruby), no conditional is in the group that it tests. Where a test before the tested group
-    * and an empty iteration with the group are approximate too (Ruby), no conditional is before the group that it
-    * tests, and no repetition that may match the empty string holds the groups.
+    * groups, and the dialect restores the captures on backtracking (not Perl). Where a test before the end of the
+    * tested group and an empty iteration with the group are approximate (Ruby), no conditional is in or before the
+    * group that it tests, and no repetition that may match the empty string holds the groups. Where a test in the
+    * tested group is approximate out of repetitions (Python), a repetition holds every group that has a conditional on
+    * itself.
     */
   def testedGroups(pattern: IRPattern): Option[Set[Int]] =
-    def tests(node: IRNode): Seq[Int] =
-      node.collect { case IRNodeData.Conditional(IRCondition.Captured(indices), _, _) => indices }.flatten
-
     val groups = tests(pattern.node).toSet
     if groups.isEmpty then return Some(groups)
     val lookBehinds = pattern.node.collect:
       case IRNodeData.LookBehind(_, n, _)                                => n
       case IRNodeData.NonAtomicLookBehind(n, _)                          => n
       case IRNodeData.Conditional(IRCondition.LookBehind(_, n, _), _, _) => n
-    def hasOpenTest: Boolean = pattern.node.exists:
-      case IRNodeData.Capture(i, _, n) => tests(n).contains(i)
-      case _                           => false
-
     def hasForwardTest: Boolean =
       val nodes = pattern.node.collect { case data @ (_: IRNodeData.Conditional | _: IRNodeData.Capture) => data }
       val following = mutable.Set.empty[Int]
@@ -105,11 +100,29 @@ object BackReferenceExpansion:
         case IRNodeData.Conditional(IRCondition.Captured(indices), _, _) => indices.exists(following.contains)
         case _                                                           => false
 
+    def hasUnrepeatedOpenTest: Boolean =
+      val repeated = pattern.node.collect { case IRNodeData.Repeat(n, _) => openTests(n) }.flatten.toSet
+      !openTests(pattern.node).subsetOf(repeated)
+
     val unsupported = pattern.captures.keptOnBacktracking || lookBehinds.exists(tests(_).nonEmpty) ||
-      (pattern.captures.approximatesOpenTest && hasOpenTest) ||
-      (pattern.captures.approximatesForwardTest && hasForwardTest) ||
+      (pattern.captures.approximatesUnclosedTest && (openTests(pattern.node).nonEmpty || hasForwardTest)) ||
+      (pattern.captures.approximatesUnrepeatedOpenTest && hasUnrepeatedOpenTest) ||
       (pattern.emptyIteration.approximatesCaptures && hasEmptyRepeatedGroup(pattern.node, groups))
     Option.when(!unsupported && arePlain(pattern.node, groups))(groups)
+
+  /** Returns the groups that expire where they open, if they end before there: the ones having a conditional on
+    * themselves, which only sees it (Python).
+    */
+  def expiringGroups(pattern: IRPattern): Set[Int] =
+    if pattern.captures.open == IROpenCapture.PreviousNotBefore then openTests(pattern.node) else Set.empty
+
+  /** The groups that the conditionals in the node test. */
+  private def tests(node: IRNode): Seq[Int] =
+    node.collect { case IRNodeData.Conditional(IRCondition.Captured(indices), _, _) => indices }.flatten
+
+  /** The groups that have a conditional on themselves. */
+  private def openTests(node: IRNode): Set[Int] =
+    node.collect { case IRNodeData.Capture(i, _, n) if tests(n).contains(i) => i }.toSet
 
   /** Tests whether no look-around or atomic group holds a capture of the groups, which may share an index. */
   private def arePlain(node: IRNode, groups: Set[Int]): Boolean =
@@ -186,20 +199,32 @@ object BackReferenceExpansion:
     sets.distinct
 
   /** What a state records of the groups: the values of the captured ones, and the open ones with the characters read in
-    * them, the innermost first.
+    * them, the innermost first, and the `expiring` groups that end at the current position.
     *
     * A group that only conditionals use has the empty value, and it is not in `open`.
     */
-  final case class CaptureRecord(closed: Map[Int, Vector[CharSet]], open: List[(Int, Vector[CharSet])]):
+  final case class CaptureRecord(
+      closed: Map[Int, Vector[CharSet]],
+      open: List[(Int, Vector[CharSet])],
+      endsHere: Set[Int]
+  ):
 
-    def update(mark: CaptureMark, referred: Set[Int]): CaptureRecord = mark match
-      case CaptureMark.Begin(i) => if referred.contains(i) then copy(open = (i, Vector.empty) :: open) else this
-      case CaptureMark.End(i)   =>
-        if referred.contains(i) then CaptureRecord(closed.updated(i, open.head._2), open.tail)
-        else copy(closed = closed.updated(i, Vector.empty))
-      case CaptureMark.Unset(i) => copy(closed = closed - i)
+    def update(mark: CaptureMark, referred: Set[Int], expiring: Set[Int]): CaptureRecord = mark match
+      case CaptureMark.Begin(i) =>
+        CaptureRecord(
+          if expiring.contains(i) && !endsHere.contains(i) then closed - i else closed,
+          if referred.contains(i) then (i, Vector.empty) :: open else open,
+          endsHere - i
+        )
+      case CaptureMark.End(i) =>
+        val (value, rest) = if referred.contains(i) then (open.head._2, open.tail) else (Vector.empty, open)
+        CaptureRecord(closed.updated(i, value), rest, if expiring.contains(i) then endsHere + i else endsHere)
+      case CaptureMark.Unset(i) => CaptureRecord(closed - i, open, endsHere - i)
 
-    def read(c: CharSet): CaptureRecord = copy(open = open.map((i, value) => (i, value :+ c)))
+    def read(c: CharSet): CaptureRecord = CaptureRecord(closed, open.map((i, value) => (i, value :+ c)), Set.empty)
+
+    /** Reads a character out of the open groups. */
+    def advance: CaptureRecord = if endsHere.isEmpty then this else copy(endsHere = Set.empty)
 
   /** State is a state of the expanded ε-NFA: a state `q` of the ε-NFA with the captures, and the position in a step of
     * `q`, which is the next character of a back-reference from 1, or the pair of the alphabet that a reading in an open
@@ -209,13 +234,15 @@ object BackReferenceExpansion:
 
   /** Expands the ε-transitions of the states of `uses` in the ε-NFA into the transitions by what the groups captured.
     *
-    * The marks of the groups are folded into the states, which record the values of the `referred` groups. A reference
-    * to the groups none of which is set matches the empty string with `unsetMatchesEmpty`, or fails.
+    * The marks of the groups are folded into the states, which record the values of the `referred` groups. The
+    * `expiring` groups are unset where they open if they end before there. A reference to the groups none of which is
+    * set matches the empty string with `unsetMatchesEmpty`, or fails.
     */
   def expand(
       nfa: EpsNFA[Int],
       uses: Map[Int, CaptureUse],
       referred: Set[Int],
+      expiring: Set[Int],
       unsetMatchesEmpty: Boolean,
       // Parameters:
       maxNFASize: Int
@@ -236,7 +263,7 @@ object BackReferenceExpansion:
 
       def same(captures: CaptureRecord)(q: Int): State = visit(State(q, captures, 0))
 
-      def withoutCaptures(q: Int): State = State(q, CaptureRecord(Map.empty, Nil), 0)
+      def withoutCaptures(q: Int): State = State(q, CaptureRecord(Map.empty, Nil, Set.empty), 0)
 
       val init = visit(withoutCaptures(nfa.init))
       while queue.nonEmpty do
@@ -252,7 +279,8 @@ object BackReferenceExpansion:
                 case None => tau(from) = Eps(if unsetMatchesEmpty then Vector(same(captures)(to)) else Vector.empty)
                 case Some(value) if k == value.size => tau(from) = Eps(Vector(same(captures)(to)))
                 case Some(value)                    =>
-                  val next = if k + 1 == value.size then same(captures)(to) else visit(State(q, captures, k + 1))
+                  val advanced = captures.advance
+                  val next = if k + 1 == value.size then same(advanced)(to) else visit(State(q, advanced, k + 1))
                   tau(from) = Consume(alphabet.refine(eq.closure(value(k))), next)
             case None =>
               nfa.tau.get(q) match
@@ -263,8 +291,9 @@ object BackReferenceExpansion:
                   else
                     val pairs = chs.toVector.map(alphabet.pairs.indexOf).sorted
                     tau(from) = Eps(pairs.map(i => visit(State(q, captures, -i - 1))))
+                case Some(Consume(chs, q1, loc)) => tau(from) = Consume(chs, same(captures.advance)(q1), loc)
                 case Some(MarkCapture(mark, q1)) =>
-                  tau(from) = Eps(Vector(same(captures.update(mark, referred))(q1)))
+                  tau(from) = Eps(Vector(same(captures.update(mark, referred, expiring))(q1)))
                 // The inner expression of a look-behind uses no capture.
                 case Some(LookBehindAssert(negative, init, q1)) =>
                   tau(from) = LookBehindAssert(negative, withoutCaptures(init), same(captures)(q1))

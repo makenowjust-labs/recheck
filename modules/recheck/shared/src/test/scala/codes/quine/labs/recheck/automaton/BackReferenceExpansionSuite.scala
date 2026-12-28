@@ -51,18 +51,32 @@ class BackReferenceExpansionSuite extends munit.FunSuite:
     assertEquals(testedGroups("^(a)?(?<*(?(1)a|b))$"), None)
     // Perl does not restore the captures on backtracking.
     assertEquals(testedGroups("^(a)?(?(1)b|c)$", Dialect.Perl()), None)
-    // A test in the tested group is approximate in Python and Ruby.
-    for dialect <- Seq(Dialect.Python(), Dialect.Ruby()) do
-      assertEquals(testedGroups("^(?:(a(?(1)b|c))x)+$", dialect), None)
-      assertEquals(testedGroups("^(a(?=(?(1)b|c)).)+$", dialect), None)
-      assertEquals(testedGroups("^(a)?(b(?(1)b|c))+$", dialect), Some(Set(1)))
-    for dialect <- Seq(Dialect.PCRE(), Dialect.DotNet()) do
-      assertEquals(testedGroups("^(?:(a(?(1)b|c))x)+$", dialect), Some(Set(1)))
-    // A test before the tested group, and an empty iteration with the group are approximate in Ruby.
-    for source <- Seq("^(?:|(?(1)a|x))(a|b)c$", "^(?:(?(1)a|b(a))c)+$", "^(?:(?(1)a)())*b$", "^(?:(a)|)*(?(1)b|c)$") do
+    // A test in the tested group or before it, and an empty iteration with the group are approximate in Ruby.
+    val approximates = Seq(
+      "^(?:(a(?(1)b|c))x)+$",
+      "^(a(?=(?(1)b|c)).)+$",
+      "^(?:|(?(1)a|x))(a|b)c$",
+      "^(?:(?(1)a|b(a))c)+$",
+      "^(?:(?(1)a)())*b$",
+      "^(?:(a)|)*(?(1)b|c)$"
+    )
+    for source <- approximates do
       assertEquals(testedGroups(source, Dialect.Ruby()), None)
       assertEquals(testedGroups(source, Dialect.Python()), Some(Set(1)))
+    assertEquals(testedGroups("^(a)?(b(?(1)b|c))+$", Dialect.Ruby()), Some(Set(1)))
     assertEquals(testedGroups("^(?:(a)|)?(?(1)b|c)$", Dialect.Ruby()), Some(Set(1)))
+    // A test in the tested group out of repetitions is approximate in Python.
+    assertEquals(testedGroups("^((a|(?(1)ab|c)))$", Dialect.Python()), None)
+    assertEquals(testedGroups("^(?:((a|(?(1)ab|c))))?$", Dialect.Python()), Some(Set(1)))
+    assertEquals(testedGroups("^((a|(?(1)ab|c)))$", Dialect.PCRE()), Some(Set(1)))
+
+  test("BackReferenceExpansion.expiringGroups"):
+    def expiringGroups(source: String, dialect: Dialect): Set[Int] =
+      BackReferenceExpansion.expiringGroups(ReDoS.parse(source, "", dialect))
+
+    // Only a conditional in the group that it tests sees the group expired in Python.
+    assertEquals(expiringGroups("^(?:(a(?(1)b|c))(b(?(1)b|c)))+$", Dialect.Python()), Set(1))
+    assertEquals(expiringGroups("^(?:(a(?(1)b|c))(b(?(1)b|c)))+$", Dialect.PCRE()), Set.empty[Int])
 
   test("BackReferenceExpansion.refinements"):
     val pattern = ReDoS.parse("^([\\q{ab}c])\\1$", "v", Dialect.JavaScript())

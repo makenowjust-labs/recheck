@@ -14,7 +14,7 @@ Input         : /^(?:-(\ba)\1|-aa)*$/
 Dialect       : javascript (usage: match)
 Status        : vulnerable
 Complexity    : exponential
-Attack string : '-a' + 'a-aa-a'.repeat(28) + '-'
+Attack string : '-a' + 'a-aa-a'.repeat(28) + 'あ'
 Hotspot       : /^(?:<hot>-</>(\b<hot>a</>)\1|<hot>-aa</>)*$/
 Checker       : automaton
 ---
@@ -22,8 +22,8 @@ Input         : /(\*|_)(?=\S)([^\r]*?\S)\1/
 Dialect       : javascript (usage: match)
 Status        : vulnerable
 Complexity    : 2nd degree polynomial
-Attack string : '*あ　'.repeat(31623) + '*'
-Hotspot       : /(<warm>\*</>|_)(?=<cold>\S</>)(<hot>[^\r]</>*?<cold>\S</>)\1/
+Attack string : '_*　'.repeat(31623) + '_***'
+Hotspot       : /(<cold>\*</>|<warm>_</>)(?=<cold>\S</>)(<hot>[^\r]</>*?<cold>\S</>)\1/
 Checker       : automaton
 ---
 Input     : /^(?:(a)\1|aA)*$/
@@ -44,7 +44,7 @@ Input         : /^(?:\1a|a)*(b)$/
 Dialect       : javascript (usage: match)
 Status        : vulnerable
 Complexity    : exponential
-Attack string : 'a'.repeat(31) + 'a'
+Attack string : 'a'.repeat(31) + 'あ'
 Hotspot       : /^(?:\1<hot>a</>|<hot>a</>)*(b)$/
 Checker       : automaton
 ---

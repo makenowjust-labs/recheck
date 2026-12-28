@@ -62,6 +62,7 @@ class InstSuite extends munit.FunSuite:
     assertEquals(Inst.CapBegin(1, 2).toString, "cap_begin 1 2")
     assertEquals(Inst.CapEnd(1, 2).toString, "cap_end 1 2")
     assertEquals(Inst.CapReset(0, 1).toString, "cap_reset 0 1")
+    assertEquals(Inst.CapExpire(1).toString, "cap_expire 1")
     assertEquals(Inst.CapKeep.toString, "cap_keep")
     assertEquals(Inst.CapHold(1, 2).toString, "cap_hold 1 2")
     assertEquals(Inst.CmpCanary(CanaryReg(0), Label("x", 0), Label("y", 1)).toString, "cmp_canary %%0 #x@0 #y@1")

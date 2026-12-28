@@ -61,6 +61,7 @@ object EpsNFABuilder:
             built,
             builder.captureUses.toMap,
             referred,
+            BackReferenceExpansion.expiringGroups(pattern),
             unsetMatchesEmpty = pattern.backReference.unsetMatchesEmpty,
             maxNFASize
           )

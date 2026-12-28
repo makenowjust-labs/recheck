@@ -853,6 +853,9 @@ private[vm] class Interpreter(program: Program, input: UString, options: Options
       case Inst.CapReset(from, to) =>
         frame.capReset(from, to)
         true
+      case Inst.CapExpire(index) =>
+        if frame.captures(index * 2 + 1) < frame.pos then frame.capReset(index, index)
+        true
       case Inst.CapHold(from, to) =>
         val time = tick()
         for index <- from to to do held(index) = (frame.captures(index * 2), frame.captures(index * 2 + 1), time)

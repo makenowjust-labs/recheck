@@ -22,6 +22,7 @@ import codes.quine.labs.resyntax.ir.IRLookBehindStartRange
 import codes.quine.labs.resyntax.ir.IRNode
 import codes.quine.labs.resyntax.ir.IRNodeData
 import codes.quine.labs.resyntax.ir.IRNotEmpty
+import codes.quine.labs.resyntax.ir.IROpenCapture
 import codes.quine.labs.resyntax.ir.IRPattern
 import codes.quine.labs.resyntax.ir.IRQuantifier
 import codes.quine.labs.resyntax.ir.alphabet.PatternAlphabet
@@ -74,9 +75,6 @@ private[vm] class ProgramBuilder(
   /** Whether backtracking keeps the captures of the failed matching, which back-references and capture tests only see.
     */
   private val keepsCaptures = pattern.captures.keptOnBacktracking && readsCaptures
-
-  /** Whether a capture is unset while it is open, which back-references and capture tests in it only see. */
-  private val unsetsOpenCaptures = pattern.captures.unsetWhileOpen && readsCaptures
 
   /** Whether the captures in an atomic group or a look-around are held over backtracking once it matches, which
     * back-references only see.
@@ -527,7 +525,17 @@ private[vm] class ProgramBuilder(
   def buildCapture(index: Int, children: IRNode): Unit =
     if !emitsCaptures then build(children)
     else
-      if unsetsOpenCaptures then emitInst(Inst.CapReset(index, index))
+      // Only back-references and capture tests in the capture see its value while it is open.
+      if readsCaptures then
+        pattern.captures.open match
+          case IROpenCapture.Previous          => ()
+          case IROpenCapture.PreviousNotBefore =>
+            // Python rejects a back-reference in the capture.
+            val hasOpenTest = children.exists:
+              case IRNodeData.Conditional(IRCondition.Captured(indices), _, _) => indices.contains(index)
+              case _                                                           => false
+            if hasOpenTest then emitInst(Inst.CapExpire(index))
+          case IROpenCapture.Unset => emitInst(Inst.CapReset(index, index))
       val depth = outerCaptures.count(_ == index)
       val open =
         if depth == 0 then index

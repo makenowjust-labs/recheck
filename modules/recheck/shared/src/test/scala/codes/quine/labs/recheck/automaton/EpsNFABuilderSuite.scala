@@ -371,7 +371,13 @@ class EpsNFABuilderSuite extends munit.FunSuite:
     check("^(?:(?:(?(1)a)())?)+$", Dialect.Python())("", "a", "aa")("b")
     check("^(?:(?:(?(1)a)())?)+$", Dialect.PCRE())("")("a")
     // A conditional in the group that it tests sees the capture of the last iteration.
-    check("^(a(?(1)b|c))+$", Dialect.PCRE(), Dialect.DotNet())("ac", "acab")("ab", "acac")
+    check("^(a(?(1)b|c))+$", Dialect.PCRE(), Dialect.Python(), Dialect.DotNet())("ac", "acab")("ab", "acac")
+    check("^(?:(a(?(1)b|c))x)+$", Dialect.PCRE(), Dialect.DotNet())("acxabx")("acxacx")
+    // In Python, it sees the capture only if the iteration ends where the group opens again.
+    check("^(?:(a(?(1)b|c))x)+$", Dialect.Python())("acxacx")("acxabx")
+    check("^(?:(a(?=(?(1)b|c))(?>(?(1)b|c)))x?)+$", Dialect.Python())("acab", "acxac", "acxacab")("acac", "acxab")
+    check("^(?:(a(?(1)b|c))x|a(?(1)c|b)y)+$", Dialect.Python())("acxacy")("acxaby")
+    check("^(d)?(?:(a(?(2)b|c))\\1?)+$", Dialect.Python())("dacdac", "dacab")("dacdab", "dacac")
     // A group may hold another of the same name, which closes before it.
     check("^(?<x>a(?<x>b)c)\\1$", Dialect.DotNet(), Dialect.PythonRegex())("abcabc")("abcb", "abcbc")
     check("^(?<x>a(?<x>b)c)(?(x)\\k<x>|d)$", Dialect.DotNet())("abcabc")("abcb", "abcd")

@@ -577,9 +577,11 @@ class EngineBehaviorSuite extends munit.FunSuite with RuntimeHelper:
   /** The cases of back-references in an open capture after backtracking in it, which Ruby does not restore. */
   val openCaptureBacktrackCases: Seq[(String, Seq[String])] = Seq("^(a|ab\\1)*$" -> Seq("aba", "aaba", "aabaa"))
 
-  /** The cases of capture tests, the first of which is in an open capture. */
+  /** The cases of capture tests, the first of which are in an open capture. */
   val captureTestCases: Seq[(String, Seq[String])] = Seq(
     "^(a(?(1)b|c))+$" -> Seq("acab", "acac"),
+    "^(?:(a(?(1)b|c))x?)+$" -> Seq("acxab", "acxac", "acxacab", "acxacac"),
+    "^(?:(?=(a(?(1)b|c).*))..)+$" -> Seq("acab", "acac"),
     "^(a?)(?(1)b|c)$" -> Seq("ab", "b", "c"),
     "^(?:(a)|a)(?(1)b|c)$" -> Seq("ab", "ac"),
     "^(?:(a)|b)*(?(1)c|d)$" -> Seq("abc", "abd", "bc", "bd"),

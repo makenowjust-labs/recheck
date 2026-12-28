@@ -316,6 +316,11 @@ object Inst:
 
     override def toString: String = s"cap_reset $from $to"
 
+  /** `cap_expire`: Resets a capture `index` if it ends before current position. */
+  final case class CapExpire(index: Int) extends NonTerminator:
+
+    override def toString: String = s"cap_expire $index"
+
   /** `verb`: Pushes a backtracking point of a backtracking control verb, which acts when backtracking reaches it. */
   final case class Verb(kind: VerbKind) extends NonTerminator:
 
