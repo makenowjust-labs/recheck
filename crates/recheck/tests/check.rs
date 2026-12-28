@@ -1,4 +1,6 @@
 use std::collections::BTreeMap;
+use std::panic::catch_unwind;
+use std::sync::mpsc;
 use std::thread;
 use std::time::Duration;
 
@@ -183,15 +185,83 @@ fn cancel() {
     let source = "(?:a|b)*".repeat(500);
     let token = CancellationToken::new();
     let diagnostics = thread::scope(|scope| {
-        let running = scope.spawn(|| check_with_token(&source, "", &params, &token));
+        let running = scope.spawn(|| CheckBuilder::new(&params).token(&token).check(&source, ""));
         thread::sleep(Duration::from_millis(100));
-        token.clone().cancel();
+        token.cancel();
         running.join().unwrap().unwrap()
     });
     let Diagnostics::Unknown(diagnostics) = diagnostics else {
         panic!("{diagnostics:?}")
     };
     assert_eq!(diagnostics.error, ErrorKind::Cancel);
+}
+
+#[test]
+fn logger() {
+    let params = Parameters::default();
+    let mut messages = vec![];
+    let mut builder =
+        CheckBuilder::new(&params).logger(|message| messages.push(message.to_owned()));
+    builder.check("^あ\0$", "").unwrap();
+    builder.check("^b$", "").unwrap();
+    drop(builder);
+    for pattern in ["/^あ\0$/", "/^b$/"] {
+        assert!(messages.iter().any(|message| message.contains(pattern)));
+    }
+}
+
+#[test]
+fn cancel_in_logger() {
+    let params = Parameters::default();
+    let token = CancellationToken::new();
+    let diagnostics = CheckBuilder::new(&params)
+        .token(&token)
+        .logger(|_| token.cancel())
+        .check("^(a|a)*$", "")
+        .unwrap();
+    let Diagnostics::Unknown(diagnostics) = diagnostics else {
+        panic!("{diagnostics:?}")
+    };
+    assert_eq!(diagnostics.error, ErrorKind::Cancel);
+}
+
+#[test]
+fn panic_in_logger() {
+    let params = Parameters::default();
+    let panic = catch_unwind(|| {
+        CheckBuilder::new(&params)
+            .logger(|_| panic!("in the logger"))
+            .check("^(a|a)*$", "")
+    })
+    .unwrap_err();
+    assert_eq!(panic.downcast_ref(), Some(&"in the logger"));
+}
+
+#[test]
+fn slow_logger_does_not_block_other_checks() {
+    let params = Parameters::default();
+    let (started, wait) = mpsc::channel();
+    let (finish, finished) = mpsc::channel();
+    thread::scope(|scope| {
+        scope.spawn(|| {
+            let mut is_first = true;
+            CheckBuilder::new(&params)
+                .logger(move |_| {
+                    if std::mem::take(&mut is_first) {
+                        started.send(()).unwrap();
+                        finished.recv().unwrap();
+                    }
+                })
+                .check("^(a|a)*$", "")
+                .unwrap();
+        });
+        wait.recv().unwrap();
+        // The checks are enough for some garbage collections.
+        for _ in 0..200 {
+            vulnerable("^(a|a)*$", "", &params);
+        }
+        finish.send(()).unwrap();
+    });
 }
 
 #[test]

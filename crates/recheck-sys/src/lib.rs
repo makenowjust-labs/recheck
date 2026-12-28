@@ -1,7 +1,14 @@
 #![doc = include_str!("../README.md")]
 #![no_std]
 
-use core::ffi::{c_char, c_int};
+use core::ffi::{c_char, c_int, c_void};
+
+/// A logger takes the messages in UTF-8, which are freed after the call, with the data given to [`recheck_check`].
+///
+/// A message ends with a NUL, which the length does not count, but it may have other ones.
+#[allow(non_camel_case_types)]
+pub type recheck_logger =
+    unsafe extern "C" fn(message: *const c_char, length: usize, data: *mut c_void);
 
 unsafe extern "C" {
     /// Initializes the runtime, and returns zero on success.
@@ -26,7 +33,14 @@ unsafe extern "C" {
     /// Both are JSON in UTF-8, and the token is zero if the check takes no token.
     /// The request is `{"source": ..., "flags": ..., "params": {...}}`, and the response is `{"result": ...}` with the diagnostics or `{"error": {"message": ...}}`.
     /// `source` and `message` are arrays of UTF-16 code units instead of strings when they have a lone surrogate.
-    pub fn recheck_check(request: *const c_char, token: u64) -> *mut c_char;
+    ///
+    /// The check calls the logger on the current thread.
+    pub fn recheck_check(
+        request: *const c_char,
+        token: u64,
+        logger: Option<recheck_logger>,
+        data: *mut c_void,
+    ) -> *mut c_char;
 
     pub fn recheck_free(response: *mut c_char);
 }
