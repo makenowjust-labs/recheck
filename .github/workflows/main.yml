@@ -260,9 +260,11 @@ jobs:
           build: true
       - name: Lint
         run: sbt --server "native/scalafmtCheckAll; native/scalafixAll --check"
-      - name: Test
+      - if: needs.build.outputs.all-platforms == 'true'
+        name: Test
         run: sbt --server native/test
-      - name: Build the C library
+      - if: needs.build.outputs.all-platforms == 'true'
+        name: Build the C library
         run: sbt --server c/nativeLink
 
   node-test-e2e-native:
