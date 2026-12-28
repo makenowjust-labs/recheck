@@ -143,8 +143,12 @@ class FuzzCheckerSuite extends munit.FunSuite with RuntimeAttackerHelper:
     // The repetitions need separate counts.
     assert(check("^(?:a|a){21}b{25}$", ""))
     assert(!check("^(?:a|a){20}b{20}$", ""))
-    // The upper bound of the other alternative is quadratic.
+    // The upper bound is quadratic, though the steps grow exponentially up to the counts.
     assert(check("^(?:a|a|a){16}$|^b{25}b{25}$", ""))
+    assert(check("^(?:a|a){21}b{25}$|^c{25}c{25}$", ""))
+    assert(check("^" + "(?:a|a)" * 9 + "b{0,500}b{0,500}$", ""))
+    // The steps are about `500^3`, which grow polynomially and cannot reach the limit of that growth.
+    assert(!check("^a{0,500}a{0,500}a{0,500}$", ""))
     // The steps cannot reach the limit on the strings within `maxAttackStringSize`.
     assert(!checkWith("^(?:a|a){21}b{25}$", "", Parameters(maxAttackStringSize = 20)))
     assert(!checkWith("^(?:a|a|a){16}$", "", Parameters(maxAttackStringSize = 10)))
@@ -248,35 +252,6 @@ class FuzzCheckerSuite extends munit.FunSuite with RuntimeAttackerHelper:
     // The repetition of any character at the end matches any rest, so it does not make the bound quadratic.
     val tail = ReDoS.parse("^.*?(?:ab).*$", "s", Dialect.JavaScript())
     assertEquals(upperBoundOf(tail, 100), Some(Seq.empty))
-
-  test("FuzzChecker.isBelowLimit"):
-    def isBelowLimit(source: String, bound: Option[Seq[Complexity.Vulnerable[UChar]]]): Boolean =
-      FuzzChecker.isBelowLimit(
-        ReDoS.parse(source, "", Dialect.JavaScript()),
-        bound,
-        attackLimit = Parameters.DefaultAttackLimit,
-        exponentialAttackLimit = Parameters.DefaultExponentialAttackLimit,
-        incubationLimit = Parameters.DefaultIncubationLimit,
-        maxNFASize = Parameters.DefaultMaxNFASize,
-        maxRepeatCount = Parameters.DefaultMaxRepeatCount
-      )
-    val cubic = Some(Seq(Complexity.Polynomial(3, witness)))
-    val exponential = Some(Seq(Complexity.Exponential(witness)))
-    // The steps are about `500^3` and `1200^3`.
-    assert(isBelowLimit("^a{0,500}a{0,500}a{0,500}$", cubic))
-    assert(!isBelowLimit("^a{0,1200}a{0,1200}a{0,1200}$", cubic))
-    // The limit is smaller for an exponential bound, and without a bound.
-    assert(!isBelowLimit("^a{0,500}a{0,500}a{0,500}$", exponential))
-    assert(!isBelowLimit("^a{0,500}a{0,500}a{0,500}$", None))
-    assert(isBelowLimit("^(?:a|a){10}$", exponential))
-    // So is it when the steps grow exponentially up to a count, which a polynomial bound keeps.
-    assert(!isBelowLimit("^(?:a|a|a){16}$|^b{25}b{25}$", cubic))
-    assert(!isBelowLimit("^(?:a|a){18}b{0,24}b{0,25}$", cubic))
-    // Or when the branches make the steps many without a repetition.
-    assert(!isBelowLimit("^" + "(?:a|a)" * 20 + "b{0,25}b{0,25}$", cubic))
-    // The steps grow with the string.
-    assert(!isBelowLimit("^a*a{0,5}a{0,5}$", cubic))
-    assert(!isBelowLimit("a{0,5}a{0,5}a{0,5}$", cubic))
 
   test("FuzzChecker.isLinearBeyondCounts"):
     import Parameters.*

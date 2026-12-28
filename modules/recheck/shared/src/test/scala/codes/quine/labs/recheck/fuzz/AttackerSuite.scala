@@ -94,6 +94,15 @@ class AttackerSuite extends munit.FunSuite with RuntimeAttackerHelper:
     // A class of strings is as wide as its longest string.
     assertEquals(boundedWidthOf("[\\q{abc|d}]e", "v"), 4)
 
+  test("Attacker.maxStepsOf"):
+    def maxStepsOf(source: String): Double = Attacker.maxStepsOf(ReDoS.parse(source, "", Dialect.JavaScript()))
+    assert(maxStepsOf("^(?:a|a){10}$") < 10_000)
+    assert(maxStepsOf("^a{0,500}a{0,500}a{0,500}$") < Parameters.DefaultAttackLimit)
+    assert(maxStepsOf("^a{0,1200}a{0,1200}a{0,1200}$") >= Parameters.DefaultAttackLimit)
+    // The steps grow with the string.
+    assertEquals(maxStepsOf("^a*a{0,5}a{0,5}$"), Double.PositiveInfinity)
+    assertEquals(maxStepsOf("a{0,5}a{0,5}a{0,5}$"), Double.PositiveInfinity)
+
   test("Attacker#stepsOn"):
     import Parameters.*
     val attacker = attackerOf(ReDoS.parse("^b*b*$", "", Dialect.JavaScript()))
@@ -157,6 +166,12 @@ class AttackerSuite extends munit.FunSuite with RuntimeAttackerHelper:
     val copies = FString(1, FString.Repeat(0, 6) +: "00000;".map(c => FString.Wrap(c.toInt)))
     assertEquals(confirm("(?:\\d+;){12}", copies), None)
     assertEquals(confirm("^(?:\\d+;)*(?:\\d+;)*$", FString(1, copies.seq :+ FString.Wrap('!'))), Some(2))
+    // The steps cannot reach the limit of the polynomial growth.
+    val bounded = attackerOf(ReDoS.parse("^b{0,500}b{0,500}b{0,500}$", "", Dialect.JavaScript()))
+    val cubic = bounded.measureFirst(repeatOf('b', 1), Parameters.DefaultIncubationLimit).get
+    assertEquals(degreeOf(cubic), 3)
+    assertEquals(bounded.confirm(repeatOf('b', 1), cubic), None)
+    assertEquals(bounded.runs.keys.map(_._2).max, cubic.last)
     // A string without repetitions is confirmed if its run stops.
     val exponential = attackerOf(ReDoS.parse("^(?:c|c)*$", "", Dialect.JavaScript()))
     val measurement = Measurement(Growth.Exponential, 1, 0, true)
@@ -236,11 +251,13 @@ class AttackerSuite extends munit.FunSuite with RuntimeAttackerHelper:
     def extend(
         source: String,
         c: Char,
+        upperBound: Option[Seq[Complexity.Vulnerable[UChar]]] = None,
         maxAttackStringSize: Int = Parameters.DefaultMaxAttackStringSize,
         maxBoostIteration: Int = Parameters.DefaultMaxBoostIteration
     ): Option[String] =
       val attacker = attackerOf(
         ReDoS.parse(source, "", Dialect.JavaScript()),
+        upperBound = upperBound,
         maxAttackStringSize = maxAttackStringSize,
         maxBoostIteration = maxBoostIteration
       )
@@ -254,6 +271,10 @@ class AttackerSuite extends munit.FunSuite with RuntimeAttackerHelper:
     assertEquals(extend("^(?:a|a){21}b{25}$", 'a'), Some("a" * 21 + "b" * 22))
     assertEquals(extend("^(?:a|a){21}(?:bc){12}$", 'a'), Some("a" * 21 + "bc" * 11))
     assertEquals(extend("^(?:a|a){21}(?=b{25}$)", 'a'), Some("a" * 21 + "b" * 22))
+    // The steps grow exponentially up to the counts, even if the upper bound is polynomial.
+    val polynomial = Some(Seq(Complexity.Polynomial(2, witness)))
+    val alternatives = "^(?:a|a){21}b{25}$|^c{25}c{25}$"
+    assertEquals(extend(alternatives, 'a', upperBound = polynomial), Some("a" * 21 + "b" * 22))
     // The string is within `maxAttackStringSize`.
     assertEquals(extend("^(?:a|a){21}b{25}$", 'a', maxAttackStringSize = 43), Some("a" * 21 + "b" * 22))
     assertEquals(extend("^(?:a|a){21}b{25}$", 'a', maxAttackStringSize = 42), None)

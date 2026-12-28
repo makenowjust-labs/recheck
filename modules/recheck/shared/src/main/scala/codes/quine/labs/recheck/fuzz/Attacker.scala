@@ -62,6 +62,12 @@ object Attacker:
 
     width(node).toInt
 
+  /** Returns an upper bound of the steps of the pattern on the strings of any length, which is infinite if they may
+    * grow with the string.
+    */
+  private[fuzz] def maxStepsOf(pattern: IRPattern): Double =
+    if pattern.isBounded && !pattern.startsAfterInputBegin then pattern.stepCount else Double.PositiveInfinity
+
 /** Attacker measures how the steps of the fuzzed strings grow, and runs the attacks from the ones growing more than
   * linearly.
   */
@@ -101,6 +107,9 @@ private[fuzz] final class Attacker(
 
   /** The bounded width of the pattern (see [[Attacker.boundedWidthOf]]). */
   val boundedWidth: Int = boundedWidthOf(pattern.node)
+
+  /** The upper bound of the steps on the strings of any length (see [[Attacker.maxStepsOf]]). */
+  val maxSteps: Double = maxStepsOf(pattern)
 
   /** The largest degree of the polynomial growth that a measurement tells from the exponential one. */
   val measuredDegree: Int = maxDegree + maxExtraDegree
@@ -271,7 +280,7 @@ private[fuzz] final class Attacker(
   def extend(candidate: Candidate): Option[Candidate] = interrupt:
     // The runs without the memoization take too long to try many strings.
     val memoizes = fuzz.usesAccelerationOnAttack(accelerationMode)
-    val mayReach = triesExponential && pattern.stepCount >= exponentialAttackLimit
+    val mayReach = pattern.stepCount >= exponentialAttackLimit
     if maxBoostIteration <= 0 || !memoizes || !mayReach || candidate.measurement.growth != Growth.Exponential then
       return None
 
@@ -421,11 +430,13 @@ private[fuzz] final class Attacker(
         .map(measurement => candidate.copy(measurement = measurement))
 
   /** Confirms that the growth of the measurement lasts beyond the bounded width of the pattern, and returns the
-    * measurement there, or `None` if the steps do not grow more than linearly there.
+    * measurement there, or `None` if the steps do not grow more than linearly there, or cannot reach the limit of the
+    * growth.
     */
   def confirm(str: FString, measurement: Measurement, measuresAgain: Boolean = true): Option[Measurement] = interrupt:
     val memoizes = fuzz.usesAccelerationOnAttack(accelerationMode)
     val limit = attackLimitOf(measurement.growth)
+    if maxSteps < limit then return None
     if str.isConstant then return Option.when(stepsOn(str, str.n, memoizes, limit, attackTimeout).isEmpty)(measurement)
     // The steps reach the limit on the count of the attack string, so the counts to confirm end on it.
     val end = attackCount(str, measurement.growth) match
