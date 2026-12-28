@@ -39,6 +39,7 @@ class AttackerSuite extends munit.FunSuite with RuntimeAttackerHelper:
       attackLimit = DefaultAttackLimit,
       attackTimeout = DefaultAttackTimeout,
       boundedWidthRatio = DefaultBoundedWidthRatio,
+      exponentialAttackLimit = DefaultExponentialAttackLimit,
       incubationLimit = DefaultIncubationLimit,
       incubationTimeout = DefaultIncubationTimeout,
       maxAttackStringSize = DefaultMaxAttackStringSize,
@@ -168,6 +169,7 @@ class AttackerSuite extends munit.FunSuite with RuntimeAttackerHelper:
     val square = Growth.Polynomial(1, 1, Vector(1, 3, 2))
     // The least count of `n * n` steps reaching the limit.
     assertEquals(attacker.attackCount(repeatOf('b', 1), square), Some(38730))
+    assertEquals(attacker.attackCount(repeatOf('b', 1), Growth.Exponential), Some(26))
     // The largest count within `maxAttackStringSize` when the steps do not reach the limit.
     val long = FString(1, FString.Repeat(0, 100) +: IndexedSeq.fill(100)(FString.Wrap('b')))
     assertEquals(attacker.attackCount(long, square), Some(3000))

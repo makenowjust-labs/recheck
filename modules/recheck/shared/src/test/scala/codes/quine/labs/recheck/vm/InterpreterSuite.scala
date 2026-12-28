@@ -1093,6 +1093,50 @@ class InterpreterSuite extends munit.FunSuite:
     // A longest match rejects the empty one, too.
     checkMatches("a*?", "aa", PythonRegex(usage = Python.Usage.MatchLoop), "p")((0, 2), (2, 2))
 
+  test("Interpreter.run: the limit of the steps"):
+    /** Checks that a run stops on the limit iff its steps reach it, whatever the run ends with. */
+    def checkLimit(source: String, input: String, dialect: Dialect = JavaScript(), flags: String = "")(
+        status: Status,
+        steps: Int
+    ): Unit =
+      val ir = ReDoS.parse(source, flags, dialect)
+      val program = ProgramBuilder.build(ir, false)
+      for usesAcceleration <- Seq(false, true) do
+        val opts = options(program, usesAcceleration)
+        def run(limit: Int): (Status, Int) =
+          val result = Interpreter.run(program, ir.mode.decode(input), opts.copy(limit = limit))
+          (result.status, result.steps)
+        assertEquals(run(Int.MaxValue), (status, steps), clue(source))
+        assertEquals(run(steps + 1), (status, steps), clue(source))
+        assertEquals(run(steps), (Status.Limit, steps), clue(source))
+        if steps > 0 then assertEquals(run(1)._1, Status.Limit, clue(source))
+        assertEquals(run(0), (Status.Limit, 0), clue(source))
+
+    checkLimit("^$", "")(Status.Ok, 0)
+    checkLimit("^a$", "")(Status.Fail, 0)
+    checkLimit("^abc$", "abc")(Status.Ok, 3)
+    checkLimit("^abc$", "abc!")(Status.Fail, 3)
+    checkLimit("^(a|a){10}$", "a" * 10 + "b")(Status.Fail, 2046)
+    checkLimit("^(?:a|a){10}b$", "a" * 10 + "b!")(Status.Fail, 3070)
+    checkLimit("^a{0,9}$", "aaa")(Status.Ok, 3)
+    checkLimit("^a{0,9}$", "aaa!")(Status.Fail, 3)
+    checkLimit("^(ab)\\1$", "abab")(Status.Ok, 4)
+    checkLimit("^(ab)\\1$", "abac")(Status.Fail, 3)
+    // Moving the start of the matching is a step, too.
+    checkLimit("(?<=^abc)$", "abc")(Status.Ok, 6)
+    checkLimit("^(?:a|ab)", "ab", PythonRegex(), "p")(Status.Ok, 3)
+    checkLimit("a", "aaa", JavaScript(JavaScript.Usage.MatchLoop))(Status.Ok, 3)
+
+  test("Interpreter.run: the steps and the heat over the largest integer"):
+    // The memoized states add `2^30` steps on `a` at once.
+    val ir = ReDoS.parse("^(?:|){31}a$", "", JavaScript())
+    val program = ProgramBuilder.build(ir, false)
+    val opts = options(program, true).copy(needsHeatmap = true)
+    val result = Interpreter.run(program, ir.mode.decode("a!"), opts)
+    assertEquals(result.status, Status.Limit)
+    assertEquals(result.steps, Int.MaxValue)
+    assertEquals(result.heatmap.values.toSeq, Seq(Int.MaxValue))
+
   test("Interpreter.run: the limit of a repeated search"):
     // The searches share the steps.
     val ir = ReDoS.parse("a*b|a", "", JavaScript(JavaScript.Usage.MatchLoop))

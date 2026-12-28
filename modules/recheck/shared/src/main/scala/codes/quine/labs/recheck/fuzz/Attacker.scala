@@ -77,6 +77,7 @@ private[fuzz] final class Attacker(
     val attackLimit: Int,
     val attackTimeout: Duration,
     val boundedWidthRatio: Double,
+    val exponentialAttackLimit: Int,
     val incubationLimit: Int,
     val incubationTimeout: Duration,
     val maxAttackStringSize: Int,
@@ -104,7 +105,8 @@ private[fuzz] final class Attacker(
   val measuredDegree: Int = maxDegree + maxExtraDegree
 
   /** The step limit of the runs of the measurements on executing the strings. */
-  val measurementLimit: Int = Math.min(attackLimit.toDouble, incubationLimit * Math.pow(2, maxDegree + 1)).toInt
+  val measurementLimit: Int =
+    Math.min(attackLimit.min(exponentialAttackLimit).toDouble, incubationLimit * Math.pow(2, maxDegree + 1)).toInt
 
   /** The measurements of the sequences of the strings on their first repeat counts (see [[measure]]). */
   val measurements: mutable.Map[IndexedSeq[FString.FChar], Option[Measurement]] = mutable.Map.empty
@@ -120,6 +122,11 @@ private[fuzz] final class Attacker(
 
   /** The fingerprints of the candidates that [[boost]] tried. */
   val boostedFingerprints: mutable.Set[FString.Fingerprint] = mutable.Set.empty
+
+  /** Returns the step limit of the attacks of the growth. */
+  def attackLimitOf(growth: Growth): Int = growth match
+    case _: Growth.Polynomial => attackLimit
+    case Growth.Exponential   => exponentialAttackLimit
 
   /** Whether an attack from the string is avoided, since the runtime refuted the same one. */
   def isAvoided(str: FString): Boolean =
@@ -334,8 +341,8 @@ private[fuzz] final class Attacker(
     */
   def confirm(str: FString, measurement: Measurement, measuresAgain: Boolean = true): Option[Measurement] = interrupt:
     val memoizes = fuzz.usesAccelerationOnAttack(accelerationMode)
-    if str.isConstant then
-      return Option.when(stepsOn(str, str.n, memoizes, attackLimit, attackTimeout).isEmpty)(measurement)
+    val limit = attackLimitOf(measurement.growth)
+    if str.isConstant then return Option.when(stepsOn(str, str.n, memoizes, limit, attackTimeout).isEmpty)(measurement)
     // The steps reach the limit on the count of the attack string, so the counts to confirm end on it.
     val end = attackCount(str, measurement.growth) match
       case Some(count) => count
@@ -372,7 +379,7 @@ private[fuzz] final class Attacker(
         val count = measurement.growth match
           case _: Growth.Polynomial => countFrom(least.max(2 * measurement.last))
           case Growth.Exponential   => countFrom(least.max(measurement.last + 1))
-        if !lastsOn(count, attackLimit) then return measuredAgain(count)
+        if !lastsOn(count, limit) then return measuredAgain(count)
         count
 
     // The parts of the pattern may read a character of each copy of a repeated part, with the loops between them
@@ -398,17 +405,19 @@ private[fuzz] final class Attacker(
   def countBeyondCopies(str: FString, size: Int): Int =
     repeatsOf(str).map((m, _) => size + 1 - m).max.max(1)
 
-  /** Returns the least repeat count on which the steps of the growth reach `attackLimit`, or the largest one within
-    * `maxAttackStringSize` if they do not there. It is `None` if no count of the growth is within it.
+  /** Returns the least repeat count on which the steps of the growth reach its limit (see [[attackLimitOf]]), or the
+    * largest one within `maxAttackStringSize` if they do not there. It is `None` if no count of the growth is within
+    * it.
     */
   def attackCount(str: FString, growth: Growth): Option[Int] =
+    val limit = attackLimitOf(growth)
     growth match
       case Growth.Exponential =>
         val repeatSize = repeatsOf(str).map(_._2).sum
         val fixedSize = (sizeOn(str, 0) min Int.MaxValue).toInt
-        Some(RepeatCount.exponential(fixedSize, repeatSize, attackLimit, maxAttackStringSize).max(1))
+        Some(RepeatCount.exponential(fixedSize, repeatSize, limit, maxAttackStringSize).max(1))
       case p: Growth.Polynomial =>
-        def reaches(k: Int): Boolean = p.stepsOn(p.start + k * p.stride) >= attackLimit
+        def reaches(k: Int): Boolean = p.stepsOn(p.start + k * p.stride) >= limit
         // The largest count whose string fits, where every part repeats.
         val repeats = repeatsOf(str)
         val growth = repeats.map(_._2).sum

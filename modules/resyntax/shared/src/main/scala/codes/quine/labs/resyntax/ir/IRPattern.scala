@@ -74,6 +74,13 @@ final case class IRPattern(
   /** Returns the sum of the counts of the repetitions other than `*`, `+` and `?` (e.g. `{2,3}` counts `3`). */
   def repeatCount: Int = node.collect { case Repeat(_, q) => IRPattern.countOf(q) }.sum
 
+  /** Returns an upper bound of the steps to match the pattern on an input as long as a path of it reads, where an
+    * unbounded repetition iterates the least times, or once.
+    */
+  def stepCount: Double =
+    val counter = new IRStepCounter(node, backReference.choice)
+    if startsAfterInputBegin then counter.steps * (counter.width + 1) else counter.steps
+
   /** Returns the pattern where repetitions become `*` or `+` from the largest count (the later first on a tie), until
     * the sum of the counts of the rest is below `maxCount`, which has every path of this pattern.
     */
