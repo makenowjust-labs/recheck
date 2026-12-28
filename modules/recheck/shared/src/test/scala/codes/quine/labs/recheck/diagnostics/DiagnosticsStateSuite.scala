@@ -13,6 +13,7 @@ import codes.quine.labs.recheck.exception.TimeoutException
 import codes.quine.labs.recheck.exception.UnexpectedException
 import codes.quine.labs.recheck.exception.UnsupportedException
 import codes.quine.labs.resyntax.charset.UnitMode
+import codes.quine.labs.resyntax.dialect.UsageKind
 
 class DiagnosticsStateSuite extends munit.FunSuite:
 
@@ -33,7 +34,7 @@ class DiagnosticsStateSuite extends munit.FunSuite:
   def fuzzState(): DiagnosticsState =
     val state = new DiagnosticsState("a", "i", Diagnostics.Dialect.JavaScript)
     state.unitMode = Some(UnitMode.UTF16)
-    state.usage = Some(Diagnostics.Usage.Match)
+    state.usage = Some(UsageKind.Match)
     state.checker = Some(Diagnostics.Checker.Fuzz)
     state.upperBound = Some(upperBound)
     state.refutedAttacks += refutedAttack
@@ -47,7 +48,7 @@ class DiagnosticsStateSuite extends munit.FunSuite:
         "i",
         Diagnostics.Dialect.JavaScript,
         UnitMode.UTF16,
-        Diagnostics.Usage.Match,
+        UsageKind.Match,
         AttackComplexity.Safe(true),
         Seq(refutedAttack),
         Diagnostics.Checker.Fuzz,
@@ -63,7 +64,7 @@ class DiagnosticsStateSuite extends munit.FunSuite:
         "i",
         Diagnostics.Dialect.JavaScript,
         UnitMode.UTF16,
-        Diagnostics.Usage.Match,
+        UsageKind.Match,
         AttackComplexity.Exponential(true),
         attack,
         Hotspot.empty,
@@ -81,7 +82,7 @@ class DiagnosticsStateSuite extends munit.FunSuite:
         "i",
         Diagnostics.Dialect.JavaScript,
         Some(UnitMode.UTF16),
-        Some(Diagnostics.Usage.Match),
+        Some(UsageKind.Match),
         error,
         Seq(refutedAttack),
         Some(Diagnostics.Checker.Fuzz),

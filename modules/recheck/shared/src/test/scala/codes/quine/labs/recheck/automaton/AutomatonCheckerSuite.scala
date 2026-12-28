@@ -30,7 +30,7 @@ class AutomatonCheckerSuite extends munit.FunSuite:
       isUpperBound: Boolean = false
   ): Try[Complexity[CharSet]] =
     for
-      ir <- Try(ReDoS.parse(source, flags, dialect))
+      ir <- Try(ReDoS.parse(source, flags, dialect).pattern)
       nfa =
         if isUpperBound then EpsNFABuilder.buildSimplified(ir, false, Int.MaxValue).orderedNFA
         else
@@ -234,7 +234,7 @@ class AutomatonCheckerSuite extends munit.FunSuite:
     given ctx: Context = Context(token = Some(source.token), logger = Some(logger))
     val nfa = EpsNFABuilder
       .build(
-        ReDoS.parse("^(?:a|a)*$", "", Dialect.JavaScript()),
+        ReDoS.parse("^(?:a|a)*$", "", Dialect.JavaScript()).pattern,
         Parameters.DefaultMaxBackReferenceStrings,
         Int.MaxValue
       )
@@ -244,7 +244,7 @@ class AutomatonCheckerSuite extends munit.FunSuite:
   test("AutomatonChecker.check: complexities of look-behinds"):
     // The complexities of the inner expressions of the look-behinds merge into the others, from the worst.
     def degrees(source: String): Seq[Int] =
-      val ir = ReDoS.parse(source, "", Dialect.JavaScript())
+      val ir = ReDoS.parse(source, "", Dialect.JavaScript()).pattern
       val nfa = EpsNFABuilder
         .build(ir, Int.MaxValue, Parameters.DefaultMaxBackReferenceStrings)
         .toOrderedNFA(false, Int.MaxValue, Int.MaxValue)

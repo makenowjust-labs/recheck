@@ -6,13 +6,13 @@ import scala.concurrent.duration.FiniteDuration
 
 import codes.quine.labs.recheck.context.Context
 import codes.quine.labs.recheck.diagnostics.AttackPattern
-import codes.quine.labs.recheck.diagnostics.Diagnostics.Usage
 import codes.quine.labs.recheck.diagnostics.RuntimeAttack
 import codes.quine.labs.recheck.diagnostics.RuntimeAttackResult
 import codes.quine.labs.recheck.exception.UnexpectedException
 import codes.quine.labs.recheck.exec.ExecResult
 import codes.quine.labs.resyntax.charset.UnitMode
 import codes.quine.labs.resyntax.dialect.Dialect
+import codes.quine.labs.resyntax.dialect.UsageKind
 
 /** RuntimeAttackExecutor runs the attack strings of runtime-attack verification on the runtimes. */
 object RuntimeAttackExecutor:
@@ -31,7 +31,7 @@ object RuntimeAttackExecutor:
       flags: String,
       dialect: Dialect,
       mode: UnitMode,
-      usage: Usage,
+      usage: UsageKind,
       attack: AttackPattern,
       // Parameters:
       runtimeAttackCommand: Map[String, String],

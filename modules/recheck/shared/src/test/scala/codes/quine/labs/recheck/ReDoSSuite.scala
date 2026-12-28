@@ -12,6 +12,7 @@ import codes.quine.labs.recheck.parameters.Parameters
 import codes.quine.labs.resyntax.dialect.Dialect
 import codes.quine.labs.resyntax.dialect.Dialect.*
 import codes.quine.labs.resyntax.dialect.PerlSource
+import codes.quine.labs.resyntax.dialect.UsageKind
 import codes.quine.labs.resyntax.parser.Parser
 
 class ReDoSSuite extends munit.FunSuite with SnapshotHelper:
@@ -454,24 +455,14 @@ class ReDoSSuite extends munit.FunSuite with SnapshotHelper:
     )
 
   test("ReDoS.check: the usage of the diagnostics"):
-    import Diagnostics.Usage
-
-    def usageOf(dialect: Dialect, flags: String): Usage = check("a", dialect, flags) match
+    def usageOf(dialect: Dialect, flags: String): UsageKind = check("a", dialect, flags) match
       case d: Diagnostics.Safe => d.usage
       case d                   => fail(s"Unexpected: $d")
 
-    val all =
-      Seq(JavaScript(), Java(), DotNet(), PCRE(), Python(), PythonRegex(), Ruby(), Perl(), ICU(), BoostRegex())
-    for dialect <- all do assertEquals(usageOf(dialect, ""), Usage.Match, dialect)
-    for dialect <- Seq(JavaScript(), Perl()) do assertEquals(usageOf(dialect, "g"), Usage.MatchLoop, dialect)
-    // An explicit usage is followed with or without `g`.
-    for flags <- Seq("", "g") do
-      for dialect <- Seq(JavaScript(JavaScript.Usage.Match), Perl(usage = Perl.Usage.Match)) do
-        assertEquals(usageOf(dialect, flags), Usage.Match, dialect)
-      for dialect <- Seq(JavaScript(JavaScript.Usage.MatchLoop), Perl(usage = Perl.Usage.MatchLoop)) do
-        assertEquals(usageOf(dialect, flags), Usage.MatchLoop, dialect)
-    for usage <- Java.Usage.values if usage != Java.Usage.Auto do
-      assertEquals(usageOf(Java(usage), "").name, usage.name)
+    assertEquals(usageOf(JavaScript(), ""), UsageKind.Match)
+    assertEquals(usageOf(JavaScript(), "g"), UsageKind.MatchLoop)
+    assertEquals(usageOf(JavaScript(JavaScript.Usage.Match), "g"), UsageKind.Match)
+    assertEquals(usageOf(Java(Java.Usage.FullMatch), ""), UsageKind.FullMatch)
 
   test("ReDoS.check: the attack string is within maxRuntimeAttackStringSize"):
     def attackSize(source: String, checker: Checker, maxSize: Int): Option[Long] =

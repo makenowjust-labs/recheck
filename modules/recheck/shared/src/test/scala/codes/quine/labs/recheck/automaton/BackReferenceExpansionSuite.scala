@@ -11,7 +11,7 @@ class BackReferenceExpansionSuite extends munit.FunSuite:
 
   test("BackReferenceExpansion.groups"):
     def groups(source: String, flags: String = "", dialect: Dialect = Dialect.JavaScript()): Option[Set[Int]] =
-      BackReferenceExpansion.groups(ReDoS.parse(source, flags, dialect), 100)
+      BackReferenceExpansion.groups(ReDoS.parse(source, flags, dialect).pattern, 100)
 
     assertEquals(groups("^(a|b)\\1$"), Some(Set(1)))
     assertEquals(groups("^([\\q{ab}c])\\1$", "v"), Some(Set(1)))
@@ -36,7 +36,7 @@ class BackReferenceExpansionSuite extends munit.FunSuite:
 
   test("BackReferenceExpansion.testedGroups"):
     def testedGroups(source: String, dialect: Dialect = Dialect.PCRE()): Option[Set[Int]] =
-      BackReferenceExpansion.testedGroups(ReDoS.parse(source, "", dialect))
+      BackReferenceExpansion.testedGroups(ReDoS.parse(source, "", dialect).pattern)
 
     assertEquals(testedGroups("^(a)(b)\\1$"), Some(Set.empty))
     assertEquals(testedGroups("^(a+)?(b)?(?(1)c|d)$"), Some(Set(1)))
@@ -73,13 +73,13 @@ class BackReferenceExpansionSuite extends munit.FunSuite:
 
   test("BackReferenceExpansion.expiringGroups"):
     def expiringGroups(source: String, dialect: Dialect): Set[Int] =
-      BackReferenceExpansion.expiringGroups(ReDoS.parse(source, "", dialect))
+      BackReferenceExpansion.expiringGroups(ReDoS.parse(source, "", dialect).pattern)
 
     // Only a conditional in the group that it tests sees the group expired in Python.
     assertEquals(expiringGroups("^(?:(a(?(1)b|c))(b(?(1)b|c)))+$", Dialect.Python()), Set(1))
     assertEquals(expiringGroups("^(?:(a(?(1)b|c))(b(?(1)b|c)))+$", Dialect.PCRE()), Set.empty[Int])
 
   test("BackReferenceExpansion.refinements"):
-    val pattern = ReDoS.parse("^([\\q{ab}c])\\1$", "v", Dialect.JavaScript())
+    val pattern = ReDoS.parse("^([\\q{ab}c])\\1$", "v", Dialect.JavaScript()).pattern
     val sets = BackReferenceExpansion.refinements(pattern, Set(1))
     assertEquals(sets.toSet, Set(CharSet.single('a'), CharSet.single('b'), CharSet.single('c')))

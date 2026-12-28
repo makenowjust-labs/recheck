@@ -8,6 +8,7 @@ import scala.concurrent.duration.SECONDS
 import codes.quine.labs.resyntax.charset.UnitMode
 import codes.quine.labs.resyntax.dialect.Dialect
 import codes.quine.labs.resyntax.dialect.PerlSource
+import codes.quine.labs.resyntax.dialect.UsageKind
 
 class DiagnosticsSuite extends munit.FunSuite:
 
@@ -29,7 +30,7 @@ class DiagnosticsSuite extends munit.FunSuite:
           "",
           Diagnostics.Dialect.JavaScript,
           UnitMode.UTF16,
-          Diagnostics.Usage.Match,
+          UsageKind.Match,
           AttackComplexity.Constant,
           Seq.empty,
           Diagnostics.Checker.Automaton
@@ -49,7 +50,7 @@ class DiagnosticsSuite extends munit.FunSuite:
           "",
           Diagnostics.Dialect.JavaScript,
           UnitMode.UTF16,
-          Diagnostics.Usage.Match,
+          UsageKind.Match,
           AttackComplexity.Exponential(false),
           AttackPattern(
             Seq((UnitMode.UTF16.decode("a"), UnitMode.UTF16.decode("b"), 0)),
@@ -78,7 +79,7 @@ class DiagnosticsSuite extends munit.FunSuite:
           "",
           Diagnostics.Dialect.Ruby(Dialect.Ruby.Encoding.UTF8),
           UnitMode.ScalarValue,
-          Diagnostics.Usage.Match,
+          UsageKind.Match,
           AttackComplexity.Polynomial(2, false),
           AttackPattern(
             Seq((UnitMode.UTF16.decode(""), UnitMode.UTF16.decode("a"), 0)),
@@ -116,7 +117,7 @@ class DiagnosticsSuite extends munit.FunSuite:
           "",
           Diagnostics.Dialect.Ruby(Dialect.Ruby.Encoding.UTF8),
           UnitMode.ScalarValue,
-          Diagnostics.Usage.Match,
+          UsageKind.Match,
           AttackComplexity.Linear,
           Seq(refutedAttack),
           Diagnostics.Checker.Fuzz
@@ -141,7 +142,7 @@ class DiagnosticsSuite extends munit.FunSuite:
           "",
           Diagnostics.Dialect.JavaScript,
           Some(UnitMode.UTF16),
-          Some(Diagnostics.Usage.Match),
+          Some(UsageKind.Match),
           Diagnostics.ErrorKind.Timeout,
           Seq.empty,
           Some(Diagnostics.Checker.Automaton)
@@ -161,7 +162,7 @@ class DiagnosticsSuite extends munit.FunSuite:
           "",
           Diagnostics.Dialect.Perl(utf8 = false, PerlSource.String),
           Some(UnitMode.Byte),
-          Some(Diagnostics.Usage.MatchLoop),
+          Some(UsageKind.MatchLoop),
           Diagnostics.ErrorKind.Timeout,
           Seq.empty,
           None
@@ -238,7 +239,7 @@ class DiagnosticsSuite extends munit.FunSuite:
           "",
           Diagnostics.Dialect.Ruby(Dialect.Ruby.Encoding.UTF8),
           Some(UnitMode.ScalarValue),
-          Some(Diagnostics.Usage.Match),
+          Some(UsageKind.Match),
           Diagnostics.ErrorKind.RuntimeAttacksRefuted,
           Seq(refutedAttack),
           Some(Diagnostics.Checker.Fuzz)
@@ -264,7 +265,7 @@ class DiagnosticsSuite extends munit.FunSuite:
           "",
           Diagnostics.Dialect.JavaScript,
           UnitMode.UTF16,
-          Diagnostics.Usage.Match,
+          UsageKind.Match,
           AttackComplexity.Safe(true),
           Seq(refutedAttack),
           Diagnostics.Checker.Fuzz,
@@ -294,7 +295,7 @@ class DiagnosticsSuite extends munit.FunSuite:
           "",
           Diagnostics.Dialect.JavaScript,
           Some(UnitMode.UTF16),
-          Some(Diagnostics.Usage.Match),
+          Some(UsageKind.Match),
           Diagnostics.ErrorKind.Timeout,
           Seq.empty,
           Some(Diagnostics.Checker.Fuzz),
@@ -329,12 +330,6 @@ class DiagnosticsSuite extends munit.FunSuite:
     do
       assertEquals(from(dialect), expected)
       assertEquals(expected.name, dialect.name)
-
-  test("Diagnostics.Usage#name"):
-    assertEquals(
-      Diagnostics.Usage.values.toSeq.map(_.name),
-      Seq("match", "prefix-match", "full-match", "match-loop", "contiguous-match-loop")
-    )
 
   test("Diagnostics.Unknown: refuted attacks require the unit mode"):
     intercept[IllegalArgumentException]:

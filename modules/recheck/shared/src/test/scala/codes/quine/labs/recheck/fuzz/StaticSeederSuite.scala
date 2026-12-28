@@ -15,7 +15,7 @@ class StaticSeederSuite extends munit.FunSuite:
   test("StaticSeeder.seed"):
     def seed(source: String, flags: String, dialect: Dialect = Dialect.JavaScript()): Set[String] =
       val result =
-        for ir <- Try(ReDoS.parse(source, flags, dialect))
+        for ir <- Try(ReDoS.parse(source, flags, dialect).pattern)
         yield StaticSeeder.seed(
           ir,
           limit = 25000,

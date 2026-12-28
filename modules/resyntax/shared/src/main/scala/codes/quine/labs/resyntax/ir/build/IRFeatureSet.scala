@@ -210,6 +210,8 @@ final case class IRFeatureSet(
     dotAllMatchesCRLF: Boolean,
     // ICU, Java, Python, python-regex
     validatesCharName: Boolean,
+    // JavaScript, Perl (with `g` and the usage `Auto`): MatchLoop, the others (with the usage `Auto`): Match, the other usages: the same kind
+    usage: UsageKind,
     // JavaScript (with `y`), PCRE (with `A`), Boost.Regex, ICU, Java, Python, python-regex, Ruby (with the usage
     // `PrefixMatch`, `FullMatch` or `ContiguousMatchLoop`)
     anchored: Boolean,
@@ -526,9 +528,8 @@ object IRFeatureSet:
       case "BSR_ANYCRLF" => true
       case "BSR_UNICODE" => false
 
-    val usageKind = dialect.usageKind match
-      case UsageKind.Auto => if (isJavaScript || isPerl) && flagSet.global then UsageKind.MatchLoop else UsageKind.Match
-      case kind           => kind
+    val usage = dialect.usageKind.getOrElse:
+      if (isJavaScript || isPerl) && flagSet.global then UsageKind.MatchLoop else UsageKind.Match
 
     IRFeatureSet(
       caretIsLineBegin = isRuby,
@@ -713,18 +714,19 @@ object IRFeatureSet:
       hasUnsupportedWordBoundaryFlag = isICU,
       dotAllMatchesCRLF = isICU,
       validatesCharName = isICU || isJava || isPython || isPythonRegex,
+      usage = usage,
       anchored = isJavaScript && flagSet.sticky || isPCRE && flagSet.anchored ||
-        usageKind != UsageKind.Match && usageKind != UsageKind.MatchLoop,
-      endAnchored = usageKind == UsageKind.FullMatch,
-      matchLoop = usageKind match
+        usage != UsageKind.Match && usage != UsageKind.MatchLoop,
+      endAnchored = usage == UsageKind.FullMatch,
+      matchLoop = usage match
         case UsageKind.ContiguousMatchLoop => Some(IRMatchLoop.Stop)
         case UsageKind.MatchLoop           =>
           if isPCRE then Some(IRMatchLoop.RetryAndAdvance)
           else if isBoostRegex || isPerl || isPython || isPythonRegex then Some(IRMatchLoop.Retry)
           else Some(IRMatchLoop.Advance(movesSearchStart = isJavaScript || isRuby))
         case _ => None,
-      startsBeforeSticky = isPerl && usageKind == UsageKind.MatchLoop,
-      repeatsMatchByCutInLookAround = (isBoostRegex || isPythonRegex) && usageKind == UsageKind.MatchLoop,
+      startsBeforeSticky = isPerl && usage == UsageKind.MatchLoop,
+      repeatsMatchByCutInLookAround = (isBoostRegex || isPythonRegex) && usage == UsageKind.MatchLoop,
       longestMatch = (isBoostRegex || isPythonRegex) && flagSet.preserve,
       notEmpty =
         if isBoostRegex && flagSet.notEmpty || isPCRE && startOptions.contains("NOTEMPTY") then IRNotEmpty.Anywhere

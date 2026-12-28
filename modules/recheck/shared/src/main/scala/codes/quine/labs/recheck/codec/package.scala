@@ -27,6 +27,7 @@ import codes.quine.labs.resyntax.charset.UTF16Encoding
 import codes.quine.labs.resyntax.charset.UnitMode
 import codes.quine.labs.resyntax.dialect.Dialect
 import codes.quine.labs.resyntax.dialect.PerlSource
+import codes.quine.labs.resyntax.dialect.UsageKind
 
 /** Package `codec` provides recheck types `Decoder`/`Encoder` of circe. */
 package object codec
@@ -103,9 +104,9 @@ given encodeDialect: Encoder[Diagnostics.Dialect] with
       case JavaScript | Java | DotNet | PCRE | ICU => Seq.empty
     Json.obj(("name" := d.name) +: settings*)
 
-/** An `Encoder` for `Diagnostics.Usage`. */
-given encodeUsage: Encoder[Diagnostics.Usage] with
-  def apply(usage: Diagnostics.Usage): Json = usage.name.asJson
+/** An `Encoder` for `UsageKind`. */
+given encodeUsageKind: Encoder[UsageKind] with
+  def apply(usage: UsageKind): Json = usage.name.asJson
 
 /** A `Decoder` for `Dialect`, which is the name of the language, or an object of the name and the settings.
   *

@@ -12,7 +12,7 @@ class FuzzProgramSuite extends munit.FunSuite:
   given ctx: Context = Context()
 
   def from(source: String, flags: String, dialect: Dialect = Dialect.JavaScript()): FuzzProgram =
-    FuzzProgram.from(ReDoS.parse(source, flags, dialect))
+    FuzzProgram.from(ReDoS.parse(source, flags, dialect).pattern)
 
   test("FuzzProgram#accelerationOf"):
     val fuzz1 = from("foo", "")

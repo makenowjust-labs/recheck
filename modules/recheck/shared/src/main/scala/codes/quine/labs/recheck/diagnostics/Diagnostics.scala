@@ -4,6 +4,7 @@ package diagnostics
 import codes.quine.labs.resyntax.charset.UnitMode
 import codes.quine.labs.resyntax.dialect.Dialect as DialectParameter
 import codes.quine.labs.resyntax.dialect.PerlSource
+import codes.quine.labs.resyntax.dialect.UsageKind
 
 /** Diagnostics is what `ReDoS.check` reports: the evidence for judging the ReDoS risk of a RegExp, not a verdict. */
 sealed abstract class Diagnostics extends Product with Serializable
@@ -17,7 +18,7 @@ object Diagnostics:
       flags: String,
       dialect: Dialect,
       unitMode: UnitMode,
-      usage: Usage,
+      usage: UsageKind,
       complexity: AttackComplexity.Safe,
       refutedAttacks: Seq[RefutedAttack],
       checker: Checker,
@@ -39,7 +40,7 @@ object Diagnostics:
       flags: String,
       dialect: Dialect,
       unitMode: UnitMode,
-      usage: Usage,
+      usage: UsageKind,
       complexity: AttackComplexity.Vulnerable,
       attack: AttackPattern,
       hotspot: Hotspot,
@@ -70,7 +71,7 @@ object Diagnostics:
       /** The unit mode of the pattern, or `None` when the error happened on parsing the pattern. */
       unitMode: Option[UnitMode],
       /** The usage that the pattern is checked for, or `None` when the error happened on parsing the pattern. */
-      usage: Option[Usage],
+      usage: Option[UsageKind],
       error: ErrorKind,
       refutedAttacks: Seq[RefutedAttack],
       checker: Option[Checker],
@@ -172,31 +173,6 @@ object Diagnostics:
       case DialectParameter.Perl(utf8, source, _) => Perl(utf8, source)
       case _: DialectParameter.ICU                => ICU
       case DialectParameter.BoostRegex(tpe, _)    => BoostRegex(tpe)
-
-  /** Usage is the usage that the pattern is checked for, which is the one that `auto` stands for if it is given. */
-  enum Usage:
-
-    /** Match is the first match from each position of the input. */
-    case Match
-
-    /** PrefixMatch is a match only at the start of the input. */
-    case PrefixMatch
-
-    /** FullMatch is a match of the whole input. */
-    case FullMatch
-
-    /** MatchLoop is a loop of the search from the end of the last match. */
-    case MatchLoop
-
-    /** ContiguousMatchLoop is a loop of a match only at the end of the last match. */
-    case ContiguousMatchLoop
-
-    def name: String = this match
-      case Match               => "match"
-      case PrefixMatch         => "prefix-match"
-      case FullMatch           => "full-match"
-      case MatchLoop           => "match-loop"
-      case ContiguousMatchLoop => "contiguous-match-loop"
 
   /** Checker is the checker that gives the diagnostics. */
   enum Checker:

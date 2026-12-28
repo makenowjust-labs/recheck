@@ -66,8 +66,8 @@ enum Dialect:
     case _: ICU         => "icu"
     case _: BoostRegex  => "boost-regex"
 
-  /** Returns the kind of the `usage` setting. */
-  def usageKind: UsageKind = this match
+  /** Returns the kind of the `usage` setting, or `None` for `Auto`. */
+  def usageKind: Option[UsageKind] = this match
     case JavaScript(usage)     => usage.kind
     case Java(usage)           => usage.kind
     case DotNet(usage)         => usage.kind
@@ -149,12 +149,12 @@ object Dialect:
       /** MatchLoop is `String#matchAll` (and `String#replaceAll` and the other methods with the `g` flag). */
       case MatchLoop
 
-      def kind: UsageKind = this match
-        case Auto      => UsageKind.Auto
-        case Match     => UsageKind.Match
-        case MatchLoop => UsageKind.MatchLoop
+      def kind: Option[UsageKind] = this match
+        case Auto      => None
+        case Match     => Some(UsageKind.Match)
+        case MatchLoop => Some(UsageKind.MatchLoop)
 
-      def name: String = kind.name
+      def name: String = kind.fold("auto")(_.name)
 
     object Usage:
 
@@ -183,15 +183,15 @@ object Dialect:
       /** ContiguousMatchLoop is a loop of `Matcher#lookingAt` from the end of the last match. */
       case ContiguousMatchLoop
 
-      def kind: UsageKind = this match
-        case Auto                => UsageKind.Auto
-        case Match               => UsageKind.Match
-        case PrefixMatch         => UsageKind.PrefixMatch
-        case FullMatch           => UsageKind.FullMatch
-        case MatchLoop           => UsageKind.MatchLoop
-        case ContiguousMatchLoop => UsageKind.ContiguousMatchLoop
+      def kind: Option[UsageKind] = this match
+        case Auto                => None
+        case Match               => Some(UsageKind.Match)
+        case PrefixMatch         => Some(UsageKind.PrefixMatch)
+        case FullMatch           => Some(UsageKind.FullMatch)
+        case MatchLoop           => Some(UsageKind.MatchLoop)
+        case ContiguousMatchLoop => Some(UsageKind.ContiguousMatchLoop)
 
-      def name: String = kind.name
+      def name: String = kind.fold("auto")(_.name)
 
     object Usage:
 
@@ -211,12 +211,12 @@ object Dialect:
       /** MatchLoop is `Regex.Matches` (and `Regex.Replace` and `Regex.Split`). */
       case MatchLoop
 
-      def kind: UsageKind = this match
-        case Auto      => UsageKind.Auto
-        case Match     => UsageKind.Match
-        case MatchLoop => UsageKind.MatchLoop
+      def kind: Option[UsageKind] = this match
+        case Auto      => None
+        case Match     => Some(UsageKind.Match)
+        case MatchLoop => Some(UsageKind.MatchLoop)
 
-      def name: String = kind.name
+      def name: String = kind.fold("auto")(_.name)
 
     object Usage:
 
@@ -236,12 +236,12 @@ object Dialect:
       /** MatchLoop is `preg_match_all` (and `preg_replace` and `preg_split`). */
       case MatchLoop
 
-      def kind: UsageKind = this match
-        case Auto      => UsageKind.Auto
-        case Match     => UsageKind.Match
-        case MatchLoop => UsageKind.MatchLoop
+      def kind: Option[UsageKind] = this match
+        case Auto      => None
+        case Match     => Some(UsageKind.Match)
+        case MatchLoop => Some(UsageKind.MatchLoop)
 
-      def name: String = kind.name
+      def name: String = kind.fold("auto")(_.name)
 
     object Usage:
 
@@ -287,15 +287,15 @@ object Dialect:
       /** ContiguousMatchLoop is a loop of `match` from the end of the last match. */
       case ContiguousMatchLoop
 
-      def kind: UsageKind = this match
-        case Auto                => UsageKind.Auto
-        case Match               => UsageKind.Match
-        case PrefixMatch         => UsageKind.PrefixMatch
-        case FullMatch           => UsageKind.FullMatch
-        case MatchLoop           => UsageKind.MatchLoop
-        case ContiguousMatchLoop => UsageKind.ContiguousMatchLoop
+      def kind: Option[UsageKind] = this match
+        case Auto                => None
+        case Match               => Some(UsageKind.Match)
+        case PrefixMatch         => Some(UsageKind.PrefixMatch)
+        case FullMatch           => Some(UsageKind.FullMatch)
+        case MatchLoop           => Some(UsageKind.MatchLoop)
+        case ContiguousMatchLoop => Some(UsageKind.ContiguousMatchLoop)
 
-      def name: String = kind.name
+      def name: String = kind.fold("auto")(_.name)
 
     object Usage:
 
@@ -338,14 +338,14 @@ object Dialect:
       /** ContiguousMatchLoop is a loop of `StringScanner#scan`. */
       case ContiguousMatchLoop
 
-      def kind: UsageKind = this match
-        case Auto                => UsageKind.Auto
-        case Match               => UsageKind.Match
-        case PrefixMatch         => UsageKind.PrefixMatch
-        case MatchLoop           => UsageKind.MatchLoop
-        case ContiguousMatchLoop => UsageKind.ContiguousMatchLoop
+      def kind: Option[UsageKind] = this match
+        case Auto                => None
+        case Match               => Some(UsageKind.Match)
+        case PrefixMatch         => Some(UsageKind.PrefixMatch)
+        case MatchLoop           => Some(UsageKind.MatchLoop)
+        case ContiguousMatchLoop => Some(UsageKind.ContiguousMatchLoop)
 
-      def name: String = kind.name
+      def name: String = kind.fold("auto")(_.name)
 
     object Usage:
 
@@ -365,12 +365,12 @@ object Dialect:
       /** MatchLoop is a loop of `=~` with the `g` flag (and `s///g` and `split`). */
       case MatchLoop
 
-      def kind: UsageKind = this match
-        case Auto      => UsageKind.Auto
-        case Match     => UsageKind.Match
-        case MatchLoop => UsageKind.MatchLoop
+      def kind: Option[UsageKind] = this match
+        case Auto      => None
+        case Match     => Some(UsageKind.Match)
+        case MatchLoop => Some(UsageKind.MatchLoop)
 
-      def name: String = kind.name
+      def name: String = kind.fold("auto")(_.name)
 
     object Usage:
 
@@ -399,15 +399,15 @@ object Dialect:
       /** ContiguousMatchLoop is a loop of `uregex_lookingAt` from the end of the last match. */
       case ContiguousMatchLoop
 
-      def kind: UsageKind = this match
-        case Auto                => UsageKind.Auto
-        case Match               => UsageKind.Match
-        case PrefixMatch         => UsageKind.PrefixMatch
-        case FullMatch           => UsageKind.FullMatch
-        case MatchLoop           => UsageKind.MatchLoop
-        case ContiguousMatchLoop => UsageKind.ContiguousMatchLoop
+      def kind: Option[UsageKind] = this match
+        case Auto                => None
+        case Match               => Some(UsageKind.Match)
+        case PrefixMatch         => Some(UsageKind.PrefixMatch)
+        case FullMatch           => Some(UsageKind.FullMatch)
+        case MatchLoop           => Some(UsageKind.MatchLoop)
+        case ContiguousMatchLoop => Some(UsageKind.ContiguousMatchLoop)
 
-      def name: String = kind.name
+      def name: String = kind.fold("auto")(_.name)
 
     object Usage:
 
@@ -453,15 +453,15 @@ object Dialect:
       /** ContiguousMatchLoop is a loop of `regex_search` with `match_continuous` from the end of the last match. */
       case ContiguousMatchLoop
 
-      def kind: UsageKind = this match
-        case Auto                => UsageKind.Auto
-        case Match               => UsageKind.Match
-        case PrefixMatch         => UsageKind.PrefixMatch
-        case FullMatch           => UsageKind.FullMatch
-        case MatchLoop           => UsageKind.MatchLoop
-        case ContiguousMatchLoop => UsageKind.ContiguousMatchLoop
+      def kind: Option[UsageKind] = this match
+        case Auto                => None
+        case Match               => Some(UsageKind.Match)
+        case PrefixMatch         => Some(UsageKind.PrefixMatch)
+        case FullMatch           => Some(UsageKind.FullMatch)
+        case MatchLoop           => Some(UsageKind.MatchLoop)
+        case ContiguousMatchLoop => Some(UsageKind.ContiguousMatchLoop)
 
-      def name: String = kind.name
+      def name: String = kind.fold("auto")(_.name)
 
     object Usage:
 

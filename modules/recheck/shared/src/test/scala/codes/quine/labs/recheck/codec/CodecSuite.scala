@@ -28,6 +28,7 @@ import codes.quine.labs.resyntax.charset.UString
 import codes.quine.labs.resyntax.charset.UnitMode
 import codes.quine.labs.resyntax.dialect.Dialect
 import codes.quine.labs.resyntax.dialect.PerlSource
+import codes.quine.labs.resyntax.dialect.UsageKind
 
 class CodecSuite extends munit.FunSuite:
 
@@ -47,7 +48,7 @@ class CodecSuite extends munit.FunSuite:
             "",
             Diagnostics.Dialect.JavaScript,
             UnitMode.UTF16,
-            Diagnostics.Usage.Match,
+            UsageKind.Match,
             AttackComplexity.Linear,
             Seq.empty,
             Diagnostics.Checker.Fuzz
@@ -74,7 +75,7 @@ class CodecSuite extends munit.FunSuite:
           "",
           Diagnostics.Dialect.JavaScript,
           UnitMode.UTF16,
-          Diagnostics.Usage.Match,
+          UsageKind.Match,
           AttackComplexity.Safe(true),
           Seq.empty,
           Diagnostics.Checker.Fuzz,
@@ -100,7 +101,7 @@ class CodecSuite extends munit.FunSuite:
           "",
           Diagnostics.Dialect.Python(Dialect.Python.Type.Str),
           UnitMode.CodePoint,
-          Diagnostics.Usage.Match,
+          UsageKind.Match,
           AttackComplexity.Safe(true),
           Seq(refutedAttack),
           Diagnostics.Checker.Fuzz
@@ -119,7 +120,7 @@ class CodecSuite extends munit.FunSuite:
           "",
           Diagnostics.Dialect.JavaScript,
           UnitMode.UTF16,
-          Diagnostics.Usage.Match,
+          UsageKind.Match,
           AttackComplexity.Exponential(false),
           AttackPattern(
             Seq((UnitMode.UTF16.decode(""), UnitMode.UTF16.decode("a"), 0)),
@@ -162,7 +163,7 @@ class CodecSuite extends munit.FunSuite:
           "",
           Diagnostics.Dialect.JavaScript,
           UnitMode.UTF16,
-          Diagnostics.Usage.Match,
+          UsageKind.Match,
           AttackComplexity.Exponential(false),
           AttackPattern(Seq.empty, UnitMode.UTF16.decode(""), 0),
           Hotspot(Seq.empty),
@@ -207,7 +208,7 @@ class CodecSuite extends munit.FunSuite:
           "",
           Diagnostics.Dialect.JavaScript,
           Some(UnitMode.UTF16),
-          Some(Diagnostics.Usage.Match),
+          Some(UsageKind.Match),
           ErrorKind.RuntimeAttacksRefuted,
           Seq(refutedAttack),
           Some(Diagnostics.Checker.Fuzz),
@@ -235,7 +236,7 @@ class CodecSuite extends munit.FunSuite:
           "",
           Diagnostics.Dialect.JavaScript,
           UnitMode.UTF16,
-          Diagnostics.Usage.Match,
+          UsageKind.Match,
           AttackComplexity.Linear,
           Seq.empty,
           Diagnostics.Checker.Fuzz
@@ -245,7 +246,7 @@ class CodecSuite extends munit.FunSuite:
           "",
           Diagnostics.Dialect.JavaScript,
           UnitMode.UTF16,
-          Diagnostics.Usage.Match,
+          UsageKind.Match,
           AttackComplexity.Exponential(false),
           AttackPattern(Seq.empty, UString.empty, 0),
           Hotspot(Seq.empty),
@@ -821,6 +822,6 @@ class CodecSuite extends munit.FunSuite:
       Json.obj("name" := "perl", "utf8" := false, "source" := "literal")
     )
 
-  test("codec.encodeUsage"):
-    assertEquals(encodeUsage(Diagnostics.Usage.Match), "match".asJson)
-    assertEquals(encodeUsage(Diagnostics.Usage.MatchLoop), "match-loop".asJson)
+  test("codec.encodeUsageKind"):
+    assertEquals(encodeUsageKind(UsageKind.Match), "match".asJson)
+    assertEquals(encodeUsageKind(UsageKind.MatchLoop), "match-loop".asJson)

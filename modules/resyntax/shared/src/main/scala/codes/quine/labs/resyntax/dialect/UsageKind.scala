@@ -2,12 +2,10 @@ package codes.quine.labs.resyntax.dialect
 
 /** UsageKind is how a program uses a pattern, which changes the cost of the matching.
   *
-  * The `usage` setting of a dialect (e.g. `Dialect.Python.Usage`) has the kinds that the dialect's API has.
+  * The `usage` setting of a dialect (e.g. `Dialect.Python.Usage`) has the kinds that the dialect's API has, and `Auto`,
+  * which is `MatchLoop` with the `g` flag of JavaScript and Perl, and `Match` otherwise.
   */
 enum UsageKind:
-
-  /** Auto is `MatchLoop` with the `g` flag of JavaScript and Perl, and `Match` otherwise. */
-  case Auto
 
   /** Match searches for the first match from each position of the input (e.g. Python's `search`). */
   case Match
@@ -25,7 +23,6 @@ enum UsageKind:
   case ContiguousMatchLoop
 
   def name: String = this match
-    case Auto                => "auto"
     case Match               => "match"
     case PrefixMatch         => "prefix-match"
     case FullMatch           => "full-match"

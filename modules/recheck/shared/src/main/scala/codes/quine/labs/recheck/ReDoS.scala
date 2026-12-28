@@ -29,6 +29,7 @@ import codes.quine.labs.resyntax.charset.UChar
 import codes.quine.labs.resyntax.dialect.Dialect
 import codes.quine.labs.resyntax.dialect.UsageKind
 import codes.quine.labs.resyntax.ir.IRPattern
+import codes.quine.labs.resyntax.ir.build.IRBuildResult
 import codes.quine.labs.resyntax.ir.build.IRBuilder
 import codes.quine.labs.resyntax.ir.build.IRBuildingException
 import codes.quine.labs.resyntax.ir.build.MultiFoldingLimitException
@@ -61,10 +62,10 @@ object ReDoS:
     val state = new DiagnosticsState(source, flags, Diagnostics.Dialect.from(params.dialect))
 
     try
-      val ir = parse(source, flags, params.dialect)
+      val IRBuildResult(ir, usage) = parse(source, flags, params.dialect)
       state.unitMode = Some(ir.mode)
-      state.usage = Some(usageOf(params.dialect, ir))
-      val runtimeAttacker = runtimeAttackerOf(source, flags, ir, params, state)
+      state.usage = Some(usage)
+      val runtimeAttacker = runtimeAttackerOf(source, flags, ir, usage, params, state)
       params.checker match
         case Checker.Automaton => checkAutomaton(ir, params, state, runtimeAttacker, mutable.ArrayBuffer.empty)
         case Checker.Fuzz      => checkFuzz(ir, params, state, runtimeAttacker, Seq.empty)
@@ -78,6 +79,7 @@ object ReDoS:
       source: String,
       flags: String,
       ir: IRPattern,
+      usage: UsageKind,
       params: Parameters,
       state: DiagnosticsState
   )(using ctx: Context): RuntimeAttacker =
@@ -88,7 +90,7 @@ object ReDoS:
           flags,
           params.dialect,
           ir.mode,
-          usageOf(params.dialect, ir),
+          usage,
           attack,
           runtimeAttackCommand = params.runtimeAttackCommand,
           runtimeAttackCompileTimeout = params.runtimeAttackCompileTimeout,
@@ -106,28 +108,18 @@ object ReDoS:
       maxRefutedAttacks = params.maxRefutedAttacks
     )
 
-  /** Parses the pattern and the flags in the dialect, and builds its IR.
+  /** Parses the pattern and the flags in the dialect, and builds its IR with the resolved usage.
     *
     * It throws [[InvalidRegExpException]] on an invalid pattern, and [[UnsupportedException]] on a pattern nested too
     * deeply, with a character split across nodes, or with too many multi-character case foldings in a literal.
     */
-  private[recheck] def parse(source: String, flags: String, dialect: Dialect)(using ctx: Context): IRPattern =
+  private[recheck] def parse(source: String, flags: String, dialect: Dialect)(using ctx: Context): IRBuildResult =
     ctx.log("parse: start")
     val flagSet = ctx.interrupt(parseFlags(flags, dialect))
-    val result = ctx.interrupt(parseSource(source, flagSet, dialect))
-    val ir = ctx.interrupt(buildIR(result, flagSet, dialect))
+    val parsed = ctx.interrupt(parseSource(source, flagSet, dialect))
+    val built = ctx.interrupt(buildIR(parsed, flagSet, dialect))
     ctx.log(s"parse: finish\n  pattern: /$source/$flags")
-    ir
-
-  /** Returns the usage that the pattern is checked for, where `Auto` is `MatchLoop` if the IR repeats the search. */
-  private[recheck] def usageOf(dialect: Dialect, ir: IRPattern): Diagnostics.Usage = dialect.usageKind match
-    case UsageKind.Auto =>
-      if ir.matchLoop.isDefined then Diagnostics.Usage.MatchLoop else Diagnostics.Usage.Match
-    case UsageKind.Match               => Diagnostics.Usage.Match
-    case UsageKind.PrefixMatch         => Diagnostics.Usage.PrefixMatch
-    case UsageKind.FullMatch           => Diagnostics.Usage.FullMatch
-    case UsageKind.MatchLoop           => Diagnostics.Usage.MatchLoop
-    case UsageKind.ContiguousMatchLoop => Diagnostics.Usage.ContiguousMatchLoop
+    built
 
   private def parseFlags(flags: String, dialect: Dialect): FlagSet =
     try FlagSet.parse(flags, dialect)
@@ -140,7 +132,7 @@ object ReDoS:
       case ex: NestingLimitException   => throw new UnsupportedException(ex.getMessage)
       case ex: SplitCharacterException => throw new UnsupportedException(ex.getMessage)
 
-  private def buildIR(result: ParseResult, flagSet: FlagSet, dialect: Dialect): IRPattern =
+  private def buildIR(result: ParseResult, flagSet: FlagSet, dialect: Dialect): IRBuildResult =
     try IRBuilder.build(result, flagSet, dialect)
     catch
       case ex: IRBuildingException        => throw new InvalidRegExpException(ex.getMessage)

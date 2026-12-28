@@ -6,6 +6,7 @@ import codes.quine.labs.recheck.diagnostics.Diagnostics
 import codes.quine.labs.recheck.diagnostics.DiagnosticsState
 import codes.quine.labs.recheck.diagnostics.RuntimeAttack
 import codes.quine.labs.recheck.parameters.Parameters
+import codes.quine.labs.resyntax.dialect.UsageKind
 import codes.quine.labs.resyntax.ir.IRPattern
 
 /** RuntimeAttackerHelper provides the runtime attackers of the tests, which run no runtime. */
@@ -20,7 +21,7 @@ trait RuntimeAttackerHelper:
   )(using ctx: Context): RuntimeAttacker =
     val state = new DiagnosticsState("", "", Diagnostics.Dialect.JavaScript)
     state.unitMode = Some(ir.mode)
-    state.usage = Some(Diagnostics.Usage.Match)
+    state.usage = Some(UsageKind.Match)
     state.checker = Some(Diagnostics.Checker.Fuzz)
     new RuntimeAttacker(
       state,
