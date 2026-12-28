@@ -143,6 +143,11 @@ class FuzzCheckerSuite extends munit.FunSuite with RuntimeAttackerHelper:
     // The repetitions need separate counts.
     assert(check("^(?:a|a){21}b{25}$", ""))
     assert(!check("^(?:a|a){20}b{20}$", ""))
+    // The upper bound of the other alternative is quadratic.
+    assert(check("^(?:a|a|a){16}$|^b{25}b{25}$", ""))
+    // The steps cannot reach the limit on the strings within `maxAttackStringSize`.
+    assert(!checkWith("^(?:a|a){21}b{25}$", "", Parameters(maxAttackStringSize = 20)))
+    assert(!checkWith("^(?:a|a|a){16}$", "", Parameters(maxAttackStringSize = 10)))
 
   /** Builds a checker of the pattern with the default parameters, except the given ones. */
   def checkerOf(
@@ -250,7 +255,10 @@ class FuzzCheckerSuite extends munit.FunSuite with RuntimeAttackerHelper:
         ReDoS.parse(source, "", Dialect.JavaScript()),
         bound,
         attackLimit = Parameters.DefaultAttackLimit,
-        exponentialAttackLimit = Parameters.DefaultExponentialAttackLimit
+        exponentialAttackLimit = Parameters.DefaultExponentialAttackLimit,
+        incubationLimit = Parameters.DefaultIncubationLimit,
+        maxNFASize = Parameters.DefaultMaxNFASize,
+        maxRepeatCount = Parameters.DefaultMaxRepeatCount
       )
     val cubic = Some(Seq(Complexity.Polynomial(3, witness)))
     val exponential = Some(Seq(Complexity.Exponential(witness)))
@@ -261,6 +269,11 @@ class FuzzCheckerSuite extends munit.FunSuite with RuntimeAttackerHelper:
     assert(!isBelowLimit("^a{0,500}a{0,500}a{0,500}$", exponential))
     assert(!isBelowLimit("^a{0,500}a{0,500}a{0,500}$", None))
     assert(isBelowLimit("^(?:a|a){10}$", exponential))
+    // So is it when the steps grow exponentially up to a count, which a polynomial bound keeps.
+    assert(!isBelowLimit("^(?:a|a|a){16}$|^b{25}b{25}$", cubic))
+    assert(!isBelowLimit("^(?:a|a){18}b{0,24}b{0,25}$", cubic))
+    // Or when the branches make the steps many without a repetition.
+    assert(!isBelowLimit("^" + "(?:a|a)" * 20 + "b{0,25}b{0,25}$", cubic))
     // The steps grow with the string.
     assert(!isBelowLimit("^a*a{0,5}a{0,5}$", cubic))
     assert(!isBelowLimit("a{0,5}a{0,5}a{0,5}$", cubic))

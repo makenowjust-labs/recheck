@@ -109,7 +109,10 @@ object FuzzChecker:
           pattern,
           bound,
           attackLimit = attackLimit,
-          exponentialAttackLimit = exponentialAttackLimit
+          exponentialAttackLimit = exponentialAttackLimit,
+          incubationLimit = incubationLimit,
+          maxNFASize = maxNFASize,
+          maxRepeatCount = maxRepeatCount
         )
       then
         ctx.log("fuzz: too few steps to reach the attack limit")
@@ -230,18 +233,45 @@ object FuzzChecker:
     )
 
   /** Checks whether the steps of the pattern are bounded on the strings of any length, and cannot reach the attack
-    * limit of the growth of the bound, so that the pattern has no attack to find.
+    * limit, so that the pattern has no attack to find.
+    *
+    * The limit is `attackLimit` only if the steps of no string are measured to grow exponentially.
     */
   private[fuzz] def isBelowLimit(
       pattern: IRPattern,
       bound: Option[Seq[Complexity.Vulnerable[UChar]]],
       // Parameters:
       attackLimit: Int,
-      exponentialAttackLimit: Int
-  ): Boolean =
-    val isPolynomial = bound.exists(_.forall(_.isInstanceOf[Complexity.Polynomial[?]]))
-    val limit = if isPolynomial then attackLimit else attackLimit.min(exponentialAttackLimit)
-    pattern.isBounded && !pattern.startsAfterInputBegin && pattern.stepCount < limit
+      exponentialAttackLimit: Int,
+      incubationLimit: Int,
+      maxNFASize: Int,
+      maxRepeatCount: Int
+  )(using ctx: Context): Boolean =
+    def isPolynomial(bound: Option[Seq[Complexity.Vulnerable[UChar]]]): Boolean =
+      bound.exists(_.forall(_.isInstanceOf[Complexity.Polynomial[?]]))
+
+    // The bound keeps the counts of some repetitions, up to which the steps may grow exponentially (e.g.
+    // `(?:a|a|a){16}`), so all of them are approximated here.
+    def isPolynomialWithoutCounts: Boolean = isPolynomial:
+      upperBoundOf(
+        pattern,
+        pattern.approximateRepeats(1),
+        1,
+        alphabetRepresentative = AlphabetRepresentative.Smallest,
+        attackLimit = attackLimit,
+        exponentialAttackLimit = exponentialAttackLimit,
+        maxNFASize = maxNFASize,
+        maxRepeatCount = maxRepeatCount
+      )
+
+    // A run with a large constant stops before the measurement tells the polynomial.
+    def isMeasurable: Boolean = pattern.flattenRepeats(1).stepCount < incubationLimit
+
+    pattern.isBounded && !pattern.startsAfterInputBegin && {
+      val steps = pattern.stepCount
+      steps < attackLimit.min(exponentialAttackLimit) ||
+      steps < attackLimit && isPolynomial(bound) && isMeasurable && isPolynomialWithoutCounts
+    }
 
   /** Checks whether the steps of the pattern grow linearly on the strings longer than what its counts count, and cannot
     * reach `attackLimit` on the shorter ones, so that the pattern has no attack to find.

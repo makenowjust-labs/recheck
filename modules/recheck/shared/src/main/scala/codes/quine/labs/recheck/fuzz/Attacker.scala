@@ -280,7 +280,8 @@ private[fuzz] final class Attacker(
     // The steps on the string, where the ones reaching the limit are the largest.
     def stepsOf(seq: Chars): Long = interrupt:
       val str = FString(1, seq)
-      if seq.size >= maxGeneStringSize || !str.admitsAnyRepeatCount(pattern.mode) then 0
+      val isTooLong = seq.size >= maxGeneStringSize || seq.size > maxAttackStringSize
+      if isTooLong || !str.admitsAnyRepeatCount(pattern.mode) then 0
       else stepsOn(str, 1, memoizes, exponentialAttackLimit, attackTimeout).getOrElse(Long.MaxValue)
 
     // The string without the parts that the steps do not need, from the larger ones.
@@ -498,7 +499,8 @@ private[fuzz] final class Attacker(
       case Growth.Exponential =>
         val repeatSize = repeatsOf(str).map(_._2).sum
         val fixedSize = (sizeOn(str, 0) min Int.MaxValue).toInt
-        Some(RepeatCount.exponential(fixedSize, repeatSize, limit, maxAttackStringSize).max(1))
+        val count = RepeatCount.exponential(fixedSize, repeatSize, limit, maxAttackStringSize).max(1)
+        Option.when(sizeOn(str, count) <= maxAttackStringSize)(count)
       case p: Growth.Polynomial =>
         def reaches(k: Int): Boolean = p.stepsOn(p.start + k * p.stride) >= limit
         // The largest count whose string fits, where every part repeats.

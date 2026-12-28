@@ -25,6 +25,7 @@ class AttackerSuite extends munit.FunSuite with RuntimeAttackerHelper:
       ir: IRPattern,
       upperBound: Option[Seq[Complexity.Vulnerable[UChar]]] = None,
       maxExtraDegree: Int = Parameters.DefaultMaxExtraDegree,
+      maxAttackStringSize: Int = Parameters.DefaultMaxAttackStringSize,
       maxBoostIteration: Int = Parameters.DefaultMaxBoostIteration
   ): Attacker =
     import Parameters.*
@@ -42,7 +43,7 @@ class AttackerSuite extends munit.FunSuite with RuntimeAttackerHelper:
       exponentialAttackLimit = DefaultExponentialAttackLimit,
       incubationLimit = DefaultIncubationLimit,
       incubationTimeout = DefaultIncubationTimeout,
-      maxAttackStringSize = DefaultMaxAttackStringSize,
+      maxAttackStringSize = maxAttackStringSize,
       maxBoostIteration = maxBoostIteration,
       maxDegree = DefaultMaxDegree,
       maxExtraDegree = maxExtraDegree,
@@ -178,6 +179,11 @@ class AttackerSuite extends munit.FunSuite with RuntimeAttackerHelper:
     val size = Parameters.DefaultMaxAttackStringSize + 1
     val tooLong = FString(1, FString.Repeat(0, size) +: IndexedSeq.fill(size)(FString.Wrap('b')))
     assertEquals(attacker.attackCount(tooLong, square), None)
+    assertEquals(attacker.attackCount(tooLong, Growth.Exponential), None)
+    // Nor when a string without repetitions is.
+    val constant = FString(UString.from(Seq.fill(size)('b'.toInt)))
+    assertEquals(attacker.attackCount(constant, Growth.Exponential), None)
+    assertEquals(attacker.attackCount(FString(UString('b')), Growth.Exponential).isDefined, true)
 
   /** The candidates of the strings, whose runs do not stop. */
   def candidatesOf(attacker: Attacker, strs: FString*): Seq[Candidate] =
@@ -227,8 +233,17 @@ class AttackerSuite extends munit.FunSuite with RuntimeAttackerHelper:
     assertEquals(unboosted.boost(candidatesOf(unboosted, FString(1, seq)).head), None)
 
   test("Attacker#extend"):
-    def extend(source: String, c: Char, maxBoostIteration: Int = Parameters.DefaultMaxBoostIteration): Option[String] =
-      val attacker = attackerOf(ReDoS.parse(source, "", Dialect.JavaScript()), maxBoostIteration = maxBoostIteration)
+    def extend(
+        source: String,
+        c: Char,
+        maxAttackStringSize: Int = Parameters.DefaultMaxAttackStringSize,
+        maxBoostIteration: Int = Parameters.DefaultMaxBoostIteration
+    ): Option[String] =
+      val attacker = attackerOf(
+        ReDoS.parse(source, "", Dialect.JavaScript()),
+        maxAttackStringSize = maxAttackStringSize,
+        maxBoostIteration = maxBoostIteration
+      )
       val candidate = Candidate(repeatOf(c, 1), Measurement(Growth.Exponential, 1, 10, true))
       val extended = attacker.extend(candidate)
       // A string is extended once.
@@ -239,6 +254,9 @@ class AttackerSuite extends munit.FunSuite with RuntimeAttackerHelper:
     assertEquals(extend("^(?:a|a){21}b{25}$", 'a'), Some("a" * 21 + "b" * 22))
     assertEquals(extend("^(?:a|a){21}(?:bc){12}$", 'a'), Some("a" * 21 + "bc" * 11))
     assertEquals(extend("^(?:a|a){21}(?=b{25}$)", 'a'), Some("a" * 21 + "b" * 22))
+    // The string is within `maxAttackStringSize`.
+    assertEquals(extend("^(?:a|a){21}b{25}$", 'a', maxAttackStringSize = 43), Some("a" * 21 + "b" * 22))
+    assertEquals(extend("^(?:a|a){21}b{25}$", 'a', maxAttackStringSize = 42), None)
     // The steps cannot reach the limit.
     assertEquals(extend("^(?:a|a){20}b{20}$", 'a'), None)
     assertEquals(extend("^(?:a|a){21}b{25}$", 'a', maxBoostIteration = 0), None)
