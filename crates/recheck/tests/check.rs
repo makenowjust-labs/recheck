@@ -1,0 +1,227 @@
+use std::collections::BTreeMap;
+use std::thread;
+use std::time::Duration;
+
+use recheck::*;
+
+fn vulnerable(source: &str, flags: &str, params: &Parameters) -> VulnerableDiagnostics {
+    match check(source, flags, params).unwrap() {
+        Diagnostics::Vulnerable(diagnostics) => diagnostics,
+        diagnostics => panic!("{diagnostics:?}"),
+    }
+}
+
+fn unknown(source: &str, flags: &str, params: &Parameters) -> UnknownDiagnostics {
+    match check(source, flags, params).unwrap() {
+        Diagnostics::Unknown(diagnostics) => diagnostics,
+        diagnostics => panic!("{diagnostics:?}"),
+    }
+}
+
+#[test]
+fn safe() {
+    let Diagnostics::Safe(diagnostics) = check("^あ$", "i", &Parameters::default()).unwrap()
+    else {
+        panic!()
+    };
+    assert_eq!(diagnostics.source, "^あ$");
+    assert_eq!(diagnostics.flags, "i");
+    assert_eq!(diagnostics.dialect, Dialect::JavaScript);
+    assert_eq!(diagnostics.usage, Usage::Match);
+    assert_eq!(diagnostics.checker, UsedChecker::Automaton);
+}
+
+#[test]
+fn exponential() {
+    let diagnostics = vulnerable("^(a|a)*$", "", &Parameters::default());
+    assert_eq!(
+        diagnostics.complexity.kind,
+        VulnerableComplexityKind::Exponential
+    );
+    assert!(matches!(diagnostics.attack.string, AttackString::Text(_)));
+    assert_eq!(diagnostics.runtime_attack, None);
+}
+
+#[test]
+fn polynomial() {
+    for checker in [Checker::Automaton, Checker::Fuzz] {
+        let params = Parameters {
+            checker,
+            ..Default::default()
+        };
+        let diagnostics = vulnerable("^a*a*$", "", &params);
+        assert_eq!(
+            diagnostics.complexity.kind,
+            VulnerableComplexityKind::Polynomial { degree: 2 }
+        );
+        assert_eq!(diagnostics.complexity.is_fuzz, checker == Checker::Fuzz);
+    }
+}
+
+#[test]
+fn upper_bound() {
+    let params = Parameters {
+        checker: Checker::Fuzz,
+        ..Default::default()
+    };
+    let bound = vulnerable("^😀*a*a*$", "u", &params).upper_bound.unwrap();
+    assert_eq!(
+        bound.complexity.kind,
+        UpperBoundComplexityKind::Polynomial { degree: 2 }
+    );
+}
+
+#[test]
+fn hotspot_is_in_bytes() {
+    let source = "^あ😀(?:a|a)*$";
+    let hotspot = vulnerable(source, "u", &Parameters::default()).hotspot;
+    let parts: Vec<_> = hotspot
+        .into_iter()
+        .map(|spot| (&source[spot.range], spot.temperature))
+        .collect();
+    assert_eq!(
+        parts,
+        [
+            ("あ😀", Temperature::Cold),
+            ("a", Temperature::Hot),
+            ("a", Temperature::Hot)
+        ]
+    );
+}
+
+#[test]
+fn hotspot_within_surrogate_pair_takes_whole_character() {
+    let source = "^😀*\\ude00*$";
+    let hotspot = vulnerable(source, "", &Parameters::default()).hotspot;
+    assert!(
+        hotspot
+            .iter()
+            .any(|spot| &source[spot.range.clone()] == "😀")
+    );
+}
+
+#[test]
+fn units_of_attack_string() {
+    let dialect = DialectSettings::Python(PythonSettings {
+        r#type: PythonType::Bytes,
+        ..Default::default()
+    });
+    let params = Parameters {
+        dialect,
+        ..Default::default()
+    };
+    let diagnostics = vulnerable(r"^(\xff|\xff)*$", "", &params);
+    assert_eq!(
+        diagnostics.dialect,
+        Dialect::Python {
+            r#type: PythonType::Bytes
+        }
+    );
+    assert_eq!(diagnostics.unit_mode, UnitMode::Byte);
+    assert!(matches!(diagnostics.attack.string, AttackString::Units(_)));
+}
+
+#[test]
+fn every_dialect() {
+    let dialects = [
+        DialectSettings::JavaScript(Default::default()),
+        DialectSettings::Java(Default::default()),
+        DialectSettings::DotNet(Default::default()),
+        DialectSettings::Pcre(Default::default()),
+        DialectSettings::Python(Default::default()),
+        DialectSettings::PythonRegex(Default::default()),
+        DialectSettings::Ruby(Default::default()),
+        DialectSettings::Perl(Default::default()),
+        DialectSettings::Icu(Default::default()),
+        DialectSettings::BoostRegex(Default::default()),
+    ];
+    for dialect in dialects {
+        let params = Parameters {
+            dialect,
+            ..Default::default()
+        };
+        let diagnostics = check("^ab$", "", &params).unwrap();
+        assert!(
+            matches!(diagnostics, Diagnostics::Safe(_)),
+            "{diagnostics:?}"
+        );
+    }
+}
+
+#[test]
+fn invalid() {
+    let diagnostics = unknown("(", "", &Parameters::default());
+    assert!(matches!(diagnostics.error, ErrorKind::Invalid { .. }));
+    assert_eq!(diagnostics.unit_mode, None);
+    assert_eq!(diagnostics.checker, None);
+}
+
+#[test]
+fn timeout() {
+    let params = Parameters {
+        timeout: Some(Duration::ZERO),
+        ..Default::default()
+    };
+    assert_eq!(unknown("^(a|a)*$", "", &params).error, ErrorKind::Timeout);
+}
+
+#[test]
+fn infinite_timeout() {
+    let params = Parameters {
+        timeout: None,
+        ..Default::default()
+    };
+    vulnerable("^(a|a)*$", "", &params);
+}
+
+#[test]
+fn cancel() {
+    let params = Parameters {
+        timeout: None,
+        ..Default::default()
+    };
+    let source = "(?:a|b)*".repeat(500);
+    let token = CancellationToken::new();
+    let diagnostics = thread::scope(|scope| {
+        let running = scope.spawn(|| check_with_token(&source, "", &params, &token));
+        thread::sleep(Duration::from_millis(100));
+        token.clone().cancel();
+        running.join().unwrap().unwrap()
+    });
+    let Diagnostics::Unknown(diagnostics) = diagnostics else {
+        panic!("{diagnostics:?}")
+    };
+    assert_eq!(diagnostics.error, ErrorKind::Cancel);
+}
+
+#[test]
+fn rejected_request() {
+    let params = Parameters {
+        timeout: Some(Duration::MAX),
+        ..Default::default()
+    };
+    assert!(matches!(check("a", "", &params), Err(Error::Library(_))));
+}
+
+#[test]
+fn runtime_attack_command() {
+    let params = Parameters {
+        runtime_attack: true,
+        runtime_attack_command: BTreeMap::from([("javascript".to_owned(), "exit 1".to_owned())]),
+        ..Default::default()
+    };
+    let error = unknown("^(a|a)*$", "", &params).error;
+    assert!(matches!(error, ErrorKind::Unexpected { .. }), "{error:?}");
+}
+
+#[test]
+fn deep_recursion() {
+    let source = "(?=x)".repeat(10000) + "x*";
+    let params = Parameters {
+        checker: Checker::Automaton,
+        max_pattern_size: 1_000_000,
+        ..Default::default()
+    };
+    let diagnostics = check(&source, "", &params).unwrap();
+    assert!(matches!(diagnostics, Diagnostics::Safe(_)));
+}

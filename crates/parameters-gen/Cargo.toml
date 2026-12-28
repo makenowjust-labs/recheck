@@ -1,0 +1,12 @@
+[package]
+name = "parameters-gen"
+version = "0.0.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+indexmap = { version = "2", features = ["serde"] }
+serde.workspace = true
+serde_yaml_ng = "0.10.0"

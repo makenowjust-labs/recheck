@@ -1,0 +1,7 @@
+[build]
+# `cargo clean` must not remove the outputs of sbt in `target`.
+target-dir = "target/cargo"
+
+[env]
+# `sbt c/nativeLink` writes the static library here.
+RECHECK_LIB = { value = "target/recheck-c/librecheck-c.a", relative = true }

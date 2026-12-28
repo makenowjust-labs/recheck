@@ -1,5 +1,5 @@
 # This file is the JSON Schema of recheck's parameters, but it is written in YAML for readability.
-# This file is used to generate the Scala, JavaScript and TypeScript code of the parameters.
+# This file is used to generate the Scala, JavaScript, TypeScript and Rust code of the parameters.
 #
 # Annotations:
 #
@@ -11,7 +11,7 @@
 # - `x-unit`: `milliseconds` for a duration, which is a number of milliseconds in JSON and a `Duration` in Scala.
 #   `null` means infinite.
 # - `x-cli`: the long option name of the CLI, and `x-cli-metavar` its metavar when it differs from the title.
-# - `x-exclude`: the targets not exposing the parameter (`cli`, `eslint-plugin`, `playground`).
+# - `x-exclude`: the targets not exposing the parameter (`cli`, `eslint-plugin`, `playground`, `rust`).
 # - `x-since`: the first release having the parameter, so that the Playground hides it on older releases.
 #   A release (e.g. `5.0.0`) includes its prereleases, and a prerelease (e.g. `5.0.0-beta.2`) does not include the earlier
 #   ones.
@@ -463,7 +463,7 @@ properties:
     default: null
     x-scala-type: "Option[Context.Logger]"
     x-typescript-type: "(message: string) => void"
-    x-exclude: ["cli", "eslint-plugin", "playground"]
+    x-exclude: ["cli", "eslint-plugin", "playground", "rust"]
     x-since: "4.2.0"
 
   maxAttackCandidates:

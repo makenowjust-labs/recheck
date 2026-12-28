@@ -1,0 +1,17 @@
+[package]
+name = "recheck"
+description = "The trustworthy ReDoS checker"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+homepage.workspace = true
+repository.workspace = true
+readme = "README.md"
+keywords = ["redos", "regex", "security", "vulnerability"]
+include = ["/README.md", "/src", "/tests"]
+
+[dependencies]
+recheck-sys.workspace = true
+serde.workspace = true
+serde_json.workspace = true

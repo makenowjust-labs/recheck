@@ -1,0 +1,17 @@
+[package]
+name = "recheck-sys"
+description = "The C interface of recheck, the trustworthy ReDoS checker"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+homepage.workspace = true
+repository.workspace = true
+readme = "README.md"
+categories = ["external-ffi-bindings"]
+links = "recheck-c"
+include = ["/README.md", "/build.rs", "/checksums.txt", "/src"]
+
+[build-dependencies]
+flate2 = "1.2.0"
+sha2 = "0.11.3"
