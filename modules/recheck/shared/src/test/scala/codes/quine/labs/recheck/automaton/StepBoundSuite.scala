@@ -36,8 +36,13 @@ class StepBoundSuite extends munit.FunSuite:
     assertEquals(count("^(?:a|a){3}b*c$", 13).map(_ >= 14 + 2 * 8 * 10), Some(true))
     // The steps up to the limit are enough to tell.
     assert(count("^(?:a|a){24}$", 24, limit = 1000).exists(steps => 1000 <= steps && steps < 3000))
+    // Each path that tries a look-behind takes its steps.
+    assertEquals(count("^(?<=a)b", 1), Some(2.0))
+    assertEquals(count("^(?:a|a){3}(?<=b{2}(?:a|a))$", 3), Some(14.0 + 8 * 6))
+    assertEquals(count("^(?<=a*)b", 1), Some(Double.PositiveInfinity))
+    assertEquals(count("^(?<=a{1,3})b", 1, dialect = Dialect.Java()), Some(10.0))
     // The bound does not tell these.
-    assertEquals(count("^(?<=a)b", 1), None)
+    assertEquals(count("^(?<=a+)b", 1, dialect = Dialect.Java()), None)
     assertEquals(count("^(?*a+)b+$", 2, dialect = Dialect.PCRE()), None)
     assertEquals(count("^(?:){24}(?:|){24}$", 1), None)
     assertEquals(count("^(?:a|b)cdef", 5, maxNFASize = 3), None)
@@ -56,7 +61,12 @@ class StepBoundSuite extends munit.FunSuite:
       "(?:a|ab){2}c",
       "^(?:a|a){2}b*c$",
       "^(?:a|ab)(?:b*c)*$",
-      "(?:a|a){2}b"
+      "(?:a|a){2}b",
+      "^(?:a|a){3}(?<=(?:a|a)a)$",
+      "^(?:a|b(?<=ab))*c$",
+      "^a*(?<!b{2}(?:a|a|a))b",
+      "(?:a|ab)+(?<=(?<=a)b)c",
+      "(?=a*(?<=a{2}))(?:a|b)*c"
     )
     def inputs(size: Int): Iterator[String] =
       if size == 0 then Iterator("") else inputs(size - 1).flatMap(s => "abc".iterator.map(s + _))
@@ -115,7 +125,9 @@ class StepBoundSuite extends munit.FunSuite:
     assert(reaches("^x(?:a|a){14}(?:bb)*(?:b|b|b|b)$"))
     // The approximated repetitions make the steps cubic, but they are linear.
     assert(!reaches("^(?:a|b){20}(?:a{30}|c)b{30}a{30}b*$"))
-    // The automaton does not have the look-behind, so the steps are not counted.
+    // The look-behind is tried once on each path, or on each `b`.
     assert(reaches("^(?:a|a){21}(?<=a)b*z$"))
-    // The step count is enough to tell without the automaton, which does not have the look-behind.
+    assert(!reaches("^(?:a|a){13}(?<=a)b*z$"))
+    assert(reaches("^(?:a|a){13}(?:b(?<=b))*z$"))
+    assert(reaches("^(?:a|a){13}(?<=a*)b*z$"))
     assert(!reaches("^(?<=a)b"))

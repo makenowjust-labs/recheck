@@ -68,15 +68,15 @@ object StepBound:
     val steps =
       try
         val simplified = EpsNFABuilder.buildSimplified(pattern, false, maxNFASize)
-        // The automaton does not have the reads of the look-behinds.
-        if !simplified.isUpperBound || simplified.orderedNFA.lookBehind.isDefined then None
-        else Some(new StepBound(simplified, limit, maxNFASize).count(length))
+        // A look-behind reads at the end of the input too, unlike the others.
+        val positions = if simplified.orderedNFA.lookBehind.isDefined then length + 1 else length
+        Option.when(simplified.isUpperBound)(new StepBound(simplified, limit, maxNFASize).count(positions))
       catch case _: UnsupportedException => None
     ctx.log(s"automaton: step bound (steps: ${steps.getOrElse("unknown")})")
     steps
 
   /** StateSet is a set of the states that an input reaches together, whose transitions have the indices in `states`. */
-  private final class StateSet(val states: Array[Int], val readCounts: Array[Int]):
+  private final class StateSet(val states: Array[Int], val stepCounts: Array[Double]):
     var transitions: Option[Seq[Transitions]] = None
 
   /** Transitions are the transitions on a character to the states of `to`, from the `i`-th of `froms` to the `i`-th of
@@ -115,7 +115,7 @@ private final class StepBound(
     stateSets.getOrElseUpdate(
       states, {
         val array = states.toArray
-        new StateSet(array, array.map(simplified.readCounts))
+        new StateSet(array, array.map(simplified.stepCounts))
       }
     )
 
@@ -141,12 +141,12 @@ private final class StepBound(
       from.transitions = Some(transitions)
       transitions
 
-  /** Returns the largest steps on an input of the length, or the ones reaching the limit first.
+  /** Returns the largest steps at the first positions of an input, or the ones reaching the limit first.
     *
     * When the paths come back to the ones on a position before, the steps on the characters repeat from it, so it stops
     * there if the steps on the rest do not reach the limit.
     */
-  def count(length: Double): Double =
+  def count(positions: Double): Double =
     val init = stateSetOf(nfa.inits.toSet)
     var current = Map(init -> new Counted(0, init.states.map(q => nfa.inits.count(_ == q).toDouble)))
     var most = 0.0
@@ -155,14 +155,14 @@ private final class StepBound(
     var saved = current
     var savedPosition = 0
     var stepsFromSaved = 0.0
-    while current.nonEmpty && position < length && most < limit do
+    while current.nonEmpty && position < positions && most < limit do
       stepsFromSaved += current.iterator.map(stepsOnCharacter(_, _)).max
       val next = mutable.Map.empty[StateSet, Counted]
       for (from, counted) <- current do most = most.max(advance(from, counted, next))
       current = next.toMap
       position += 1
       if hasSamePaths(saved, current) then
-        val rest = Math.ceil((length - position) / (position - savedPosition)) * stepsFromSaved
+        val rest = Math.ceil((positions - position) / (position - savedPosition)) * stepsFromSaved
         if most + rest < limit then return most + rest
       // The distance to the saved position doubles, which finds a cycle of any length after any position.
       if position >= savedPosition * 2 then
@@ -175,9 +175,9 @@ private final class StepBound(
     x.size == y.size && x.forall: (states, counted) =>
       y.get(states).exists(other => java.util.Arrays.equals(other.paths, counted.paths))
 
-  /** Returns the steps on the character that the states read next. */
+  /** Returns the steps on the character that the states read next, and of the look-behinds before it. */
   private def stepsOnCharacter(from: StateSet, counted: Counted): Double =
-    from.states.indices.iterator.map(i => counted.paths(i) * from.readCounts(i)).sum
+    from.states.indices.iterator.map(i => counted.paths(i) * from.stepCounts(i)).sum
 
   /** Adds the counts after each character to `next`, and returns the steps up to the character. */
   private def advance(from: StateSet, counted: Counted, next: mutable.Map[StateSet, Counted]): Double = ctx.interrupt:

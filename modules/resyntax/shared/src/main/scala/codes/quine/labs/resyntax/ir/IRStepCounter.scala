@@ -21,29 +21,34 @@ private[ir] final class IRStepCounter(root: IRNode, choice: IRBackReferenceChoic
   private val captureWidths: mutable.Map[(Int, Boolean), Double] = mutable.Map.empty
 
   /** Returns the steps to try every path from a position. */
-  def steps: Double = count(root).steps
+  def steps: Double = stepsOf(root)
+
+  /** Returns the steps to try every path of the node in the root, which is not in a look-behind, from a position. */
+  def stepsOf(node: IRNode): Double = count(node, false).steps
 
   /** Returns the largest number of the characters that a path reads, including the ones in look-arounds. */
   def width: Double = widthOf(root, false)
 
-  private def count(node: IRNode): Count = node.data match
-    case Chars(_)                   => Count(1, 1)
-    case Strings(set)               => Count(set.strings.size + 1, set.strings.iterator.map(_.length.toDouble).sum + 1)
-    case Disjunction(ns)            => ns.map(count).foldLeft(Count(0, 0))(_.or(_))
-    case Sequence(ns)               => ns.map(count).foldLeft(Count(1, 0))(_.andThen(_))
-    case Repeat(n, q)               => count(n).repeat(leastOf(q), mostOf(q))
-    case Capture(_, _, n)           => count(n)
-    case Atomic(n)                  => count(n).once
-    case LookAhead(_, n)            => count(n).once
-    case LookBehind(_, n, matching) => count(n).from(startCountOf(matching)).once
-    case NonAtomicLookAhead(n)      => count(n)
-    case NonAtomicLookBehind(n, matching) => count(n).from(startCountOf(matching))
+  private def count(node: IRNode, isBackward: Boolean): Count = node.data match
+    case Chars(_)        => Count(1, 1)
+    case Strings(set)    => Count(set.strings.size + 1, set.strings.iterator.map(_.length.toDouble).sum + 1)
+    case Disjunction(ns) => ns.map(count(_, isBackward)).foldLeft(Count(0, 0))(_.or(_))
+    case Sequence(ns)    =>
+      val counts = ns.map(count(_, isBackward))
+      (if isBackward then counts.reverse else counts).foldLeft(Count(1, 0))(_.andThen(_))
+    case Repeat(n, q)                     => count(n, isBackward).repeat(leastOf(q), mostOf(q))
+    case Capture(_, _, n)                 => count(n, isBackward)
+    case Atomic(n)                        => count(n, isBackward).once
+    case LookAhead(_, n)                  => count(n, false).once
+    case LookBehind(_, n, matching)       => countLookBehind(n, matching).once
+    case NonAtomicLookAhead(n)            => count(n, false)
+    case NonAtomicLookBehind(n, matching) => countLookBehind(n, matching)
     case Conditional(condition, yes, no)  =>
       val test = condition match
-        case IRCondition.LookAhead(_, n)            => count(n).once
-        case IRCondition.LookBehind(_, n, matching) => count(n).from(startCountOf(matching)).once
+        case IRCondition.LookAhead(_, n)            => count(n, false).once
+        case IRCondition.LookBehind(_, n, matching) => countLookBehind(n, matching).once
         case IRCondition.Captured(_)                => Count(1, 0)
-      test.andThen(count(yes).max(count(no)))
+      test.andThen(count(yes, isBackward).max(count(no, isBackward)))
     case BackReference(indices, _, folding) =>
       val widths = indices.map(captureWidth(_, folding != IRBackReferenceFolding.Simple))
       val steps = choice match
@@ -52,6 +57,10 @@ private[ir] final class IRStepCounter(root: IRNode, choice: IRBackReferenceChoic
         case IRBackReferenceChoice.LastMatching => IRStepCounter.saturate(widths.sum)
       Count(1, steps)
     case _ => Count(1, 0)
+
+  /** Returns the count of the inner expression of a look-behind on trying its starts in turn. */
+  private def countLookBehind(node: IRNode, matching: IRLookBehindMatch): Count =
+    count(node, matching == IRLookBehindMatch.Backward).from(startCountOf(matching))
 
   /** Returns the largest width of a path, which is the one of its full case folding if `folded`. */
   private def widthOf(node: IRNode, folded: Boolean): Double = node.data match

@@ -78,13 +78,21 @@ final case class IRPattern(
     * unbounded repetition iterates the least times, or once.
     */
   def stepCount: Double =
-    val steps = new IRStepCounter(node, backReference.choice).steps
+    val steps = stepCounter.steps
     if startsAfterInputBegin then steps * (width + 1) else steps
+
+  /** Returns an upper bound of the steps to match the look-behind of the pattern from a position, which is infinite if
+    * they may grow with the input.
+    */
+  def lookBehindStepCount(lookBehind: IRNode): Double =
+    if IRPattern.mayReadAnyLength(lookBehind) then Double.PositiveInfinity else stepCounter.stepsOf(lookBehind)
+
+  private lazy val stepCounter = new IRStepCounter(node, backReference.choice)
 
   /** Returns the largest number of the characters that a path of the pattern reads, including the ones in look-arounds,
     * where an unbounded repetition iterates the least times, or once.
     */
-  def width: Double = new IRStepCounter(node, backReference.choice).width
+  def width: Double = stepCounter.width
 
   /** Returns the pattern where repetitions become `*` or `+` from the largest count (the later first on a tie), until
     * the sum of the counts of the rest is below `maxCount`, which has every path of this pattern.
@@ -96,11 +104,7 @@ final case class IRPattern(
     */
   def flattenRepeats(maxCount: Int): IRPattern = replaceRepeats(maxCount): (n, q, inLoop) =>
     // An unbounded repetition enters a repetition in it again and again, so its counts count on a string of any length.
-    val loops = inLoop || n.exists:
-      case Repeat(_, _: IRQuantifier.Unbounded) => true
-      case _: BackReference                     => true
-      case _: Unsupported                       => true
-      case _                                    => false
+    val loops = inLoop || IRPattern.mayReadAnyLength(n)
     if loops then IRPattern.approximate(q) else IRPattern.once(q)
 
   /** Returns the pattern without the repetition of any character at its end, and the end assertions after it (e.g.
@@ -386,6 +390,14 @@ final case class IRPattern(
     node.collect { case Chars(set) if IRPattern.isOneCharUpToCase(set) => set }.toSet
 
 object IRPattern:
+
+  /** Checks whether the node has an unbounded repetition, a back-reference or an unsupported node. */
+  private def mayReadAnyLength(node: IRNode): Boolean =
+    node.exists:
+      case Repeat(_, _: IRQuantifier.Unbounded) => true
+      case _: BackReference                     => true
+      case _: Unsupported                       => true
+      case _                                    => false
 
   /** Returns the count of a repetition other than `*`, `+` and `?`, or `0` for them. */
   private def countOf(q: IRQuantifier): Int = q match
