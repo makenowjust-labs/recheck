@@ -574,6 +574,8 @@ class EpsNFABuilderSuite extends munit.FunSuite:
     assert(!matches("x(?>(?<=x)a|ab)c", "", Dialect.Java(), "xabc"))
     assert(!matches("(?>(?>a|ab)|abc)c", "", Dialect.Java(), "abcc"))
     assert(matches("(?>(?>a|ab)|abc)c", "", Dialect.Java(), "ac"))
+    // An enclosing loop enters the inner loop again at the position where its last iteration was empty.
+    assert(!matches("^a(?>(?:a?)*|b+)*a$", "", Dialect.PCRE(), "aaba"))
     // The tests read the captures too.
     assert(matches("^(a|b)(?>\\1|c)$", "", Dialect.PCRE(), "ac"))
     assert(!matches("^(a|b)(?>\\1|ac)$", "", Dialect.PCRE(), "aac"))

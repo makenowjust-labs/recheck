@@ -533,7 +533,8 @@ object EpsNFA:
           case Some(IterationEnd(loop, q1, empty)) =>
             // The iteration is empty if it entered the loop without consuming a character.
             if !loops.contains(loop) then Skip(ss, q1, loops)
-            else empty.fold(Done(Branch.Fail))(Skip(ss, _, loops))
+            // An enclosing loop may enter the loop again at the same position.
+            else empty.fold(Done(Branch.Fail))(Skip(ss, _, loops - loop))
           case Some(SearchBegin(loops, q1))      => Skip(ss, q1, loops)
           case Some(MatchBegin(loop, q1))        => Skip(ss, q1, loops + loop)
           case Some(AssertSearchBegin(loop, q1)) =>
