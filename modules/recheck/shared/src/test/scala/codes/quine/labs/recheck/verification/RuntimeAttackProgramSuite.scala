@@ -141,9 +141,9 @@ class RuntimeAttackProgramSuite extends munit.FunSuite:
     assertEquals(call(Dialect.Python.Usage.FullMatch), "    regex.fullmatch(string)")
     val loop = generate("a", "", Dialect.Python(usage = Dialect.Python.Usage.MatchLoop))
     assertEquals(line(loop, "    for"), "    for _ in regex.finditer(string): pass")
-    val prefixLoop = generate("a", "", Dialect.Python(usage = Dialect.Python.Usage.PrefixMatchLoop))
+    val contiguousLoop = generate("a", "", Dialect.Python(usage = Dialect.Python.Usage.ContiguousMatchLoop))
     assert(
-      clue(prefixLoop.script).contains(
+      clue(contiguousLoop.script).contains(
         """|try:
            |    pos, match = 0, regex.match(string)
            |    while match and match.end() > pos:
@@ -194,7 +194,7 @@ class RuntimeAttackProgramSuite extends munit.FunSuite:
     assertEquals(call(Dialect.Python.Usage.PrefixMatch), "    pattern.match(string)")
     assertEquals(call(Dialect.Python.Usage.FullMatch), "    pattern.fullmatch(string)")
     assertEquals(call(Dialect.Python.Usage.MatchLoop, "    for"), "    for _ in pattern.finditer(string): pass")
-    assertEquals(call(Dialect.Python.Usage.PrefixMatchLoop, "    pos"), "    pos, match = 0, pattern.match(string)")
+    assertEquals(call(Dialect.Python.Usage.ContiguousMatchLoop, "    pos"), "    pos, match = 0, pattern.match(string)")
     // `p` is the flag of the compiled pattern, which the function of the usage takes.
     val posixFull = generate("a", "p", Dialect.PythonRegex(usage = Dialect.Python.Usage.FullMatch))
     assertEquals(line(posixFull, "pattern"), "pattern = regex.compile('a', regex.P)")
@@ -240,10 +240,10 @@ class RuntimeAttackProgramSuite extends munit.FunSuite:
     val loop = generate("a", "", Dialect.Ruby(usage = Dialect.Ruby.Usage.MatchLoop))
     assertEquals(line(loop, "  string."), "  string.scan(regex) {}")
     // `StringScanner` matches at its position.
-    val prefixLoop = generate("a", "", Dialect.Ruby(usage = Dialect.Ruby.Usage.PrefixMatchLoop))
-    assert(clue(prefixLoop.script).startsWith("require \"strscan\"\n$stdout.sync = true\n"))
-    assertEquals(line(prefixLoop, "  scanner"), "  scanner = StringScanner.new(string, fixed_anchor: true)")
-    assertEquals(line(prefixLoop, "  nil"), "  nil while scanner.skip(regex).to_i > 0")
+    val contiguousLoop = generate("a", "", Dialect.Ruby(usage = Dialect.Ruby.Usage.ContiguousMatchLoop))
+    assert(clue(contiguousLoop.script).startsWith("require \"strscan\"\n$stdout.sync = true\n"))
+    assertEquals(line(contiguousLoop, "  scanner"), "  scanner = StringScanner.new(string, fixed_anchor: true)")
+    assertEquals(line(contiguousLoop, "  nil"), "  nil while scanner.skip(regex).to_i > 0")
 
   test("RuntimeAttackProgram.generate: Java"):
     val program = generate("f\"oo\\d\r", "iU", Dialect.Java())
@@ -265,7 +265,7 @@ class RuntimeAttackProgramSuite extends munit.FunSuite:
     assertEquals(full.executor, program.executor)
     assertEquals(full.script, "full-match\n-\n0066006f006f\n1:0078\n2:0079\n1:007a\n")
     assert(programFile(full).content.contains("        case \"full-match\" -> matcher.matches();\n"))
-    for usage <- Seq(Dialect.Java.Usage.MatchLoop, Dialect.Java.Usage.PrefixMatchLoop) do
+    for usage <- Seq(Dialect.Java.Usage.MatchLoop, Dialect.Java.Usage.ContiguousMatchLoop) do
       val loop = javaProgram(usage)
       assertEquals(loop.executor, program.executor)
       assertEquals(loop.script, s"${usage.name}\n-\n0066006f006f\n1:0078\n2:0079\n1:007a\n")
@@ -306,7 +306,7 @@ class RuntimeAttackProgramSuite extends munit.FunSuite:
            |  } else if (usage == "match-loop") {
            |    while (uregex_findNext(regex, &status)) {
            |    }
-           |  } else if (usage == "prefix-match-loop") {
+           |  } else if (usage == "contiguous-match-loop") {
            |    int32_t length = static_cast<int32_t>(input.size()), pos = 0, end = 0;
            |    uregex_useAnchoringBounds(regex, false, &status);
            |    uregex_useTransparentBounds(regex, true, &status);
@@ -358,7 +358,7 @@ class RuntimeAttackProgramSuite extends munit.FunSuite:
     assert(u32Content.contains("boost::u32regex_search(input.cbegin(), input.cend(), match, regex, flags);"))
     // A prefix match is a search starting with `match_continuous`, and a full match is `regex_match`, which add the
     // match flags (e.g. `match_posix` of `p`).
-    val initialFlags = "flags = isPrefix ? boost::match_continuous : boost::match_default;\n"
+    val initialFlags = "flags = isAnchored ? boost::match_continuous : boost::match_default;\n"
     assert(content.contains(initialFlags))
     assert(u32Content.contains(initialFlags))
     assert(
@@ -368,7 +368,7 @@ class RuntimeAttackProgramSuite extends munit.FunSuite:
            |    } else if (usage == "match-loop") {
            |      boost::regex_iterator<decltype(subject.cbegin())> it(subject.cbegin(), subject.cend(), regex, flags), end;
            |      while (it != end) ++it;
-           |    } else if (usage == "prefix-match-loop") {
+           |    } else if (usage == "contiguous-match-loop") {
            |      auto begin = subject.cbegin(), pos = begin;
            |      while (boost::regex_search(pos, subject.cend(), match, regex, flags, begin) && match[0].second > pos) {
            |        pos = match[0].second;

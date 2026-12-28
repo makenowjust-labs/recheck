@@ -2290,7 +2290,7 @@ class EngineBehaviorSuite extends munit.FunSuite with RuntimeHelper:
   def pythonUsageScript(module: String, usageCases: Seq[(String, String)]): String =
     val pairs = usageLiterals(AttackPatternStyle.Python(bytes = false), usageCases)
     s"""|import $module
-        |def prefix_loop(r, s):
+        |def contiguous_loop(r, s):
         |    pos, m = 0, r.match(s)
         |    while m:
         |        yield m
@@ -2300,7 +2300,7 @@ class EngineBehaviorSuite extends munit.FunSuite with RuntimeHelper:
         |for p, s in [${pairs.map(p => s"($p)").mkString(", ")}]:
         |    r = $module.compile(p)
         |    ms = [r.search(s), r.match(s), r.fullmatch(s)]
-        |    usages = [[m] if m else [] for m in ms] + [r.finditer(s), prefix_loop(r, s)]
+        |    usages = [[m] if m else [] for m in ms] + [r.finditer(s), contiguous_loop(r, s)]
         |    print('case:' + ' '.join(';'.join('%d,%d' % m.span() for m in ms) or 'none' for ms in usages))
         |""".stripMargin
 
@@ -2426,7 +2426,7 @@ class EngineBehaviorSuite extends munit.FunSuite with RuntimeHelper:
           |    return spans.isEmpty() ? "none" : String.join(";", spans);
           |  }
           |
-          |  static String prefixLoop(Matcher m, int length) {
+          |  static String contiguousLoop(Matcher m, int length) {
           |    List<String> spans = new ArrayList<>();
           |    m.useAnchoringBounds(false).useTransparentBounds(true);
           |    int pos = 0;
@@ -2445,7 +2445,7 @@ class EngineBehaviorSuite extends munit.FunSuite with RuntimeHelper:
           |      Matcher f = p.matcher(c[1]), l = p.matcher(c[1]), m = p.matcher(c[1]);
           |      System.out.println(
           |          "case:" + span(f, f.find()) + " " + span(l, l.lookingAt()) + " " + span(m, m.matches()) + " "
-          |              + loop(p.matcher(c[1])) + " " + prefixLoop(p.matcher(c[1]), c[1].length()));
+          |              + loop(p.matcher(c[1])) + " " + contiguousLoop(p.matcher(c[1]), c[1].length()));
           |    }
           |  }
           |}

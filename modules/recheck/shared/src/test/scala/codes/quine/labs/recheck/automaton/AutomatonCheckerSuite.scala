@@ -375,7 +375,7 @@ class AutomatonCheckerSuite extends munit.FunSuite:
     assertEquals(degrees("(?:a|b)*c?"), (1, 1))
 
   test("AutomatonChecker.check: repeated search"):
-    /** Returns the degrees of a search, a loop of a search, and a loop of a prefix match. */
+    /** Returns the degrees of a search, a match loop, and a contiguous match loop. */
     def degrees(source: String): (Int, Int, Int) =
       import Dialect.Java.Usage.*
       def degreeOf(usage: Dialect.Java.Usage): Int =
@@ -384,14 +384,14 @@ class AutomatonCheckerSuite extends munit.FunSuite:
         assert(degree(check(source, "", Dialect.Java(usage), true).get) >= exact, s"$source in $usage")
         exact
 
-      (degreeOf(Match), degreeOf(MatchLoop), degreeOf(PrefixMatchLoop))
+      (degreeOf(Match), degreeOf(MatchLoop), degreeOf(ContiguousMatchLoop))
 
     assertEquals(degrees("a+"), (1, 1, 1))
     // The search succeeds with `a` soon, but each of the next ones tries `a*b` again.
     assertEquals(degrees("a*b|a"), (1, 2, 2))
     assertEquals(degrees("a*a*b|a"), (2, 3, 3))
     assertEquals(degrees("(?=a*b)|a"), (1, 2, 2))
-    // The search tries the next positions after a failure, but a prefix match does not.
+    // The search tries the next positions after a failure, but a contiguous match does not.
     assertEquals(degrees("a*b"), (2, 2, 1))
     assertEquals(degrees("[^;=]*=[^;]*;"), (2, 2, 1))
     // The loop does not backtrack into the last matches.
@@ -401,7 +401,7 @@ class AutomatonCheckerSuite extends munit.FunSuite:
     assertEquals(degrees("\\Aa*b|\\Aa"), (1, 1, 1))
     assertEquals(degrees("\\Ga*b"), (1, 1, 1))
     assertEquals(degrees("\\Ga*b|a"), (1, 2, 2))
-    // The empty match ends the loop of a prefix match.
+    // The empty match ends a contiguous match loop.
     assertEquals(degrees("a*b|"), (1, 2, 1))
 
   test("AutomatonChecker.check: repeated search after an empty match"):

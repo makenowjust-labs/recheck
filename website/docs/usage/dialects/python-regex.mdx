@@ -17,13 +17,13 @@ Describes how `recheck` checks a regular expression of the `python-regex` dialec
 - `type` is the string type of the pattern and its input, `str` (default) or `bytes`.
 - `usage` is how the program uses the pattern (see [Usage of the Pattern](../dialects.mdx#usage-of-the-pattern)), one of the following.
 
-| `usage`             | API                                                       |
-| ------------------- | --------------------------------------------------------- |
-| `match` (default)   | `search`                                                  |
-| `prefix-match`      | `match`                                                   |
-| `full-match`        | `fullmatch`                                               |
-| `match-loop`        | `finditer`, `findall`, `sub`, `split`                     |
-| `prefix-match-loop` | A loop of `match` with `pos` of the end of the last match |
+| `usage`                 | API                                                       |
+| ----------------------- | --------------------------------------------------------- |
+| `match` (default)       | `search`                                                  |
+| `prefix-match`          | `match`                                                   |
+| `full-match`            | `fullmatch`                                               |
+| `match-loop`            | `finditer`, `findall`, `sub`, `split`                     |
+| `contiguous-match-loop` | A loop of `match` with `pos` of the end of the last match |
 
 <Tabs>
 <TabItem value="cli" label="CLI">

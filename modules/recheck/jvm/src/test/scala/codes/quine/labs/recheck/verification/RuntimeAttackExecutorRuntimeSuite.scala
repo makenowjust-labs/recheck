@@ -139,7 +139,7 @@ class RuntimeAttackExecutorRuntimeSuite extends munit.FunSuite with RuntimeHelpe
     assertFullMatch("(a|a)*", Dialect.Python(), Dialect.Python(usage = Dialect.Python.Usage.FullMatch))
     assertMatchLoops(Dialect.Python())(
       Dialect.Python(usage = Dialect.Python.Usage.MatchLoop),
-      Dialect.Python(usage = Dialect.Python.Usage.PrefixMatchLoop)
+      Dialect.Python(usage = Dialect.Python.Usage.ContiguousMatchLoop)
     )
 
   // Checked with Python's regex package.
@@ -161,7 +161,7 @@ class RuntimeAttackExecutorRuntimeSuite extends munit.FunSuite with RuntimeHelpe
     assertFullMatch("(a|a)*", Dialect.PythonRegex(), Dialect.PythonRegex(usage = Dialect.Python.Usage.FullMatch))
     assertMatchLoops(Dialect.PythonRegex())(
       Dialect.PythonRegex(usage = Dialect.Python.Usage.MatchLoop),
-      Dialect.PythonRegex(usage = Dialect.Python.Usage.PrefixMatchLoop)
+      Dialect.PythonRegex(usage = Dialect.Python.Usage.ContiguousMatchLoop)
     )
 
   runtimeTest("python-regex: a Python without the package", "python3"):
@@ -183,7 +183,7 @@ class RuntimeAttackExecutorRuntimeSuite extends munit.FunSuite with RuntimeHelpe
     assertPrefixMatch("b(a|a)*\\1$", Dialect.Ruby(), Dialect.Ruby(usage = Dialect.Ruby.Usage.PrefixMatch))
     assertMatchLoops(Dialect.Ruby())(
       Dialect.Ruby(usage = Dialect.Ruby.Usage.MatchLoop),
-      Dialect.Ruby(usage = Dialect.Ruby.Usage.PrefixMatchLoop)
+      Dialect.Ruby(usage = Dialect.Ruby.Usage.ContiguousMatchLoop)
     )
 
   runtimeTest("Ruby: the program in UTF-8", "ruby"):
@@ -210,7 +210,7 @@ class RuntimeAttackExecutorRuntimeSuite extends munit.FunSuite with RuntimeHelpe
     assertFullMatch("(a|a){0,100}", Dialect.Java(), Dialect.Java(Dialect.Java.Usage.FullMatch))
     assertMatchLoops(Dialect.Java())(
       Dialect.Java(Dialect.Java.Usage.MatchLoop),
-      Dialect.Java(Dialect.Java.Usage.PrefixMatchLoop)
+      Dialect.Java(Dialect.Java.Usage.ContiguousMatchLoop)
     )
 
   runtimeTest(".NET", "dotnet"):
@@ -285,7 +285,7 @@ class RuntimeAttackExecutorRuntimeSuite extends munit.FunSuite with RuntimeHelpe
     assertFullMatch("(a|a)*", Dialect.ICU(), Dialect.ICU(Dialect.ICU.Usage.FullMatch), icuCommand)
     assertMatchLoops(Dialect.ICU(), icuCommand)(
       Dialect.ICU(Dialect.ICU.Usage.MatchLoop),
-      Dialect.ICU(Dialect.ICU.Usage.PrefixMatchLoop)
+      Dialect.ICU(Dialect.ICU.Usage.ContiguousMatchLoop)
     )
 
   runtimeTest("ICU: the command of the runtime", "icu"):
@@ -354,7 +354,7 @@ class RuntimeAttackExecutorRuntimeSuite extends munit.FunSuite with RuntimeHelpe
       assert(clue(full.result).isInstanceOf[RuntimeAttackResult.EngineLimit])
       assertMatchLoops(Dialect.BoostRegex(tpe), boostRegexCommand)(
         Dialect.BoostRegex(tpe, Dialect.BoostRegex.Usage.MatchLoop),
-        Dialect.BoostRegex(tpe, Dialect.BoostRegex.Usage.PrefixMatchLoop)
+        Dialect.BoostRegex(tpe, Dialect.BoostRegex.Usage.ContiguousMatchLoop)
       )
 
   runtimeTest("Boost.Regex: the command of the runtime", "boost-regex"):

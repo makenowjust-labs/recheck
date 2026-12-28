@@ -220,11 +220,11 @@ object RuntimeAttackProgram:
     */
   private def pythonCall(pattern: String, usage: Dialect.Python.Usage): String =
     val lines = usage match
-      case Dialect.Python.Usage.Match           => Seq(s"$pattern.search(string)")
-      case Dialect.Python.Usage.PrefixMatch     => Seq(s"$pattern.match(string)")
-      case Dialect.Python.Usage.FullMatch       => Seq(s"$pattern.fullmatch(string)")
-      case Dialect.Python.Usage.MatchLoop       => Seq(s"for _ in $pattern.finditer(string): pass")
-      case Dialect.Python.Usage.PrefixMatchLoop =>
+      case Dialect.Python.Usage.Match               => Seq(s"$pattern.search(string)")
+      case Dialect.Python.Usage.PrefixMatch         => Seq(s"$pattern.match(string)")
+      case Dialect.Python.Usage.FullMatch           => Seq(s"$pattern.fullmatch(string)")
+      case Dialect.Python.Usage.MatchLoop           => Seq(s"for _ in $pattern.finditer(string): pass")
+      case Dialect.Python.Usage.ContiguousMatchLoop =>
         Seq(
           s"pos, match = 0, $pattern.match(string)",
           "while match and match.end() > pos:",
@@ -236,7 +236,7 @@ object RuntimeAttackProgram:
   /** Returns the Ruby program for `ruby` without `Regexp.timeout`, using the method that the usage tells (e.g.
     * `Regexp#match?`).
     *
-    * `StringScanner` of `PrefixMatchLoop` has `fixed_anchor`, without which `^` and `\A` match at each position.
+    * `StringScanner` of `ContiguousMatchLoop` has `fixed_anchor`, without which `^` and `\A` match at each position.
     */
   private def ruby(
       pattern: UString,
@@ -259,12 +259,12 @@ object RuntimeAttackProgram:
       else s"${style.literal(mode.decode(prefix))} + ${style.literal(pattern)}"
     val input = attack.toString(style)
     val call = usage match
-      case Dialect.Ruby.Usage.Match           => "regex.match?(string)"
-      case Dialect.Ruby.Usage.PrefixMatch     => "string.start_with?(regex)"
-      case Dialect.Ruby.Usage.MatchLoop       => "string.scan(regex) {}"
-      case Dialect.Ruby.Usage.PrefixMatchLoop =>
+      case Dialect.Ruby.Usage.Match               => "regex.match?(string)"
+      case Dialect.Ruby.Usage.PrefixMatch         => "string.start_with?(regex)"
+      case Dialect.Ruby.Usage.MatchLoop           => "string.scan(regex) {}"
+      case Dialect.Ruby.Usage.ContiguousMatchLoop =>
         "scanner = StringScanner.new(string, fixed_anchor: true)\n  nil while scanner.skip(regex).to_i > 0"
-    val library = if usage == Dialect.Ruby.Usage.PrefixMatchLoop then "require \"strscan\"\n" else ""
+    val library = if usage == Dialect.Ruby.Usage.ContiguousMatchLoop then "require \"strscan\"\n" else ""
     val script =
       s"""|$library$$stdout.sync = true
           |Regexp.timeout = nil if Regexp.respond_to?(:timeout=)
@@ -345,7 +345,7 @@ object RuntimeAttackProgram:
         |        case "match-loop" -> {
         |          while (matcher.find());
         |        }
-        |        case "prefix-match-loop" -> {
+        |        case "contiguous-match-loop" -> {
         |          matcher.useAnchoringBounds(false).useTransparentBounds(true);
         |          int pos = 0;
         |          while (matcher.region(pos, input.length()).lookingAt() && matcher.end() > pos) pos = matcher.end();
@@ -537,7 +537,7 @@ object RuntimeAttackProgram:
         |  } else if (usage == "match-loop") {
         |    while (uregex_findNext(regex, &status)) {
         |    }
-        |  } else if (usage == "prefix-match-loop") {
+        |  } else if (usage == "contiguous-match-loop") {
         |    int32_t length = static_cast<int32_t>(input.size()), pos = 0, end = 0;
         |    uregex_useAnchoringBounds(regex, false, &status);
         |    uregex_useTransparentBounds(regex, true, &status);
@@ -589,8 +589,8 @@ object RuntimeAttackProgram:
   /** Returns the C++ program of Boost.Regex reading the data of [[encodeData]] from the standard input, which uses
     * `u32regex` with `hasICU`.
     *
-    * A prefix match and a loop of it start the match flags with `match_continuous`, and the flag letters add the
-    * others.
+    * A prefix match and a contiguous match loop start the match flags with `match_continuous`, and the flag letters add
+    * the others.
     */
   private def boostRegexProgram(hasICU: Boolean): String =
     val headers = if hasICU then "#include <boost/regex/icu.hpp>\n#include <unicode/uversion.h>\n" else ""
@@ -640,8 +640,8 @@ object RuntimeAttackProgram:
         |  std::getline(lines, flagsLine);
         |  std::getline(lines, patternLine);
         |  boost::regbase::flag_type options = boost::regbase::perl;
-        |  bool isPrefix = usage == "prefix-match" || usage == "prefix-match-loop";
-        |  boost::match_flag_type flags = isPrefix ? boost::match_continuous : boost::match_default;
+        |  bool isAnchored = usage == "prefix-match" || usage == "contiguous-match-loop";
+        |  boost::match_flag_type flags = isAnchored ? boost::match_continuous : boost::match_default;
         |  for (char c : flagsLine) {
         |    switch (c) {
         |      case 'E': flags |= boost::match_not_null; break;
@@ -683,7 +683,7 @@ object RuntimeAttackProgram:
         |    } else if (usage == "match-loop") {
         |      boost::${prefix}regex_iterator<decltype($string.cbegin())> it($string.cbegin(), $string.cend(), regex, flags), end;
         |      while (it != end) ++it;
-        |    } else if (usage == "prefix-match-loop") {
+        |    } else if (usage == "contiguous-match-loop") {
         |      auto begin = $string.cbegin(), pos = begin;
         |      while (boost::${prefix}regex_search(pos, $string.cend(), match, regex, flags, begin) && match[0].second > pos) {
         |        pos = match[0].second;

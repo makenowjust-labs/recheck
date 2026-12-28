@@ -126,14 +126,14 @@ class ReDoSSuite extends munit.FunSuite with SnapshotHelper:
       check("a*b|a", DotNet(DotNet.Usage.MatchLoop)),
       check("a*b|a", PCRE(PCRE.Usage.MatchLoop)),
       check("a*b|a", Java(Java.Usage.MatchLoop)),
-      check("a*b|a", Python(usage = Python.Usage.PrefixMatchLoop)),
-      check("a*b|a", Ruby(usage = Ruby.Usage.PrefixMatchLoop)),
-      check("a*b|a", ICU(ICU.Usage.PrefixMatchLoop)),
+      check("a*b|a", Python(usage = Python.Usage.ContiguousMatchLoop)),
+      check("a*b|a", Ruby(usage = Ruby.Usage.ContiguousMatchLoop)),
+      check("a*b|a", ICU(ICU.Usage.ContiguousMatchLoop)),
       check("a*b|a", Perl()),
       check("a*b|a", Perl(), "g"),
-      // The loop of a prefix match ends at a failure.
+      // A contiguous match loop ends at a failure.
       check("[^;=]*=[^;]*;", BoostRegex(usage = BoostRegex.Usage.MatchLoop)),
-      check("[^;=]*=[^;]*;", BoostRegex(usage = BoostRegex.Usage.PrefixMatchLoop)),
+      check("[^;=]*=[^;]*;", BoostRegex(usage = BoostRegex.Usage.ContiguousMatchLoop)),
       // The capture of the last match is unset, so `\1` fails without reading `a*`.
       check("\\1a*b|(a)", PCRE(PCRE.Usage.MatchLoop)),
       // The fuzz checker takes the longest match.

@@ -461,7 +461,7 @@ class IRPatternSuite extends munit.FunSuite:
   // The searches after the first one of a loop start in the middle of the input, and only the last one reaches the end.
   locally:
     val matchLoop = Dialect.Java(Dialect.Java.Usage.MatchLoop)
-    val prefixMatchLoop = Dialect.Java(Dialect.Java.Usage.PrefixMatchLoop)
+    val contiguousMatchLoop = Dialect.Java(Dialect.Java.Usage.ContiguousMatchLoop)
     check("IRPattern#needsInputTerminatorDistinction", dialect = matchLoop)(_.needsInputTerminatorDistinction)(
       "." -> false,
       "^.$" -> true,
@@ -474,8 +474,8 @@ class IRPatternSuite extends munit.FunSuite:
       "\\G." -> false,
       "\\A.|\\G." -> false
     )
-    check("IRPattern#needsSigmaStarAtBegin", dialect = prefixMatchLoop)(_.needsSigmaStarAtBegin)("." -> false)
-    for dialect <- Seq(matchLoop, prefixMatchLoop) do
+    check("IRPattern#needsSigmaStarAtBegin", dialect = contiguousMatchLoop)(_.needsSigmaStarAtBegin)("." -> false)
+    for dialect <- Seq(matchLoop, contiguousMatchLoop) do
       check("IRPattern#startsAfterInputBegin", dialect = dialect)(_.startsAfterInputBegin)(
         "." -> true,
         "\\A." -> false,

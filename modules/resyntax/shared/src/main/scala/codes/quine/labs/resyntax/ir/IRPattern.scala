@@ -28,7 +28,7 @@ final case class IRPattern(
     /** Where the backtracking control verbs act in the dialect. */
     backtrackControl: IRBacktrackControlSemantics,
     /** Whether a match starts only at the starting position (JavaScript `y`, PCRE `A`, and the usages `PrefixMatch`,
-      * `FullMatch` and `PrefixMatchLoop`).
+      * `FullMatch` and `ContiguousMatchLoop`).
       */
     anchored: Boolean,
     /** Whether a search takes the longest match at a start position, as POSIX does, instead of the first one
@@ -43,7 +43,7 @@ final case class IRPattern(
     /** Where an empty match is rejected (PCRE's `(*NOTEMPTY)` and `(*NOTEMPTY_ATSTART)`). */
     notEmpty: IRNotEmpty,
     /** How the search repeats from the end of the last match, or `None` for one search (the usages `MatchLoop` and
-      * `PrefixMatchLoop`, and Perl `g`).
+      * `ContiguousMatchLoop`, and Perl `g`).
       */
     matchLoop: Option[IRMatchLoop]
 ):
@@ -436,7 +436,7 @@ object IRNotEmpty:
   */
 enum IRMatchLoop:
 
-  /** Stop ends the loop (the usage `PrefixMatchLoop`). */
+  /** Stop ends the loop (the usage `ContiguousMatchLoop`). */
   case Stop
 
   /** Retry searches from the same position for a match that is not empty there (Boost.Regex, Perl, Python and

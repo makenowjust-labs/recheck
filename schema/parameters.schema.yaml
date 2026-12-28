@@ -217,7 +217,7 @@ properties:
           name: { const: "java" }
           usage:
             title: "Usage"
-            enum: ["match", "prefix-match", "full-match", "match-loop", "prefix-match-loop"]
+            enum: ["match", "prefix-match", "full-match", "match-loop", "contiguous-match-loop"]
             default: "match"
             x-scala-type: "Dialect.Java.Usage"
             x-typescript-type: "JavaUsage"
@@ -271,7 +271,7 @@ properties:
             x-cli-help: "The string type."
           usage:
             title: "Usage"
-            enum: ["match", "prefix-match", "full-match", "match-loop", "prefix-match-loop"]
+            enum: ["match", "prefix-match", "full-match", "match-loop", "contiguous-match-loop"]
             default: "match"
             x-scala-type: "Dialect.Python.Usage"
             x-typescript-type: "PythonUsage"
@@ -293,7 +293,7 @@ properties:
             x-cli-help: "The string type."
           usage:
             title: "Usage"
-            enum: ["match", "prefix-match", "full-match", "match-loop", "prefix-match-loop"]
+            enum: ["match", "prefix-match", "full-match", "match-loop", "contiguous-match-loop"]
             default: "match"
             x-scala-type: "Dialect.Python.Usage"
             x-typescript-type: "PythonUsage"
@@ -316,7 +316,7 @@ properties:
             x-cli-help: "The encoding."
           usage:
             title: "Usage"
-            enum: ["match", "prefix-match", "match-loop", "prefix-match-loop"]
+            enum: ["match", "prefix-match", "match-loop", "contiguous-match-loop"]
             default: "match"
             x-scala-type: "Dialect.Ruby.Usage"
             x-typescript-type: "RubyUsage"
@@ -351,7 +351,7 @@ properties:
           name: { const: "icu" }
           usage:
             title: "Usage"
-            enum: ["match", "prefix-match", "full-match", "match-loop", "prefix-match-loop"]
+            enum: ["match", "prefix-match", "full-match", "match-loop", "contiguous-match-loop"]
             default: "match"
             x-scala-type: "Dialect.ICU.Usage"
             x-typescript-type: "ICUUsage"
@@ -374,7 +374,7 @@ properties:
             x-cli-help: "The character type."
           usage:
             title: "Usage"
-            enum: ["match", "prefix-match", "full-match", "match-loop", "prefix-match-loop"]
+            enum: ["match", "prefix-match", "full-match", "match-loop", "contiguous-match-loop"]
             default: "match"
             x-scala-type: "Dialect.BoostRegex.Usage"
             x-typescript-type: "BoostRegexUsage"

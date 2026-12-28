@@ -393,7 +393,7 @@ class IRBuilderSuite extends munit.FunSuite with IRHelper:
   )
   // The checkers search once from the start of the input, where `\G` is.
   check("\\G", "", DotNet(), Java(), PCRE(), Perl(), Ruby())(Assert(IRAssertKind.TextBegin))
-  check("\\G", "", Java(Java.Usage.MatchLoop), Java(Java.Usage.PrefixMatchLoop), PCRE(PCRE.Usage.MatchLoop))(
+  check("\\G", "", Java(Java.Usage.MatchLoop), Java(Java.Usage.ContiguousMatchLoop), PCRE(PCRE.Usage.MatchLoop))(
     Assert(IRAssertKind.SearchBegin)
   )
   check("\\G", "g", Perl())(Assert(IRAssertKind.SearchBegin))
@@ -440,9 +440,9 @@ class IRBuilderSuite extends munit.FunSuite with IRHelper:
     "(?=a\\K)",
     "",
     BoostRegex(),
-    BoostRegex(usage = BoostRegex.Usage.PrefixMatchLoop),
+    BoostRegex(usage = BoostRegex.Usage.ContiguousMatchLoop),
     PythonRegex(),
-    PythonRegex(usage = Python.Usage.PrefixMatchLoop),
+    PythonRegex(usage = Python.Usage.ContiguousMatchLoop),
     Ruby(usage = Ruby.Usage.MatchLoop)
   )(LookAhead(false, Sequence(char('a'), ResetMatchStart)))
 
@@ -550,13 +550,13 @@ class IRBuilderSuite extends munit.FunSuite with IRHelper:
   checkPattern("", "", prefixMatches ++ fullMatches*)(pattern => assertEquals(pattern.anchored, true))
   // The loops differ in the search after an empty match.
   checkPattern("", "", All ++ prefixMatches ++ fullMatches*)(pattern => assertEquals(pattern.matchLoop, None))
-  val prefixMatchLoops: Seq[Dialect] = Seq(
-    Java(Java.Usage.PrefixMatchLoop),
-    Python(usage = Python.Usage.PrefixMatchLoop),
-    PythonRegex(usage = Python.Usage.PrefixMatchLoop),
-    Ruby(usage = Ruby.Usage.PrefixMatchLoop),
-    ICU(ICU.Usage.PrefixMatchLoop),
-    BoostRegex(usage = BoostRegex.Usage.PrefixMatchLoop)
+  val contiguousMatchLoops: Seq[Dialect] = Seq(
+    Java(Java.Usage.ContiguousMatchLoop),
+    Python(usage = Python.Usage.ContiguousMatchLoop),
+    PythonRegex(usage = Python.Usage.ContiguousMatchLoop),
+    Ruby(usage = Ruby.Usage.ContiguousMatchLoop),
+    ICU(ICU.Usage.ContiguousMatchLoop),
+    BoostRegex(usage = BoostRegex.Usage.ContiguousMatchLoop)
   )
   val matchLoops: Seq[(Dialect, IRMatchLoop)] = Seq(
     JavaScript(JavaScript.Usage.MatchLoop) -> IRMatchLoop.Advance(movesSearchStart = true),
@@ -569,8 +569,8 @@ class IRBuilderSuite extends munit.FunSuite with IRHelper:
     BoostRegex(usage = BoostRegex.Usage.MatchLoop) -> IRMatchLoop.Retry,
     PCRE(PCRE.Usage.MatchLoop) -> IRMatchLoop.RetryAndAdvance
   )
-  check("a|b", "", prefixMatchLoops ++ matchLoops.map(_._1)*)(Disjunction(char('a'), char('b')))
-  checkPattern("", "", prefixMatchLoops*): pattern =>
+  check("a|b", "", contiguousMatchLoops ++ matchLoops.map(_._1)*)(Disjunction(char('a'), char('b')))
+  checkPattern("", "", contiguousMatchLoops*): pattern =>
     assertEquals(pattern.anchored, true)
     assertEquals(pattern.matchLoop, Some(IRMatchLoop.Stop))
   for (dialect, matchLoop) <- matchLoops do

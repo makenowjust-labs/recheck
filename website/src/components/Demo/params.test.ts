@@ -237,7 +237,7 @@ describe("selectValues", () => {
       "match",
       "prefix-match",
       "match-loop",
-      "prefix-match-loop",
+      "contiguous-match-loop",
     ]);
     for (const dialect of ["icu", "boost-regex"]) {
       expect(selectValues(param("dialectUsage"), dialect)).toEqual([
@@ -245,7 +245,7 @@ describe("selectValues", () => {
         "prefix-match",
         "full-match",
         "match-loop",
-        "prefix-match-loop",
+        "contiguous-match-loop",
       ]);
     }
     expect(selectValues(param("dialectType"), "python")).toEqual([
