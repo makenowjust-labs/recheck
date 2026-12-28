@@ -170,6 +170,9 @@ object ReDoS:
           maxNFASize = maxNFASize
         )
 
+    def attackOf(vul: Complexity.Vulnerable[UChar]): AttackPattern =
+      vul.buildAttackPattern(ir.mode, limit = runtimeAttackLimit, maxSize = maxRuntimeAttackStringSize)
+
     // The safe complexities follow the vulnerable ones.
     val (vulnerable, rest) = complexities.span(_.isInstanceOf[Complexity.Vulnerable[?]])
     val diagnostics = vulnerable
@@ -177,9 +180,7 @@ object ReDoS:
         case vul: Complexity.Vulnerable[UChar] => vul
       .flatMap: vul =>
         attacks += vul
-        val attack =
-          vul.buildAttackPattern(ir.mode, limit = runtimeAttackLimit, maxSize = maxRuntimeAttackStringSize)
-        runtimeAttacker.attack(vul.toAttackComplexity, attack, vul.hotspot)
+        runtimeAttacker.attack(vul.toAttackComplexity, attackOf(vul), vul.hotspot)
 
     diagnostics
       .nextOption()
@@ -195,9 +196,11 @@ object ReDoS:
         if checker == Checker.Auto && attacks.isEmpty && reaches then
           ctx.log("auto: exceed the attack limit")
           throw UnsupportedException("The pattern takes too many steps")
+        // An attack string that is too long is skipped, though the complexity is still the vulnerable one.
+        def allFit: Boolean = attacks.forall(vul => runtimeAttacker.fits(vul.toAttackComplexity, attackOf(vul)))
         val complexity = rest.nextOption() match
-          case Some(safe: Complexity.Safe) => safe.toAttackComplexity
-          case _                           => AttackComplexity.Safe(false)
+          case Some(safe: Complexity.Safe) if allFit => safe.toAttackComplexity
+          case _                                     => AttackComplexity.Safe(false)
         state.safe(complexity)
 
   /** Runs the fuzz checker, and returns the diagnostics of its first attack that the runtime does not refute, or the
