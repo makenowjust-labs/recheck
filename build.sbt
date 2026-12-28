@@ -61,6 +61,30 @@ def parametersGenerator(targets: ParametersGen.Target*): Seq[Def.Setting[?]] = S
   coverageExcludedFiles := ".*[/\\\\]src_managed[/\\\\].*"
 )
 
+/** The initial commands of the console of resyntax, which the one of recheck starts with too. */
+val resyntaxCommands = """
+  |import codes.quine.labs.resyntax.*
+  |import codes.quine.labs.resyntax.ast.*
+  |import codes.quine.labs.resyntax.charset.*
+  |import codes.quine.labs.resyntax.dialect.*
+  |import codes.quine.labs.resyntax.ir.*
+  |import codes.quine.labs.resyntax.ir.alphabet.*
+  |import codes.quine.labs.resyntax.ir.build.*
+  |import codes.quine.labs.resyntax.parser.*
+  |
+  |def time[A](name: String)(body: => A): A =
+  |  val start = System.nanoTime()
+  |  try body
+  |  finally println(s"$name: ${(System.nanoTime() - start) / 1e9} s")
+  |
+  |def parse(source: String, flags: String, dialect: Dialect = Dialect.JavaScript()): ParseResult =
+  |  time("parse")(Parser.parse(source, FlagSet.parse(flags, dialect), dialect))
+  |
+  |def buildIR(source: String, flags: String, dialect: Dialect = Dialect.JavaScript()): IRBuildResult =
+  |  val result = parse(source, flags, dialect)
+  |  time("buildIR")(IRBuilder.build(result, FlagSet.parse(flags, dialect), dialect))
+  |""".stripMargin
+
 lazy val root = project
   .in(file("."))
   .settings(
@@ -103,7 +127,7 @@ lazy val recheck = crossProject(JVMPlatform, JSPlatform, NativePlatform)
     generateSnapshots := Def.uncached(
       Seq(SnapshotsGen.generate((ThisBuild / baseDirectory).value, (Test / sourceManaged).value))
     ),
-    console / initialCommands := """
+    console / initialCommands := resyntaxCommands + """
       |import scala.concurrent.duration.*
       |import scala.util.{Failure, Random, Success, Try}
       |
@@ -121,14 +145,6 @@ lazy val recheck = crossProject(JVMPlatform, JSPlatform, NativePlatform)
       |import codes.quine.labs.recheck.parameters.*
       |import codes.quine.labs.recheck.verification.*
       |import codes.quine.labs.recheck.vm.*
-      |import codes.quine.labs.resyntax.ast.FlagSet
-      |import codes.quine.labs.resyntax.charset.*
-      |import codes.quine.labs.resyntax.dialect.Dialect
-      |import codes.quine.labs.resyntax.dialect.PerlSource
-      |import codes.quine.labs.resyntax.ir.*
-      |import codes.quine.labs.resyntax.ir.alphabet.*
-      |import codes.quine.labs.resyntax.ir.build.IRBuilder
-      |import codes.quine.labs.resyntax.parser.Parser
       |
       |def logger: Context.Logger = (message: String) =>
       |  val date = java.time.LocalDateTime.now()
@@ -136,88 +152,54 @@ lazy val recheck = crossProject(JVMPlatform, JSPlatform, NativePlatform)
       |
       |given ctx: Context = Context(timeout = 10.seconds, logger = Some(logger))
       |
-      |def time[A](name: String)(body: => A): A =
-      |  val start = System.nanoTime()
-      |  try body
-      |  finally
-      |    println(s"$name: ${(System.nanoTime() - start) / 1e9} s")
-      |
-      |def parse(source: String, flags: String, dialect: Dialect = Dialect.JavaScript): IRPattern =
-      |  time("parse"):
-      |    val flagSet = FlagSet.parse(flags, dialect)
-      |    val unitMode = Parser.determineUnitMode(source, flagSet, dialect)
-      |    val node = Parser.parse(source, flagSet, dialect, unitMode)
-      |    IRBuilder.build(node, flagSet, dialect, unitMode)
-      |
-      |def compile(source: String, flags: String, dialect: Dialect = Dialect.JavaScript): Program =
-      |  val ir = parse(source, flags, dialect)
+      |def compile(source: String, flags: String, dialect: Dialect = Dialect.JavaScript()): Program =
+      |  val ir = buildIR(source, flags, dialect).ir
       |  time("compile")(ProgramBuilder.build(ir, false))
       |
       |def run(
       |    source: String,
       |    flags: String,
       |    input: String,
-      |    limit: Int = Int.MaxValue,
-      |    acceleration: Interpreter.Acceleration = Interpreter.Acceleration.On,
+      |    dialect: Dialect = Dialect.JavaScript(),
       |    needsLoopAnalysis: Boolean = false,
       |    needsFailedPoints: Boolean = false,
       |    needsCoverage: Boolean = false,
       |    needsHeatmap: Boolean = false,
-      |    dialect: Dialect = Dialect.JavaScript
+      |    limit: Int = Int.MaxValue,
+      |    accelerationHitRatio: Double = Parameters.DefaultAccelerationHitRatio,
+      |    accelerationMode: AccelerationMode = Parameters.DefaultAccelerationMode
       |)(using ctx: Context): Interpreter.Result =
-      |  val ir = parse(source, flags, dialect)
+      |  val ir = buildIR(source, flags, dialect).ir
       |  val program = time("compile")(ProgramBuilder.build(ir, false))
+      |  val fuzz = FuzzProgram(program, PatternAlphabet.of(ir), ir.parts)
       |  val opts = Interpreter.Options(
-      |    acceleration = acceleration,
+      |    acceleration = fuzz.accelerationOnAttackOf(accelerationMode),
       |    needsLoopAnalysis = needsLoopAnalysis,
       |    needsFailedPoints = needsFailedPoints,
       |    needsCoverage = needsCoverage,
       |    needsHeatmap = needsHeatmap,
       |    limit = limit,
-      |    accelerationHitRatio = Parameters.DefaultAccelerationHitRatio
+      |    accelerationHitRatio = accelerationHitRatio
       |  )
       |  time("run")(Interpreter.run(program, ir.unitMode.decode(input), opts))
-      |
-      |def seed(
-      |    source: String,
-      |    flags: String,
-      |    dialect: Dialect = Dialect.JavaScript,
-      |    limit: Int = Parameters.DefaultIncubationLimit,
-      |    maxSize: Int = Parameters.DefaultMaxGeneStringSize,
-      |    alphabetRepresentative: AlphabetRepresentative = Parameters.DefaultAlphabetRepresentative,
-      |    maxInitialGenerationSize: Int = Parameters.DefaultMaxInitialGenerationSize,
-      |    maxNFASize: Int = Parameters.DefaultMaxNFASize,
-      |    maxSimpleRepeatCount: Int = Parameters.DefaultMaxSimpleRepeatCount
-      |)(using ctx: Context): Set[FString] =
-      |  val ir = parse(source, flags, dialect)
-      |  time("seed")(
-      |    StaticSeeder.seed(
-      |      ir,
-      |      limit = limit,
-      |      maxSize = maxSize,
-      |      alphabetRepresentative = alphabetRepresentative,
-      |      maxInitialGenerationSize = maxInitialGenerationSize,
-      |      maxNFASize = maxNFASize,
-      |      maxSimpleRepeatCount = maxSimpleRepeatCount
-      |    )
-      |  )
       |
       |def execute(
       |    source: String,
       |    flags: String,
       |    attack: AttackPattern,
-      |    dialect: Dialect = Dialect.JavaScript,
+      |    dialect: Dialect = Dialect.JavaScript(),
       |    runtimeAttackCommand: Map[String, String] = Parameters.DefaultRuntimeAttackCommand,
       |    runtimeAttackCompileTimeout: Duration = Parameters.DefaultRuntimeAttackCompileTimeout,
       |    runtimeAttackTimeout: Duration = Parameters.DefaultRuntimeAttackTimeout
       |)(using ctx: Context): Option[RuntimeAttack] =
-      |  val ir = parse(source, flags, dialect)
+      |  val IRBuildResult(ir, usage) = buildIR(source, flags, dialect)
       |  time("execute")(
       |    RuntimeAttackExecutor.execute(
       |      source,
       |      flags,
       |      dialect,
       |      ir.unitMode,
+      |      usage,
       |      attack,
       |      runtimeAttackCommand = runtimeAttackCommand,
       |      runtimeAttackCompileTimeout = runtimeAttackCompileTimeout,
@@ -260,15 +242,7 @@ lazy val resyntax = crossProject(JVMPlatform, JSPlatform, NativePlatform)
   .in(file("modules/resyntax"))
   .settings(
     name := "resyntax",
-    console / initialCommands := """
-      |import codes.quine.labs.resyntax.*
-      |import codes.quine.labs.resyntax.ast.*
-      |import codes.quine.labs.resyntax.charset.*
-      |import codes.quine.labs.resyntax.dialect.*
-      |import codes.quine.labs.resyntax.ir.*
-      |import codes.quine.labs.resyntax.ir.build.*
-      |import codes.quine.labs.resyntax.parser.*
-      |""".stripMargin,
+    console / initialCommands := resyntaxCommands,
     coverageExcludedFiles := ".*[/\\\\]src_managed[/\\\\].*",
     // Generators:
     Compile / sourceGenerators += generateUnicodeData.taskValue,
