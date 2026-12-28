@@ -94,15 +94,6 @@ class AttackerSuite extends munit.FunSuite with RuntimeAttackerHelper:
     // A class of strings is as wide as its longest string.
     assertEquals(boundedWidthOf("[\\q{abc|d}]e", "v"), 4)
 
-  test("Attacker.maxStepsOf"):
-    def maxStepsOf(source: String): Double = Attacker.maxStepsOf(ReDoS.parse(source, "", Dialect.JavaScript()))
-    assert(maxStepsOf("^(?:a|a){10}$") < 10_000)
-    assert(maxStepsOf("^a{0,500}a{0,500}a{0,500}$") < Parameters.DefaultAttackLimit)
-    assert(maxStepsOf("^a{0,1200}a{0,1200}a{0,1200}$") >= Parameters.DefaultAttackLimit)
-    // The steps grow with the string.
-    assertEquals(maxStepsOf("^a*a{0,5}a{0,5}$"), Double.PositiveInfinity)
-    assertEquals(maxStepsOf("a{0,5}a{0,5}a{0,5}$"), Double.PositiveInfinity)
-
   test("Attacker#stepsOn"):
     import Parameters.*
     val attacker = attackerOf(ReDoS.parse("^b*b*$", "", Dialect.JavaScript()))

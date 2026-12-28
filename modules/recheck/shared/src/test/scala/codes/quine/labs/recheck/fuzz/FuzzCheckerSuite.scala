@@ -17,6 +17,7 @@ import codes.quine.labs.recheck.fuzz.Attacker.Candidate
 import codes.quine.labs.recheck.fuzz.Attacker.Measurement
 import codes.quine.labs.recheck.fuzz.FuzzChecker.Trace
 import codes.quine.labs.recheck.parameters.Parameters
+import codes.quine.labs.recheck.verification.RuntimeAttacker
 import codes.quine.labs.recheck.verification.RuntimeAttackerHelper
 import codes.quine.labs.resyntax.charset.UChar
 import codes.quine.labs.resyntax.charset.UString
@@ -456,7 +457,7 @@ class FuzzCheckerSuite extends munit.FunSuite with RuntimeAttackerHelper:
     // The runtime refutes the exponential attack.
     assertEquals(
       checker.attacker.runtimeAttacker.attack(AttackComplexity.Exponential(true), attack, Hotspot.empty),
-      None
+      RuntimeAttacker.Outcome.Refuted
     )
     val strs = Seq(1, 2, 3).map(n => FString(n, IndexedSeq(FString.Repeat(0, 1), FString.Wrap('a'))))
     val traces = strs.zip(Seq(3.0, 2.0, 1.0)).map((s, rate) => Trace(s, rate, 0, Set.empty))

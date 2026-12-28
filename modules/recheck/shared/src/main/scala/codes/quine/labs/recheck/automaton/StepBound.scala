@@ -14,43 +14,49 @@ import codes.quine.labs.resyntax.ir.IRPattern
   */
 object StepBound:
 
-  /** Checks whether the steps of the pattern of a linear complexity may reach the limit, on an input up to
+  /** Checks whether the steps of the pattern of a linear complexity may reach an attack limit, on an input up to
     * `maxGeneStringSize` if they grow with the input.
-    *
-    * [[mayReach]] counts the paths that no input has together (e.g. the ones of `a` and `b` for `(?:a|b){30}`), so the
-    * paths on one input are counted when it tells so (see [[count]]). They are counted on the approximated pattern (see
-    * [[IRPattern.approximateRepeats]]) first, whose automaton is smaller but whose steps may grow more than linearly.
     */
   def reaches(
       pattern: IRPattern,
-      limit: Int,
       // Parameters:
+      attackLimit: Int,
+      exponentialAttackLimit: Int,
       maxGeneStringSize: Int,
       maxNFASize: Int,
       maxRepeatCount: Int
   )(using ctx: Context): Boolean = ctx.interrupt:
+    val limit = attackLimit.min(exponentialAttackLimit)
+    val tail = pattern.dropUniversalTail
     // The automaton has the search for the start, and the matching from the last one reads as many characters too.
-    val length = if pattern.isStepBounded then pattern.width else (pattern.width * 2).max(maxGeneStringSize)
-    val approximated = pattern.approximateRepeats(maxRepeatCount)
+    val length = if tail.isStepBounded then tail.width else (tail.width * 2).max(maxGeneStringSize)
+
     def countReaches(pattern: IRPattern): Boolean =
       count(pattern, limit, length, maxNFASize = maxNFASize).forall(_ >= limit)
-    mayReach(pattern, limit, maxGeneStringSize = maxGeneStringSize) && countReaches(approximated) &&
-    (approximated == pattern || countReaches(pattern))
 
-  /** Checks whether the steps of the pattern may reach the limit by [[IRPattern.stepCount]], which is no less than the
-    * steps on each character of an input if the complexity is linear.
+    // The automaton of the approximated pattern is smaller, but its steps may grow more than linearly.
+    val approximated = tail.approximateRepeats(maxRepeatCount)
+    mayReach(tail, limit, maxGeneStringSize = maxGeneStringSize) && countReaches(approximated) &&
+    (approximated == tail || countReaches(tail))
+
+  /** Returns an upper bound of the steps of the pattern on an input of any length, which is infinite if they may grow
+    * with the input.
+    */
+  def maxStepsOf(pattern: IRPattern): Double =
+    if pattern.isStepBounded then pattern.stepCount else Double.PositiveInfinity
+
+  /** Estimates whether the steps of the pattern may reach the limit from all of its paths, including the ones that no
+    * input has together, where the steps grow linearly beyond the counts of its repetitions.
     */
   def mayReach(pattern: IRPattern, limit: Int, /* Parameters: */ maxGeneStringSize: Int): Boolean =
-    // The step count has the matching from each of the `width + 1` starts already.
-    val starts = if pattern.startsAfterInputBegin then pattern.width + 1 else 1
-    val length = if pattern.isStepBounded then 1 else (maxGeneStringSize / starts).max(1)
-    pattern.stepCount * length >= limit
+    if pattern.isStepBounded then maxStepsOf(pattern) >= limit
+    else
+      // The step count has the matching from each of the `width + 1` starts already.
+      val starts = if pattern.startsAfterInputBegin then pattern.width + 1 else 1
+      pattern.stepCount * (maxGeneStringSize / starts).max(1) >= limit
 
-  /** Counts an upper bound of the steps on an input of the length by the paths on it of the simplified automaton (see
-    * [[EpsNFABuilder.buildSimplified]]), or stops when it reaches the limit.
-    *
-    * It returns `None` if it cannot tell them: the automata are larger than `maxNFASize`, the counting takes more
-    * transitions than the limit, or the pattern has a look-behind, whose reads the automaton does not have.
+  /** Counts an upper bound of the steps on an input of the length by its paths on the simplified automaton (see
+    * [[EpsNFABuilder.buildSimplified]]) up to the limit, or returns `None` if it cannot tell them.
     */
   private[automaton] def count(
       pattern: IRPattern,
@@ -62,6 +68,7 @@ object StepBound:
     val steps =
       try
         val simplified = EpsNFABuilder.buildSimplified(pattern, false, maxNFASize)
+        // The automaton does not have the reads of the look-behinds.
         if !simplified.isUpperBound || simplified.orderedNFA.lookBehind.isDefined then None
         else Some(new StepBound(simplified, limit, maxNFASize).count(length))
       catch case _: UnsupportedException => None

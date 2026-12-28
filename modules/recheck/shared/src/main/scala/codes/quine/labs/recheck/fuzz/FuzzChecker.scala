@@ -106,7 +106,7 @@ object FuzzChecker:
       if bound.exists(_.isEmpty) then
         ctx.log("fuzz: linear upper bound")
         (Iterator.empty, AttackComplexity.Safe(false), reported)
-      else if Attacker.maxStepsOf(pattern) < attackLimit.min(exponentialAttackLimit) then
+      else if StepBound.maxStepsOf(pattern) < attackLimit.min(exponentialAttackLimit) then
         ctx.log("fuzz: too few steps to reach the attack limit")
         (Iterator.empty, AttackComplexity.Safe(true), reported)
       else if isLinearBeyondCounts(
@@ -189,38 +189,10 @@ object FuzzChecker:
       maxNFASize: Int,
       maxRepeatCount: Int
   )(using ctx: Context): Option[Seq[Complexity.Vulnerable[UChar]]] =
-    val tail = pattern.dropUniversalTail
     upperBoundOf(
-      tail,
-      tail.approximateRepeats(maxRepeatCount),
+      pattern,
+      pattern.dropUniversalTail.approximateRepeats(maxRepeatCount),
       maxInitialGenerationSize.max(1),
-      alphabetRepresentative = alphabetRepresentative,
-      attackLimit = attackLimit,
-      exponentialAttackLimit = exponentialAttackLimit,
-      maxGeneStringSize = maxGeneStringSize,
-      maxNFASize = maxNFASize,
-      maxRepeatCount = maxRepeatCount
-    )
-
-  /** Checks the upper bound of the complexity of the pattern on the strings longer than what its counts count, as
-    * [[upperBound]] does, on the pattern whose repetitions of large counts iterate once (see
-    * [[IRPattern.flattenRepeats]]), and returns the worst vulnerable complexity only.
-    */
-  private[fuzz] def upperBoundBeyondCounts(
-      pattern: IRPattern,
-      // Parameters:
-      alphabetRepresentative: AlphabetRepresentative,
-      attackLimit: Int,
-      exponentialAttackLimit: Int,
-      maxGeneStringSize: Int,
-      maxNFASize: Int,
-      maxRepeatCount: Int
-  )(using ctx: Context): Option[Seq[Complexity.Vulnerable[UChar]]] =
-    val tail = pattern.dropUniversalTail
-    upperBoundOf(
-      tail,
-      tail.flattenRepeats(maxRepeatCount),
-      1,
       alphabetRepresentative = alphabetRepresentative,
       attackLimit = attackLimit,
       exponentialAttackLimit = exponentialAttackLimit,
@@ -250,11 +222,14 @@ object FuzzChecker:
       val width = boundedWidthRatio * Attacker.boundedWidthOf(pattern.node)
       val reaches = pattern.size * Math.pow(width, degree) >= attackLimit
       val tail = pattern.dropUniversalTail
+      val flattened = tail.flattenRepeats(maxRepeatCount)
       // Without a repetition to flatten, the bound beyond the counts is `bound`.
       // The characters of the witnesses do not matter to whether the bound is linear.
-      !reaches && tail.flattenRepeats(maxRepeatCount) != tail.approximateRepeats(maxRepeatCount) &&
-      upperBoundBeyondCounts(
+      !reaches && flattened != tail.approximateRepeats(maxRepeatCount) &&
+      upperBoundOf(
         pattern,
+        flattened,
+        1,
         alphabetRepresentative = AlphabetRepresentative.Smallest,
         attackLimit = attackLimit,
         exponentialAttackLimit = exponentialAttackLimit,
@@ -263,10 +238,8 @@ object FuzzChecker:
         maxRepeatCount = maxRepeatCount
       ).exists(_.isEmpty)
 
-  /** Checks the upper bound of the approximated pattern, and returns its vulnerable complexities from the worst, up to
-    * `complexityCount`.
-    *
-    * `pattern` is the one before the approximation, which loses the counts of the repetitions.
+  /** Checks the upper bound of the pattern on its approximated one, and returns the vulnerable complexities from the
+    * worst, up to `complexityCount`.
     */
   private def upperBoundOf(
       pattern: IRPattern,
@@ -302,7 +275,8 @@ object FuzzChecker:
     // A linear bound may hide a large constant (e.g. the `2^50` paths of `(a?){50}`).
     def reaches: Boolean = StepBound.reaches(
       pattern,
-      attackLimit.min(exponentialAttackLimit),
+      attackLimit = attackLimit,
+      exponentialAttackLimit = exponentialAttackLimit,
       maxGeneStringSize = maxGeneStringSize,
       maxNFASize = maxNFASize,
       maxRepeatCount = maxRepeatCount

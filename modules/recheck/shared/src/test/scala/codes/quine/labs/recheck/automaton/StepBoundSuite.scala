@@ -84,11 +84,21 @@ class StepBoundSuite extends munit.FunSuite:
       check("^(?:(?:bb)*|(?:bbb)*)(?:b|b|b|b)c$", "b" * size)
       check("^(?:a|a){3}b*c$", "aaa" + "b" * size)
 
+  test("StepBound.maxStepsOf"):
+    def maxStepsOf(source: String): Double = StepBound.maxStepsOf(ReDoS.parse(source, "", Dialect.JavaScript()))
+    assert(maxStepsOf("^(?:a|a){10}$") < 10_000)
+    assert(maxStepsOf("^a{0,500}a{0,500}a{0,500}$") < Parameters.DefaultAttackLimit)
+    assert(maxStepsOf("^a{0,1200}a{0,1200}a{0,1200}$") >= Parameters.DefaultAttackLimit)
+    // The steps grow with the string.
+    assertEquals(maxStepsOf("^a*a{0,5}a{0,5}$"), Double.PositiveInfinity)
+    assertEquals(maxStepsOf("a{0,5}a{0,5}a{0,5}$"), Double.PositiveInfinity)
+
   test("StepBound.reaches"):
     def reaches(source: String): Boolean =
       StepBound.reaches(
         ReDoS.parse(source, "", Dialect.JavaScript()),
-        Parameters.DefaultExponentialAttackLimit,
+        attackLimit = Parameters.DefaultAttackLimit,
+        exponentialAttackLimit = Parameters.DefaultExponentialAttackLimit,
         maxGeneStringSize = Parameters.DefaultMaxGeneStringSize,
         maxNFASize = Parameters.DefaultMaxNFASize,
         maxRepeatCount = Parameters.DefaultMaxRepeatCount
@@ -96,6 +106,8 @@ class StepBoundSuite extends munit.FunSuite:
     assert(!reaches("^(?:a|a){24}$"))
     assert(reaches("^(?:a|a){21}b{25}$"))
     assert(!reaches("^(?:a|b){24}c*$"))
+    // The match succeeds before the repetition of any character at the end.
+    assert(!reaches("^(?:a|a){10}[^]*$"))
     // The steps grow with the string, on which the repetitions without a count iterate many times.
     assert(reaches("^(?:a|a){21}(?:b|c|e){3}b*z$"))
     assert(reaches("^(?:a|a){21}b*z$"))

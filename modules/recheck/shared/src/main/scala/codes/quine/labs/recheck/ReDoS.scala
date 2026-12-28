@@ -22,6 +22,7 @@ import codes.quine.labs.recheck.parameters.Checker
 import codes.quine.labs.recheck.parameters.Parameters
 import codes.quine.labs.recheck.verification.RuntimeAttackExecutor
 import codes.quine.labs.recheck.verification.RuntimeAttacker
+import codes.quine.labs.recheck.verification.RuntimeAttacker.Outcome
 import codes.quine.labs.resyntax.ast.FlagSet
 import codes.quine.labs.resyntax.ast.FlagSetException
 import codes.quine.labs.resyntax.charset.UChar
@@ -170,8 +171,7 @@ object ReDoS:
           maxNFASize = maxNFASize
         )
 
-    def attackOf(vul: Complexity.Vulnerable[UChar]): AttackPattern =
-      vul.buildAttackPattern(ir.mode, limit = runtimeAttackLimit, maxSize = maxRuntimeAttackStringSize)
+    var hasTooLong = false
 
     // The safe complexities follow the vulnerable ones.
     val (vulnerable, rest) = complexities.span(_.isInstanceOf[Complexity.Vulnerable[?]])
@@ -180,15 +180,21 @@ object ReDoS:
         case vul: Complexity.Vulnerable[UChar] => vul
       .flatMap: vul =>
         attacks += vul
-        runtimeAttacker.attack(vul.toAttackComplexity, attackOf(vul), vul.hotspot)
+        runtimeAttacker.attack(vul.toAttackComplexity, vul.witness.buildAttackPattern(1, ir.mode), vul.hotspot) match
+          case Outcome.Succeeded(diagnostics) => Some(diagnostics)
+          case Outcome.Refuted                => None
+          case Outcome.TooLong                =>
+            hasTooLong = true
+            None
 
     diagnostics
       .nextOption()
       .getOrElse:
         // The automaton checker does not tell a large constant (e.g. the `3^20` paths of `(?:a|a|a){20}`).
         def reaches: Boolean = StepBound.reaches(
-          ir.dropUniversalTail,
-          attackLimit.min(exponentialAttackLimit),
+          ir,
+          attackLimit = attackLimit,
+          exponentialAttackLimit = exponentialAttackLimit,
           maxGeneStringSize = maxGeneStringSize,
           maxNFASize = maxNFASize,
           maxRepeatCount = maxRepeatCount
@@ -196,11 +202,9 @@ object ReDoS:
         if checker == Checker.Auto && attacks.isEmpty && reaches then
           ctx.log("auto: exceed the attack limit")
           throw UnsupportedException("The pattern takes too many steps")
-        // An attack string that is too long is skipped, though the complexity is still the vulnerable one.
-        def allFit: Boolean = attacks.forall(vul => runtimeAttacker.fits(vul.toAttackComplexity, attackOf(vul)))
         val complexity = rest.nextOption() match
-          case Some(safe: Complexity.Safe) if allFit => safe.toAttackComplexity
-          case _                                     => AttackComplexity.Safe(false)
+          case Some(safe: Complexity.Safe) if !hasTooLong => safe.toAttackComplexity
+          case _                                          => AttackComplexity.Safe(false)
         state.safe(complexity)
 
   /** Runs the fuzz checker, and returns the diagnostics of its first attack that the runtime does not refute, or the

@@ -12,7 +12,7 @@ import codes.quine.labs.recheck.diagnostics.RefutedAttack
 import codes.quine.labs.recheck.diagnostics.RuntimeAttack
 import codes.quine.labs.recheck.exception.RuntimeAttacksRefutedException
 import codes.quine.labs.recheck.parameters.AttackStringCharacteristics
-import codes.quine.labs.recheck.verification.RuntimeAttacker.AttackKey
+import codes.quine.labs.recheck.verification.RuntimeAttacker.*
 import codes.quine.labs.resyntax.ast.SourceLocation
 import codes.quine.labs.resyntax.charset.CharSet
 import codes.quine.labs.resyntax.charset.UnitMode
@@ -40,36 +40,39 @@ final class RuntimeAttacker(
   def isRefuted(complexity: AttackComplexity.Vulnerable, attack: AttackPattern, hotspot: Hotspot): Boolean =
     refutedKeys.contains(AttackKey(complexity, attack, hotspot, readStarts, sets))
 
-  /** Checks whether the attack string adjusted to the runtime is within `maxSize`. */
-  def fits(complexity: AttackComplexity.Vulnerable, attack: AttackPattern): Boolean =
-    attack.adjust(complexity, mode, limit, maxSize).size <= maxSize
-
-  /** Runs the attack on the runtime, and returns its vulnerable diagnostics unless it is refuted or its string is
-    * longer than `maxSize`.
-    */
-  def attack(
-      complexity: AttackComplexity.Vulnerable,
-      attack: AttackPattern,
-      hotspot: Hotspot
-  ): Option[Diagnostics.Vulnerable] =
+  /** Runs the attack on the runtime, whose string repeats as many times as the runtime needs up to `maxSize`. */
+  def attack(complexity: AttackComplexity.Vulnerable, attack: AttackPattern, hotspot: Hotspot): Outcome =
     val adjusted = attack.adjust(complexity, mode, limit, maxSize)
-    val key = AttackKey(complexity, adjusted, hotspot, readStarts, sets)
     if adjusted.size > maxSize then
       ctx.log("runtime attack: skip an attack string that is too long")
-      None
-    else if refutedKeys.contains(key) then
+      return Outcome.TooLong
+
+    val key = AttackKey(complexity, adjusted, hotspot, readStarts, sets)
+    if refutedKeys.contains(key) then
       ctx.log("runtime attack: skip the same attack as a refuted one")
-      None
+      Outcome.Refuted
     else
       execute(adjusted) match
         case Some(runtimeAttack) if !runtimeAttack.isConfirmed =>
           state.refutedAttacks += RefutedAttack(complexity, adjusted, hotspot, runtimeAttack)
           refutedKeys += key
           if state.refutedAttacks.size >= maxRefutedAttacks then throw new RuntimeAttacksRefutedException
-          None
-        case runtimeAttack => Some(state.vulnerable(complexity, adjusted, hotspot, runtimeAttack))
+          Outcome.Refuted
+        case runtimeAttack => Outcome.Succeeded(state.vulnerable(complexity, adjusted, hotspot, runtimeAttack))
 
 object RuntimeAttacker:
+
+  /** Outcome is an outcome of an attack. */
+  enum Outcome:
+
+    /** Succeeded is an attack that the runtime confirms, or that is not run. */
+    case Succeeded(diagnostics: Diagnostics.Vulnerable)
+
+    /** Refuted is an attack that the runtime refutes, or that is the same as a refuted one. */
+    case Refuted
+
+    /** TooLong is an attack that is not run, since the fixed parts of its string are longer than the limit. */
+    case TooLong
 
   /** Returns the sets of characters that tell an attack string from another in [[AttackKey]]. */
   def characteristicSets(
