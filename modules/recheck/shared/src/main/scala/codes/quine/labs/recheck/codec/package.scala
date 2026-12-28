@@ -27,6 +27,7 @@ import codes.quine.labs.resyntax.charset.UTF16Encoding
 import codes.quine.labs.resyntax.charset.UnitMode
 import codes.quine.labs.resyntax.dialect.Dialect
 import codes.quine.labs.resyntax.dialect.PerlSource
+import codes.quine.labs.resyntax.dialect.UsageKind
 
 /** Package `codec` provides recheck types `Decoder`/`Encoder` of circe. */
 package object codec
@@ -34,11 +35,11 @@ package object codec
 /** An `Encoder` for `Diagnostics`. */
 given encodeDiagnostics: Encoder[Diagnostics] with
   def apply(d: Diagnostics): Json = d match
-    case Diagnostics.Safe(source, flags, dialect, unitMode, complexity, refutedAttacks, checker, upperBound) =>
+    case Diagnostics.Safe(source, flags, dialect, unitMode, usage, complexity, refutedAttacks, checker, upperBound) =>
       Json.obj(
         "source" -> encodeString(source),
         "flags" := flags,
-        "dialect" := dialect,
+        "dialect" -> encodeDialect(usage)(dialect),
         "unitMode" := unitMode,
         "status" := "safe",
         "complexity" := complexity.asInstanceOf[AttackComplexity],
@@ -51,6 +52,7 @@ given encodeDiagnostics: Encoder[Diagnostics] with
           flags,
           dialect,
           unitMode,
+          usage,
           complexity,
           attack,
           hotspot,
@@ -62,7 +64,7 @@ given encodeDiagnostics: Encoder[Diagnostics] with
       Json.obj(
         "source" -> encodeString(source),
         "flags" := flags,
-        "dialect" := dialect,
+        "dialect" -> encodeDialect(usage)(dialect),
         "unitMode" := unitMode,
         "status" := "vulnerable",
         "complexity" := complexity.asInstanceOf[AttackComplexity],
@@ -73,11 +75,11 @@ given encodeDiagnostics: Encoder[Diagnostics] with
         "refutedAttacks" := refutedAttacks.map(encodeRefutedAttack(dialect, unitMode)(_)),
         "checker" := checker
       )
-    case Diagnostics.Unknown(source, flags, dialect, unitMode, error, refutedAttacks, checker, upperBound) =>
+    case Diagnostics.Unknown(source, flags, dialect, unitMode, usage, error, refutedAttacks, checker, upperBound) =>
       Json.obj(
         "source" -> encodeString(source),
         "flags" := flags,
-        "dialect" := dialect,
+        "dialect" -> encodeDialect(usage.getOrElse(dialect.usageKind))(dialect),
         "unitMode" := unitMode,
         "status" := "unknown",
         "error" := error,
@@ -86,21 +88,16 @@ given encodeDiagnostics: Encoder[Diagnostics] with
         "checker" := checker
       )
 
-/** An `Encoder` for `Dialect`, an object of the name and every setting. */
-given encodeDialect: Encoder[Dialect] with
-  def apply(d: Dialect): Json =
-    val settings = d match
-      case Dialect.JavaScript(usage)         => Seq("usage" := usage.name)
-      case Dialect.Java(usage)               => Seq("usage" := usage.name)
-      case Dialect.DotNet(usage)             => Seq("usage" := usage.name)
-      case Dialect.PCRE(usage)               => Seq("usage" := usage.name)
-      case Dialect.Python(tpe, usage)        => Seq("type" := tpe.name, "usage" := usage.name)
-      case Dialect.PythonRegex(tpe, usage)   => Seq("type" := tpe.name, "usage" := usage.name)
-      case Dialect.Ruby(encoding, usage)     => Seq("encoding" := encoding.name, "usage" := usage.name)
-      case Dialect.Perl(utf8, source, usage) => Seq("utf8" := utf8, "source" := source.name, "usage" := usage.name)
-      case Dialect.ICU(usage)                => Seq("usage" := usage.name)
-      case Dialect.BoostRegex(tpe, usage)    => Seq("type" := tpe.name, "usage" := usage.name)
-    Json.obj(("name" := d.name) +: settings*)
+/** Returns an `Encoder` for `Dialect`, an object of the name and every setting, whose `usage` is the given one. */
+def encodeDialect(usage: UsageKind): Encoder[Dialect] = (d: Dialect) =>
+  val settings = d match
+    case Dialect.Python(tpe, _)        => Seq("type" := tpe.name)
+    case Dialect.PythonRegex(tpe, _)   => Seq("type" := tpe.name)
+    case Dialect.Ruby(encoding, _)     => Seq("encoding" := encoding.name)
+    case Dialect.Perl(utf8, source, _) => Seq("utf8" := utf8, "source" := source.name)
+    case Dialect.BoostRegex(tpe, _)    => Seq("type" := tpe.name)
+    case _: Dialect.JavaScript | _: Dialect.Java | _: Dialect.DotNet | _: Dialect.PCRE | _: Dialect.ICU => Seq.empty
+  Json.obj(("name" := d.name) +: settings :+ ("usage" := usage.name)*)
 
 /** A `Decoder` for `Dialect`, which is the name of the language, or an object of the name and the settings.
   *

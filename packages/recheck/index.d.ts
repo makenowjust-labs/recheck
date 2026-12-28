@@ -1,4 +1,4 @@
-import type { Dialect, Parameters } from "./parameters";
+import type { Dialect, DialectSettings, Parameters } from "./parameters";
 
 /**
  * Checks whether the given RegExp pattern is ReDoS vulnerable or safe.
@@ -174,7 +174,10 @@ export type RuntimeAttackResult =
 export type UnknownDiagnostics = {
   source: string;
   flags: string;
-  dialect: Dialect;
+  /**
+   * The dialect of the pattern, whose `usage` may be `auto` if the error happened on parsing the pattern.
+   */
+  dialect: Required<DialectSettings>;
   /**
    * The unit mode of the pattern, or `null` if the error happened on parsing the pattern.
    */

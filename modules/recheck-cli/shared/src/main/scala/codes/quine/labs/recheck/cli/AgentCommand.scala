@@ -98,8 +98,7 @@ class AgentCommand(threadSize: Int, io: RPC.IO = RPC.IO.stdio, gcDelay: FiniteDu
     val token = synchronized:
       val source = new CancellationTokenSource
       tokens.remove(id).foreach(doCancel)
-      val dialect = check.params.dialect.resolveUsage(check.flags.contains('g'))
-      tokens.update(id, Token(check.source, check.flags, dialect, send, source))
+      tokens.update(id, Token(check.source, check.flags, check.params.dialect, send, source))
       source.token
     executor.execute: () =>
       val params =
@@ -125,7 +124,16 @@ class AgentCommand(threadSize: Int, io: RPC.IO = RPC.IO.stdio, gcDelay: FiniteDu
   def doCancel(token: Token): Unit =
     token.cancellation.cancel()
     val cancelled =
-      Diagnostics.Unknown(token.source, token.flags, token.dialect, None, Diagnostics.ErrorKind.Cancel, Seq.empty, None)
+      Diagnostics.Unknown(
+        token.source,
+        token.flags,
+        token.dialect,
+        None,
+        None,
+        Diagnostics.ErrorKind.Cancel,
+        Seq.empty,
+        None
+      )
     token.send(Right(cancelled))
 
   /** `"ping"` method implementation. */

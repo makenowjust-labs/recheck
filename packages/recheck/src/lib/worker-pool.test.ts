@@ -1,7 +1,5 @@
 import { WorkerPool } from "./worker-pool";
 
-import type { DialectParameter } from "../..";
-
 let pool: WorkerPool | null = null;
 const start = (size: number = 1) => {
   pool = new WorkerPool(size);
@@ -70,31 +68,13 @@ test("check: with abort (3)", async () => {
   expect(diagnostics).toEqual({
     source: "^(a|a)*$",
     flags: "",
-    dialect: { name: "perl", utf8: true, source: "string", usage: "match" },
+    dialect: { name: "perl", utf8: true, source: "string", usage: "auto" },
     unitMode: null,
     status: "unknown",
     error: { kind: "cancel" },
     upperBound: null,
     refutedAttacks: [],
   });
-});
-
-test("check: with abort (the usage)", async () => {
-  const pool = start();
-
-  const signal = AbortSignal.abort();
-  const usageOf = async (flags: string, dialect?: DialectParameter) =>
-    (await pool.check("a", flags, { signal, dialect })).dialect.usage;
-  expect(await usageOf("")).toBe("match");
-  expect(await usageOf("gi")).toBe("match-loop");
-  expect(await usageOf("g", "perl")).toBe("match-loop");
-  expect(await usageOf("g", "pcre")).toBe("match");
-  expect(await usageOf("g", { name: "javascript", usage: "match" })).toBe(
-    "match",
-  );
-  expect(await usageOf("", { name: "perl", usage: "match-loop" })).toBe(
-    "match-loop",
-  );
 });
 
 test("check: with abort while waiting", async () => {

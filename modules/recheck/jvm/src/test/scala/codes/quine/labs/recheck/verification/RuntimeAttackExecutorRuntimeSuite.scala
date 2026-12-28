@@ -19,6 +19,7 @@ import codes.quine.labs.resyntax.charset.UString
 import codes.quine.labs.resyntax.charset.UnitMode
 import codes.quine.labs.resyntax.dialect.Dialect
 import codes.quine.labs.resyntax.dialect.PerlSource
+import codes.quine.labs.resyntax.dialect.UsageKind
 
 class RuntimeAttackExecutorRuntimeSuite extends munit.FunSuite with RuntimeHelper:
 
@@ -39,12 +40,13 @@ class RuntimeAttackExecutorRuntimeSuite extends munit.FunSuite with RuntimeHelpe
       timeout: Duration = 1.second,
       command: Option[String] = None
   ): RuntimeAttack =
-    val mode = ReDoS.parse(source, flags, dialect).mode
+    val ir = ReDoS.parse(source, flags, dialect)
     val runtimeAttack = RuntimeAttackExecutor.execute(
       source,
       flags,
       dialect,
-      mode,
+      ir.mode,
+      ReDoS.usageOf(dialect, ir),
       attack,
       runtimeAttackCommand = command.map(dialect.name -> _).toMap,
       runtimeAttackCompileTimeout = Duration.Inf,
@@ -417,6 +419,7 @@ class RuntimeAttackExecutorRuntimeSuite extends munit.FunSuite with RuntimeHelpe
         "",
         Dialect.JavaScript(),
         UnitMode.UTF16,
+        UsageKind.Match,
         exponential,
         runtimeAttackCommand = Map.empty,
         runtimeAttackCompileTimeout = Duration.Inf,

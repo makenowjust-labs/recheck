@@ -79,22 +79,6 @@ enum Dialect:
     case ICU(usage)            => usage.kind
     case BoostRegex(_, usage)  => usage.kind
 
-  /** Returns the dialect with the usage that `Auto` stands for with or without the `g` flag. */
-  def resolveUsage(global: Boolean): Dialect = this match
-    case JavaScript(JavaScript.Usage.Auto) =>
-      JavaScript(if global then JavaScript.Usage.MatchLoop else JavaScript.Usage.Match)
-    case Perl(utf8, source, Perl.Usage.Auto) =>
-      Perl(utf8, source, if global then Perl.Usage.MatchLoop else Perl.Usage.Match)
-    case Java(Java.Usage.Auto)                  => Java(Java.Usage.Match)
-    case DotNet(DotNet.Usage.Auto)              => DotNet(DotNet.Usage.Match)
-    case PCRE(PCRE.Usage.Auto)                  => PCRE(PCRE.Usage.Match)
-    case Python(tpe, Python.Usage.Auto)         => Python(tpe, Python.Usage.Match)
-    case PythonRegex(tpe, Python.Usage.Auto)    => PythonRegex(tpe, Python.Usage.Match)
-    case Ruby(encoding, Ruby.Usage.Auto)        => Ruby(encoding, Ruby.Usage.Match)
-    case ICU(ICU.Usage.Auto)                    => ICU(ICU.Usage.Match)
-    case BoostRegex(tpe, BoostRegex.Usage.Auto) => BoostRegex(tpe, BoostRegex.Usage.Match)
-    case _                                      => this
-
   def isJavaScript: Boolean = this match
     case _: JavaScript => true
     case _             => false

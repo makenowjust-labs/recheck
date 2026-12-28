@@ -28,6 +28,7 @@ import codes.quine.labs.resyntax.charset.UString
 import codes.quine.labs.resyntax.charset.UnitMode
 import codes.quine.labs.resyntax.dialect.Dialect
 import codes.quine.labs.resyntax.dialect.PerlSource
+import codes.quine.labs.resyntax.dialect.UsageKind
 
 class CodecSuite extends munit.FunSuite:
 
@@ -45,8 +46,9 @@ class CodecSuite extends munit.FunSuite:
           .Safe(
             "a",
             "",
-            Dialect.JavaScript(Dialect.JavaScript.Usage.Match),
+            Dialect.JavaScript(),
             UnitMode.UTF16,
+            UsageKind.Match,
             AttackComplexity.Linear,
             Seq.empty,
             Diagnostics.Checker.Fuzz
@@ -70,8 +72,9 @@ class CodecSuite extends munit.FunSuite:
         Diagnostics.Safe(
           "a*a*!",
           "",
-          Dialect.JavaScript(Dialect.JavaScript.Usage.Match),
+          Dialect.JavaScript(),
           UnitMode.UTF16,
+          UsageKind.Match,
           AttackComplexity.Safe(true),
           Seq.empty,
           Diagnostics.Checker.Fuzz,
@@ -97,6 +100,7 @@ class CodecSuite extends munit.FunSuite:
           "",
           Dialect.Python(),
           UnitMode.CodePoint,
+          UsageKind.Match,
           AttackComplexity.Safe(true),
           Seq(refutedAttack),
           Diagnostics.Checker.Fuzz
@@ -109,8 +113,9 @@ class CodecSuite extends munit.FunSuite:
         Diagnostics.Vulnerable(
           "(a|a)*$",
           "",
-          Dialect.JavaScript(Dialect.JavaScript.Usage.Match),
+          Dialect.JavaScript(),
           UnitMode.UTF16,
+          UsageKind.Match,
           AttackComplexity.Exponential(false),
           AttackPattern(
             Seq((UnitMode.UTF16.decode(""), UnitMode.UTF16.decode("a"), 0)),
@@ -150,8 +155,9 @@ class CodecSuite extends munit.FunSuite:
         Diagnostics.Vulnerable(
           "(a|a)*$",
           "",
-          Dialect.JavaScript(Dialect.JavaScript.Usage.Match),
+          Dialect.JavaScript(),
           UnitMode.UTF16,
+          UsageKind.Match,
           AttackComplexity.Exponential(false),
           AttackPattern(Seq.empty, UnitMode.UTF16.decode(""), 0),
           Hotspot(Seq.empty),
@@ -168,7 +174,8 @@ class CodecSuite extends munit.FunSuite:
           .Unknown(
             "",
             "#",
-            Dialect.JavaScript(Dialect.JavaScript.Usage.Match),
+            Dialect.JavaScript(),
+            None,
             None,
             ErrorKind.InvalidRegExp("unknown flag"),
             Seq.empty,
@@ -178,7 +185,7 @@ class CodecSuite extends munit.FunSuite:
       Json.obj(
         "source" := "",
         "flags" := "#",
-        "dialect" := Json.obj("name" := "javascript", "usage" := "match"),
+        "dialect" := Json.obj("name" := "javascript", "usage" := "auto"),
         "unitMode" := Json.Null,
         "status" := "unknown",
         "error" := ErrorKind.InvalidRegExp("unknown flag").asInstanceOf[ErrorKind],
@@ -192,8 +199,9 @@ class CodecSuite extends munit.FunSuite:
         Diagnostics.Unknown(
           "a*a*!",
           "",
-          Dialect.JavaScript(Dialect.JavaScript.Usage.Match),
+          Dialect.JavaScript(),
           Some(UnitMode.UTF16),
+          Some(UsageKind.Match),
           ErrorKind.RuntimeAttacksRefuted,
           Seq(refutedAttack),
           Some(Diagnostics.Checker.Fuzz),
@@ -216,8 +224,9 @@ class CodecSuite extends munit.FunSuite:
         Diagnostics.Safe(
           "\ud800",
           "",
-          Dialect.JavaScript(Dialect.JavaScript.Usage.Match),
+          Dialect.JavaScript(),
           UnitMode.UTF16,
+          UsageKind.Match,
           AttackComplexity.Linear,
           Seq.empty,
           Diagnostics.Checker.Fuzz
@@ -225,8 +234,9 @@ class CodecSuite extends munit.FunSuite:
         Diagnostics.Vulnerable(
           "\ud800",
           "",
-          Dialect.JavaScript(Dialect.JavaScript.Usage.Match),
+          Dialect.JavaScript(),
           UnitMode.UTF16,
+          UsageKind.Match,
           AttackComplexity.Exponential(false),
           AttackPattern(Seq.empty, UString.empty, 0),
           Hotspot(Seq.empty),
@@ -234,7 +244,7 @@ class CodecSuite extends munit.FunSuite:
           Seq.empty,
           Diagnostics.Checker.Automaton
         ),
-        Diagnostics.Unknown("\ud800", "", Dialect.JavaScript(), None, ErrorKind.Cancel, Seq.empty, None)
+        Diagnostics.Unknown("\ud800", "", Dialect.JavaScript(), None, None, ErrorKind.Cancel, Seq.empty, None)
       )
     do assertEquals(encodeDiagnostics(d).hcursor.get[Json]("source"), Right(Json.arr(Json.fromInt(0xd800))))
 
@@ -777,37 +787,28 @@ class CodecSuite extends munit.FunSuite:
     assert(decodeDialect.decodeJson(Json.obj("name" := "perl", "utf8" := "yes")).isLeft)
 
   test("codec.encodeDialect"):
-    assertEquals(encodeDialect(Dialect.JavaScript()), Json.obj("name" := "javascript", "usage" := "auto"))
+    for name <- Seq("javascript", "java", "dotnet", "pcre", "icu") do
+      assertEquals(
+        encodeDialect(UsageKind.MatchLoop)(Dialect.of(name).get),
+        Json.obj("name" := name, "usage" := "match-loop")
+      )
     assertEquals(
-      encodeDialect(Dialect.DotNet(Dialect.DotNet.Usage.MatchLoop)),
-      Json.obj("name" := "dotnet", "usage" := "match-loop")
+      encodeDialect(UsageKind.Match)(Dialect.Python()),
+      Json.obj("name" := "python", "type" := "str", "usage" := "match")
     )
     assertEquals(
-      encodeDialect(Dialect.PCRE(Dialect.PCRE.Usage.Match)),
-      Json.obj("name" := "pcre", "usage" := "match")
-    )
-    assertEquals(encodeDialect(Dialect.Java()), Json.obj("name" := "java", "usage" := "auto"))
-    assertEquals(
-      encodeDialect(Dialect.Python()),
-      Json.obj("name" := "python", "type" := "str", "usage" := "auto")
+      encodeDialect(UsageKind.FullMatch)(Dialect.PythonRegex(Dialect.Python.Type.Bytes)),
+      Json.obj("name" := "python-regex", "type" := "bytes", "usage" := "full-match")
     )
     assertEquals(
-      encodeDialect(Dialect.PythonRegex(usage = Dialect.Python.Usage.FullMatch)),
-      Json.obj("name" := "python-regex", "type" := "str", "usage" := "full-match")
-    )
-    assertEquals(
-      encodeDialect(Dialect.ICU(Dialect.ICU.Usage.PrefixMatch)),
-      Json.obj("name" := "icu", "usage" := "prefix-match")
-    )
-    assertEquals(
-      encodeDialect(Dialect.BoostRegex()),
+      encodeDialect(UsageKind.Auto)(Dialect.BoostRegex()),
       Json.obj("name" := "boost-regex", "type" := "char", "usage" := "auto")
     )
     assertEquals(
-      encodeDialect(Dialect.Ruby(Dialect.Ruby.Encoding.ASCII8Bit)),
-      Json.obj("name" := "ruby", "encoding" := "ASCII-8BIT", "usage" := "auto")
+      encodeDialect(UsageKind.PrefixMatch)(Dialect.Ruby(Dialect.Ruby.Encoding.ASCII8Bit)),
+      Json.obj("name" := "ruby", "encoding" := "ASCII-8BIT", "usage" := "prefix-match")
     )
     assertEquals(
-      encodeDialect(Dialect.Perl(utf8 = false, usage = Dialect.Perl.Usage.MatchLoop)),
+      encodeDialect(UsageKind.MatchLoop)(Dialect.Perl(utf8 = false)),
       Json.obj("name" := "perl", "utf8" := false, "source" := "literal", "usage" := "match-loop")
     )

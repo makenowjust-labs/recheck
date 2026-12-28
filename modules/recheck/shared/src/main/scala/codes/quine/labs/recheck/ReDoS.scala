@@ -27,6 +27,7 @@ import codes.quine.labs.resyntax.ast.FlagSet
 import codes.quine.labs.resyntax.ast.FlagSetException
 import codes.quine.labs.resyntax.charset.UChar
 import codes.quine.labs.resyntax.dialect.Dialect
+import codes.quine.labs.resyntax.dialect.UsageKind
 import codes.quine.labs.resyntax.ir.IRPattern
 import codes.quine.labs.resyntax.ir.build.IRBuilder
 import codes.quine.labs.resyntax.ir.build.IRBuildingException
@@ -57,11 +58,12 @@ object ReDoS:
       token: Option[CancellationToken] = None
   ): Diagnostics =
     given ctx: Context = Context(params.timeout, token, params.logger)
-    val state = new DiagnosticsState(source, flags, params.dialect.resolveUsage(flags.contains('g')))
+    val state = new DiagnosticsState(source, flags, params.dialect)
 
     try
       val ir = parse(source, flags, params.dialect)
       state.unitMode = Some(ir.mode)
+      state.usage = Some(usageOf(params.dialect, ir))
       val runtimeAttacker = runtimeAttackerOf(source, flags, ir, params, state)
       params.checker match
         case Checker.Automaton => checkAutomaton(ir, params, state, runtimeAttacker, mutable.ArrayBuffer.empty)
@@ -86,6 +88,7 @@ object ReDoS:
           flags,
           params.dialect,
           ir.mode,
+          usageOf(params.dialect, ir),
           attack,
           runtimeAttackCommand = params.runtimeAttackCommand,
           runtimeAttackCompileTimeout = params.runtimeAttackCompileTimeout,
@@ -115,6 +118,11 @@ object ReDoS:
     val ir = ctx.interrupt(buildIR(result, flagSet, dialect))
     ctx.log(s"parse: finish\n  pattern: /$source/$flags")
     ir
+
+  /** Returns the usage that the pattern is checked for, where `Auto` is `MatchLoop` if the IR repeats the search. */
+  private[recheck] def usageOf(dialect: Dialect, ir: IRPattern): UsageKind = dialect.usageKind match
+    case UsageKind.Auto => if ir.matchLoop.isDefined then UsageKind.MatchLoop else UsageKind.Match
+    case usage          => usage
 
   private def parseFlags(flags: String, dialect: Dialect): FlagSet =
     try FlagSet.parse(flags, dialect)

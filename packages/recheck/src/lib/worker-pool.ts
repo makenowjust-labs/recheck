@@ -3,12 +3,12 @@ import { defaults, schema } from "recheck-parameters";
 import createWorker from "./worker";
 
 import type {
-  Dialect,
   DialectParameter,
   DialectSettings,
   Diagnostics,
   HasAbortSignal,
   Parameters,
+  UnknownDiagnostics,
 } from "../..";
 
 /** The default settings of each dialect, read from the variants of `dialect` in the schema. */
@@ -27,29 +27,19 @@ const defaultSettings: Record<
   }),
 );
 
-/**
- * Returns the dialect of the parameter as the diagnostics have it, where an omitted setting is the default, and
- * `usage` is the one that `auto` stands for.
- */
+/** Returns the dialect of the parameter as the diagnostics have it, where an omitted setting is the default. */
 const dialectOf = (
   dialect: DialectParameter = defaults.dialect,
-  flags: string,
-): Dialect => {
+): UnknownDiagnostics["dialect"] => {
   const given: DialectSettings =
     typeof dialect === "string" ? { name: dialect } : dialect;
   const settings = Object.entries(given).filter(
     ([, value]) => value !== undefined,
   );
-  const filled = {
+  return {
     ...defaultSettings[given.name],
     ...Object.fromEntries(settings),
-  } as Required<DialectSettings>;
-  const isLoop =
-    (filled.name === "javascript" || filled.name === "perl") &&
-    flags.includes("g");
-  const auto = isLoop ? "match-loop" : "match";
-  const usage = filled.usage === "auto" ? auto : filled.usage;
-  return { ...filled, usage } as Dialect;
+  } as UnknownDiagnostics["dialect"];
 };
 
 /** Ref is an object contains a check information to resolve or to cancel. */
@@ -247,7 +237,7 @@ export class WorkerPool {
     const cancelled: Diagnostics = {
       source: ref.source,
       flags: ref.flags,
-      dialect: dialectOf(ref.params.dialect, ref.flags),
+      dialect: dialectOf(ref.params.dialect),
       unitMode: null,
       status: "unknown",
       error: { kind: "cancel" },

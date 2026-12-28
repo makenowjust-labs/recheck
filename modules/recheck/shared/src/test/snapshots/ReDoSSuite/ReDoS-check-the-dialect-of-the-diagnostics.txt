@@ -13,7 +13,7 @@ Hotspot       : /^(<hot>a</>|<hot>a</>)*$/
 Checker       : automaton
 ---
 Input  : /(a/
-Dialect: python (type: bytes, usage: match)
+Dialect: python (type: bytes, usage: auto)
 Status : unknown
 Error  : invalid RegExp (Unclosed group at 2)
 Checker: (none)
@@ -33,7 +33,7 @@ Hotspot       : /^(<hot>a</>|<hot>a</>)*$/
 Checker       : automaton
 ---
 Input  : /(a/
-Dialect: ruby (encoding: ASCII-8BIT, usage: match)
+Dialect: ruby (encoding: ASCII-8BIT, usage: auto)
 Status : unknown
 Error  : invalid RegExp (Unclosed group at 2)
 Checker: (none)
@@ -53,7 +53,7 @@ Hotspot       : /^(<hot>a</>|<hot>a</>)*$/
 Checker       : automaton
 ---
 Input  : /(a/
-Dialect: perl (utf8: true, source: literal, usage: match)
+Dialect: perl (utf8: true, source: literal, usage: auto)
 Status : unknown
 Error  : invalid RegExp (Unclosed group at 2)
 Checker: (none)
@@ -73,7 +73,7 @@ Hotspot       : /^(<hot>a</>|<hot>a</>)*$/
 Checker       : automaton
 ---
 Input  : /(a/
-Dialect: perl (utf8: false, source: string, usage: match)
+Dialect: perl (utf8: false, source: string, usage: auto)
 Status : unknown
 Error  : invalid RegExp (Unclosed group at 2)
 Checker: (none)

@@ -3,6 +3,7 @@ package diagnostics
 
 import codes.quine.labs.resyntax.charset.UnitMode
 import codes.quine.labs.resyntax.dialect.Dialect
+import codes.quine.labs.resyntax.dialect.UsageKind
 
 /** Diagnostics is what `ReDoS.check` reports: the evidence for judging the ReDoS risk of a RegExp, not a verdict. */
 sealed abstract class Diagnostics extends Product with Serializable
@@ -16,6 +17,7 @@ object Diagnostics:
       flags: String,
       dialect: Dialect,
       unitMode: UnitMode,
+      usage: UsageKind,
       complexity: AttackComplexity.Safe,
       refutedAttacks: Seq[RefutedAttack],
       checker: Checker,
@@ -24,7 +26,7 @@ object Diagnostics:
 
     override def toString: String =
       s"""|Input     : /$source/$flags
-          |Dialect   : ${show(dialect)}
+          |Dialect   : ${show(dialect, usage)}
           |Status    : safe
           |Complexity: $complexity
           |Checker   : $checker""".stripMargin + showUpperBound(source, flags, upperBound) +
@@ -36,6 +38,7 @@ object Diagnostics:
       flags: String,
       dialect: Dialect,
       unitMode: UnitMode,
+      usage: UsageKind,
       complexity: AttackComplexity.Vulnerable,
       attack: AttackPattern,
       hotspot: Hotspot,
@@ -48,7 +51,7 @@ object Diagnostics:
     override def toString: String =
       val lines = Seq(
         s"Input         : /$source/$flags",
-        s"Dialect       : ${show(dialect)}",
+        s"Dialect       : ${show(dialect, usage)}",
         "Status        : vulnerable",
         s"Complexity    : $complexity",
         s"Attack string : ${attack.toString(AttackPatternStyle.of(dialect, unitMode))}",
@@ -64,6 +67,8 @@ object Diagnostics:
       dialect: Dialect,
       /** The unit mode of the pattern, or `None` when the error happened on parsing the pattern. */
       unitMode: Option[UnitMode],
+      /** The usage that the pattern is checked for, or `None` when the error happened on parsing the pattern. */
+      usage: Option[UsageKind],
       error: ErrorKind,
       refutedAttacks: Seq[RefutedAttack],
       checker: Option[Checker],
@@ -74,7 +79,7 @@ object Diagnostics:
 
     override def toString: String =
       s"""|Input  : /$source/$flags
-          |Dialect: ${show(dialect)}
+          |Dialect: ${show(dialect, usage.getOrElse(dialect.usageKind))}
           |Status : unknown
           |Error  : $error
           |Checker: ${checker.map(_.toString).getOrElse("(none)")}""".stripMargin +
@@ -104,21 +109,16 @@ object Diagnostics:
             |  Runtime attack: ${r.runtimeAttack}""".stripMargin
       items.mkString("\n\nRefuted attacks:\n", "\n", "")
 
-  /** Returns the dialect with its settings on one line (e.g. `python (type: str, usage: match)`). */
-  private def show(dialect: Dialect): String =
+  /** Returns the dialect with its settings and the usage on one line (e.g. `python (type: str, usage: match)`). */
+  private def show(dialect: Dialect, usage: UsageKind): String =
     val settings = dialect match
-      case Dialect.JavaScript(usage)         => Seq(s"usage: ${usage.name}")
-      case Dialect.Java(usage)               => Seq(s"usage: ${usage.name}")
-      case Dialect.DotNet(usage)             => Seq(s"usage: ${usage.name}")
-      case Dialect.PCRE(usage)               => Seq(s"usage: ${usage.name}")
-      case Dialect.Python(tpe, usage)        => Seq(s"type: ${tpe.name}", s"usage: ${usage.name}")
-      case Dialect.PythonRegex(tpe, usage)   => Seq(s"type: ${tpe.name}", s"usage: ${usage.name}")
-      case Dialect.Ruby(encoding, usage)     => Seq(s"encoding: ${encoding.name}", s"usage: ${usage.name}")
-      case Dialect.Perl(utf8, source, usage) =>
-        Seq(s"utf8: $utf8", s"source: ${source.name}", s"usage: ${usage.name}")
-      case Dialect.ICU(usage)             => Seq(s"usage: ${usage.name}")
-      case Dialect.BoostRegex(tpe, usage) => Seq(s"type: ${tpe.name}", s"usage: ${usage.name}")
-    settings.mkString(s"${dialect.name} (", ", ", ")")
+      case Dialect.Python(tpe, _)        => Seq(s"type: ${tpe.name}")
+      case Dialect.PythonRegex(tpe, _)   => Seq(s"type: ${tpe.name}")
+      case Dialect.Ruby(encoding, _)     => Seq(s"encoding: ${encoding.name}")
+      case Dialect.Perl(utf8, source, _) => Seq(s"utf8: $utf8", s"source: ${source.name}")
+      case Dialect.BoostRegex(tpe, _)    => Seq(s"type: ${tpe.name}")
+      case _: Dialect.JavaScript | _: Dialect.Java | _: Dialect.DotNet | _: Dialect.PCRE | _: Dialect.ICU => Seq.empty
+    (settings :+ s"usage: ${usage.name}").mkString(s"${dialect.name} (", ", ", ")")
 
   /** Checker is the checker that gives the diagnostics. */
   enum Checker:

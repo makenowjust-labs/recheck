@@ -32,13 +32,13 @@ Complexity: linear
 Checker   : automaton
 ---
 Input  : //x
-Dialect: javascript (usage: match)
+Dialect: javascript (usage: auto)
 Status : unknown
 Error  : invalid RegExp (Unknown flag 'x' at 0)
 Checker: (none)
 ---
 Input  : /^foo$/
-Dialect: javascript (usage: match)
+Dialect: javascript (usage: auto)
 Status : unknown
 Error  : timeout
 Checker: (none)

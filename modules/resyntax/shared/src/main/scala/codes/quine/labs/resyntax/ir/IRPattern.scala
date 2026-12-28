@@ -42,8 +42,8 @@ final case class IRPattern(
     mode: UnitMode,
     /** Where an empty match is rejected (PCRE's `(*NOTEMPTY)` and `(*NOTEMPTY_ATSTART)`). */
     notEmpty: IRNotEmpty,
-    /** How the search repeats from the end of the last match, or `None` for one search (the usages `MatchLoop` and
-      * `ContiguousMatchLoop`, and Perl `g`).
+    /** How the search repeats from the end of the last match (the usages `MatchLoop` and `ContiguousMatchLoop`), or
+      * `None` for one search.
       */
     matchLoop: Option[IRMatchLoop]
 ):

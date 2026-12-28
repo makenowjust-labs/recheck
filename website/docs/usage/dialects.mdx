@@ -91,7 +91,7 @@ A loop may take quadratic time where each search in it takes linear time (e.g. `
 
 A usage other than `auto` is followed whether or not the pattern has the `g` flag.
 For example, `match` checks one search of a pattern with `g` (e.g. `RegExp#test` called once), and `match-loop` checks the loop of a pattern without it (e.g. Perl's `split`).
-The result shows the usage that `auto` stands for (e.g. `javascript (usage: match-loop)`).
+The result shows the usage that `auto` stands for (e.g. `javascript (usage: match-loop)`), unless the check stops before it parses the pattern (e.g. an invalid pattern).
 
 The dialects have the following usages in addition to `auto`, and each dialect's page tells the API of each usage.
 

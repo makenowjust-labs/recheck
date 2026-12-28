@@ -82,29 +82,6 @@ class DialectSuite extends munit.FunSuite:
     assertEquals(ICU(), ICU(ICU.Usage.Auto))
     assertEquals(BoostRegex(), BoostRegex(BoostRegex.Type.Char, BoostRegex.Usage.Auto))
 
-  test("Dialect#resolveUsage"):
-    val loops = Seq(JavaScript(JavaScript.Usage.MatchLoop), Perl(usage = Perl.Usage.MatchLoop))
-    for dialect <- All do
-      assertEquals(dialect.usageKind, UsageKind.Auto, dialect)
-      assertEquals(dialect.resolveUsage(global = false).usageKind, UsageKind.Match, dialect)
-      val kind = if dialect.isJavaScript || dialect.isPerl then UsageKind.MatchLoop else UsageKind.Match
-      assertEquals(dialect.resolveUsage(global = true).usageKind, kind, dialect)
-    assertEquals(Seq(JavaScript(), Perl()).map(_.resolveUsage(global = true)), loops)
-    // The other settings are kept.
-    assertEquals(
-      Perl(utf8 = false, PerlSource.String).resolveUsage(global = false),
-      Perl(utf8 = false, PerlSource.String, Perl.Usage.Match)
-    )
-    assertEquals(
-      BoostRegex(BoostRegex.Type.U32Regex).resolveUsage(global = false),
-      BoostRegex(BoostRegex.Type.U32Regex, BoostRegex.Usage.Match)
-    )
-    // An explicit usage is followed with or without `g`.
-    val matches = Seq(JavaScript(JavaScript.Usage.Match), Perl(usage = Perl.Usage.Match))
-    val others = Seq(Java(Java.Usage.FullMatch), Ruby(usage = Ruby.Usage.PrefixMatch))
-    for dialect <- matches ++ loops ++ others; global <- Seq(false, true) do
-      assertEquals(dialect.resolveUsage(global), dialect)
-
   test("Dialect#usageKind"):
     for usage <- JavaScript.Usage.values do assertEquals(JavaScript(usage).usageKind.name, usage.name)
     for usage <- Java.Usage.values do assertEquals(Java(usage).usageKind.name, usage.name)

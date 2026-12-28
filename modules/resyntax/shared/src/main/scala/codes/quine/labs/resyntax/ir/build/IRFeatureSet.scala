@@ -526,7 +526,9 @@ object IRFeatureSet:
       case "BSR_ANYCRLF" => true
       case "BSR_UNICODE" => false
 
-    val usageKind = dialect.resolveUsage(flagSet.global).usageKind
+    val usageKind = dialect.usageKind match
+      case UsageKind.Auto => if (isJavaScript || isPerl) && flagSet.global then UsageKind.MatchLoop else UsageKind.Match
+      case kind           => kind
 
     IRFeatureSet(
       caretIsLineBegin = isRuby,
@@ -714,12 +716,13 @@ object IRFeatureSet:
       anchored = isJavaScript && flagSet.sticky || isPCRE && flagSet.anchored ||
         usageKind != UsageKind.Match && usageKind != UsageKind.MatchLoop,
       endAnchored = usageKind == UsageKind.FullMatch,
-      matchLoop =
-        if usageKind == UsageKind.ContiguousMatchLoop then Some(IRMatchLoop.Stop)
-        else if usageKind != UsageKind.MatchLoop then None
-        else if isPCRE then Some(IRMatchLoop.RetryAndAdvance)
-        else if isBoostRegex || isPerl || isPython || isPythonRegex then Some(IRMatchLoop.Retry)
-        else Some(IRMatchLoop.Advance(movesSearchStart = isJavaScript || isRuby)),
+      matchLoop = usageKind match
+        case UsageKind.ContiguousMatchLoop => Some(IRMatchLoop.Stop)
+        case UsageKind.MatchLoop           =>
+          if isPCRE then Some(IRMatchLoop.RetryAndAdvance)
+          else if isBoostRegex || isPerl || isPython || isPythonRegex then Some(IRMatchLoop.Retry)
+          else Some(IRMatchLoop.Advance(movesSearchStart = isJavaScript || isRuby))
+        case _ => None,
       startsBeforeSticky = isPerl && usageKind == UsageKind.MatchLoop,
       repeatsMatchByCutInLookAround = (isBoostRegex || isPythonRegex) && usageKind == UsageKind.MatchLoop,
       longestMatch = (isBoostRegex || isPythonRegex) && flagSet.preserve,

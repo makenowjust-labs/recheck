@@ -14,6 +14,7 @@ import codes.quine.labs.recheck.exception.UnexpectedException
 import codes.quine.labs.recheck.exception.UnsupportedException
 import codes.quine.labs.resyntax.charset.UnitMode
 import codes.quine.labs.resyntax.dialect.Dialect
+import codes.quine.labs.resyntax.dialect.UsageKind
 
 class DiagnosticsStateSuite extends munit.FunSuite:
 
@@ -34,6 +35,7 @@ class DiagnosticsStateSuite extends munit.FunSuite:
   def fuzzState(): DiagnosticsState =
     val state = new DiagnosticsState("a", "i", Dialect.JavaScript())
     state.unitMode = Some(UnitMode.UTF16)
+    state.usage = Some(UsageKind.Match)
     state.checker = Some(Diagnostics.Checker.Fuzz)
     state.upperBound = Some(upperBound)
     state.refutedAttacks += refutedAttack
@@ -47,6 +49,7 @@ class DiagnosticsStateSuite extends munit.FunSuite:
         "i",
         Dialect.JavaScript(),
         UnitMode.UTF16,
+        UsageKind.Match,
         AttackComplexity.Safe(true),
         Seq(refutedAttack),
         Diagnostics.Checker.Fuzz,
@@ -62,6 +65,7 @@ class DiagnosticsStateSuite extends munit.FunSuite:
         "i",
         Dialect.JavaScript(),
         UnitMode.UTF16,
+        UsageKind.Match,
         AttackComplexity.Exponential(true),
         attack,
         Hotspot.empty,
@@ -79,6 +83,7 @@ class DiagnosticsStateSuite extends munit.FunSuite:
         "i",
         Dialect.JavaScript(),
         Some(UnitMode.UTF16),
+        Some(UsageKind.Match),
         error,
         Seq(refutedAttack),
         Some(Diagnostics.Checker.Fuzz),
@@ -95,13 +100,15 @@ class DiagnosticsStateSuite extends munit.FunSuite:
     )
     for (ex, error) <- errors do assertEquals(fuzzState().unknown(ex), unknown(error))
 
-    // Before the pattern is parsed and any checker runs, the diagnostics have neither the unit mode nor the checker.
+    // Before the pattern is parsed and any checker runs, the diagnostics have none of the unit mode, the usage and the
+    // checker.
     assertEquals(
       new DiagnosticsState("a", "i", Dialect.JavaScript()).unknown(new InvalidRegExpException("foo")),
       Diagnostics.Unknown(
         "a",
         "i",
         Dialect.JavaScript(),
+        None,
         None,
         Diagnostics.ErrorKind.InvalidRegExp("foo"),
         Seq.empty,
