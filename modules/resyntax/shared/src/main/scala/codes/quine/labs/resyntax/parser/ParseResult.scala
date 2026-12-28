@@ -10,7 +10,7 @@ final case class ParseResult(
     /** The root of the syntax tree, whose text is the source. */
     root: SyntaxNode,
     /** The unit of the input. */
-    mode: UnitMode,
+    unitMode: UnitMode,
     /** How the engine reads the characters of the source. */
     sourceEncoding: SourceEncoding
 )

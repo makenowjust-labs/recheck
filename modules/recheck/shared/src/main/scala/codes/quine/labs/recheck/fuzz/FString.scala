@@ -142,8 +142,8 @@ final case class FString(n: Int, seq: IndexedSeq[FChar]):
     *
     * Each repetition counts as repeated any times independently, including no times, whatever `n` is.
     */
-  def admitsAnyRepeatCount(mode: UnitMode): Boolean =
-    if mode != UnitMode.UTF16CodePoint then return true
+  def admitsAnyRepeatCount(unitMode: UnitMode): Boolean =
+    if unitMode != UnitMode.UTF16CodePoint then return true
     // Whether the unit before `pos` may be a high surrogate.
     var afterHigh = false
     var pos = 0
@@ -182,9 +182,9 @@ final case class FString(n: Int, seq: IndexedSeq[FChar]):
     *
     * It throws [[exception.UnexpectedException]] as [[diagnostics.AttackPattern.build]] does.
     */
-  def toAttackPattern(mode: UnitMode): AttackPattern =
+  def toAttackPattern(unitMode: UnitMode): AttackPattern =
     val (pumps, suffix) = splitPumps
-    AttackPattern.build(pumps, suffix, n, mode)
+    AttackPattern.build(pumps, suffix, n, unitMode)
 
   /** Returns the string representation of this string in the style. */
   def toString(style: AttackPatternStyle): String =

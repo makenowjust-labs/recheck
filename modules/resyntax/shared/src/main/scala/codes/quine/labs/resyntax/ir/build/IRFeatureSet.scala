@@ -337,10 +337,10 @@ enum IRMultiCharFoldingKind:
   case ICU
 
   /** Whether characters match their foldings to several characters in the unit mode. */
-  def foldsIn(mode: UnitMode): Boolean = this match
+  def foldsIn(unitMode: UnitMode): Boolean = this match
     case OneToOne                 => false
     case Perl                     => true
-    case Ruby | PythonRegex | ICU => mode.isCodePoint
+    case Ruby | PythonRegex | ICU => unitMode.isCodePoint
 
   /** Whether an escape of an ASCII character takes part in the folding of the literals around it.
     *

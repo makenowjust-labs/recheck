@@ -18,7 +18,7 @@ enum SourceEncoding:
 object SourceEncoding:
 
   /** Returns the encoding of a source in the dialect whose input is in the unit mode. */
-  def from(dialect: Dialect, mode: UnitMode): SourceEncoding =
-    if mode != UnitMode.Byte then Text
+  def from(dialect: Dialect, unitMode: UnitMode): SourceEncoding =
+    if unitMode != UnitMode.Byte then Text
     else if dialect.isPython || dialect.isPythonRegex then Latin1
     else UTF8

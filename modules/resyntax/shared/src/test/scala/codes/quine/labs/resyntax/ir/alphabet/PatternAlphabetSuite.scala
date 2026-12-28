@@ -137,7 +137,7 @@ class PatternAlphabetSuite extends munit.FunSuite:
       assertEquals(alphabet.any, alphabet.pairs.toSet)
 
   def buildAlphabet(
-      mode: UnitMode,
+      unitMode: UnitMode,
       sets: Seq[CharSet] = Seq.empty,
       lineTerminator: Option[CharSet] = None,
       word: Option[CharSet] = None,
@@ -145,7 +145,7 @@ class PatternAlphabetSuite extends munit.FunSuite:
       moreLineTerminators: Seq[CharSet] = Seq.empty,
       moreWords: Seq[CharSet] = Seq.empty
   ): PatternAlphabet =
-    PatternAlphabet.build(mode, sets, lineTerminator, word, crlf, moreLineTerminators, moreWords, Seq.empty)
+    PatternAlphabet.build(unitMode, sets, lineTerminator, word, crlf, moreLineTerminators, moreWords, Seq.empty)
 
   def alphabetOf(source: String, flags: String = "", dialect: Dialect = Dialect.JavaScript()): PatternAlphabet =
     PatternAlphabet.of(parse(source, flags, dialect))

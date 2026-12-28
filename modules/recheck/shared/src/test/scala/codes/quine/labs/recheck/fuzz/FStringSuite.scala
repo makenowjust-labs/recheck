@@ -166,7 +166,7 @@ class FStringSuite extends munit.FunSuite:
     for seq <- paired; n <- Seq(1, 2) do
       val str = FString(n, seq)
       assert(!str.admitsAnyRepeatCount(UnitMode.UTF16CodePoint), str)
-      for mode <- Seq(UnitMode.UTF16, UnitMode.CodePoint) do assert(str.admitsAnyRepeatCount(mode), str)
+      for unitMode <- Seq(UnitMode.UTF16, UnitMode.CodePoint) do assert(str.admitsAnyRepeatCount(unitMode), str)
     // A low surrogate before a high surrogate, or one after another unit, is a lone surrogate.
     for seq <- Seq(
         IndexedSeq(low, high),

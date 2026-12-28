@@ -218,9 +218,9 @@ given encodeAttackComplexity: Encoder[AttackComplexity] with
       Json.obj("type" := "exponential", "summary" := c.toString, "isFuzz" := c.isFuzz)
 
 /** Returns an `Encoder` for `AttackPattern` of the unit mode, whose `pattern` is in the style of the dialect. */
-def encodeAttackPattern(dialect: Diagnostics.Dialect, mode: UnitMode): Encoder[AttackPattern] =
-  given Encoder[UString] = encodeUString(mode)
-  val style = AttackPatternStyle.of(dialect, mode)
+def encodeAttackPattern(dialect: Diagnostics.Dialect, unitMode: UnitMode): Encoder[AttackPattern] =
+  given Encoder[UString] = encodeUString(unitMode)
+  val style = AttackPatternStyle.of(dialect, unitMode)
   (p: AttackPattern) =>
     val pumps = p.pumps.map:
       case (p, s, n) => Json.obj("prefix" := p, "pump" := s, "bias" := n)
@@ -233,8 +233,8 @@ def encodeAttackPattern(dialect: Diagnostics.Dialect, mode: UnitMode): Encoder[A
     )
 
 /** Returns an `Encoder` for `RefutedAttack` of the unit mode, whose `attack` is in the style of the dialect. */
-def encodeRefutedAttack(dialect: Diagnostics.Dialect, mode: UnitMode): Encoder[RefutedAttack] =
-  given Encoder[AttackPattern] = encodeAttackPattern(dialect, mode)
+def encodeRefutedAttack(dialect: Diagnostics.Dialect, unitMode: UnitMode): Encoder[RefutedAttack] =
+  given Encoder[AttackPattern] = encodeAttackPattern(dialect, unitMode)
   (r: RefutedAttack) =>
     Json.obj(
       "complexity" := r.complexity.asInstanceOf[AttackComplexity],
@@ -298,8 +298,8 @@ val encodeString: Encoder[String] = encodeUString(UnitMode.UTF16).contramap(Unit
   * when they have a surrogate code point in the code point modes, a lone surrogate in `UTF16` mode, or a byte above
   * `0x7F` in `Byte` mode.
   */
-def encodeUString(mode: UnitMode): Encoder[UString] = (s: UString) =>
-  val isArray = mode match
+def encodeUString(unitMode: UnitMode): Encoder[UString] = (s: UString) =>
+  val isArray = unitMode match
     // In UTF-16, a surrogate code point is a lone surrogate, or reads back as a part of another code point.
     case UnitMode.UTF16CodePoint | UnitMode.CodePoint | UnitMode.ScalarValue =>
       s.iterator.exists(UTF16Encoding.isSurrogate)
@@ -307,16 +307,16 @@ def encodeUString(mode: UnitMode): Encoder[UString] = (s: UString) =>
     case UnitMode.UTF16 => hasLoneSurrogate(s)
     // A character above `0x7F` does not read as the same byte in every language.
     case UnitMode.Byte => s.iterator.exists(_ > 0x7f)
-  if isArray then s.iterator.toSeq.asJson else mode.encode(s).asJson
+  if isArray then s.iterator.toSeq.asJson else unitMode.encode(s).asJson
 
 /** Returns a `Decoder` for `UString` of the unit mode, which reads a string or an array of units. */
-def decodeUString(mode: UnitMode): Decoder[UString] =
+def decodeUString(unitMode: UnitMode): Decoder[UString] =
   val fromString = Decoder[String].emap: s =>
-    try Right(mode.decode(s))
+    try Right(unitMode.decode(s))
     catch case ex: IllegalArgumentException => Left(ex.getMessage)
   val fromUnits = Decoder[Seq[Int]].emap: us =>
-    us.find(!mode.contains(_)) match
-      case Some(u) => Left(f"Invalid unit in $mode mode: $u%X")
+    us.find(!unitMode.contains(_)) match
+      case Some(u) => Left(f"Invalid unit in $unitMode mode: $u%X")
       case None    => Right(UString.from(us))
   (c: HCursor) => if c.value.isArray then fromUnits(c) else fromString(c)
 
@@ -338,8 +338,8 @@ private def hasLoneSurrogate(s: UString): Boolean =
   * fails on an attack pattern that is not one of the mode for some repeat count (see
   * `AttackPattern.admitsAnyRepeatCount`).
   */
-def decodeAttackPattern(mode: UnitMode): Decoder[AttackPattern] =
-  given Decoder[UString] = decodeUString(mode)
+def decodeAttackPattern(unitMode: UnitMode): Decoder[AttackPattern] =
+  given Decoder[UString] = decodeUString(unitMode)
   given Decoder[(UString, UString, Int)] = (c: HCursor) =>
     for
       prefix <- c.get[UString]("prefix")
@@ -353,10 +353,10 @@ def decodeAttackPattern(mode: UnitMode): Decoder[AttackPattern] =
       n <- c.get[Int]("base")
       attack = AttackPattern(pumps, suffix, n)
       _ <- Either.cond(
-        attack.admitsAnyRepeatCount(mode),
+        attack.admitsAnyRepeatCount(unitMode),
         (),
         DecodingFailure(
-          s"Invalid attack pattern in $mode mode: a high surrogate followed by a low surrogate",
+          s"Invalid attack pattern in $unitMode mode: a high surrogate followed by a low surrogate",
           c.history
         )
       )

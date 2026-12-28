@@ -598,7 +598,7 @@ private[fuzz] final class FuzzChecker(
     def execute(raw: FString): Unit =
       if candidates.size >= maxAttackCandidates then return
       val str = raw.normalize
-      if str.countRepeat >= maxDegree || !str.admitsAnyRepeatCount(pattern.mode) then return
+      if str.countRepeat >= maxDegree || !str.admitsAnyRepeatCount(pattern.unitMode) then return
 
       val input = str.toUString
       if input.length >= maxGeneStringSize then return

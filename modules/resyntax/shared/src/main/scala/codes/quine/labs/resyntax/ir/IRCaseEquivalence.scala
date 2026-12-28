@@ -30,9 +30,9 @@ object IRCaseEquivalence:
     def closure(set: CharSet): CharSet = set
 
   /** Keyed matches code values mapped to the same key. */
-  final case class Keyed(mapping: CaseMapping, mode: UnitMode) extends IRCaseEquivalence:
+  final case class Keyed(mapping: CaseMapping, unitMode: UnitMode) extends IRCaseEquivalence:
 
-    def closure(set: CharSet): CharSet = mapping.closure(set).restrict(mode)
+    def closure(set: CharSet): CharSet = mapping.closure(set).restrict(unitMode)
 
   /** JavaUnicode is Java's `CASE_INSENSITIVE` with `UNICODE_CASE`.
     *
@@ -57,44 +57,44 @@ object IRCaseEquivalence:
   /** PCRERestrict is PCRE's caseless restrict (`r`) and Perl's `aa`, which fold no ASCII and non-ASCII characters
     * together.
     */
-  final case class PCRERestrict(mapping: CaseMapping, mode: UnitMode) extends IRCaseEquivalence:
+  final case class PCRERestrict(mapping: CaseMapping, unitMode: UnitMode) extends IRCaseEquivalence:
 
     def closure(set: CharSet): CharSet =
       val ascii = set.intersect(ASCII)
       val other = set.diff(ASCII)
-      mapping.closure(ascii).intersect(ASCII).union(mapping.closure(other).diff(ASCII)).restrict(mode)
+      mapping.closure(ascii).intersect(ASCII).union(mapping.closure(other).diff(ASCII)).restrict(unitMode)
 
   /** PerlNative is Perl's `/d` rules without a reason to use Unicode rules.
     *
     * A native (non-UTF-8) string uses ASCII rules for `U+0080..U+00FF`, and a code point above `U+00FF` makes the
     * string UTF-8, which uses Unicode rules.
     */
-  final case class PerlNative(mode: UnitMode) extends IRCaseEquivalence:
+  final case class PerlNative(unitMode: UnitMode) extends IRCaseEquivalence:
 
     def closure(set: CharSet): CharSet =
-      set.union(CaseMapping.SimpleFold.closure(set).diff(Latin1)).restrict(mode)
+      set.union(CaseMapping.SimpleFold.closure(set).diff(Latin1)).restrict(unitMode)
 
   /** PerlLocale is Perl's `/l` rules in the C locale.
     *
     * Below `U+0100` only ASCII letters fold, and above it Unicode rules apply, but no character folds across them (e.g.
     * `k` and `K`, or `ß` and `ẞ`).
     */
-  final case class PerlLocale(mode: UnitMode) extends IRCaseEquivalence:
+  final case class PerlLocale(unitMode: UnitMode) extends IRCaseEquivalence:
 
     def closure(set: CharSet): CharSet =
       val above = set.diff(Byte)
-      asciiFold.closure(set.intersect(Byte)).union(CaseMapping.SimpleFold.closure(above).diff(Byte)).restrict(mode)
+      asciiFold.closure(set.intersect(Byte)).union(CaseMapping.SimpleFold.closure(above).diff(Byte)).restrict(unitMode)
 
   /** PythonRegex is python-regex's simple case folding, where `I`, `i`, `İ` and `ı` match without transitivity.
     *
     * Two of them match when one is a simple case mapping of the other: `I` matches `i` and `ı`, `i` matches `I` and
     * `İ`, but `ı` does not match `i`, and `İ` does not match `I`.
     */
-  final case class PythonRegex(mode: UnitMode) extends IRCaseEquivalence:
+  final case class PythonRegex(unitMode: UnitMode) extends IRCaseEquivalence:
 
     def closure(set: CharSet): CharSet =
       val turkic = set.intersect(TurkicIChars).iterator.map(TurkicI).toSeq
-      CharSet.union(CaseMapping.SimpleFold.closure(set.diff(TurkicIChars)) +: turkic).restrict(mode)
+      CharSet.union(CaseMapping.SimpleFold.closure(set.diff(TurkicIChars)) +: turkic).restrict(unitMode)
 
   /** The characters that each of `I`, `i`, `İ` and `ı` matches in python-regex. */
   private val TurkicI: Map[UChar, CharSet] = Map(

@@ -48,13 +48,13 @@ final case class AttackPattern(pumps: Seq[(UString, UString, Int)], suffix: UStr
     */
   def adjust(
       complexity: AttackComplexity.Vulnerable,
-      mode: UnitMode,
+      unitMode: UnitMode,
       // Parameters:
       limit: Int,
       maxSize: Int
   ): AttackPattern =
     val n = RepeatCount.reaching(complexity, fixedSize, repeatSize, limit).min(largestCount(maxSize))
-    AttackPattern.build(pumps, suffix, n, mode)
+    AttackPattern.build(pumps, suffix, n, unitMode)
 
   /** Checks whether the string is one of the mode for any repeat counts.
     *
@@ -62,8 +62,8 @@ final case class AttackPattern(pumps: Seq[(UString, UString, Int)], suffix: UStr
     * back as one code point. Each pump counts as repeated any times independently, including no times, since [[adjust]]
     * may set `n` to any count.
     */
-  def admitsAnyRepeatCount(mode: UnitMode): Boolean =
-    if mode != UnitMode.UTF16CodePoint then return true
+  def admitsAnyRepeatCount(unitMode: UnitMode): Boolean =
+    if unitMode != UnitMode.UTF16CodePoint then return true
     // Whether the unit before the next part may be a high surrogate.
     var afterHigh = false
 
@@ -114,8 +114,10 @@ object AttackPattern:
     * It throws [[exception.UnexpectedException]] when a repeat count gives a string that is not one of the mode (see
     * [[AttackPattern.admitsAnyRepeatCount]]).
     */
-  def build(pumps: Seq[(UString, UString, Int)], suffix: UString, n: Int, mode: UnitMode): AttackPattern =
+  def build(pumps: Seq[(UString, UString, Int)], suffix: UString, n: Int, unitMode: UnitMode): AttackPattern =
     val attack = AttackPattern(pumps, suffix, n)
-    if !attack.admitsAnyRepeatCount(mode) then
-      throw new UnexpectedException(s"The attack string has a high surrogate followed by a low surrogate in $mode mode")
+    if !attack.admitsAnyRepeatCount(unitMode) then
+      throw new UnexpectedException(
+        s"The attack string has a high surrogate followed by a low surrogate in $unitMode mode"
+      )
     attack

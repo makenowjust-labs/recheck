@@ -65,9 +65,9 @@ class EngineBehaviorSuite extends munit.FunSuite with RuntimeHelper:
     for flags <- Seq("", "u") do
       val inputs = surrogateInputs.map(style.literal).mkString(", ")
       val script = s"for (const s of [$inputs]) console.log('case:' + /$surrogates/$flags.test(s));"
-      val mode = ReDoS.parse(surrogates, flags, Dialect.JavaScript()).pattern.mode
+      val unitMode = ReDoS.parse(surrogates, flags, Dialect.JavaScript()).pattern.unitMode
       val model = surrogateInputs.map: s =>
-        matches(surrogates, flags, Dialect.JavaScript(), mode.decode(UnitMode.UTF16.encode(s))).toString
+        matches(surrogates, flags, Dialect.JavaScript(), unitMode.decode(UnitMode.UTF16.encode(s))).toString
       assertEquals(cases(NodeExecutor, script), model, flags)
 
   // Checked with Python.
@@ -162,9 +162,9 @@ class EngineBehaviorSuite extends munit.FunSuite with RuntimeHelper:
     // The program matches `0x80..0xFF` as recheck's character sets have them.
     def check(source: String, dialect: Dialect.Perl): Unit =
       val modeled = (0x80 to 0xff).filter(chars(source, "", dialect).contains)
-      val mode = ReDoS.parse(source, "", dialect).pattern.mode
+      val unitMode = ReDoS.parse(source, "", dialect).pattern.unitMode
       val attack = AttackPattern(Seq((UString.empty, UString('a'), 0)), UString.empty, 1)
-      val program = RuntimeAttackProgram.generate(source, "", dialect, mode, UsageKind.Match, attack).toOption.get
+      val program = RuntimeAttackProgram.generate(source, "", dialect, unitMode, UsageKind.Match, attack).toOption.get
       val lines = program.script.linesIterator.toSeq
       val pragma = lines.filter(_ == "use utf8;")
       val regex = lines.find(_.startsWith("my $regex = ")).get
@@ -387,13 +387,13 @@ class EngineBehaviorSuite extends munit.FunSuite with RuntimeHelper:
         val program = ProgramBuilder.build(ir, false)
         subjects
           .map: s =>
-            val status = Interpreter.run(program, ir.mode.decode(s), options).status
+            val status = Interpreter.run(program, ir.unitMode.decode(s), options).status
             if status == Interpreter.Status.Ok then "1" else "0"
           .mkString(" ")
       catch case _: InvalidRegExpException => "error"
 
-  def literals(style: AttackPatternStyle, mode: UnitMode, strings: Seq[String]): String =
-    strings.map(s => style.literal(mode.decode(s))).mkString(", ")
+  def literals(style: AttackPatternStyle, unitMode: UnitMode, strings: Seq[String]): String =
+    strings.map(s => style.literal(unitMode.decode(s))).mkString(", ")
 
   // Checked with Python.
   runtimeTest("Python: the extended mode", "python3"):
@@ -607,7 +607,7 @@ class EngineBehaviorSuite extends munit.FunSuite with RuntimeHelper:
   def openCaptureModel(patterns: Seq[(String, Seq[String])], dialect: Dialect): Seq[String] =
     for (source, subjects) <- patterns; subject <- subjects yield
       val ir = ReDoS.parse(source, "", dialect).pattern
-      val result = Interpreter.run(ProgramBuilder.build(ir, false), ir.mode.decode(subject), options)
+      val result = Interpreter.run(ProgramBuilder.build(ir, false), ir.unitMode.decode(subject), options)
       result.captures.fold("none"): captures =>
         captures.grouped(2).map(c => if c(0) < 0 || c(1) < 0 then "-" else s"${c(0)}-${c(1)}").mkString(" ")
 
@@ -819,7 +819,7 @@ class EngineBehaviorSuite extends munit.FunSuite with RuntimeHelper:
     patterns.map: (source, flags, subject) =>
       try
         val ir = ReDoS.parse(source, flags, Dialect.DotNet()).pattern
-        val result = Interpreter.run(ProgramBuilder.build(ir, false), ir.mode.decode(subject), options)
+        val result = Interpreter.run(ProgramBuilder.build(ir, false), ir.unitMode.decode(subject), options)
         result.captures.filter(_ => result.status == Interpreter.Status.Ok) match
           case Some(captures) => captures.grouped(2).map(g => s"${g(0)},${g(1)}").mkString(" ")
           case None           => "none"
@@ -1109,17 +1109,17 @@ class EngineBehaviorSuite extends munit.FunSuite with RuntimeHelper:
     patterns.map: (source, flags, subject) =>
       try
         val ir = ReDoS.parse(source, flags, dialect).pattern
-        val result = Interpreter.run(ProgramBuilder.build(ir, false), ir.mode.decode(subject), options)
+        val result = Interpreter.run(ProgramBuilder.build(ir, false), ir.unitMode.decode(subject), options)
         result.captures.filter(_ => result.status == Interpreter.Status.Ok) match
           case Some(captures) => captures.grouped(2).map(g => s"${g(0)},${g(1)}").mkString(" ")
           case None           => "none"
       catch case _: InvalidRegExpException => "error"
 
   /** Returns the program running python-regex's cases. */
-  def pythonRegexScript(patterns: Seq[(String, String, String)], mode: UnitMode): String =
-    val style = AttackPatternStyle.Python(bytes = mode == UnitMode.Byte)
+  def pythonRegexScript(patterns: Seq[(String, String, String)], unitMode: UnitMode): String =
+    val style = AttackPatternStyle.Python(bytes = unitMode == UnitMode.Byte)
     val runs = patterns.map: (source, flags, subject) =>
-      s"run(${style.literal(mode.decode(source))}, '$flags', ${style.literal(mode.decode(subject))})"
+      s"run(${style.literal(unitMode.decode(source))}, '$flags', ${style.literal(unitMode.decode(subject))})"
     s"""|import locale, regex
         |locale.setlocale(locale.LC_ALL, 'C')
         |def run(p, f, s):
@@ -1688,9 +1688,9 @@ class EngineBehaviorSuite extends munit.FunSuite with RuntimeHelper:
     patterns.map: (source, flags, subject) =>
       try
         val ir = ReDoS.parse(source, flags, Dialect.ICU()).pattern
-        val input = ir.mode.decode(subject)
+        val input = ir.unitMode.decode(subject)
         val result = Interpreter.run(ProgramBuilder.build(ir, false), input, options)
-        def utf16(n: Int): Int = if n < 0 then n else ir.mode.encode(input.slice(0, n)).length
+        def utf16(n: Int): Int = if n < 0 then n else ir.unitMode.encode(input.slice(0, n)).length
 
         result.captures.filter(_ => result.status == Interpreter.Status.Ok) match
           case Some(captures) => captures.grouped(2).map(g => s"${utf16(g(0))},${utf16(g(1))}").mkString(" ")
@@ -2081,8 +2081,8 @@ class EngineBehaviorSuite extends munit.FunSuite with RuntimeHelper:
 
   /** Returns the units of the string of the type of Boost.Regex: UTF-8 bytes over `char`, and code points. */
   def boostRegexUnits(tpe: String, s: String): UString =
-    val mode = if tpe == "char" then UnitMode.Byte else UnitMode.ScalarValue
-    mode.fromCodePoints(IArray.from(UnitMode.CodePoint.decode(s).iterator))
+    val unitMode = if tpe == "char" then UnitMode.Byte else UnitMode.ScalarValue
+    unitMode.fromCodePoints(IArray.from(UnitMode.CodePoint.decode(s).iterator))
 
   /** Returns the hexadecimal digits of the units, eight for each, or `-` for no unit. */
   def boostRegexHex(units: UString): String =
@@ -2290,7 +2290,7 @@ class EngineBehaviorSuite extends munit.FunSuite with RuntimeHelper:
         .map: dialect =>
           val ir = ReDoS.parse(source, "", dialect).pattern
           val program = ProgramBuilder.build(ir, false)
-          val result = Interpreter.run(program, ir.mode.decode(subject), options)
+          val result = Interpreter.run(program, ir.unitMode.decode(subject), options)
           if result.matches.isEmpty then "none" else result.matches.map((s, e) => s"$s,$e").mkString(";")
         .mkString(" ")
 

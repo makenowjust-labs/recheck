@@ -84,7 +84,8 @@ class AttackPatternStyleSuite extends munit.FunSuite:
     assertEquals(Perl.literal(bytes), "\"'\\x80\\xFF\"")
 
   test("AttackPatternStyle.of"):
-    def style(dialect: Dialect, mode: UnitMode): AttackPatternStyle = of(Diagnostics.Dialect.from(dialect), mode)
+    def style(dialect: Dialect, unitMode: UnitMode): AttackPatternStyle =
+      of(Diagnostics.Dialect.from(dialect), unitMode)
 
     assertEquals(style(Dialect.JavaScript(), UnitMode.UTF16), JavaScript(unicode = false))
     assertEquals(style(Dialect.JavaScript(), UnitMode.UTF16CodePoint), JavaScript(unicode = true))

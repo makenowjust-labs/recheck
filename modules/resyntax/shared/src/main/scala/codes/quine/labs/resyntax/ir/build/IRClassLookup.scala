@@ -62,19 +62,19 @@ private[build] sealed abstract class IRClassLookup:
 object IRClassLookup:
 
   /** Returns the table of the kind in the unit mode, where `perlUnicodeRules` makes Perl's `/d` use Unicode rules. */
-  private[build] def from(kind: IRClassLookupKind, mode: UnitMode, perlUnicodeRules: Boolean): IRClassLookup =
+  private[build] def from(kind: IRClassLookupKind, unitMode: UnitMode, perlUnicodeRules: Boolean): IRClassLookup =
     kind match
-      case IRClassLookupKind.JavaScript       => JavaScript(mode)
+      case IRClassLookupKind.JavaScript       => JavaScript(unitMode)
       case IRClassLookupKind.Java             => Java
       case IRClassLookupKind.DotNet           => DotNet
       case IRClassLookupKind.DotNetECMAScript => DotNetECMAScript
       case IRClassLookupKind.PCRE             => PCRE
       case IRClassLookupKind.Perl             => Perl(native = !perlUnicodeRules)
-      case IRClassLookupKind.Python           => Python(mode)
-      case IRClassLookupKind.PythonRegex      => PythonRegex(mode)
-      case IRClassLookupKind.Ruby             => Ruby(mode)
+      case IRClassLookupKind.Python           => Python(unitMode)
+      case IRClassLookupKind.PythonRegex      => PythonRegex(unitMode)
+      case IRClassLookupKind.Ruby             => Ruby(unitMode)
       case IRClassLookupKind.ICU              => ICU
-      case IRClassLookupKind.BoostRegex       => BoostRegex(mode)
+      case IRClassLookupKind.BoostRegex       => BoostRegex(unitMode)
 
   private enum Rule:
 
@@ -86,7 +86,7 @@ object IRClassLookup:
     case Rule.Native  => unicode.diff(Latin1)
 
   /** JavaScript is the table of JavaScript, whose classes are of ASCII. */
-  private[build] final case class JavaScript(mode: UnitMode) extends IRClassLookup:
+  private[build] final case class JavaScript(unitMode: UnitMode) extends IRClassLookup:
 
     def digit(flags: IRCharFlagSet): CharSet = ASCIIDigit
 
@@ -94,7 +94,7 @@ object IRClassLookup:
 
     def word(flags: IRCharFlagSet): CharSet =
       // With `u` or `v` and `i`, ECMAScript's WordCharacters includes the characters folded to ASCII ones.
-      if mode.isCodePoint && flags.ignoreCase then ASCIIWord.union(CaseMapping.SimpleFold.preimage(ASCIIWord))
+      if unitMode.isCodePoint && flags.ignoreCase then ASCIIWord.union(CaseMapping.SimpleFold.preimage(ASCIIWord))
       else ASCIIWord
 
   /** Java is the table of Java, whose classes are of Unicode with `U`. */
@@ -213,12 +213,12 @@ object IRClassLookup:
           pick(ruleOf(flags), a, set.chars)
 
   /** Python is the table of Python, whose classes are of Unicode in a `str` pattern without `a`. */
-  private[build] final case class Python(mode: UnitMode) extends IRClassLookup:
+  private[build] final case class Python(unitMode: UnitMode) extends IRClassLookup:
 
     private def ruleOf(flags: IRCharFlagSet): Rule = flags.charset match
-      case _ if mode == UnitMode.Byte => Rule.ASCII
-      case _: IRCharset.ASCII         => Rule.ASCII
-      case _                          => Rule.Unicode
+      case _ if unitMode == UnitMode.Byte => Rule.ASCII
+      case _: IRCharset.ASCII             => Rule.ASCII
+      case _                              => Rule.Unicode
 
     def digit(flags: IRCharFlagSet): CharSet = pick(ruleOf(flags), ASCIIDigit, gc("Nd"))
 
@@ -229,10 +229,10 @@ object IRClassLookup:
   /** PythonRegex is the table of python-regex, whose classes are its properties (e.g. `\w` is `\p{Word}`) under the
     * encoding of the flags.
     */
-  private[build] final case class PythonRegex(mode: UnitMode) extends IRClassLookup:
+  private[build] final case class PythonRegex(unitMode: UnitMode) extends IRClassLookup:
 
     private def property(name: String, flags: IRCharFlagSet): CharSet =
-      val PropertyResult.Found(set, _) = IRPropertyLookup.pythonRegex(None, name, false, flags, mode): @unchecked
+      val PropertyResult.Found(set, _) = IRPropertyLookup.pythonRegex(None, name, false, flags, unitMode): @unchecked
       set.chars
 
     def digit(flags: IRCharFlagSet): CharSet = property("Digit", flags)
@@ -246,19 +246,19 @@ object IRClassLookup:
     // The parser keeps the value of `[[:name=value:]]` after `=`.
     override def posix(name: String, flags: IRCharFlagSet): Option[CharSet] =
       val result = name.indexOf('=') match
-        case -1 => IRPropertyLookup.pythonRegex(None, name, true, flags, mode)
-        case i  => IRPropertyLookup.pythonRegex(Some(name.take(i)), name.drop(i + 1), true, flags, mode)
+        case -1 => IRPropertyLookup.pythonRegex(None, name, true, flags, unitMode)
+        case i  => IRPropertyLookup.pythonRegex(Some(name.take(i)), name.drop(i + 1), true, flags, unitMode)
       result match
         case PropertyResult.Found(set, _) => Some(set.chars)
         case _                            => None
 
   /** Ruby is the table of Ruby, whose escape classes are of Unicode with `u`, and POSIX classes without `a`. */
-  private[build] final case class Ruby(mode: UnitMode) extends IRClassLookup:
+  private[build] final case class Ruby(unitMode: UnitMode) extends IRClassLookup:
 
     private def ruleOf(flags: IRCharFlagSet): Rule = flags.charset match
-      case _ if mode == UnitMode.Byte => Rule.ASCII
-      case IRCharset.Unicode          => Rule.Unicode
-      case _                          => Rule.ASCII
+      case _ if unitMode == UnitMode.Byte => Rule.ASCII
+      case IRCharset.Unicode              => Rule.Unicode
+      case _                              => Rule.ASCII
 
     def digit(flags: IRCharFlagSet): CharSet = pick(ruleOf(flags), ASCIIDigit, gc("Nd"))
 
@@ -268,13 +268,13 @@ object IRClassLookup:
 
     // Onigmo's `(?d)` uses Unicode for `\b` and `\B`, unlike `\w`.
     override def boundaryWord(flags: IRCharFlagSet): CharSet =
-      if mode.isCodePoint && (flags.charset == IRCharset.Default || flags.charset == IRCharset.Locale) then rubyWord
+      if unitMode.isCodePoint && (flags.charset == IRCharset.Default || flags.charset == IRCharset.Locale) then rubyWord
       else word(flags)
 
     override def posix(name: String, flags: IRCharFlagSet): Option[CharSet] =
       val asciiSet = ASCII_POSIX.get(name)
       val rule =
-        if mode == UnitMode.Byte then Rule.ASCII
+        if unitMode == UnitMode.Byte then Rule.ASCII
         else
           flags.charset match
             case _: IRCharset.ASCII => Rule.ASCII
@@ -301,10 +301,10 @@ object IRClassLookup:
     override def horizontal: CharSet = gc("Zs").union(of("\t"))
 
   /** BoostRegex is the table of Boost.Regex, whose escape classes are its class names (e.g. `\w` is `[[:w:]]`). */
-  private[build] final case class BoostRegex(mode: UnitMode) extends IRClassLookup:
+  private[build] final case class BoostRegex(unitMode: UnitMode) extends IRClassLookup:
 
     private def lookup(name: String, ignoreCase: Boolean): CharSet =
-      val PropertyResult.Found(set, _) = IRPropertyLookup.boostRegex(name, ignoreCase, mode): @unchecked
+      val PropertyResult.Found(set, _) = IRPropertyLookup.boostRegex(name, ignoreCase, unitMode): @unchecked
       set.chars
 
     def digit(flags: IRCharFlagSet): CharSet = lookup("d", flags.ignoreCase)

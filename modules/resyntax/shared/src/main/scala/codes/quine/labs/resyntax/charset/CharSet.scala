@@ -88,13 +88,13 @@ final class CharSet private (private val bounds: Array[UChar]):
     if isEmpty || that.isEmpty then this
     else combine(bounds, that.bounds, DiffTable)
 
-  def complement(mode: UnitMode): CharSet = complement(mode.universe)
+  def complement(unitMode: UnitMode): CharSet = complement(unitMode.universe)
 
   def complement(universe: CharSet): CharSet = universe.diff(this)
 
-  def restrict(mode: UnitMode): CharSet =
-    if isEmpty || mode != UnitMode.ScalarValue && bounds(bounds.length - 1) <= mode.limit then this
-    else intersect(mode.universe)
+  def restrict(unitMode: UnitMode): CharSet =
+    if isEmpty || unitMode != UnitMode.ScalarValue && bounds(bounds.length - 1) <= unitMode.limit then this
+    else intersect(unitMode.universe)
 
   def subsetOf(that: CharSet): Boolean = diff(that).isEmpty
 

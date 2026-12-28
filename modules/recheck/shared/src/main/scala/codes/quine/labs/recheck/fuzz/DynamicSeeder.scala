@@ -78,7 +78,7 @@ object DynamicSeeder:
                 if !covered.contains(CoverageItem(failedPoint.target, true)) then
                   for
                     patched <- Patch.build(failedPoint, fuzz.alphabet, alphabetRepresentative).apply(input)
-                    if FString(patched).admitsAnyRepeatCount(fuzz.alphabet.mode) && !added.contains(patched)
+                    if FString(patched).admitsAnyRepeatCount(fuzz.alphabet.unitMode) && !added.contains(patched)
                   do
                     queue.enqueue((patched, Some(failedPoint.target)))
                     added.add(patched)

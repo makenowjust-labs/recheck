@@ -13,10 +13,10 @@ import codes.quine.labs.resyntax.ir.IRPattern
 import codes.quine.labs.resyntax.ir.IRWordMarkSet
 
 /** PatternAlphabet is a set of pairs of a disjoint character set (an atom) of the mode and a character kind. */
-final case class PatternAlphabet(mode: UnitMode, pairs: IndexedSeq[(CharSet, CharKind)]):
+final case class PatternAlphabet(unitMode: UnitMode, pairs: IndexedSeq[(CharSet, CharKind)]):
 
   /** An alphabet whose atoms are the pairs' sets and the rest. */
-  private lazy val alphabet: Alphabet = Alphabet.refine(mode, pairs.map(_._1))
+  private lazy val alphabet: Alphabet = Alphabet.refine(unitMode, pairs.map(_._1))
 
   /** A map from an atom index of [[alphabet]] to the index of its pair, or `-1` for the rest. */
   private lazy val pairIndices: Array[Int] =
@@ -60,7 +60,7 @@ object PatternAlphabet:
     * `sets` `[a]`, the atoms are `[\n]`, `[a]`, `[0-9A-Z_b-z]` and the rest).
     */
   def build(
-      mode: UnitMode,
+      unitMode: UnitMode,
       sets: Seq[CharSet],
       lineTerminator: Option[CharSet],
       word: Option[CharSet],
@@ -73,8 +73,8 @@ object PatternAlphabet:
     val terminators = lineTerminator.toSeq ++ moreLineTerminators
     val words = word.toSeq ++ moreWords
     val markSets = wordMarks.flatMap(m => Seq(m.marks, m.extenders, m.bases))
-    val all = ((mode.universe +: terminators) ++ words ++ markSets ++ (sets ++ crlfSets).distinct)
-      .map(_.restrict(mode))
+    val all = ((unitMode.universe +: terminators) ++ words ++ markSets ++ (sets ++ crlfSets).distinct)
+      .map(_.restrict(unitMode))
       .filter(_.nonEmpty)
       .toIndexedSeq
     def order(c: CharSet): Seq[Int] =
@@ -91,15 +91,15 @@ object PatternAlphabet:
       sets.zipWithIndex.collect { case (Some(t), i) if t.contains(c) => 1 << i }.sum
 
     val atoms = Alphabet
-      .refine(mode, all)
+      .refine(unitMode, all)
       .atoms
       .map(c => (c, order(c)))
       .sortBy(_._2)(using Ordering.Implicits.seqOrdering)
       .flatMap: (c, _) =>
-        if mode == UnitMode.UTF16CodePoint && c.subsetOf(UTF16Encoding.Surrogates) then
+        if unitMode == UnitMode.UTF16CodePoint && c.subsetOf(UTF16Encoding.Surrogates) then
           Seq(c.intersect(UTF16Encoding.HighSurrogates), c.intersect(UTF16Encoding.LowSurrogates)).filter(_.nonEmpty)
         else Seq(c)
-    val tellsSurrogates = mode == UnitMode.UTF16CodePoint &&
+    val tellsSurrogates = unitMode == UnitMode.UTF16CodePoint &&
       atoms.exists(_.subsetOf(UTF16Encoding.HighSurrogates)) && atoms.exists(_.subsetOf(UTF16Encoding.LowSurrogates))
 
     val pairs = atoms
@@ -116,7 +116,7 @@ object PatternAlphabet:
           low = tellsSurrogates && c.subsetOf(UTF16Encoding.LowSurrogates)
         )
         (c, kind)
-    PatternAlphabet(mode, pairs)
+    PatternAlphabet(unitMode, pairs)
 
   /** Computes the alphabet of the pattern, where each of `moreSets` is a union of atoms too.
     *
@@ -143,7 +143,7 @@ object PatternAlphabet:
     val extra = terminatorSets.filterNot(kinds.contains)
 
     build(
-      pattern.mode,
+      pattern.unitMode,
       loop(pattern.node) ++ extra ++ moreSets,
       lineTerminator,
       words.headOption,

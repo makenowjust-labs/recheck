@@ -196,7 +196,7 @@ private[fuzz] final class Attacker(
     if maxBoostIteration <= 0 || !boostedFingerprints.add(candidate.str.fingerprint) then return None
 
     def measured(str: FString): Option[Candidate] =
-      val admits = str.countRepeat < maxDegree && str.admitsAnyRepeatCount(pattern.mode)
+      val admits = str.countRepeat < maxDegree && str.admitsAnyRepeatCount(pattern.unitMode)
       Option
         .when(admits)(str)
         .flatMap(str => measurements.getOrElseUpdate(str.seq, measureFirst(str, incubationLimit)))
@@ -256,7 +256,7 @@ private[fuzz] final class Attacker(
           case p: Growth.Polynomial                   => AttackComplexity.Polynomial(p.degree.min(maxTriedDegree), true)
           case Growth.Exponential if triesExponential => AttackComplexity.Exponential(true)
           case Growth.Exponential                     => AttackComplexity.Polynomial(maxTriedDegree, true)
-        attack = str.copy(n = count).toAttackPattern(pattern.mode)
+        attack = str.copy(n = count).toAttackPattern(pattern.unitMode)
       yield
         log(s"""|fuzz: attack succeeded (growth: ${measurement.growth.show})
                 |  string: $attack""".stripMargin)
@@ -290,7 +290,7 @@ private[fuzz] final class Attacker(
 
     def stepsOf(seq: IndexedSeq[FString.FChar]): Long = interrupt:
       val str = FString(1, seq)
-      if seq.size > maxSize || !str.admitsAnyRepeatCount(pattern.mode) then 0
+      if seq.size > maxSize || !str.admitsAnyRepeatCount(pattern.unitMode) then 0
       else
         stepsOn(str, 1, fuzz.accelerationOnAttackOf(accelerationMode), exponentialAttackLimit, attackTimeout)
           .getOrElse(Long.MaxValue)

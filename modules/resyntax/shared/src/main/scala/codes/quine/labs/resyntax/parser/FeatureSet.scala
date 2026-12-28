@@ -29,35 +29,35 @@ final case class FeatureSet(
 
 object FeatureSet:
 
-  def from(dialect: Dialect, flagSet: FlagSet, mode: UnitMode): FeatureSet =
+  def from(dialect: Dialect, flagSet: FlagSet, unitMode: UnitMode): FeatureSet =
     import dialect.*
 
-    val isByte = FeatureSet.isByte(mode)
-    val isUnicode = FeatureSet.isUnicode(dialect, flagSet, mode)
+    val isByte = FeatureSet.isByte(unitMode)
+    val isUnicode = FeatureSet.isUnicode(dialect, flagSet, unitMode)
 
     FeatureSet(
       unixLines = isJava && flagSet.hasIndices,
       readsNewlineAsAlternation = isBoostRegex && flagSet.newlineAlternation,
       limitsCodePointTo0xFF = (isBoostRegex && isByte) || (isPCRE && !isUnicode),
-      readsAsUnicode = mode.isCodePoint,
-      sourceEncoding = SourceEncoding.from(dialect, mode),
+      readsAsUnicode = unitMode.isCodePoint,
+      sourceEncoding = SourceEncoding.from(dialect, unitMode),
       numberSyntax =
         if !isBoostRegex then NumberSyntax.Digits
         else if isByte then NumberSyntax.Stream
         else NumberSyntax.UnicodeDigits,
-      escape = Escape.from(dialect, flagSet, mode),
-      charClass = CharClass.from(dialect, flagSet, mode),
-      group = Group.from(dialect, flagSet, mode),
-      reference = Reference.from(dialect, flagSet, mode),
-      inlineFlag = InlineFlag.from(dialect, flagSet, mode),
-      quantifier = Quantifier.from(dialect, flagSet, mode),
-      comment = Comment.from(dialect, flagSet, mode)
+      escape = Escape.from(dialect, flagSet, unitMode),
+      charClass = CharClass.from(dialect, flagSet, unitMode),
+      group = Group.from(dialect, flagSet, unitMode),
+      reference = Reference.from(dialect, flagSet, unitMode),
+      inlineFlag = InlineFlag.from(dialect, flagSet, unitMode),
+      quantifier = Quantifier.from(dialect, flagSet, unitMode),
+      comment = Comment.from(dialect, flagSet, unitMode)
     )
 
-  private def isByte(mode: UnitMode): Boolean = mode == UnitMode.Byte
+  private def isByte(unitMode: UnitMode): Boolean = unitMode == UnitMode.Byte
 
-  private def isUnicode(dialect: Dialect, flagSet: FlagSet, mode: UnitMode): Boolean =
-    flagSet.unicode || flagSet.unicodeSets || (dialect.isPCRE && mode.isCodePoint)
+  private def isUnicode(dialect: Dialect, flagSet: FlagSet, unitMode: UnitMode): Boolean =
+    flagSet.unicode || flagSet.unicodeSets || (dialect.isPCRE && unitMode.isCodePoint)
 
   private def isDotNetECMAScript(dialect: Dialect, flagSet: FlagSet): Boolean = dialect.isDotNet && flagSet.evaluate
 
@@ -219,11 +219,11 @@ object FeatureSet:
 
   object Escape:
 
-    def from(dialect: Dialect, flagSet: FlagSet, mode: UnitMode): Escape =
+    def from(dialect: Dialect, flagSet: FlagSet, unitMode: UnitMode): Escape =
       import dialect.*
 
-      val isByte = FeatureSet.isByte(mode)
-      val isUnicode = FeatureSet.isUnicode(dialect, flagSet, mode)
+      val isByte = FeatureSet.isByte(unitMode)
+      val isUnicode = FeatureSet.isUnicode(dialect, flagSet, unitMode)
       val isDotNetECMAScript = FeatureSet.isDotNetECMAScript(dialect, flagSet)
 
       Escape(
@@ -386,10 +386,10 @@ object FeatureSet:
 
   object CharClass:
 
-    def from(dialect: Dialect, flagSet: FlagSet, mode: UnitMode): CharClass =
+    def from(dialect: Dialect, flagSet: FlagSet, unitMode: UnitMode): CharClass =
       import dialect.*
 
-      val isUnicode = FeatureSet.isUnicode(dialect, flagSet, mode)
+      val isUnicode = FeatureSet.isUnicode(dialect, flagSet, unitMode)
       val isDotNetECMAScript = FeatureSet.isDotNetECMAScript(dialect, flagSet)
 
       CharClass(
@@ -526,11 +526,11 @@ object FeatureSet:
 
   object Group:
 
-    def from(dialect: Dialect, flagSet: FlagSet, mode: UnitMode): Group =
+    def from(dialect: Dialect, flagSet: FlagSet, unitMode: UnitMode): Group =
       import dialect.*
 
-      val isByte = FeatureSet.isByte(mode)
-      val isUnicode = FeatureSet.isUnicode(dialect, flagSet, mode)
+      val isByte = FeatureSet.isByte(unitMode)
+      val isUnicode = FeatureSet.isUnicode(dialect, flagSet, unitMode)
 
       Group(
         allowsDollarInGroupName = isJavaScript,
@@ -646,10 +646,10 @@ object FeatureSet:
 
   object Reference:
 
-    def from(dialect: Dialect, flagSet: FlagSet, mode: UnitMode): Reference =
+    def from(dialect: Dialect, flagSet: FlagSet, unitMode: UnitMode): Reference =
       import dialect.*
 
-      val isUnicode = FeatureSet.isUnicode(dialect, flagSet, mode)
+      val isUnicode = FeatureSet.isUnicode(dialect, flagSet, unitMode)
       val isDotNetECMAScript = FeatureSet.isDotNetECMAScript(dialect, flagSet)
 
       Reference(
@@ -779,10 +779,10 @@ object FeatureSet:
 
   object InlineFlag:
 
-    def from(dialect: Dialect, flagSet: FlagSet, mode: UnitMode): InlineFlag =
+    def from(dialect: Dialect, flagSet: FlagSet, unitMode: UnitMode): InlineFlag =
       import dialect.*
 
-      val isByte = FeatureSet.isByte(mode)
+      val isByte = FeatureSet.isByte(unitMode)
 
       InlineFlag(
         allowsDuplicatedInlineFlag =
@@ -884,10 +884,10 @@ object FeatureSet:
 
   object Quantifier:
 
-    def from(dialect: Dialect, flagSet: FlagSet, mode: UnitMode): Quantifier =
+    def from(dialect: Dialect, flagSet: FlagSet, unitMode: UnitMode): Quantifier =
       import dialect.*
 
-      val isUnicode = FeatureSet.isUnicode(dialect, flagSet, mode)
+      val isUnicode = FeatureSet.isUnicode(dialect, flagSet, unitMode)
 
       Quantifier(
         allowsBacktrackControlRepeat = isPerl || isPythonRegex,
@@ -982,10 +982,10 @@ object FeatureSet:
 
   object Comment:
 
-    def from(dialect: Dialect, flagSet: FlagSet, mode: UnitMode): Comment =
+    def from(dialect: Dialect, flagSet: FlagSet, unitMode: UnitMode): Comment =
       import dialect.*
 
-      val isByte = FeatureSet.isByte(mode)
+      val isByte = FeatureSet.isByte(unitMode)
 
       Comment(
         verboseMore = flagSet.verboseMore,

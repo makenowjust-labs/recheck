@@ -293,7 +293,8 @@ class CodecSuite extends munit.FunSuite:
     assertEquals(encodeUnitMode(UnitMode.Byte), "byte".asJson)
 
   test("codec.decodeUnitMode"):
-    for mode <- UnitMode.values do assertEquals(decodeUnitMode.decodeJson(encodeUnitMode(mode)), Right(mode))
+    for unitMode <- UnitMode.values do
+      assertEquals(decodeUnitMode.decodeJson(encodeUnitMode(unitMode)), Right(unitMode))
     assertEquals(decodeUnitMode.decodeJson("ucs2".asJson).left.map(_.message), Left("Unknown unit mode: ucs2"))
 
   test("codec.encodeChecker"):
@@ -416,8 +417,8 @@ class CodecSuite extends munit.FunSuite:
       encodeUString(UnitMode.UTF16)(UString(0x61, 0xd800)),
       Json.arr(Json.fromInt(0x61), Json.fromInt(0xd800))
     )
-    for mode <- Seq(UnitMode.UTF16CodePoint, UnitMode.CodePoint) do
-      assertEquals(encodeUString(mode)(UString(0xdc00)), Json.arr(Json.fromInt(0xdc00)))
+    for unitMode <- Seq(UnitMode.UTF16CodePoint, UnitMode.CodePoint) do
+      assertEquals(encodeUString(unitMode)(UString(0xdc00)), Json.arr(Json.fromInt(0xdc00)))
     assertEquals(encodeUString(UnitMode.ScalarValue)(UString(0x61, 0x1f600)), Json.fromString("a😀"))
     assertEquals(encodeUString(UnitMode.Byte)(UString(0x61, 0x80)), Json.arr(Json.fromInt(0x61), Json.fromInt(0x80)))
     assertEquals(
@@ -427,14 +428,14 @@ class CodecSuite extends munit.FunSuite:
 
   test("codec.decodeUString"):
     // Each mode decodes what `encodeUString` gives, including a lone surrogate.
-    for (mode, s) <- Seq(
+    for (unitMode, s) <- Seq(
         UnitMode.UTF16 -> UString(0x61, 0xd83d, 0xde00, 0xd800),
         UnitMode.UTF16CodePoint -> UString(0x61, 0x1f600, 0xd800),
         UnitMode.CodePoint -> UString(0x61, 0x1f600, 0xd800),
         UnitMode.ScalarValue -> UString(0x61, 0x1f600),
         UnitMode.Byte -> UString(0x61, 0xc3, 0xa9, 0xff)
       )
-    do assertEquals(decodeUString(mode).decodeJson(encodeUString(mode)(s)), Right(s))
+    do assertEquals(decodeUString(unitMode).decodeJson(encodeUString(unitMode)(s)), Right(s))
     assert(clue(decodeUString(UnitMode.Byte).decodeJson("é".asJson)).isRight)
     assertEquals(
       decodeUString(UnitMode.Byte).decodeJson("\u0100".asJson).left.map(_.message),

@@ -50,7 +50,7 @@ class InterpreterSuite extends munit.FunSuite:
     val t = for
       ir <- Try(ReDoS.parse(source, flags, Dialect.JavaScript()).pattern)
       program = ProgramBuilder.build(ir, false)
-      result = Interpreter.run(program, ir.mode.decode(input), opts)
+      result = Interpreter.run(program, ir.unitMode.decode(input), opts)
     yield result
     t.get
 
@@ -94,7 +94,7 @@ class InterpreterSuite extends munit.FunSuite:
     val ir = ReDoS.parse(source, flags, dialect).pattern
     val program = ProgramBuilder.build(ir, false)
     val u = input match
-      case s: String  => ir.mode.decode(s)
+      case s: String  => ir.unitMode.decode(s)
       case u: UString => u
     Interpreter.run(program, u, options(program, usesAcceleration)).status
 
@@ -132,7 +132,7 @@ class InterpreterSuite extends munit.FunSuite:
     val ir = ReDoS.parse(source, "", dialect).pattern
     val program = ProgramBuilder.build(ir, false)
     val result =
-      Interpreter.run(program, ir.mode.decode(input), options(program, usesAcceleration))
+      Interpreter.run(program, ir.unitMode.decode(input), options(program, usesAcceleration))
     // The spans drop the unset groups at the end, which Perl does not report.
     result.captures.map: captures =>
       captures
@@ -389,7 +389,7 @@ class InterpreterSuite extends munit.FunSuite:
       val t = for
         ir <- Try(ReDoS.parse(source, flags, Dialect.JavaScript()).pattern)
         program = ProgramBuilder.build(ir, false)
-        result = Interpreter.runWithTimeout(program, ir.mode.decode(input), opts, timeout)
+        result = Interpreter.runWithTimeout(program, ir.unitMode.decode(input), opts, timeout)
       yield result
       t.get
 
@@ -456,7 +456,7 @@ class InterpreterSuite extends munit.FunSuite:
     // A program omitting the captures that the pattern does not read runs in the same steps.
     def run(source: String, input: String, omitsCaptures: Boolean): Result =
       val ir = ReDoS.parse(source, "", Dialect.JavaScript()).pattern
-      Interpreter.run(ProgramBuilder.build(ir, omitsCaptures), ir.mode.decode(input), defaultOptions)
+      Interpreter.run(ProgramBuilder.build(ir, omitsCaptures), ir.unitMode.decode(input), defaultOptions)
     for (source, input) <- Seq(("^(a|ab)(c|bcd)(d*)$", "abcd"), ("^((a)|b)*(?:(c)|d)+$", "abacdc"), ("(x(y))?z", "xyz"))
     do
       val (recorded, omitted) = (run(source, input, false), run(source, input, true))
@@ -607,7 +607,7 @@ class InterpreterSuite extends munit.FunSuite:
 
   test("Interpreter.run: classes folded to several characters"):
     for c <- CaseFoldingCases.cases; dialect <- c.dialects do
-      val input = c.inputOf(ReDoS.parse(c.source, "i", dialect).pattern.mode)
+      val input = c.inputOf(ReDoS.parse(c.source, "i", dialect).pattern.unitMode)
       accepts(c.source, dialect, input, "i", c.matches.contains(dialect))
     // Ruby tries the class before the foldings, and Perl tries the foldings first, the longest first.
     accepts("\\A(?>[ßs])s\\z", Ruby(), "ss", "i")
@@ -719,7 +719,7 @@ class InterpreterSuite extends munit.FunSuite:
       val ir = ReDoS.parse(source, "", dialect).pattern
       val opts = defaultOptions.copy(acceleration = acceleration, needsCoverage = true, needsHeatmap = true)
       val timeout = Duration(10000, MILLISECONDS)
-      Interpreter.runWithTimeout(ProgramBuilder.build(ir, false), ir.mode.decode(input), opts, timeout)
+      Interpreter.runWithTimeout(ProgramBuilder.build(ir, false), ir.unitMode.decode(input), opts, timeout)
 
     // The run ends in the timeout without memoizing.
     assertEquals(run("^()(?:|){60}\\1a$", JavaScript(), "b", Acceleration.Delayed).status, Status.Fail)
@@ -1071,7 +1071,7 @@ class InterpreterSuite extends munit.FunSuite:
     def steps(source: String, n: Int, usesAcceleration: Boolean): Int =
       val ir = ReDoS.parse(source, "", PythonRegex()).pattern
       val program = ProgramBuilder.build(ir, false)
-      Interpreter.run(program, ir.mode.decode("a" * n), options(program, usesAcceleration)).steps
+      Interpreter.run(program, ir.unitMode.decode("a" * n), options(program, usesAcceleration)).steps
 
     for usesAcceleration <- Seq(false, true) do
       assertEquals(steps("(a|a)*", 10, usesAcceleration), 10)
@@ -1086,7 +1086,7 @@ class InterpreterSuite extends munit.FunSuite:
       val ir = ReDoS.parse(source, flags, dialect).pattern
       val program = ProgramBuilder.build(ir, false)
       val results = Seq(false, true).map: usesAcceleration =>
-        Interpreter.run(program, ir.mode.decode(input), options(program, usesAcceleration))
+        Interpreter.run(program, ir.unitMode.decode(input), options(program, usesAcceleration))
       for result <- results do
         assertEquals(result.matches, expected, s"/$source/ in $dialect on $input")
         assertEquals(result.status, if expected.isEmpty then Status.Fail else Status.Ok)
@@ -1140,7 +1140,7 @@ class InterpreterSuite extends munit.FunSuite:
       for usesAcceleration <- Seq(false, true) do
         val opts = options(program, usesAcceleration)
         def run(limit: Int): (Status, Int) =
-          val result = Interpreter.run(program, ir.mode.decode(input), opts.copy(limit = limit))
+          val result = Interpreter.run(program, ir.unitMode.decode(input), opts.copy(limit = limit))
           (result.status, result.steps)
         assertEquals(run(Int.MaxValue), (status, steps), clue(source))
         assertEquals(run(steps + 1), (status, steps), clue(source))
@@ -1168,7 +1168,7 @@ class InterpreterSuite extends munit.FunSuite:
     val ir = ReDoS.parse("^(?:|){31}a$", "", JavaScript()).pattern
     val program = ProgramBuilder.build(ir, false)
     val opts = options(program, true).copy(needsHeatmap = true)
-    val result = Interpreter.run(program, ir.mode.decode("a!"), opts)
+    val result = Interpreter.run(program, ir.unitMode.decode("a!"), opts)
     assertEquals(result.status, Status.Limit)
     assertEquals(result.steps, Int.MaxValue)
     assertEquals(result.heatmap.values.toSeq, Seq(Int.MaxValue))
@@ -1177,7 +1177,7 @@ class InterpreterSuite extends munit.FunSuite:
     // The searches share the steps.
     val ir = ReDoS.parse("a*b|a", "", JavaScript(JavaScript.Usage.MatchLoop)).pattern
     val program = ProgramBuilder.build(ir, false)
-    val input = ir.mode.decode("a" * 100)
+    val input = ir.unitMode.decode("a" * 100)
     for usesAcceleration <- Seq(false, true) do
       val opts = options(program, usesAcceleration)
       val result = Interpreter.run(program, input, opts.copy(limit = 1000))

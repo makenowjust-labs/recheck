@@ -37,7 +37,7 @@ object IRBuilder:
     */
   def build(result: ParseResult, flagSet: FlagSet, dialect: Dialect): IRBuildResult =
     val node = result.root
-    val mode = result.mode
+    val unitMode = result.unitMode
     val starts = startOptions(node)
     // python-regex's global inline flags (e.g. `(?V1)`) apply to the whole pattern, so they join the flags.
     val globalFlagSet =
@@ -45,12 +45,12 @@ object IRBuilder:
       else flagSet
     val featureSet = IRFeatureSet.from(globalFlagSet, dialect, starts)
     if featureSet.validatesCharsetFlags then
-      if mode == UnitMode.CodePoint && flagSet.localeUpper then
+      if unitMode == UnitMode.CodePoint && flagSet.localeUpper then
         throw new IRBuildingException("Cannot use LOCALE flag with a str pattern", SourceLocation.Invalid)
-      if mode == UnitMode.Byte && flagSet.unicode then
+      if unitMode == UnitMode.Byte && flagSet.unicode then
         throw new IRBuildingException("Cannot use UNICODE flag with a bytes pattern", SourceLocation.Invalid)
       validatePythonGlobalFlags(node, flagSet)
-    if featureSet.validatesPythonRegexFlags then validatePythonRegexFlags(node, globalFlagSet, mode)
+    if featureSet.validatesPythonRegexFlags then validatePythonRegexFlags(node, globalFlagSet, unitMode)
     val initialFlagSet =
       if featureSet.fullCaseByDefault then globalFlagSet.copy(fullCase = true)
       // Boost.Regex's `M` (`no_mod_m`) and `S` (`no_mod_s`) turn off `m` and `s`, which are on by default.
@@ -66,14 +66,14 @@ object IRBuilder:
     val perlUTF8Pattern = featureSet.hasNativeString && (featureSet.hasUTF8Source || usesPerlUnicodeSyntax(node) ||
       featureSet.matchesUTF8String && hasNonASCIILiteral(node))
     val readsSourceBytes = result.sourceEncoding == SourceEncoding.UTF8
-    val chars = new IRCharResolver(featureSet, mode, perlUnicodeRules, readsSourceBytes, table.charFlagsOf)
+    val chars = new IRCharResolver(featureSet, unitMode, perlUnicodeRules, readsSourceBytes, table.charFlagsOf)
     val lookBehindAnalyzer =
       new LookBehindAnalyzer(
         table,
         resolver,
         featureSet,
         chars,
-        charWidth(table, chars, featureSet.lookBehindRule, mode, perlUTF8Pattern),
+        charWidth(table, chars, featureSet.lookBehindRule, unitMode, perlUTF8Pattern),
         node => table.charFlagsOf(node).flatMap(chars.rubyClassWidths(node, _))
       )
     val semanticAnalyzer = new SemanticAnalyzer(table, resolver, lookBehindAnalyzer, featureSet)
@@ -112,7 +112,7 @@ object IRBuilder:
       IRBacktrackControlSemantics(featureSet.thenPassesAssertions, featureSet.acceptEndsAtomic),
       featureSet.anchored,
       featureSet.longestMatch,
-      mode,
+      unitMode,
       featureSet.notEmpty,
       featureSet.matchLoop
     )
@@ -149,14 +149,14 @@ object IRBuilder:
       table: CaptureTable,
       chars: IRCharResolver,
       lookBehindRule: IRLookBehindRule,
-      mode: UnitMode,
+      unitMode: UnitMode,
       perlUTF8Pattern: Boolean
   ): Seq[Atom] => LookBehindAnalyzer.Width =
     import LookBehindAnalyzer.Width
     def single(n: Int): Width = Width(n, n)
 
     // Perl reads the bytes of a byte string as Latin-1 characters.
-    if !mode.isCodePoint && lookBehindRule != IRLookBehindRule.Perl then return atoms => single(atoms.size)
+    if !unitMode.isCodePoint && lookBehindRule != IRLookBehindRule.Perl then return atoms => single(atoms.size)
     lookBehindRule match
       case IRLookBehindRule.Perl =>
         def fold(value: Int, flags: IRCharFlagSet): Int =
@@ -235,7 +235,7 @@ object IRBuilder:
   /** Validates python-regex's flags: the versions, and the character sets at the end of the pattern, which have the
     * inline flags out of groups.
     */
-  private def validatePythonRegexFlags(node: SyntaxNode, globalFlagSet: FlagSet, mode: UnitMode): Unit =
+  private def validatePythonRegexFlags(node: SyntaxNode, globalFlagSet: FlagSet, unitMode: UnitMode): Unit =
     // `regex` raises `KeyError` on `V0` and `V1` together, which is a bug of its error message.
     if globalFlagSet.version0 && globalFlagSet.version1 then
       throw new IRBuildingException("VERSION0 and VERSION1 flags are incompatible", SourceLocation.Invalid)
@@ -258,7 +258,7 @@ object IRBuilder:
       )
     if Seq(last.ascii, last.localeUpper, last.unicode).count(identity) > 1 then
       throw new IRBuildingException("ASCII, LOCALE and UNICODE flags are incompatible", SourceLocation.Invalid)
-    if mode == UnitMode.Byte && last.unicode then
+    if unitMode == UnitMode.Byte && last.unicode then
       throw new IRBuildingException("Cannot use UNICODE flag with a bytes pattern", SourceLocation.Invalid)
 
   /** Returns an unsupported node for python-regex's `r` (REVERSE), which changes the whole matching. */

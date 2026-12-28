@@ -77,7 +77,7 @@ class StepBoundSuite extends munit.FunSuite:
       val bound = count(source, length).get
       val opts = Interpreter.Options(limit = Int.MaxValue, accelerationHitRatio = 0)
       for input <- (0 to 6).iterator.flatMap(inputs) do
-        val steps = Interpreter.run(program, ir.mode.decode(input), opts).steps
+        val steps = Interpreter.run(program, ir.unitMode.decode(input), opts).steps
         assert(steps <= bound, s"$source on $input: $steps > $bound")
 
   test("StepBound.count: the steps of the VM on long strings are not beyond the bound"):
@@ -85,7 +85,7 @@ class StepBoundSuite extends munit.FunSuite:
       val input = matched + "!"
       val ir = ReDoS.parse(source, "", Dialect.JavaScript()).pattern
       val opts = Interpreter.Options(limit = Int.MaxValue, accelerationHitRatio = 0)
-      val steps = Interpreter.run(FuzzProgram.from(ir).program, ir.mode.decode(input), opts).steps
+      val steps = Interpreter.run(FuzzProgram.from(ir).program, ir.unitMode.decode(input), opts).steps
       val bound = count(source, input.length).get
       assert(steps <= bound && bound <= steps * 2 + 100, s"$source on $input: $steps, $bound")
     // The branches at the end are tried on every second or sixth character only.

@@ -187,23 +187,23 @@ private[build] object IRPropertyLookup:
       name: String,
       value: Option[String],
       flags: IRCharFlagSet,
-      mode: UnitMode
+      unitMode: UnitMode
   ): PropertyResult = kind match
     case IRPropertyLookupKind.JavaScript  => javaScript(name, value, flags.unicodeSets)
     case IRPropertyLookupKind.Java        => java(name, value, flags)
     case IRPropertyLookupKind.DotNet      => if value.isEmpty then dotNet(name) else Unknown
     case IRPropertyLookupKind.PCRE        => pcre(name, value)
     case IRPropertyLookupKind.Perl        => perl(name, value)
-    case IRPropertyLookupKind.Ruby        => ruby(name, value, mode == UnitMode.Byte)
+    case IRPropertyLookupKind.Ruby        => ruby(name, value, unitMode == UnitMode.Byte)
     case IRPropertyLookupKind.PythonRegex =>
       // python-regex looks up `\p{name=value}` by both, and `\p{name}` by the name as a value.
       value match
-        case Some(value) => pythonRegex(Some(name), value, posix = false, flags, mode)
-        case None        => pythonRegex(None, name, posix = false, flags, mode)
+        case Some(value) => pythonRegex(Some(name), value, posix = false, flags, unitMode)
+        case None        => pythonRegex(None, name, posix = false, flags, unitMode)
     // ICU's parser keeps the whole expression of `\p{...}` as the name.
     case IRPropertyLookupKind.ICU => icu(name)
     // Boost.Regex's parser keeps the whole name of `\p{...}`.
-    case IRPropertyLookupKind.BoostRegex => boostRegex(name, flags.ignoreCase, mode)
+    case IRPropertyLookupKind.BoostRegex => boostRegex(name, flags.ignoreCase, unitMode)
 
   def isJavaScriptStringProperty(name: String): Boolean = JavaScriptStringProperties.contains(name)
 
@@ -1417,7 +1417,7 @@ private[build] object IRPropertyLookup:
       value: String,
       posix: Boolean,
       flags: IRCharFlagSet,
-      mode: UnitMode
+      unitMode: UnitMode
   ): PropertyResult =
     val propertyKey = name.map(pythonRegexKey).filter(_.nonEmpty)
     val valueKey0 = pythonRegexKey(value)
@@ -1460,22 +1460,22 @@ private[build] object IRPropertyLookup:
     found match
       case None              => Unknown
       case Some((v, negate)) =>
-        val set = pythonRegexCharset(v, flags, mode)
+        val set = pythonRegexCharset(v, flags, unitMode)
         val caseKind = v.caseless match
           case Some(caseless) if !negate =>
             flags.charset match
-              case IRCharset.Unicode | IRCharset.Default if mode.isCodePoint => CaseKind.Replaced(caseless)
+              case IRCharset.Unicode | IRCharset.Default if unitMode.isCodePoint => CaseKind.Replaced(caseless)
               case IRCharset.Locale => CaseKind.Replaced(IRClassLookup.ASCII_POSIX("alpha"))
               case _                => CaseKind.Other
           case _ => CaseKind.Other
-        Found(ClassSet(if negate then set.complement(mode.universe) else set), caseKind)
+        Found(ClassSet(if negate then set.complement(unitMode.universe) else set), caseKind)
 
   /** Returns the characters of a value of python-regex under the encoding of the flags.
     *
     * ASCII (`a`, and a bytes pattern by default) reads a character above ASCII as `U+10FFFF`, and the C locale (`L`)
     * has its own classes up to `U+00FF` and the value `0` above it.
     */
-  private def pythonRegexCharset(v: PythonRegexValue, flags: IRCharFlagSet, mode: UnitMode): CharSet =
+  private def pythonRegexCharset(v: PythonRegexValue, flags: IRCharFlagSet, unitMode: UnitMode): CharSet =
     def above(start: Int): CharSet = CharSet.range(start, 0x10ffff)
 
     def asASCII: CharSet =
@@ -1485,9 +1485,9 @@ private[build] object IRPropertyLookup:
       case IRCharset.Locale =>
         val low = v.locale.getOrElse(if v.isZero then CharSet.range(0, 0xff) else CharSet.empty)
         if v.isZero then low.union(above(0x100)) else low
-      case _: IRCharset.ASCII                     => asASCII
-      case IRCharset.Default if !mode.isCodePoint => asASCII
-      case _                                      => v.set
+      case _: IRCharset.ASCII                         => asASCII
+      case IRCharset.Default if !unitMode.isCodePoint => asASCII
+      case _                                          => v.set
 
   // ---------------------------------------------------------------------------------------------------------------
   // ICU
@@ -1661,14 +1661,14 @@ private[build] object IRPropertyLookup:
     * `u32regex`, the names of ICU's general categories follow them, ignoring spaces, `-` and `_` (e.g. `\p{L u}`). A
     * class name comes first (e.g. `\pL` is `\p{l}`, the lower case letters).
     */
-  def boostRegex(name: String, ignoreCase: Boolean, mode: UnitMode): PropertyResult =
+  def boostRegex(name: String, ignoreCase: Boolean, unitMode: UnitMode): PropertyResult =
     val (key, classes) =
-      if mode == UnitMode.Byte then (lowerASCII(name), BoostRegexCharClasses)
+      if unitMode == UnitMode.Byte then (lowerASCII(name), BoostRegexCharClasses)
       else
         (lowerASCII(name.filterNot(c => c == '-' || c == '_' || BoostRegexU32Space.contains(c))), BoostRegexU32Classes)
     classes.get(key) match
       case Some((set, cased)) =>
-        val letters = if mode == UnitMode.Byte then ASCII_POSIX("alpha") else gc("L")
+        val letters = if unitMode == UnitMode.Byte then ASCII_POSIX("alpha") else gc("L")
         found(if ignoreCase && cased then set.union(letters) else set)
       case None => Unknown
 

@@ -145,9 +145,9 @@ lazy val recheck = crossProject(JVMPlatform, JSPlatform, NativePlatform)
       |def parse(source: String, flags: String, dialect: Dialect = Dialect.JavaScript): IRPattern =
       |  time("parse"):
       |    val flagSet = FlagSet.parse(flags, dialect)
-      |    val mode = Parser.determineUnitMode(source, flagSet, dialect)
-      |    val node = Parser.parse(source, flagSet, dialect, mode)
-      |    IRBuilder.build(node, flagSet, dialect, mode)
+      |    val unitMode = Parser.determineUnitMode(source, flagSet, dialect)
+      |    val node = Parser.parse(source, flagSet, dialect, unitMode)
+      |    IRBuilder.build(node, flagSet, dialect, unitMode)
       |
       |def compile(source: String, flags: String, dialect: Dialect = Dialect.JavaScript): Program =
       |  val ir = parse(source, flags, dialect)
@@ -176,7 +176,7 @@ lazy val recheck = crossProject(JVMPlatform, JSPlatform, NativePlatform)
       |    limit = limit,
       |    accelerationHitRatio = Parameters.DefaultAccelerationHitRatio
       |  )
-      |  time("run")(Interpreter.run(program, ir.mode.decode(input), opts))
+      |  time("run")(Interpreter.run(program, ir.unitMode.decode(input), opts))
       |
       |def seed(
       |    source: String,
@@ -217,7 +217,7 @@ lazy val recheck = crossProject(JVMPlatform, JSPlatform, NativePlatform)
       |      source,
       |      flags,
       |      dialect,
-      |      ir.mode,
+      |      ir.unitMode,
       |      attack,
       |      runtimeAttackCommand = runtimeAttackCommand,
       |      runtimeAttackCompileTimeout = runtimeAttackCompileTimeout,

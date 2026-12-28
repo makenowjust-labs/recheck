@@ -39,7 +39,7 @@ final case class IRPattern(
       */
     longestMatch: Boolean,
     /** The unit of the input, which the character sets of the nodes consist of. */
-    mode: UnitMode,
+    unitMode: UnitMode,
     /** Where an empty match is rejected (PCRE's `(*NOTEMPTY)` and `(*NOTEMPTY_ATSTART)`). */
     notEmpty: IRNotEmpty,
     /** How the search repeats from the end of the last match (the usages `MatchLoop` and `ContiguousMatchLoop`), or
@@ -49,7 +49,7 @@ final case class IRPattern(
 ):
 
   /** The characters of the input, which the character sets of the nodes are subsets of. */
-  def universe: CharSet = mode.universe
+  def universe: CharSet = unitMode.universe
 
   /** Returns the size of the pattern, which counts a repetition as its copies (e.g. `a{2,3}` is `4`). */
   def size: Int =

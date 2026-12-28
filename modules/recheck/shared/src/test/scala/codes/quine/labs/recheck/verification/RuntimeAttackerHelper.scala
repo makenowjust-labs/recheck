@@ -20,7 +20,7 @@ trait RuntimeAttackerHelper:
       maxRuntimeAttackStringSize: Int = Parameters.DefaultMaxRuntimeAttackStringSize
   )(using ctx: Context): RuntimeAttacker =
     val state = new DiagnosticsState("", "", Diagnostics.Dialect.JavaScript)
-    state.unitMode = Some(ir.mode)
+    state.unitMode = Some(ir.unitMode)
     state.usage = Some(UsageKind.Match)
     state.checker = Some(Diagnostics.Checker.Fuzz)
     new RuntimeAttacker(
@@ -28,7 +28,7 @@ trait RuntimeAttackerHelper:
       execute,
       Set.empty,
       Seq.empty,
-      ir.mode,
+      ir.unitMode,
       Parameters.DefaultRuntimeAttackLimit,
       maxRuntimeAttackStringSize,
       Parameters.DefaultMaxRefutedAttacks

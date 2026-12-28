@@ -459,12 +459,12 @@ class IRBuilderSuite extends munit.FunSuite with IRHelper:
     val charFlags = flagsOf(d, flags)
     val referenceFlags = if d.isPerl && unicode then charFlags.copy(charset = IRCharset.Unicode) else charFlags
     val flagSet = FlagSet.parse(flags, d)
-    val mode = Parser.parse("", flagSet, d).mode
+    val unitMode = Parser.parse("", flagSet, d).unitMode
     val featureSet = IRFeatureSet.from(flagSet, d, Seq.empty)
     BackReference(
       Seq(1),
-      IRCharResolver.determineBackReferenceCaseEquivalence(featureSet.caseEquivalenceKind, mode, referenceFlags),
-      IRCharResolver.determineBackReferenceFolding(featureSet.multiCharFoldingKind, mode, referenceFlags)
+      IRCharResolver.determineBackReferenceCaseEquivalence(featureSet.caseEquivalenceKind, unitMode, referenceFlags),
+      IRCharResolver.determineBackReferenceFolding(featureSet.multiCharFoldingKind, unitMode, referenceFlags)
     )
 
   checkWith("(a)\\1", "", All*)(d => Sequence(Capture(1, None, char('a')), referenceOf(d)))
