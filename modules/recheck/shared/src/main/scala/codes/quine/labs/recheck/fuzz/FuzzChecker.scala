@@ -104,6 +104,15 @@ object FuzzChecker:
       if bound.exists(_.isEmpty) then
         ctx.log("fuzz: linear upper bound")
         (Iterator.empty, AttackComplexity.Safe(false), reported)
+      else if isBelowLimit(
+          pattern,
+          bound,
+          attackLimit = attackLimit,
+          exponentialAttackLimit = exponentialAttackLimit
+        )
+      then
+        ctx.log("fuzz: too few steps to reach the attack limit")
+        (Iterator.empty, AttackComplexity.Safe(true), reported)
       else if isLinearBeyondCounts(
           pattern,
           bound,
@@ -217,6 +226,20 @@ object FuzzChecker:
       maxNFASize = maxNFASize,
       maxRepeatCount = maxRepeatCount
     )
+
+  /** Checks whether the steps of the pattern are bounded on the strings of any length, and cannot reach the attack
+    * limit of the growth of the bound, so that the pattern has no attack to find.
+    */
+  private[fuzz] def isBelowLimit(
+      pattern: IRPattern,
+      bound: Option[Seq[Complexity.Vulnerable[UChar]]],
+      // Parameters:
+      attackLimit: Int,
+      exponentialAttackLimit: Int
+  ): Boolean =
+    val isPolynomial = bound.exists(_.forall(_.isInstanceOf[Complexity.Polynomial[?]]))
+    val limit = if isPolynomial then attackLimit else attackLimit.min(exponentialAttackLimit)
+    pattern.isBounded && !pattern.startsAfterInputBegin && pattern.stepCount < limit
 
   /** Checks whether the steps of the pattern grow linearly on the strings longer than what its counts count, and cannot
     * reach `attackLimit` on the shorter ones, so that the pattern has no attack to find.

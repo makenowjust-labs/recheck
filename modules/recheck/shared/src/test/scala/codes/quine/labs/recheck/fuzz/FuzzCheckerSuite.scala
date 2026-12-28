@@ -238,6 +238,27 @@ class FuzzCheckerSuite extends munit.FunSuite with RuntimeAttackerHelper:
     val tail = ReDoS.parse("^.*?(?:ab).*$", "s", Dialect.JavaScript())
     assertEquals(upperBoundOf(tail, 100), Some(Seq.empty))
 
+  test("FuzzChecker.isBelowLimit"):
+    def isBelowLimit(source: String, bound: Option[Seq[Complexity.Vulnerable[UChar]]]): Boolean =
+      FuzzChecker.isBelowLimit(
+        ReDoS.parse(source, "", Dialect.JavaScript()),
+        bound,
+        attackLimit = Parameters.DefaultAttackLimit,
+        exponentialAttackLimit = Parameters.DefaultExponentialAttackLimit
+      )
+    val cubic = Some(Seq(Complexity.Polynomial(3, witness)))
+    val exponential = Some(Seq(Complexity.Exponential(witness)))
+    // The steps are about `500^3` and `1200^3`.
+    assert(isBelowLimit("^a{0,500}a{0,500}a{0,500}$", cubic))
+    assert(!isBelowLimit("^a{0,1200}a{0,1200}a{0,1200}$", cubic))
+    // The limit is smaller for an exponential bound, and without a bound.
+    assert(!isBelowLimit("^a{0,500}a{0,500}a{0,500}$", exponential))
+    assert(!isBelowLimit("^a{0,500}a{0,500}a{0,500}$", None))
+    assert(isBelowLimit("^(?:a|a){10}$", exponential))
+    // The steps grow with the string.
+    assert(!isBelowLimit("^a*a{0,5}a{0,5}$", cubic))
+    assert(!isBelowLimit("a{0,5}a{0,5}a{0,5}$", cubic))
+
   test("FuzzChecker.isLinearBeyondCounts"):
     import Parameters.*
     def isLinearBeyondCounts(source: String, boundedWidthRatio: Double = DefaultBoundedWidthRatio): Boolean =
