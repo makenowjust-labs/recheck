@@ -8,6 +8,7 @@ import scala.util.Random
 import codes.quine.labs.recheck.automaton.AutomatonChecker
 import codes.quine.labs.recheck.automaton.Complexity
 import codes.quine.labs.recheck.automaton.EpsNFABuilder
+import codes.quine.labs.recheck.automaton.StepBound
 import codes.quine.labs.recheck.context.Context
 import codes.quine.labs.recheck.diagnostics.AttackComplexity
 import codes.quine.labs.recheck.diagnostics.Diagnostics
@@ -193,8 +194,8 @@ object FuzzChecker:
   )(using ctx: Context): Option[Seq[Complexity.Vulnerable[UChar]]] =
     val tail = pattern.dropUniversalTail
     upperBoundOf(
+      tail,
       tail.approximateRepeats(maxRepeatCount),
-      tail.stepCount,
       maxInitialGenerationSize.max(1),
       alphabetRepresentative = alphabetRepresentative,
       attackLimit = attackLimit,
@@ -218,8 +219,8 @@ object FuzzChecker:
   )(using ctx: Context): Option[Seq[Complexity.Vulnerable[UChar]]] =
     val tail = pattern.dropUniversalTail
     upperBoundOf(
+      tail,
       tail.flattenRepeats(maxRepeatCount),
-      tail.stepCount,
       1,
       alphabetRepresentative = alphabetRepresentative,
       attackLimit = attackLimit,
@@ -277,11 +278,11 @@ object FuzzChecker:
   /** Checks the upper bound of the approximated pattern, and returns its vulnerable complexities from the worst, up to
     * `complexityCount`.
     *
-    * `stepCount` is of the pattern before the approximation, which loses the counts of the repetitions.
+    * `pattern` is the one before the approximation, which loses the counts of the repetitions.
     */
   private def upperBoundOf(
+      pattern: IRPattern,
       approximated: IRPattern,
-      stepCount: Double,
       complexityCount: Int,
       // Parameters:
       alphabetRepresentative: AlphabetRepresentative,
@@ -313,7 +314,13 @@ object FuzzChecker:
               .take(complexityCount)
               .toVector
         catch case _: UnsupportedException => None
-      if bound.exists(_.isEmpty) && stepCount >= attackLimit.min(exponentialAttackLimit) then
+      def reaches: Boolean = StepBound.reaches(
+        pattern,
+        attackLimit.min(exponentialAttackLimit),
+        maxNFASize = maxNFASize,
+        maxRepeatCount = maxRepeatCount
+      )
+      if bound.exists(_.isEmpty) && reaches then
         ctx.log("fuzz: no upper bound for too many steps")
         None
       else bound

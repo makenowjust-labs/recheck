@@ -48,10 +48,15 @@ object EpsNFABuilder:
         val unsetMatchesEmpty = pattern.backReference.unsetMatchesEmpty
         BackReferenceExpansion.expand(built, builder.references.toMap, unsetMatchesEmpty, maxNFASize).rename
 
-  /** A simplified ε-NFA, the ordered NFA converted from it, and whether their cost bounds the cost of the pattern from
-    * above.
+  /** A simplified ε-NFA, the ordered NFA converted from it with the numbers of the reads that a matcher tries on each
+    * state, and whether their cost bounds the cost of the pattern from above.
     */
-  final case class Simplified(epsNFA: EpsNFA[Int], orderedNFA: OrderedNFA[CharSet, Int], isUpperBound: Boolean)
+  final case class Simplified(
+      epsNFA: EpsNFA[Int],
+      orderedNFA: OrderedNFA[CharSet, Int],
+      readCounts: Map[Int, Int],
+      isUpperBound: Boolean
+  )
 
   /** Compiles RegExp IR into a simplified ε-NFA, which approximates the constructs that `build` does not support, and
     * converts it into an ordered NFA without telling whether a look-around succeeds (see [[EpsNFA.toOrderedNFA]]).
@@ -71,7 +76,9 @@ object EpsNFABuilder:
       val epsNFA = run(builder)
       // The DFA of the look-behinds of the simplified ε-NFA has the single state.
       val orderedNFA = epsNFA.toOrderedNFA(true, maxDFASize = Int.MaxValue, maxNFASize = maxNFASize)
-      Simplified(epsNFA, orderedNFA.rename, builder.isUpperBound)
+      val index = orderedNFA.stateSet.zipWithIndex.toMap
+      val readCounts = index.map { case ((_, stops, _), i) => i -> stops.leaves.count(_.isInstanceOf[Stop.Read[?]]) }
+      Simplified(epsNFA, orderedNFA.mapState(index), readCounts, builder.isUpperBound)
 
   private def run(builder: EpsNFABuilder)(using ctx: Context): EpsNFA[Int] =
     val epsNFA = builder.build()

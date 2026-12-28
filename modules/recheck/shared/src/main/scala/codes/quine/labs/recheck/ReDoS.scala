@@ -6,6 +6,7 @@ import scala.util.Random
 import codes.quine.labs.recheck.automaton.AutomatonChecker
 import codes.quine.labs.recheck.automaton.Complexity
 import codes.quine.labs.recheck.automaton.EpsNFABuilder
+import codes.quine.labs.recheck.automaton.StepBound
 import codes.quine.labs.recheck.context.CancellationToken
 import codes.quine.labs.recheck.context.Context
 import codes.quine.labs.recheck.diagnostics.AttackComplexity
@@ -152,10 +153,6 @@ object ReDoS:
       if checker == Checker.Auto && ir.repeatCount >= maxRepeatCount then
         ctx.log("auto: exceed maxRepeatCount")
         throw UnsupportedException("The pattern contains too many repeat")
-      // The automaton checker does not tell a large constant (e.g. the `3^20` paths of `(?:a|a|a){20}`).
-      else if checker == Checker.Auto && ir.stepCount >= attackLimit.min(exponentialAttackLimit) then
-        ctx.log("auto: exceed the attack limit")
-        throw UnsupportedException("The pattern takes too many steps")
       else if ir.isBounded then
         ctx.log("automaton: constant pattern")
         Iterator.empty
@@ -187,6 +184,16 @@ object ReDoS:
     diagnostics
       .nextOption()
       .getOrElse:
+        // The automaton checker does not tell a large constant (e.g. the `3^20` paths of `(?:a|a|a){20}`).
+        def reaches: Boolean = StepBound.reaches(
+          ir,
+          attackLimit.min(exponentialAttackLimit),
+          maxNFASize = maxNFASize,
+          maxRepeatCount = maxRepeatCount
+        )
+        if checker == Checker.Auto && attacks.isEmpty && reaches then
+          ctx.log("auto: exceed the attack limit")
+          throw UnsupportedException("The pattern takes too many steps")
         val complexity = rest.nextOption() match
           case Some(safe: Complexity.Safe) => safe.toAttackComplexity
           case _                           => AttackComplexity.Safe(false)
