@@ -27,17 +27,28 @@ const defaultSettings: Record<
   }),
 );
 
-/** Returns the dialect of the parameter as the diagnostics have it, where an omitted setting is the default. */
-const dialectOf = (dialect: DialectParameter = defaults.dialect): Dialect => {
+/**
+ * Returns the dialect of the parameter as the diagnostics have it, where an omitted setting is the default, and
+ * `usage` is the one that `auto` stands for.
+ */
+const dialectOf = (
+  dialect: DialectParameter = defaults.dialect,
+  flags: string,
+): Dialect => {
   const given: DialectSettings =
     typeof dialect === "string" ? { name: dialect } : dialect;
   const settings = Object.entries(given).filter(
     ([, value]) => value !== undefined,
   );
-  return {
+  const resolved = {
     ...defaultSettings[given.name],
     ...Object.fromEntries(settings),
   } as Dialect;
+  if (resolved.usage !== "auto") return resolved;
+  const isLoop =
+    (resolved.name === "javascript" || resolved.name === "perl") &&
+    flags.includes("g");
+  return { ...resolved, usage: isLoop ? "match-loop" : "match" };
 };
 
 /** Ref is an object contains a check information to resolve or to cancel. */
@@ -235,7 +246,7 @@ export class WorkerPool {
     const cancelled: Diagnostics = {
       source: ref.source,
       flags: ref.flags,
-      dialect: dialectOf(ref.params.dialect),
+      dialect: dialectOf(ref.params.dialect, ref.flags),
       unitMode: null,
       status: "unknown",
       error: { kind: "cancel" },

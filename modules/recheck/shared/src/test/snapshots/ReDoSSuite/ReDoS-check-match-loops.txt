@@ -61,18 +61,46 @@ Hotspot       : /<hot>a</>*b|<hot>a</>/
 Checker       : automaton
 ---
 Input     : /a*b|a/
-Dialect   : perl (utf8: true, source: literal)
+Dialect   : perl (utf8: true, source: literal, usage: match)
 Status    : safe
 Complexity: linear
 Checker   : automaton
 ---
 Input         : /a*b|a/g
-Dialect       : perl (utf8: true, source: literal)
+Dialect       : perl (utf8: true, source: literal, usage: match-loop)
 Status        : vulnerable
 Complexity    : 2nd degree polynomial
 Attack string : "a" x 54773 . "a"
 Hotspot       : /<hot>a</>*b|<hot>a</>/g
 Checker       : automaton
+---
+Input         : /a*b|a/
+Dialect       : perl (utf8: true, source: literal, usage: match-loop)
+Status        : vulnerable
+Complexity    : 2nd degree polynomial
+Attack string : "a" x 54773 . "a"
+Hotspot       : /<hot>a</>*b|<hot>a</>/
+Checker       : automaton
+---
+Input     : /a*b|a/g
+Dialect   : perl (utf8: true, source: literal, usage: match)
+Status    : safe
+Complexity: linear
+Checker   : automaton
+---
+Input         : /a*b|a/g
+Dialect       : javascript (usage: match-loop)
+Status        : vulnerable
+Complexity    : 2nd degree polynomial
+Attack string : 'a'.repeat(54773) + 'a'
+Hotspot       : /<hot>a</>*b|<hot>a</>/g
+Checker       : automaton
+---
+Input     : /a*b|a/g
+Dialect   : javascript (usage: match)
+Status    : safe
+Complexity: linear
+Checker   : automaton
 ---
 Input         : /[^;=]*=[^;]*;/
 Dialect       : boost-regex (type: char, usage: match-loop)

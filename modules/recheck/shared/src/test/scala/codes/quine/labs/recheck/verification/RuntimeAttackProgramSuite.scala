@@ -106,6 +106,9 @@ class RuntimeAttackProgramSuite extends munit.FunSuite:
       val loop = generate("a", flags, Dialect.JavaScript(Dialect.JavaScript.Usage.MatchLoop))
       assertEquals(line(loop, "const re"), s"const re = new RegExp('a', '$expected');")
       assertEquals(line(loop, "  for"), "  for (const _ of input.matchAll(re));")
+    // `g` makes the loop of `auto` only.
+    assertEquals(line(generate("a", "g", Dialect.JavaScript()), "  for"), "  for (const _ of input.matchAll(re));")
+    assert(!generate("a", "g", Dialect.JavaScript(Dialect.JavaScript.Usage.Match)).script.contains("matchAll"))
 
   test("RuntimeAttackProgram.generate: Python"):
     val program = generate("f'o\\.", "im", Dialect.Python())
@@ -323,9 +326,13 @@ class RuntimeAttackProgramSuite extends munit.FunSuite:
     )
     // The usages share the program, whose data tells the usage.
     for usage <- Dialect.ICU.Usage.values do
-      val icu = generate("foo", "", Dialect.ICU(usage))
+      val dialect = Dialect.ICU(usage)
+      val icu = generate("foo", "", dialect)
       assertEquals(icu.executor, program.executor)
-      assertEquals(icu.script, s"${usage.name}\n-\n0066006f006f\n1:0078\n2:0079\n1:007a\n")
+      assertEquals(
+        icu.script,
+        s"${dialect.resolveUsage(global = false).usageKind.name}\n-\n0066006f006f\n1:0078\n2:0079\n1:007a\n"
+      )
 
   test("RuntimeAttackProgram.generate: Boost.Regex"):
     // The flags are the syntax options and the match flags, and the units are bytes over `char` and code points in
@@ -388,9 +395,11 @@ class RuntimeAttackProgramSuite extends munit.FunSuite:
       )
       usage <- Dialect.BoostRegex.Usage.values
     do
-      val boost = generate("foo", "p", Dialect.BoostRegex(tpe, usage))
+      val dialect = Dialect.BoostRegex(tpe, usage)
+      val boost = generate("foo", "p", dialect)
       assertEquals(boost.executor, executor)
-      assert(clue(boost.script).startsWith(s"${usage.name}\np\n000000660000006f0000006f\n"))
+      val name = dialect.resolveUsage(global = false).usageKind.name
+      assert(clue(boost.script).startsWith(s"$name\np\n000000660000006f0000006f\n"))
 
   test("RuntimeAttackProgram.generate: the data of Java and .NET"):
     val repeat =
@@ -430,10 +439,15 @@ class RuntimeAttackProgramSuite extends munit.FunSuite:
       line(generate("a", "", Dialect.Perl(), nonASCII), "my $input"),
       "my $input = \"\\xE9\" x 3 . \"\\x00\";"
     )
-    // Modifiers that `qr` does not take are dropped, and `g` repeats the search.
-    val loop = generate("a", "gi", Dialect.Perl())
-    assertEquals(line(loop, "my $regex"), "my $regex = qr/a/i;")
-    assertEquals(line(loop, "1 while"), "1 while $input =~ /$regex/g;")
+    // Modifiers that `qr` does not take are dropped, and the usage tells whether the search is repeated.
+    for (flags, usage) <- Seq("gi" -> Dialect.Perl.Usage.Auto, "i" -> Dialect.Perl.Usage.MatchLoop) do
+      val loop = generate("a", flags, Dialect.Perl(usage = usage))
+      assertEquals(line(loop, "my $regex"), "my $regex = qr/a/i;")
+      assertEquals(line(loop, "1 while"), "1 while $input =~ /$regex/g;")
+    assertEquals(
+      line(generate("a", "g", Dialect.Perl(usage = Dialect.Perl.Usage.Match)), "my $matched"),
+      "my $matched = $input =~ $regex;"
+    )
 
   test("RuntimeAttackProgram.generate: Perl unsafe patterns"):
     def generate(source: String): Either[String, RuntimeAttackProgram] =

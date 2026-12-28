@@ -23,7 +23,7 @@ describe("parseParams", () => {
     expect(parsed.timeout).toBe(10000);
     expect(parsed.runtimeAttack).toBe(false);
     expect(parsed.runtimeAttackTimeout).toBe(1000);
-    expect(parsed.dialect).toEqual({ name: "javascript", usage: "match" });
+    expect(parsed.dialect).toEqual({ name: "javascript", usage: "auto" });
     expect(Object.keys(parsed).sort()).toEqual(
       paramsOf(dev)
         .filter(({ setting }) => setting === null)
@@ -53,7 +53,7 @@ describe("parseParams", () => {
   test("parses the settings of the dialect into the dialect", () => {
     expect(parseParams({ dialectUtf8: "false" }, dev).dialect).toEqual({
       name: "javascript",
-      usage: "match",
+      usage: "auto",
     });
     expect(parseParams({ dialectUsage: "match-loop" }, dev).dialect).toEqual({
       name: "javascript",
@@ -64,19 +64,20 @@ describe("parseParams", () => {
         { dialect: "perl", dialectUtf8: "false", dialectSource: "string" },
         dev,
       ).dialect,
-    ).toEqual({ name: "perl", utf8: false, source: "string" });
+    ).toEqual({ name: "perl", utf8: false, source: "string", usage: "auto" });
     expect(parseParams({ dialect: "perl" }, dev).dialect).toEqual({
       name: "perl",
       utf8: true,
       source: "literal",
+      usage: "auto",
     });
     expect(
       parseParams({ dialect: "python", dialectType: "bytes" }, dev).dialect,
-    ).toEqual({ name: "python", usage: "match", type: "bytes" });
+    ).toEqual({ name: "python", usage: "auto", type: "bytes" });
     expect(
       parseParams({ dialect: "ruby", dialectEncoding: "ASCII-8BIT" }, dev)
         .dialect,
-    ).toEqual({ name: "ruby", usage: "match", encoding: "ASCII-8BIT" });
+    ).toEqual({ name: "ruby", usage: "auto", encoding: "ASCII-8BIT" });
     expect(
       parseParams({ dialect: "java", dialectUsage: "full-match" }, dev).dialect,
     ).toEqual({ name: "java", usage: "full-match" });
@@ -87,10 +88,10 @@ describe("parseParams", () => {
     // A value of another dialect's setting is not taken.
     expect(
       parseParams({ dialect: "ruby", dialectEncoding: "str" }, dev).dialect,
-    ).toEqual({ name: "ruby", usage: "match", encoding: "UTF-8" });
+    ).toEqual({ name: "ruby", usage: "auto", encoding: "UTF-8" });
     expect(
       parseParams({ dialect: "ruby", dialectUsage: "full-match" }, dev).dialect,
-    ).toEqual({ name: "ruby", usage: "match", encoding: "UTF-8" });
+    ).toEqual({ name: "ruby", usage: "auto", encoding: "UTF-8" });
     expect(parseParams({ dialect: "python" }, dev)).not.toHaveProperty(
       "dialectType",
     );
@@ -188,6 +189,38 @@ describe("paramsOf", () => {
     }
   });
 
+  test("hides the values of the settings newer than the release", () => {
+    const beta3: Build = { type: "release", version: "5.0.0-beta.3" };
+    const usages = (build: Build, dialect: string) => {
+      const usage = paramsOf(build, dialect).find(
+        ({ name }) => name === "dialectUsage",
+      );
+      return usage && selectValues(usage, dialect);
+    };
+    expect(usages(beta3, "javascript")).toEqual(["match", "match-loop"]);
+    expect(usages(beta3, "java")).toEqual([
+      "match",
+      "prefix-match",
+      "full-match",
+      "match-loop",
+    ]);
+    expect(usages(beta3, "perl")).toBeUndefined();
+    for (const dialect of ["javascript", "java", "perl"]) {
+      const beta4: Build = { type: "release", version: "5.0.0-beta.4" };
+      expect(usages(beta4, dialect)).toEqual(usages(dev, dialect));
+    }
+    // A value that the build does not have falls back to the first one that it has.
+    for (const dialectUsage of [undefined, "auto", "contiguous-match-loop"]) {
+      expect(
+        parseParams({ dialect: "java", dialectUsage }, beta3).dialect,
+      ).toEqual({ name: "java", usage: "match" });
+    }
+    expect(
+      parseParams({ dialect: "perl", dialectUsage: "match-loop" }, beta3)
+        .dialect,
+    ).toEqual({ name: "perl", utf8: true, source: "literal" });
+  });
+
   test("hides the parameters of the other dialects", () => {
     const names = (dialect?: string) =>
       paramsOf(dev, dialect).map(({ name }) => name);
@@ -205,7 +238,7 @@ describe("paramsOf", () => {
     expect(names()).toContain("dialectUsage");
     expect(names("java")).toContain("dialectUsage");
     expect(names("boost-regex")).toContain("dialectUsage");
-    expect(names("perl")).not.toContain("dialectUsage");
+    expect(names("perl")).toContain("dialectUsage");
   });
 });
 
@@ -229,11 +262,15 @@ describe("selectValues", () => {
       "ASCII-8BIT",
     ]);
     expect(selectValues(param("dialectEncoding"), "javascript")).toEqual([]);
-    expect(selectValues(param("dialectUsage"), "javascript")).toEqual([
-      "match",
-      "match-loop",
-    ]);
+    for (const dialect of ["javascript", "perl"]) {
+      expect(selectValues(param("dialectUsage"), dialect)).toEqual([
+        "auto",
+        "match",
+        "match-loop",
+      ]);
+    }
     expect(selectValues(param("dialectUsage"), "ruby")).toEqual([
+      "auto",
       "match",
       "prefix-match",
       "match-loop",
@@ -241,6 +278,7 @@ describe("selectValues", () => {
     ]);
     for (const dialect of ["icu", "boost-regex"]) {
       expect(selectValues(param("dialectUsage"), dialect)).toEqual([
+        "auto",
         "match",
         "prefix-match",
         "full-match",

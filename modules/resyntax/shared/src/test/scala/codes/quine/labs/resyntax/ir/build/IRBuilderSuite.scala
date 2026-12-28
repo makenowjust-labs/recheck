@@ -397,6 +397,12 @@ class IRBuilderSuite extends munit.FunSuite with IRHelper:
     Assert(IRAssertKind.SearchBegin)
   )
   check("\\G", "g", Perl())(Assert(IRAssertKind.SearchBegin))
+  // `\G` follows the usage, not `g`.
+  check("\\G", "", Perl(usage = Perl.Usage.MatchLoop))(Assert(IRAssertKind.SearchBegin))
+  check("a\\G", "", Perl(usage = Perl.Usage.MatchLoop))(
+    Unsupported(ExpectedNodes.Backslash(BackslashKind.Assert(AssertKind.Sticky)))
+  )
+  check("a\\G", "g", Perl(usage = Perl.Usage.Match))(Sequence(char('a'), Assert(IRAssertKind.TextBegin)))
   // Perl starts the next search before the last match for `\G` after a character.
   for source <- Seq(
       "a|.\\Gb",
@@ -567,7 +573,8 @@ class IRBuilderSuite extends munit.FunSuite with IRHelper:
     Python(usage = Python.Usage.MatchLoop) -> IRMatchLoop.Retry,
     PythonRegex(usage = Python.Usage.MatchLoop) -> IRMatchLoop.Retry,
     BoostRegex(usage = BoostRegex.Usage.MatchLoop) -> IRMatchLoop.Retry,
-    PCRE(PCRE.Usage.MatchLoop) -> IRMatchLoop.RetryAndAdvance
+    PCRE(PCRE.Usage.MatchLoop) -> IRMatchLoop.RetryAndAdvance,
+    Perl(usage = Perl.Usage.MatchLoop) -> IRMatchLoop.Retry
   )
   check("a|b", "", contiguousMatchLoops ++ matchLoops.map(_._1)*)(Disjunction(char('a'), char('b')))
   checkPattern("", "", contiguousMatchLoops*): pattern =>
@@ -577,8 +584,12 @@ class IRBuilderSuite extends munit.FunSuite with IRHelper:
     checkPattern("", "", dialect): pattern =>
       assertEquals(pattern.anchored, false)
       assertEquals(pattern.matchLoop, Some(matchLoop))
-  // Perl's `g` makes the loop.
+  // `g` makes the loop of `auto` only.
   checkPattern("", "g", Perl())(pattern => assertEquals(pattern.matchLoop, Some(IRMatchLoop.Retry)))
+  checkPattern("", "g", JavaScript()): pattern =>
+    assertEquals(pattern.matchLoop, Some(IRMatchLoop.Advance(movesSearchStart = true)))
+  checkPattern("", "g", JavaScript(JavaScript.Usage.Match), Perl(usage = Perl.Usage.Match)): pattern =>
+    assertEquals(pattern.matchLoop, None)
   // JavaScript's `y` makes each search a prefix match, but the loop goes on after an empty match.
   checkPattern("", "y", JavaScript(JavaScript.Usage.MatchLoop)): pattern =>
     assertEquals(pattern.anchored, true)

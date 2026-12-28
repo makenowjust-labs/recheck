@@ -6,6 +6,9 @@ package codes.quine.labs.resyntax.dialect
   */
 enum UsageKind:
 
+  /** Auto is `MatchLoop` with the `g` flag of JavaScript and Perl, and `Match` otherwise. */
+  case Auto
+
   /** Match searches for the first match from each position of the input (e.g. Python's `search`). */
   case Match
 
@@ -22,6 +25,7 @@ enum UsageKind:
   case ContiguousMatchLoop
 
   def name: String = this match
+    case Auto                => "auto"
     case Match               => "match"
     case PrefixMatch         => "prefix-match"
     case FullMatch           => "full-match"

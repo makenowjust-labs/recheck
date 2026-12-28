@@ -131,6 +131,10 @@ class ReDoSSuite extends munit.FunSuite with SnapshotHelper:
       check("a*b|a", ICU(ICU.Usage.ContiguousMatchLoop)),
       check("a*b|a", Perl()),
       check("a*b|a", Perl(), "g"),
+      check("a*b|a", Perl(usage = Perl.Usage.MatchLoop)),
+      check("a*b|a", Perl(usage = Perl.Usage.Match), "g"),
+      check("a*b|a", JavaScript(), "g"),
+      check("a*b|a", JavaScript(JavaScript.Usage.Match), "g"),
       // A contiguous match loop ends at a failure.
       check("[^;=]*=[^;]*;", BoostRegex(usage = BoostRegex.Usage.MatchLoop)),
       check("[^;=]*=[^;]*;", BoostRegex(usage = BoostRegex.Usage.ContiguousMatchLoop)),
@@ -397,7 +401,7 @@ class ReDoSSuite extends munit.FunSuite with SnapshotHelper:
     Seq(check("^(a|a)*$", Python(Python.Type.Bytes)))
 
   testDiagnostics("ReDoS.check: the dialect of the diagnostics"):
-    // The diagnostics have the dialect as given, before and after parsing the pattern.
+    // The diagnostics have the dialect with the usage that `auto` stands for, before and after parsing the pattern.
     for
       dialect <- Seq(Python(Python.Type.Bytes), Ruby(Ruby.Encoding.ASCII8Bit), Perl(), Perl(false, PerlSource.String))
       source <- Seq("^a$", "^(a|a)*$", "(a")

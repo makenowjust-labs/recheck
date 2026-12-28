@@ -7,13 +7,13 @@ Hotspot       : /\A<hot>[ßx]</>*\z/i
 Checker       : automaton
 ---
 Input     : /\A[ßx]*\z/i
-Dialect   : perl (utf8: true, source: literal)
+Dialect   : perl (utf8: true, source: literal, usage: match)
 Status    : safe
 Complexity: linear
 Checker   : automaton
 ---
 Input         : /\A[ßẞ]*\z/i
-Dialect       : perl (utf8: true, source: literal)
+Dialect       : perl (utf8: true, source: literal, usage: match)
 Status        : vulnerable
 Complexity    : exponential
 Attack string : "\x{17F}" . "\x{17F}\x{17F}\x{17F}\x{17F}" x 29
@@ -29,7 +29,7 @@ Hotspot       : /\A(?:<hot>[ß]</>|<cold>ss</>)*\z/i
 Checker       : automaton
 ---
 Input         : /\A(?:[ß]|ss)*\z/i
-Dialect       : perl (utf8: true, source: literal)
+Dialect       : perl (utf8: true, source: literal, usage: match)
 Status        : vulnerable
 Complexity    : exponential
 Attack string : "\x{17F}" . "\x{17F}\x{17F}\x{17F}\x{17F}" x 29

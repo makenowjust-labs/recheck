@@ -5,13 +5,13 @@ Error  : unsupported (unsupported syntax (RCall) at 7)
 Checker: fuzz
 ---
 Input  : /a|.\G(?:b*c|b)/g
-Dialect: perl (utf8: true, source: literal)
+Dialect: perl (utf8: true, source: literal, usage: match-loop)
 Status : unknown
 Error  : unsupported (unsupported syntax (Sticky) at 3)
 Checker: fuzz
 ---
 Input  : /a|.\Gb/g
-Dialect: perl (utf8: true, source: literal)
+Dialect: perl (utf8: true, source: literal, usage: match-loop)
 Status : unknown
 Error  : unsupported (unsupported syntax (Sticky) at 3)
 Checker: fuzz

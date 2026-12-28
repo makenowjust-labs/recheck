@@ -26,6 +26,7 @@ import codes.quine.labs.resyntax.charset.UString
 import codes.quine.labs.resyntax.charset.UnitMode
 import codes.quine.labs.resyntax.dialect.Dialect
 import codes.quine.labs.resyntax.dialect.PerlSource
+import codes.quine.labs.resyntax.dialect.UsageKind
 import codes.quine.labs.resyntax.ir.IRNodeData
 
 class EngineBehaviorSuite extends munit.FunSuite with RuntimeHelper:
@@ -2282,11 +2283,12 @@ class EngineBehaviorSuite extends munit.FunSuite with RuntimeHelper:
   /** Returns recheck's results of the cases of the usages: for each case, the spans of the matches or `none` in each
     * dialect.
     */
-  def usageModel(usageCases: Seq[(String, String)], dialects: Seq[Dialect], flags: String = ""): Seq[String] =
+  def usageModel(usageCases: Seq[(String, String)], dialects: Seq[Dialect]): Seq[String] =
     usageCases.map: (source, subject) =>
       dialects
+        .filter(_.usageKind != UsageKind.Auto)
         .map: dialect =>
-          val ir = ReDoS.parse(source, flags, dialect)
+          val ir = ReDoS.parse(source, "", dialect)
           val program = ProgramBuilder.build(ir, false)
           val result = Interpreter.run(program, ir.mode.decode(subject), options)
           if result.matches.isEmpty then "none" else result.matches.map((s, e) => s"$s,$e").mkString(";")
@@ -2394,18 +2396,20 @@ class EngineBehaviorSuite extends munit.FunSuite with RuntimeHelper:
     assertEquals(cases(DotNetExecutor(SourceFile("Main.cs", program))), usageModel(all, dialects))
 
   // Checked with Perl.
-  runtimeTest("Perl: the g modifier", "perl"):
+  runtimeTest("Perl: the usages", "perl"):
     val all = usageCases ++ leadingSearchBeginCases ++ resetMatchStartCases
     val pairs = usageLiterals(AttackPatternStyle.Perl, all)
     val script =
       s"""|for (${pairs.map(p => s"[$p]").mkString(", ")}) {
           |  my ($$p, $$s) = @$$_;
           |  my ($$r, @spans) = qr/$$p/;
+          |  my $$one = $$s =~ $$r ? "$$-[0],$$+[0]" : "none";
           |  push @spans, "$$-[0],$$+[0]" while $$s =~ /$$r/g;
-          |  print "case:", (join(";", @spans) || "none"), "\\n";
+          |  print "case:$$one ", (join(";", @spans) || "none"), "\\n";
           |}
           |""".stripMargin
-    assertEquals(cases(PerlExecutor, script), usageModel(all, Seq(Dialect.Perl()), "g"))
+    val dialects = Dialect.Perl.Usage.values.toSeq.map(usage => Dialect.Perl(usage = usage))
+    assertEquals(cases(PerlExecutor, script), usageModel(all, dialects))
 
   // Checked with PHP and PCRE2.
   runtimeTest("PCRE: the usages", "php"):

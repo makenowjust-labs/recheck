@@ -30,6 +30,7 @@ export type {
   JavaUsage,
   PCREUsage,
   Parameters,
+  PerlUsage,
   PythonUsage,
   RubyUsage,
 } from "./parameters";

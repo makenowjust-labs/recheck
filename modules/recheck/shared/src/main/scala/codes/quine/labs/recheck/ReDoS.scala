@@ -57,7 +57,7 @@ object ReDoS:
       token: Option[CancellationToken] = None
   ): Diagnostics =
     given ctx: Context = Context(params.timeout, token, params.logger)
-    val state = new DiagnosticsState(source, flags, params.dialect)
+    val state = new DiagnosticsState(source, flags, params.dialect.resolveUsage(flags.contains('g')))
 
     try
       val ir = parse(source, flags, params.dialect)

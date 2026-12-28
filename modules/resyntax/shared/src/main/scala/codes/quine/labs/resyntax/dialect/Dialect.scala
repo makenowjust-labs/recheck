@@ -6,52 +6,53 @@ package codes.quine.labs.resyntax.dialect
 enum Dialect:
 
   /** JavaScript specifies JavaScript (ECMA-262) dialect, whose `usage` is how the program uses the pattern. */
-  case JavaScript(usage: JavaScript.Usage = JavaScript.Usage.Match)
+  case JavaScript(usage: JavaScript.Usage = JavaScript.Usage.Auto)
 
   /** Java specifies Java dialect, whose `usage` is how the program uses the pattern. */
-  case Java(usage: Java.Usage = Java.Usage.Match)
+  case Java(usage: Java.Usage = Java.Usage.Auto)
 
   /** DotNet specifies .NET dialect, whose `usage` is how the program uses the pattern. */
-  case DotNet(usage: DotNet.Usage = DotNet.Usage.Match)
+  case DotNet(usage: DotNet.Usage = DotNet.Usage.Auto)
 
   /** PCRE specifies PCRE dialect, as PHP's `preg_*` functions use it, whose `usage` is how the program uses the
     * pattern.
     *
     * It has no encoding: `u` or `(*UTF)` reads UTF-8, and the others read bytes.
     */
-  case PCRE(usage: PCRE.Usage = PCRE.Usage.Match)
+  case PCRE(usage: PCRE.Usage = PCRE.Usage.Auto)
 
   /** Python specifies Python dialect, whose `type` is the string type of the pattern and its input, and `usage` is how
     * the program uses the pattern.
     */
-  case Python(`type`: Python.Type = Python.Type.Str, usage: Python.Usage = Python.Usage.Match)
+  case Python(`type`: Python.Type = Python.Type.Str, usage: Python.Usage = Python.Usage.Auto)
 
   /** PythonRegex specifies the dialect of Python's third-party `regex` package, whose `type` is the string type of the
     * pattern and its input, and `usage` is how the program uses the pattern.
     */
-  case PythonRegex(`type`: Python.Type = Python.Type.Str, usage: Python.Usage = Python.Usage.Match)
+  case PythonRegex(`type`: Python.Type = Python.Type.Str, usage: Python.Usage = Python.Usage.Auto)
 
   /** Ruby specifies Ruby dialect, whose `encoding` is the encoding of the regexp, and `usage` is how the program uses
     * the regexp.
     */
-  case Ruby(encoding: Ruby.Encoding = Ruby.Encoding.UTF8, usage: Ruby.Usage = Ruby.Usage.Match)
+  case Ruby(encoding: Ruby.Encoding = Ruby.Encoding.UTF8, usage: Ruby.Usage = Ruby.Usage.Auto)
 
-  /** Perl specifies Perl dialect, where `source` is how the pattern is given.
+  /** Perl specifies Perl dialect, where `source` is how the pattern is given, and `usage` is how the program uses the
+    * pattern.
     *
     * With `utf8`, the program has `use utf8` and its strings are text with the UTF-8 flag (e.g. decoded input), which
     * match code points with Unicode rules. Otherwise, they are byte strings, whose non-ASCII literals are UTF-8 bytes.
     */
-  case Perl(utf8: Boolean = true, source: PerlSource = PerlSource.Literal)
+  case Perl(utf8: Boolean = true, source: PerlSource = PerlSource.Literal, usage: Perl.Usage = Perl.Usage.Auto)
 
   /** ICU specifies the dialect of ICU4C's regular expressions (`uregex` and `icu::RegexPattern`), which match UTF-16
     * strings, and `usage` is how the program uses the pattern.
     */
-  case ICU(usage: ICU.Usage = ICU.Usage.Match)
+  case ICU(usage: ICU.Usage = ICU.Usage.Auto)
 
   /** BoostRegex specifies the dialect of Boost.Regex's perl syntax (`boost::regex_constants::perl`), whose `type` is
     * the character type of the pattern and its input, and `usage` is how the program uses the pattern.
     */
-  case BoostRegex(`type`: BoostRegex.Type = BoostRegex.Type.Char, usage: BoostRegex.Usage = BoostRegex.Usage.Match)
+  case BoostRegex(`type`: BoostRegex.Type = BoostRegex.Type.Char, usage: BoostRegex.Usage = BoostRegex.Usage.Auto)
 
   def name: String = this match
     case _: JavaScript  => "javascript"
@@ -65,7 +66,7 @@ enum Dialect:
     case _: ICU         => "icu"
     case _: BoostRegex  => "boost-regex"
 
-  /** Returns the kind of the `usage` setting, or `Match` for a dialect without the setting. */
+  /** Returns the kind of the `usage` setting. */
   def usageKind: UsageKind = this match
     case JavaScript(usage)     => usage.kind
     case Java(usage)           => usage.kind
@@ -74,9 +75,25 @@ enum Dialect:
     case Python(_, usage)      => usage.kind
     case PythonRegex(_, usage) => usage.kind
     case Ruby(_, usage)        => usage.kind
+    case Perl(_, _, usage)     => usage.kind
     case ICU(usage)            => usage.kind
     case BoostRegex(_, usage)  => usage.kind
-    case _: Perl               => UsageKind.Match
+
+  /** Returns the dialect with the usage that `Auto` stands for with or without the `g` flag. */
+  def resolveUsage(global: Boolean): Dialect = this match
+    case JavaScript(JavaScript.Usage.Auto) =>
+      JavaScript(if global then JavaScript.Usage.MatchLoop else JavaScript.Usage.Match)
+    case Perl(utf8, source, Perl.Usage.Auto) =>
+      Perl(utf8, source, if global then Perl.Usage.MatchLoop else Perl.Usage.Match)
+    case Java(Java.Usage.Auto)                  => Java(Java.Usage.Match)
+    case DotNet(DotNet.Usage.Auto)              => DotNet(DotNet.Usage.Match)
+    case PCRE(PCRE.Usage.Auto)                  => PCRE(PCRE.Usage.Match)
+    case Python(tpe, Python.Usage.Auto)         => Python(tpe, Python.Usage.Match)
+    case PythonRegex(tpe, Python.Usage.Auto)    => PythonRegex(tpe, Python.Usage.Match)
+    case Ruby(encoding, Ruby.Usage.Auto)        => Ruby(encoding, Ruby.Usage.Match)
+    case ICU(ICU.Usage.Auto)                    => ICU(ICU.Usage.Match)
+    case BoostRegex(tpe, BoostRegex.Usage.Auto) => BoostRegex(tpe, BoostRegex.Usage.Match)
+    case _                                      => this
 
   def isJavaScript: Boolean = this match
     case _: JavaScript => true
@@ -139,6 +156,9 @@ object Dialect:
     /** Usage is how a JavaScript program uses the pattern. */
     enum Usage:
 
+      /** Auto is `MatchLoop` with the `g` flag, and `Match` without it. */
+      case Auto
+
       /** Match is `RegExp#exec` (and `RegExp#test`). */
       case Match
 
@@ -146,6 +166,7 @@ object Dialect:
       case MatchLoop
 
       def kind: UsageKind = this match
+        case Auto      => UsageKind.Auto
         case Match     => UsageKind.Match
         case MatchLoop => UsageKind.MatchLoop
 
@@ -159,6 +180,9 @@ object Dialect:
 
     /** Usage is how a Java program uses the pattern. */
     enum Usage:
+
+      /** Auto is `Match`. */
+      case Auto
 
       /** Match is `Matcher#find`. */
       case Match
@@ -176,6 +200,7 @@ object Dialect:
       case ContiguousMatchLoop
 
       def kind: UsageKind = this match
+        case Auto                => UsageKind.Auto
         case Match               => UsageKind.Match
         case PrefixMatch         => UsageKind.PrefixMatch
         case FullMatch           => UsageKind.FullMatch
@@ -193,6 +218,9 @@ object Dialect:
     /** Usage is how a .NET program uses the pattern. */
     enum Usage:
 
+      /** Auto is `Match`. */
+      case Auto
+
       /** Match is `Regex.Match` (and `Regex.IsMatch`). */
       case Match
 
@@ -200,6 +228,7 @@ object Dialect:
       case MatchLoop
 
       def kind: UsageKind = this match
+        case Auto      => UsageKind.Auto
         case Match     => UsageKind.Match
         case MatchLoop => UsageKind.MatchLoop
 
@@ -214,6 +243,9 @@ object Dialect:
     /** Usage is how a PHP program uses the pattern. */
     enum Usage:
 
+      /** Auto is `Match`. */
+      case Auto
+
       /** Match is `preg_match`. */
       case Match
 
@@ -221,6 +253,7 @@ object Dialect:
       case MatchLoop
 
       def kind: UsageKind = this match
+        case Auto      => UsageKind.Auto
         case Match     => UsageKind.Match
         case MatchLoop => UsageKind.MatchLoop
 
@@ -252,6 +285,9 @@ object Dialect:
     /** Usage is how a Python program uses the pattern. */
     enum Usage:
 
+      /** Auto is `Match`. */
+      case Auto
+
       /** Match is `search`. */
       case Match
 
@@ -268,6 +304,7 @@ object Dialect:
       case ContiguousMatchLoop
 
       def kind: UsageKind = this match
+        case Auto                => UsageKind.Auto
         case Match               => UsageKind.Match
         case PrefixMatch         => UsageKind.PrefixMatch
         case FullMatch           => UsageKind.FullMatch
@@ -302,6 +339,9 @@ object Dialect:
     /** Usage is how a Ruby program uses the pattern. */
     enum Usage:
 
+      /** Auto is `Match`. */
+      case Auto
+
       /** Match is `Regexp#match` (and `=~` and `match?`). */
       case Match
 
@@ -315,6 +355,7 @@ object Dialect:
       case ContiguousMatchLoop
 
       def kind: UsageKind = this match
+        case Auto                => UsageKind.Auto
         case Match               => UsageKind.Match
         case PrefixMatch         => UsageKind.PrefixMatch
         case MatchLoop           => UsageKind.MatchLoop
@@ -326,10 +367,38 @@ object Dialect:
 
       def of(name: String): Option[Usage] = values.find(_.name == name)
 
+  object Perl:
+
+    /** Usage is how a Perl program uses the pattern. */
+    enum Usage:
+
+      /** Auto is `MatchLoop` with the `g` flag, and `Match` without it. */
+      case Auto
+
+      /** Match is `=~` without the `g` flag. */
+      case Match
+
+      /** MatchLoop is a loop of `=~` with the `g` flag (and `s///g` and `split`). */
+      case MatchLoop
+
+      def kind: UsageKind = this match
+        case Auto      => UsageKind.Auto
+        case Match     => UsageKind.Match
+        case MatchLoop => UsageKind.MatchLoop
+
+      def name: String = kind.name
+
+    object Usage:
+
+      def of(name: String): Option[Usage] = values.find(_.name == name)
+
   object ICU:
 
     /** Usage is how an ICU program uses the pattern. */
     enum Usage:
+
+      /** Auto is `Match`. */
+      case Auto
 
       /** Match is `uregex_find`. */
       case Match
@@ -347,6 +416,7 @@ object Dialect:
       case ContiguousMatchLoop
 
       def kind: UsageKind = this match
+        case Auto                => UsageKind.Auto
         case Match               => UsageKind.Match
         case PrefixMatch         => UsageKind.PrefixMatch
         case FullMatch           => UsageKind.FullMatch
@@ -381,6 +451,9 @@ object Dialect:
     /** Usage is how a Boost.Regex program uses the pattern. */
     enum Usage:
 
+      /** Auto is `Match`. */
+      case Auto
+
       /** Match is `regex_search` (and `u32regex_search`). */
       case Match
 
@@ -397,6 +470,7 @@ object Dialect:
       case ContiguousMatchLoop
 
       def kind: UsageKind = this match
+        case Auto                => UsageKind.Auto
         case Match               => UsageKind.Match
         case PrefixMatch         => UsageKind.PrefixMatch
         case FullMatch           => UsageKind.FullMatch

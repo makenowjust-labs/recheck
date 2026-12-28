@@ -27,7 +27,7 @@ class DiagnosticsSuite extends munit.FunSuite:
         .Safe(
           "",
           "",
-          Dialect.JavaScript(),
+          Dialect.JavaScript(Dialect.JavaScript.Usage.Match),
           UnitMode.UTF16,
           AttackComplexity.Constant,
           Seq.empty,
@@ -45,7 +45,7 @@ class DiagnosticsSuite extends munit.FunSuite:
         .Vulnerable(
           "abbc",
           "",
-          Dialect.JavaScript(),
+          Dialect.JavaScript(Dialect.JavaScript.Usage.Match),
           UnitMode.UTF16,
           AttackComplexity.Exponential(false),
           AttackPattern(
@@ -72,7 +72,7 @@ class DiagnosticsSuite extends munit.FunSuite:
         .Vulnerable(
           "a*a*$",
           "",
-          Dialect.Ruby(),
+          Dialect.Ruby(usage = Dialect.Ruby.Usage.Match),
           UnitMode.ScalarValue,
           AttackComplexity.Polynomial(2, false),
           AttackPattern(
@@ -108,7 +108,7 @@ class DiagnosticsSuite extends munit.FunSuite:
         .Safe(
           "a*a*$",
           "",
-          Dialect.Ruby(),
+          Dialect.Ruby(usage = Dialect.Ruby.Usage.Match),
           UnitMode.ScalarValue,
           AttackComplexity.Linear,
           Seq(refutedAttack),
@@ -131,7 +131,7 @@ class DiagnosticsSuite extends munit.FunSuite:
         .Unknown(
           "",
           "",
-          Dialect.JavaScript(),
+          Dialect.JavaScript(Dialect.JavaScript.Usage.Match),
           Some(UnitMode.UTF16),
           Diagnostics.ErrorKind.Timeout,
           Seq.empty,
@@ -149,7 +149,7 @@ class DiagnosticsSuite extends munit.FunSuite:
         .Unknown(
           "",
           "",
-          Dialect.Perl(utf8 = false, source = PerlSource.String),
+          Dialect.Perl(utf8 = false, PerlSource.String, Dialect.Perl.Usage.MatchLoop),
           None,
           Diagnostics.ErrorKind.Timeout,
           Seq.empty,
@@ -157,14 +157,22 @@ class DiagnosticsSuite extends munit.FunSuite:
         )
         .toString,
       s"""|Input  : //
-          |Dialect: perl (utf8: false, source: string)
+          |Dialect: perl (utf8: false, source: string, usage: match-loop)
           |Status : unknown
           |Error  : timeout
           |Checker: (none)""".stripMargin
     )
     assertEquals(
       Diagnostics
-        .Unknown("", "", Dialect.Python(), None, Diagnostics.ErrorKind.Cancel, Seq.empty, None)
+        .Unknown(
+          "",
+          "",
+          Dialect.Python(usage = Dialect.Python.Usage.Match),
+          None,
+          Diagnostics.ErrorKind.Cancel,
+          Seq.empty,
+          None
+        )
         .toString,
       s"""|Input  : //
           |Dialect: python (type: str, usage: match)
@@ -193,9 +201,10 @@ class DiagnosticsSuite extends munit.FunSuite:
     for (dialect, shown) <- Seq(
         Dialect.Java(Dialect.Java.Usage.PrefixMatch) -> "java (usage: prefix-match)",
         Dialect.DotNet(Dialect.DotNet.Usage.MatchLoop) -> "dotnet (usage: match-loop)",
-        Dialect.PCRE() -> "pcre (usage: match)",
-        Dialect.ICU() -> "icu (usage: match)",
-        Dialect.BoostRegex(Dialect.BoostRegex.Type.U32Regex) -> "boost-regex (type: u32regex, usage: match)"
+        Dialect.PCRE(Dialect.PCRE.Usage.Match) -> "pcre (usage: match)",
+        Dialect.ICU(Dialect.ICU.Usage.Match) -> "icu (usage: match)",
+        Dialect.BoostRegex(Dialect.BoostRegex.Type.U32Regex, Dialect.BoostRegex.Usage.Match) ->
+          "boost-regex (type: u32regex, usage: match)"
       )
     do
       assertEquals(
@@ -211,7 +220,7 @@ class DiagnosticsSuite extends munit.FunSuite:
         .Unknown(
           "a*a*$",
           "",
-          Dialect.Ruby(),
+          Dialect.Ruby(usage = Dialect.Ruby.Usage.Match),
           Some(UnitMode.ScalarValue),
           Diagnostics.ErrorKind.RuntimeAttacksRefuted,
           Seq(refutedAttack),
@@ -235,7 +244,7 @@ class DiagnosticsSuite extends munit.FunSuite:
         .Safe(
           "(a|aa)+",
           "",
-          Dialect.JavaScript(),
+          Dialect.JavaScript(Dialect.JavaScript.Usage.Match),
           UnitMode.UTF16,
           AttackComplexity.Safe(true),
           Seq(refutedAttack),
@@ -263,7 +272,7 @@ class DiagnosticsSuite extends munit.FunSuite:
         .Unknown(
           "a+",
           "",
-          Dialect.JavaScript(),
+          Dialect.JavaScript(Dialect.JavaScript.Usage.Match),
           Some(UnitMode.UTF16),
           Diagnostics.ErrorKind.Timeout,
           Seq.empty,
@@ -283,7 +292,15 @@ class DiagnosticsSuite extends munit.FunSuite:
 
   test("Diagnostics.Unknown: refuted attacks require the unit mode"):
     intercept[IllegalArgumentException]:
-      Diagnostics.Unknown("", "", Dialect.JavaScript(), None, Diagnostics.ErrorKind.Timeout, Seq(refutedAttack), None)
+      Diagnostics.Unknown(
+        "",
+        "",
+        Dialect.JavaScript(Dialect.JavaScript.Usage.Match),
+        None,
+        Diagnostics.ErrorKind.Timeout,
+        Seq(refutedAttack),
+        None
+      )
 
   test("Diagnostics.Checker#toString"):
     assertEquals(Seq(Diagnostics.Checker.Automaton, Diagnostics.Checker.Fuzz).map(_.toString), Seq("automaton", "fuzz"))

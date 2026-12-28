@@ -83,7 +83,7 @@ const generateDialectDts = (dialect: Property): string[] => {
     comment(
       [
         "Dialect is the dialect in the diagnostics, with every setting of the dialect.",
-        "A setting that the `dialect` parameter omits is the default.",
+        "A setting that the `dialect` parameter omits is the default, and `usage` is the one that `auto` stands for.",
       ],
       "",
     ),

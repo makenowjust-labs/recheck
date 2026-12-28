@@ -1,5 +1,5 @@
 Input         : /^(?:\w|\xE9)*$/
-Dialect       : perl (utf8: true, source: literal)
+Dialect       : perl (utf8: true, source: literal, usage: match)
 Status        : vulnerable
 Complexity    : exponential
 Attack string : "\xE9" x 31 . "\x{3001}"
@@ -7,13 +7,13 @@ Hotspot       : /^(?:<hot>\w</>|<hot>\xE9</>)*$/
 Checker       : automaton
 ---
 Input     : /^(?:\w|\xE9)*$/
-Dialect   : perl (utf8: false, source: literal)
+Dialect   : perl (utf8: false, source: literal, usage: match)
 Status    : safe
 Complexity: linear
 Checker   : automaton
 ---
 Input         : /^(?:\w|\xE9)*$\x{100}?/
-Dialect       : perl (utf8: false, source: literal)
+Dialect       : perl (utf8: false, source: literal, usage: match)
 Status        : vulnerable
 Complexity    : exponential
 Attack string : "0" . "\xE9" x 31 . "!"

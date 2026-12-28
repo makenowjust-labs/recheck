@@ -36,7 +36,7 @@ class ReDoSJSSuite extends munit.FunSuite:
     assertEquals(dialect(js.Dynamic.literal(dialect = "python")), """{"name":"python","type":"str","usage":"match"}""")
     assertEquals(
       dialect(js.Dynamic.literal(dialect = js.Dynamic.literal(name = "perl", source = "string"))),
-      """{"name":"perl","utf8":true,"source":"string"}"""
+      """{"name":"perl","utf8":true,"source":"string","usage":"match"}"""
     )
     interceptMessage[DecodingFailure]("DecodingFailure at .dialect: Unknown encoding of ruby: str") {
       ReDoSJS.check("a", "", js.Dynamic.literal(dialect = js.Dynamic.literal(name = "ruby", encoding = "str")))

@@ -56,7 +56,7 @@ object RuntimeAttackProgram:
       attack: AttackPattern
   ): Either[String, RuntimeAttackProgram] =
     val pattern = encodeSource(source, dialect, mode)
-    dialect match
+    dialect.resolveUsage(flags.contains('g')) match
       case Dialect.JavaScript(usage) =>
         Right(javascript(Executor.javascript, pattern, flags, mode, usage, attack))
       case Dialect.Python(_, usage)      => Right(python(pattern, flags, mode, usage, attack))
@@ -131,11 +131,11 @@ object RuntimeAttackProgram:
     RuntimeAttackProgram(executor, script)
 
   /** Returns the statement matching `input` with the JavaScript regex `re` for the usage, and the flags of `re`. */
-  private def javascriptCall(flags: String, usage: Dialect.JavaScript.Usage): (String, String) = usage match
-    case Dialect.JavaScript.Usage.Match => ("re.exec(input);", flags)
-    // `matchAll` throws an error without the `g` flag.
-    case Dialect.JavaScript.Usage.MatchLoop =>
+  private def javascriptCall(flags: String, usage: Dialect.JavaScript.Usage): (String, String) =
+    if usage == Dialect.JavaScript.Usage.MatchLoop then
+      // `matchAll` throws an error without the `g` flag.
       ("for (const _ of input.matchAll(re));", if flags.contains('g') then flags else s"${flags}g")
+    else ("re.exec(input);", flags)
 
   /** Returns the Python program for `python3`, using the method of `re` that the usage tells (e.g. `search`) in the C
     * locale.
@@ -220,11 +220,11 @@ object RuntimeAttackProgram:
     */
   private def pythonCall(pattern: String, usage: Dialect.Python.Usage): String =
     val lines = usage match
-      case Dialect.Python.Usage.Match               => Seq(s"$pattern.search(string)")
-      case Dialect.Python.Usage.PrefixMatch         => Seq(s"$pattern.match(string)")
-      case Dialect.Python.Usage.FullMatch           => Seq(s"$pattern.fullmatch(string)")
-      case Dialect.Python.Usage.MatchLoop           => Seq(s"for _ in $pattern.finditer(string): pass")
-      case Dialect.Python.Usage.ContiguousMatchLoop =>
+      case Dialect.Python.Usage.Auto | Dialect.Python.Usage.Match => Seq(s"$pattern.search(string)")
+      case Dialect.Python.Usage.PrefixMatch                       => Seq(s"$pattern.match(string)")
+      case Dialect.Python.Usage.FullMatch                         => Seq(s"$pattern.fullmatch(string)")
+      case Dialect.Python.Usage.MatchLoop                         => Seq(s"for _ in $pattern.finditer(string): pass")
+      case Dialect.Python.Usage.ContiguousMatchLoop               =>
         Seq(
           s"pos, match = 0, $pattern.match(string)",
           "while match and match.end() > pos:",
@@ -259,10 +259,10 @@ object RuntimeAttackProgram:
       else s"${style.literal(mode.decode(prefix))} + ${style.literal(pattern)}"
     val input = attack.toString(style)
     val call = usage match
-      case Dialect.Ruby.Usage.Match               => "regex.match?(string)"
-      case Dialect.Ruby.Usage.PrefixMatch         => "string.start_with?(regex)"
-      case Dialect.Ruby.Usage.MatchLoop           => "string.scan(regex) {}"
-      case Dialect.Ruby.Usage.ContiguousMatchLoop =>
+      case Dialect.Ruby.Usage.Auto | Dialect.Ruby.Usage.Match => "regex.match?(string)"
+      case Dialect.Ruby.Usage.PrefixMatch                     => "string.start_with?(regex)"
+      case Dialect.Ruby.Usage.MatchLoop                       => "string.scan(regex) {}"
+      case Dialect.Ruby.Usage.ContiguousMatchLoop             =>
         "scanner = StringScanner.new(string, fixed_anchor: true)\n  nil while scanner.skip(regex).to_i > 0"
     val library = if usage == Dialect.Ruby.Usage.ContiguousMatchLoop then "require \"strscan\"\n" else ""
     val script =
@@ -755,7 +755,7 @@ object RuntimeAttackProgram:
     * dialect tells.
     *
     * A regex literal (the default of recheck's Perl dialect) is put in the program, and a string is interpolated into
-    * `qr` at runtime. With the `g` flag, the program repeats the search until it finds no match.
+    * `qr` at runtime. For `MatchLoop`, the program repeats the search until it finds no match.
     */
   private def perl(
       source: String,
@@ -790,7 +790,8 @@ object RuntimeAttackProgram:
       val input = attack.toString(AttackPatternStyle.Perl)
       val pragma = if bytes then "" else "use utf8;\n"
       val call =
-        if flags.contains('g') then "1 while $input =~ /$regex/g;" else "my $matched = $input =~ $regex;"
+        if dialect.usage == Dialect.Perl.Usage.MatchLoop then "1 while $input =~ /$regex/g;"
+        else "my $matched = $input =~ $regex;"
       val script =
         s"""|${pragma}use POSIX ();
             |use Time::HiRes ();
@@ -841,9 +842,7 @@ object RuntimeAttackProgram:
       usage: Dialect.PCRE.Usage,
       attack: AttackPattern
   ): Either[String, RuntimeAttackProgram] =
-    val function = usage match
-      case Dialect.PCRE.Usage.Match     => "preg_match"
-      case Dialect.PCRE.Usage.MatchLoop => "preg_match_all"
+    val function = if usage == Dialect.PCRE.Usage.MatchLoop then "preg_match_all" else "preg_match"
     PHPDelimiters
       .find(c => !source.contains(c))
       .toRight("The pattern cannot be a PHP regex, since it contains every delimiter")

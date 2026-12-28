@@ -413,7 +413,7 @@ class AutomatonCheckerSuite extends munit.FunSuite:
       DotNet(DotNet.Usage.MatchLoop) -> "",
       PCRE(PCRE.Usage.MatchLoop) -> "",
       Python(usage = Python.Usage.MatchLoop) -> "",
-      Perl() -> "g"
+      Perl(usage = Perl.Usage.MatchLoop) -> ""
     )
     for (dialect, flags) <- matchLoops do
       assertEquals(degree(check("a*b|", flags, dialect).get), 2, s"$dialect")

@@ -119,7 +119,7 @@ object Parser:
     val encoding = SourceEncoding.from(dialect, mode)
     validateEncoding(source, encoding)
     val rewritten = dialect match
-      case Dialect.Perl(_, PerlSource.Literal) =>
+      case Dialect.Perl(_, PerlSource.Literal, _) =>
         PerlLiteralRewriter.rewrite(source, flagSet.verbose, bytes = encoding == SourceEncoding.UTF8)
       case _ => None
     try ParseResult(SyntaxNode.root(parseText(source, rewritten, flagSet, dialect, mode)), mode, encoding)
@@ -168,8 +168,8 @@ object Parser:
       case Dialect.Ruby(encoding, _) =>
         if flagSet.explicitCapture || encoding == Dialect.Ruby.Encoding.ASCII8Bit then UnitMode.Byte
         else UnitMode.ScalarValue
-      case Dialect.Perl(utf8, _) => if utf8 then UnitMode.CodePoint else UnitMode.Byte
-      case _: Dialect.PCRE       =>
+      case Dialect.Perl(utf8, _, _) => if utf8 then UnitMode.CodePoint else UnitMode.Byte
+      case _: Dialect.PCRE          =>
         if flagSet.unicode || SourcePrescan.from(source).hasUTFStartOption then UnitMode.ScalarValue
         else UnitMode.Byte
       case Dialect.BoostRegex(tpe, _) =>

@@ -86,7 +86,7 @@ const settingParams = (property: Property): Param[] => {
         title: first.title ?? key,
         defaultValue: String(first.default),
         type,
-        since: first["x-since"] ?? property["x-since"] ?? null,
+        since: property["x-since"] ?? null,
         dialects: entries.map(([dialect]) => dialect),
         setting: key,
         titleByDialect: Object.fromEntries(
@@ -175,15 +175,42 @@ const DIALECT_SINCE: Record<string, string> = Object.fromEntries(
   }),
 );
 
+/** The setting of the dialect that the parameter gives, or `undefined` if it gives none. */
+const settingOf = (
+  { setting }: Param,
+  dialect: string,
+): Setting | undefined => {
+  if (setting === null) return undefined;
+  const variant = DIALECT_VARIANTS.find(([name]) => name === dialect)?.[1];
+  return variant?.properties?.[setting];
+};
+
+const hasRelease = (build: Build, since: string | null | undefined): boolean =>
+  since === null || since === undefined || isAtLeast(build, since);
+
+/** Leaves out the values of the setting of the dialect that the build does not have. */
+const restrictValues = (param: Param, build: Build, dialect: string): Param => {
+  const since = settingOf(param, dialect)?.["x-since-values"];
+  if (since === undefined) return param;
+  const values = selectValues(param, dialect).filter((value) =>
+    hasRelease(build, since[value]),
+  );
+  return { ...param, type: { selectByDialect: { [dialect]: values } } };
+};
+
+/** The parameters that the build has for the dialect, with the values that it has. */
 export const paramsOf = (
   build: Build,
   dialect: string = DEFAULT_DIALECT,
 ): Param[] =>
-  params.filter(
-    ({ since, dialects }) =>
-      (since === null || isAtLeast(build, since)) &&
-      (dialects === null || dialects.includes(dialect)),
-  );
+  params
+    .filter(
+      (param) =>
+        hasRelease(build, param.since) &&
+        hasRelease(build, settingOf(param, dialect)?.["x-since"]) &&
+        (param.dialects === null || param.dialects.includes(dialect)),
+    )
+    .map((param) => restrictValues(param, build, dialect));
 
 /** The dialects that the build has, in the schema order. */
 export const dialectsOf = (build: Build): string[] => {
@@ -251,7 +278,7 @@ const parseValue = (param: Param, value: unknown, dialect: string): unknown => {
       return String(value) === "true";
     default:
       if (typeof type === "object" && "selectByDialect" in type) {
-        // A value left by another dialect falls back to this dialect's default.
+        // A value left by another dialect or build falls back to the default of this one.
         const choices = selectValues(param, dialect);
         return choices.includes(String(value)) ? String(value) : choices[0];
       }

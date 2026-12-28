@@ -51,7 +51,7 @@ Upper bound:
   Hotspot   : /^(?:(?:<hot>a</>|<hot>a</>)*(*THEN)b|c)/
 ---
 Input     : /(?:a|a)*(*SKIP)b/
-Dialect   : perl (utf8: true, source: literal)
+Dialect   : perl (utf8: true, source: literal, usage: match)
 Status    : safe
 Complexity: safe (fuzz)
 Checker   : fuzz
@@ -61,7 +61,7 @@ Upper bound:
   Hotspot   : /(?:<hot>a</>|<hot>a</>)*(*SKIP)b/
 ---
 Input         : /(?:a|a)*b/
-Dialect       : perl (utf8: true, source: literal)
+Dialect       : perl (utf8: true, source: literal, usage: match)
 Status        : vulnerable
 Complexity    : exponential
 Attack string : "a" . "a" x 31

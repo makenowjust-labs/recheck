@@ -90,16 +90,16 @@ given encodeDiagnostics: Encoder[Diagnostics] with
 given encodeDialect: Encoder[Dialect] with
   def apply(d: Dialect): Json =
     val settings = d match
-      case Dialect.JavaScript(usage)       => Seq("usage" := usage.name)
-      case Dialect.Java(usage)             => Seq("usage" := usage.name)
-      case Dialect.DotNet(usage)           => Seq("usage" := usage.name)
-      case Dialect.PCRE(usage)             => Seq("usage" := usage.name)
-      case Dialect.Python(tpe, usage)      => Seq("type" := tpe.name, "usage" := usage.name)
-      case Dialect.PythonRegex(tpe, usage) => Seq("type" := tpe.name, "usage" := usage.name)
-      case Dialect.Ruby(encoding, usage)   => Seq("encoding" := encoding.name, "usage" := usage.name)
-      case Dialect.Perl(utf8, source)      => Seq("utf8" := utf8, "source" := source.name)
-      case Dialect.ICU(usage)              => Seq("usage" := usage.name)
-      case Dialect.BoostRegex(tpe, usage)  => Seq("type" := tpe.name, "usage" := usage.name)
+      case Dialect.JavaScript(usage)         => Seq("usage" := usage.name)
+      case Dialect.Java(usage)               => Seq("usage" := usage.name)
+      case Dialect.DotNet(usage)             => Seq("usage" := usage.name)
+      case Dialect.PCRE(usage)               => Seq("usage" := usage.name)
+      case Dialect.Python(tpe, usage)        => Seq("type" := tpe.name, "usage" := usage.name)
+      case Dialect.PythonRegex(tpe, usage)   => Seq("type" := tpe.name, "usage" := usage.name)
+      case Dialect.Ruby(encoding, usage)     => Seq("encoding" := encoding.name, "usage" := usage.name)
+      case Dialect.Perl(utf8, source, usage) => Seq("utf8" := utf8, "source" := source.name, "usage" := usage.name)
+      case Dialect.ICU(usage)                => Seq("usage" := usage.name)
+      case Dialect.BoostRegex(tpe, usage)    => Seq("type" := tpe.name, "usage" := usage.name)
     Json.obj(("name" := d.name) +: settings*)
 
 /** A `Decoder` for `Dialect`, which is the name of the language, or an object of the name and the settings.
@@ -130,7 +130,7 @@ given decodeDialect: Decoder[Dialect] with
                     Seq("usage")
                   case _: Dialect.Python | _: Dialect.PythonRegex | _: Dialect.BoostRegex => Seq("type", "usage")
                   case _: Dialect.Ruby                                                    => Seq("encoding", "usage")
-                  case _: Dialect.Perl                                                    => Seq("utf8", "source")
+                  case _: Dialect.Perl => Seq("utf8", "source", "usage")
                 keys.find(!allowed.contains(_)) match
                   case Some(key) => fail(s"Unknown setting of $name: $key")
                   case None      =>
@@ -170,7 +170,8 @@ given decodeDialect: Decoder[Dialect] with
                         for
                           utf8 <- c.get[Option[Boolean]]("utf8")
                           source <- setting(perl, "source", perl.source)(PerlSource.of)
-                        yield Dialect.Perl(utf8.getOrElse(perl.utf8), source)
+                          usage <- setting(perl, "usage", perl.usage)(Dialect.Perl.Usage.of)
+                        yield Dialect.Perl(utf8.getOrElse(perl.utf8), source, usage)
 
 /** An `Encoder` for `UnitMode`. */
 given encodeUnitMode: Encoder[UnitMode] with

@@ -47,7 +47,7 @@ Complexity: constant
 Checker   : automaton
 ---
 Input     : /^(a)?(?(1)b+|c)$/
-Dialect   : perl (utf8: true, source: literal)
+Dialect   : perl (utf8: true, source: literal, usage: match)
 Status    : safe
 Complexity: safe
 Checker   : fuzz
