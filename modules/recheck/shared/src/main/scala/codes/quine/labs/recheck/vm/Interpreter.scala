@@ -51,6 +51,9 @@ object Interpreter:
   /** LimitException stops a run whose steps reach the limit. */
   private object LimitException extends Exception with NoStackTrace
 
+  /** Returns the sum of the counts, or the largest one on an overflow. */
+  private def saturatingAdd(x: Int, y: Int): Int = (x.toLong + y).min(Int.MaxValue).toInt
+
   /** Runs a program on a given input.
     *
     * Note that we assume an input string is normalized here.
@@ -338,7 +341,7 @@ private[vm] class Interpreter(program: Program, input: UString, options: Options
     * The coverage and the heat of the steps must be recorded before it.
     */
   private def addSteps(n: Int): Unit =
-    steps = (steps.toLong + n).min(Int.MaxValue).toInt
+    steps = Interpreter.saturatingAdd(steps, n)
     if options.limit <= steps then throw LimitException
 
   /** A memoization table. */
@@ -369,6 +372,11 @@ private[vm] class Interpreter(program: Program, input: UString, options: Options
 
   /** The heats of a heatmap on matching, by the indices of [[Program.heatLocations]]. */
   private val heats: Array[Int] = if options.needsHeatmap then new Array(program.heatLocations.size) else Array.empty
+
+  /** Adds the heat of the instruction, if it has a location. */
+  private def addHeat(inst: Inst.HeatSource, n: Int): Unit =
+    if options.needsHeatmap && inst.heatIndex >= 0 then
+      heats(inst.heatIndex) = Interpreter.saturatingAdd(heats(inst.heatIndex), n)
 
   /** The captures of the last failed matching, which `cap_keep` takes. */
   private var failedCaptures: Vector[Int] = Vector.empty
@@ -440,6 +448,8 @@ private[vm] class Interpreter(program: Program, input: UString, options: Options
   def run(): Result =
     val main = program.blocks.head._1
     try
+      // The limit may be `0`.
+      addSteps(0)
       program.meta.matchLoop match
         case Some(matchLoop) => runMatchLoop(matchLoop, main, 0, None)
         case None            =>
@@ -535,7 +545,7 @@ private[vm] class Interpreter(program: Program, input: UString, options: Options
               if diff.held.nonEmpty then for (index, (begin, end)) <- diff.held do held(index) = (begin, end, tick())
               if options.needsHeatmap then
                 val diffHeats = diff.heats.get
-                for k <- diffHeats.indices do heats(k) += diffHeats(k)
+                for k <- diffHeats.indices do heats(k) = Interpreter.saturatingAdd(heats(k), diffHeats(k))
               addSteps(diff.steps)
             case None =>
               val junction = Junction(state, steps, Option.when(options.needsHeatmap)(IArray.from(heats)), tick())
@@ -1013,7 +1023,7 @@ private[vm] class Interpreter(program: Program, input: UString, options: Options
 
     if options.needsCoverage then cover(inst, frame.counters, ok)
     if ok then
-      if options.needsHeatmap && inst.heatIndex >= 0 then heats(inst.heatIndex) += 1
+      addHeat(inst, 1)
       frame.pos += (if back then -width.get else width.get)
     else if options.needsFailedPoints then
       val capture = candidates.headOption.flatten
@@ -1030,7 +1040,7 @@ private[vm] class Interpreter(program: Program, input: UString, options: Options
       val ok = read(c, kind)
       if options.needsCoverage then cover(inst, frame.counters, ok)
       if ok then
-        if options.needsHeatmap && inst.heatIndex >= 0 then heats(inst.heatIndex) += 1
+        addHeat(inst, 1)
         addSteps(1)
         frame.pos += 1
         true
@@ -1047,7 +1057,7 @@ private[vm] class Interpreter(program: Program, input: UString, options: Options
     * sees the progress of a string in it.
     */
   private def countReads(frame: Frame, inst: Inst.HeatSource, kind: ReadKind, n: Int, ok: Boolean): Unit =
-    if options.needsHeatmap && inst.heatIndex >= 0 then heats(inst.heatIndex) += n
+    addHeat(inst, n)
     lazy val loc = CoverageLocation(inst.id, frame.counters :+ n)
     if options.needsCoverage then coverage.add(CoverageItem(loc, ok))
     if !ok && options.needsFailedPoints then failedPoints.add(FailedPoint(loc, frame.pos, kind, None))
@@ -1061,7 +1071,7 @@ private[vm] class Interpreter(program: Program, input: UString, options: Options
       val ok = read(c, kind)
       if options.needsCoverage then cover(inst, frame.counters, ok)
       if ok then
-        if options.needsHeatmap && inst.heatIndex >= 0 then heats(inst.heatIndex) += 1
+        addHeat(inst, 1)
         addSteps(1)
         frame.pos -= 1
         true

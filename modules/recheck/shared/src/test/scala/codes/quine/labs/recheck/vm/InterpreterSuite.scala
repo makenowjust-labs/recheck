@@ -1109,8 +1109,10 @@ class InterpreterSuite extends munit.FunSuite:
         assertEquals(run(Int.MaxValue), (status, steps), clue(source))
         assertEquals(run(steps + 1), (status, steps), clue(source))
         assertEquals(run(steps), (Status.Limit, steps), clue(source))
-        assertEquals(run(1)._1, Status.Limit, clue(source))
+        assertEquals(run(0), (Status.Limit, 0), clue(source))
 
+    checkLimit("^$", "")(Status.Ok, 0)
+    checkLimit("^a$", "")(Status.Fail, 0)
     checkLimit("^abc$", "abc")(Status.Ok, 3)
     checkLimit("^abc$", "abc!")(Status.Fail, 3)
     checkLimit("^(a|a){10}$", "a" * 10 + "b")(Status.Fail, 2046)
@@ -1123,6 +1125,16 @@ class InterpreterSuite extends munit.FunSuite:
     checkLimit("(?<=^abc)$", "abc")(Status.Ok, 6)
     checkLimit("^(?:a|ab)", "ab", PythonRegex(), "p")(Status.Ok, 3)
     checkLimit("a", "aaa", JavaScript(JavaScript.Usage.MatchLoop))(Status.Ok, 3)
+
+  test("Interpreter.run: the steps and the heat over the largest integer"):
+    // The memoized states add `2^30` steps on `a` at once.
+    val ir = ReDoS.parse("^(?:|){31}a$", "", JavaScript())
+    val program = ProgramBuilder.build(ir, false)
+    val opts = options(program, true).copy(needsHeatmap = true)
+    val result = Interpreter.run(program, ir.mode.decode("a!"), opts)
+    assertEquals(result.status, Status.Limit)
+    assertEquals(result.steps, Int.MaxValue)
+    assertEquals(result.heatmap.values.toSeq, Seq(Int.MaxValue))
 
   test("Interpreter.run: the limit of a repeated search"):
     // The searches share the steps.
