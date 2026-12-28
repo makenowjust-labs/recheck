@@ -37,7 +37,8 @@ class DiagnosticsSuite extends munit.FunSuite:
         )
         .toString,
       s"""|Input     : //
-          |Dialect   : javascript (usage: match)
+          |Dialect   : javascript
+          |Usage     : match
           |Status    : safe
           |Complexity: constant
           |Checker   : automaton""".stripMargin
@@ -63,7 +64,8 @@ class DiagnosticsSuite extends munit.FunSuite:
         )
         .toString,
       s"""|Input         : /abbc/
-          |Dialect       : javascript (usage: match)
+          |Dialect       : javascript
+          |Usage         : match
           |Status        : vulnerable
           |Complexity    : exponential
           |Attack string : 'a' + 'b'.repeat(2) + 'c'
@@ -91,7 +93,8 @@ class DiagnosticsSuite extends munit.FunSuite:
         )
         .toString,
       s"""|Input         : /a*a*$$/
-          |Dialect       : ruby (encoding: UTF-8, usage: match)
+          |Dialect       : ruby (encoding: UTF-8)
+          |Usage         : match
           |Status        : vulnerable
           |Complexity    : 2nd degree polynomial
           |Attack string : "a" * 2 + "!"
@@ -121,7 +124,8 @@ class DiagnosticsSuite extends munit.FunSuite:
         )
         .toString,
       s"""|Input     : /a*a*$$/
-          |Dialect   : ruby (encoding: UTF-8, usage: match)
+          |Dialect   : ruby (encoding: UTF-8)
+          |Usage     : match
           |Status    : safe
           |Complexity: linear
           |Checker   : fuzz
@@ -145,7 +149,8 @@ class DiagnosticsSuite extends munit.FunSuite:
         )
         .toString,
       s"""|Input  : //
-          |Dialect: javascript (usage: match)
+          |Dialect: javascript
+          |Usage  : match
           |Status : unknown
           |Error  : timeout
           |Checker: automaton""".stripMargin
@@ -164,7 +169,8 @@ class DiagnosticsSuite extends munit.FunSuite:
         )
         .toString,
       s"""|Input  : //
-          |Dialect: perl (utf8: false, source: string, usage: match-loop)
+          |Dialect: perl (utf8: false, source: string)
+          |Usage  : match-loop
           |Status : unknown
           |Error  : timeout
           |Checker: (none)""".stripMargin
@@ -183,7 +189,8 @@ class DiagnosticsSuite extends munit.FunSuite:
         )
         .toString,
       s"""|Input  : //
-          |Dialect: python (type: str, usage: auto)
+          |Dialect: python (type: str)
+          |Usage  : (none)
           |Status : unknown
           |Error  : cancel
           |Checker: (none)""".stripMargin
@@ -202,24 +209,26 @@ class DiagnosticsSuite extends munit.FunSuite:
         )
         .toString,
       s"""|Input  : //
-          |Dialect: python-regex (type: bytes, usage: full-match)
+          |Dialect: python-regex (type: bytes)
+          |Usage  : (none)
           |Status : unknown
           |Error  : cancel
           |Checker: (none)""".stripMargin
     )
     for (dialect, shown) <- Seq(
-        Dialect.Java(Dialect.Java.Usage.PrefixMatch) -> "java (usage: prefix-match)",
-        Dialect.DotNet(Dialect.DotNet.Usage.MatchLoop) -> "dotnet (usage: match-loop)",
-        Dialect.PCRE(Dialect.PCRE.Usage.Match) -> "pcre (usage: match)",
-        Dialect.ICU(Dialect.ICU.Usage.Match) -> "icu (usage: match)",
+        Dialect.Java(Dialect.Java.Usage.PrefixMatch) -> "java",
+        Dialect.DotNet(Dialect.DotNet.Usage.MatchLoop) -> "dotnet",
+        Dialect.PCRE(Dialect.PCRE.Usage.Match) -> "pcre",
+        Dialect.ICU(Dialect.ICU.Usage.Match) -> "icu",
         Dialect.BoostRegex(Dialect.BoostRegex.Type.U32Regex, Dialect.BoostRegex.Usage.Match) ->
-          "boost-regex (type: u32regex, usage: match)"
+          "boost-regex (type: u32regex)"
       )
     do
       assertEquals(
         Diagnostics.Unknown("", "", dialect, None, None, Diagnostics.ErrorKind.Cancel, Seq.empty, None).toString,
         s"""|Input  : //
             |Dialect: $shown
+            |Usage  : (none)
             |Status : unknown
             |Error  : cancel
             |Checker: (none)""".stripMargin
@@ -238,7 +247,8 @@ class DiagnosticsSuite extends munit.FunSuite:
         )
         .toString,
       s"""|Input  : /a*a*$$/
-          |Dialect: ruby (encoding: UTF-8, usage: match)
+          |Dialect: ruby (encoding: UTF-8)
+          |Usage  : match
           |Status : unknown
           |Error  : runtime attacks refuted
           |Checker: fuzz
@@ -264,7 +274,8 @@ class DiagnosticsSuite extends munit.FunSuite:
         )
         .toString,
       s"""|Input     : /(a|aa)+/
-          |Dialect   : javascript (usage: match)
+          |Dialect   : javascript
+          |Usage     : match
           |Status    : safe
           |Complexity: safe (fuzz)
           |Checker   : fuzz
@@ -293,7 +304,8 @@ class DiagnosticsSuite extends munit.FunSuite:
         )
         .toString,
       s"""|Input  : /a+/
-          |Dialect: javascript (usage: match)
+          |Dialect: javascript
+          |Usage  : match
           |Status : unknown
           |Error  : timeout
           |Checker: fuzz

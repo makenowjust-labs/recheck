@@ -23,7 +23,8 @@ Quote the regular expression so that the shell does not interpret it.
 ```console
 $ recheck '/^(a|a)*$/'
 Input         : /^(a|a)*$/
-Dialect       : javascript (usage: match)
+Dialect       : javascript
+Usage         : match
 Status        : vulnerable
 Complexity    : exponential
 Attack string : 'a'.repeat(31) + 'あ'
@@ -43,7 +44,7 @@ With the `--json` option, the command shows the diagnostics in JSON.
 
 ```console
 $ recheck --json '/^a$/'
-{"source":"^a$","flags":"","dialect":{"name":"javascript","usage":"match"},"unitMode":"utf16","status":"safe","complexity":{"type":"safe","summary":"safe","isFuzz":false},"upperBound":null,"refutedAttacks":[],"checker":"automaton"}
+{"source":"^a$","flags":"","dialect":{"name":"javascript"},"unitMode":"utf16","usage":"match","status":"safe","complexity":{"type":"safe","summary":"safe","isFuzz":false},"upperBound":null,"refutedAttacks":[],"checker":"automaton"}
 ```
 
 `source` and the `message` of `error` are arrays of UTF-16 code units instead when they have a lone surrogate, which JSON in UTF-8 cannot carry.

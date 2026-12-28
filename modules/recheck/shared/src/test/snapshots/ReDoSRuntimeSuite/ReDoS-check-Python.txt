@@ -1,5 +1,6 @@
 Input         : /^(a|a)*$/
-Dialect       : python (type: str, usage: match)
+Dialect       : python (type: str)
+Usage         : match
 Status        : vulnerable
 Complexity    : exponential
 Attack string : 'a' * 31 + 'あ'

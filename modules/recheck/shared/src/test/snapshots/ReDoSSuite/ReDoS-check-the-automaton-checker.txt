@@ -1,5 +1,6 @@
 Input         : /^(?:a|a)*$/
-Dialect       : javascript (usage: match)
+Dialect       : javascript
+Usage         : match
 Status        : vulnerable
 Complexity    : exponential
 Attack string : 'a'.repeat(31) + 'あ'
@@ -7,13 +8,15 @@ Hotspot       : /^(?:<hot>a</>|<hot>a</>)*$/
 Checker       : automaton
 ---
 Input     : /^(?:.|.)*$/s
-Dialect   : javascript (usage: match)
+Dialect   : javascript
+Usage     : match
 Status    : safe
 Complexity: linear
 Checker   : automaton
 ---
 Input     : /^.$/
-Dialect   : javascript (usage: match)
+Dialect   : javascript
+Usage     : match
 Status    : safe
 Complexity: safe
 Checker   : automaton

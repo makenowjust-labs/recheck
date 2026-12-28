@@ -1,17 +1,20 @@
 Input     : /^(['"])[^'"]*\1$/
-Dialect   : javascript (usage: match)
+Dialect   : javascript
+Usage     : match
 Status    : safe
 Complexity: linear
 Checker   : automaton
 ---
 Input     : /^(a|aa)\1*$/
-Dialect   : javascript (usage: match)
+Dialect   : javascript
+Usage     : match
 Status    : safe
 Complexity: linear
 Checker   : automaton
 ---
 Input         : /^(?:-(\ba)\1|-aa)*$/
-Dialect       : javascript (usage: match)
+Dialect       : javascript
+Usage         : match
 Status        : vulnerable
 Complexity    : exponential
 Attack string : '-a' + 'a-aa-a'.repeat(28) + 'あ'
@@ -19,7 +22,8 @@ Hotspot       : /^(?:<hot>-</>(\b<hot>a</>)\1|<hot>-aa</>)*$/
 Checker       : automaton
 ---
 Input         : /(\*|_)(?=\S)([^\r]*?\S)\1/
-Dialect       : javascript (usage: match)
+Dialect       : javascript
+Usage         : match
 Status        : vulnerable
 Complexity    : 2nd degree polynomial
 Attack string : '_*　'.repeat(31623) + '_***'
@@ -27,13 +31,15 @@ Hotspot       : /(<cold>\*</>|<warm>_</>)(?=<cold>\S</>)(<hot>[^\r]</>*?<cold>\S
 Checker       : automaton
 ---
 Input     : /^(?:(a)\1|aA)*$/
-Dialect   : javascript (usage: match)
+Dialect   : javascript
+Usage     : match
 Status    : safe
 Complexity: linear
 Checker   : automaton
 ---
 Input         : /^(?:(a)\1|aA)*$/i
-Dialect       : javascript (usage: match)
+Dialect       : javascript
+Usage         : match
 Status        : vulnerable
 Complexity    : exponential
 Attack string : 'A' + 'aAaA'.repeat(29) + 'あ'
@@ -41,7 +47,8 @@ Hotspot       : /^(?:(<hot>a</>)\1|<hot>aA</>)*$/i
 Checker       : automaton
 ---
 Input         : /^(?:\1a|a)*(b)$/
-Dialect       : javascript (usage: match)
+Dialect       : javascript
+Usage         : match
 Status        : vulnerable
 Complexity    : exponential
 Attack string : 'a'.repeat(31) + 'あ'
@@ -49,13 +56,15 @@ Hotspot       : /^(?:\1<hot>a</>|<hot>a</>)*(b)$/
 Checker       : automaton
 ---
 Input     : /^(?:\1a|a)*(b)$/
-Dialect   : pcre (usage: match)
+Dialect   : pcre
+Usage     : match
 Status    : safe
 Complexity: linear
 Checker   : automaton
 ---
 Input     : /^(a|aa)\1*$/
-Dialect   : javascript (usage: match)
+Dialect   : javascript
+Usage     : match
 Status    : safe
 Complexity: safe (fuzz)
 Checker   : fuzz

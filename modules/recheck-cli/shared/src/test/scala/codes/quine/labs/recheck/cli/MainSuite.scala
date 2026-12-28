@@ -208,10 +208,10 @@ class MainSuite extends munit.FunSuite:
       )
     )
     assertEquals(runMain(Seq("/foo/"))._3, 0)
-    assertEquals(runMain(Seq("/foo/", "--enable-log"))._1.linesIterator.size, 9)
+    assertEquals(runMain(Seq("/foo/", "--enable-log"))._1.linesIterator.size, 10)
     assertEquals(
-      runMain(Seq("/foo/", "--dialect=perl", "--perl-source=string"))._1.linesIterator.toSeq(1),
-      "Dialect   : perl (utf8: true, source: string, usage: match)"
+      runMain(Seq("/foo/", "--dialect=perl", "--perl-source=string"))._1.linesIterator.slice(1, 3).toSeq,
+      Seq("Dialect   : perl (utf8: true, source: string)", "Usage     : match")
     )
     assertEquals(runMain(Seq("/(a|a)*$/"))._3, 1)
     assertEquals(runMain(Seq("agent")), ("", "", 0))

@@ -1,5 +1,6 @@
 Input     : /^(?:a|a)*$/
-Dialect   : javascript (usage: match)
+Dialect   : javascript
+Usage     : match
 Status    : safe
 Complexity: safe (fuzz)
 Checker   : fuzz
@@ -14,13 +15,15 @@ Refuted attacks:
   Runtime attack: refuted (finished in <time> ms on fake, timeout: 1000 ms)
 ---
 Input     : /^a*$/
-Dialect   : javascript (usage: match)
+Dialect   : javascript
+Usage     : match
 Status    : safe
 Complexity: linear
 Checker   : automaton
 ---
 Input         : /^(?:a|a)*$/
-Dialect       : javascript (usage: match)
+Dialect       : javascript
+Usage         : match
 Status        : vulnerable
 Complexity    : exponential
 Attack string : 'a'.repeat(31) + 'あ'
@@ -28,7 +31,8 @@ Hotspot       : /^(?:<hot>a</>|<hot>a</>)*$/
 Checker       : automaton
 ---
 Input     : /form.*edit_profile/
-Dialect   : javascript (usage: match)
+Dialect   : javascript
+Usage     : match
 Status    : safe
 Complexity: safe (fuzz)
 Checker   : fuzz
@@ -46,7 +50,8 @@ Refuted attacks:
   Runtime attack: refuted (finished in <time> ms on fake, timeout: 1000 ms)
 ---
 Input     : /form.*edit_profile/
-Dialect   : javascript (usage: match)
+Dialect   : javascript
+Usage     : match
 Status    : safe
 Complexity: linear
 Checker   : automaton
@@ -60,7 +65,8 @@ Refuted attacks:
   Runtime attack: refuted (finished in <time> ms on fake, timeout: 1000 ms)
 ---
 Input  : /form.*edit_profile/
-Dialect: javascript (usage: match)
+Dialect: javascript
+Usage  : match
 Status : unknown
 Error  : runtime attacks refuted
 Checker: automaton

@@ -39,8 +39,9 @@ given encodeDiagnostics: Encoder[Diagnostics] with
       Json.obj(
         "source" -> encodeString(source),
         "flags" := flags,
-        "dialect" -> encodeDialect(usage)(dialect),
+        "dialect" := dialect,
         "unitMode" := unitMode,
+        "usage" := usage,
         "status" := "safe",
         "complexity" := complexity.asInstanceOf[AttackComplexity],
         "upperBound" := upperBound,
@@ -64,8 +65,9 @@ given encodeDiagnostics: Encoder[Diagnostics] with
       Json.obj(
         "source" -> encodeString(source),
         "flags" := flags,
-        "dialect" -> encodeDialect(usage)(dialect),
+        "dialect" := dialect,
         "unitMode" := unitMode,
+        "usage" := usage,
         "status" := "vulnerable",
         "complexity" := complexity.asInstanceOf[AttackComplexity],
         "attack" -> encodeAttackPattern(dialect, unitMode)(attack),
@@ -79,8 +81,9 @@ given encodeDiagnostics: Encoder[Diagnostics] with
       Json.obj(
         "source" -> encodeString(source),
         "flags" := flags,
-        "dialect" -> encodeDialect(usage.getOrElse(dialect.usageKind))(dialect),
+        "dialect" := dialect,
         "unitMode" := unitMode,
+        "usage" := usage,
         "status" := "unknown",
         "error" := error,
         "upperBound" := upperBound,
@@ -88,16 +91,21 @@ given encodeDiagnostics: Encoder[Diagnostics] with
         "checker" := checker
       )
 
-/** Returns an `Encoder` for `Dialect`, an object of the name and every setting, whose `usage` is the given one. */
-def encodeDialect(usage: UsageKind): Encoder[Dialect] = (d: Dialect) =>
-  val settings = d match
-    case Dialect.Python(tpe, _)        => Seq("type" := tpe.name)
-    case Dialect.PythonRegex(tpe, _)   => Seq("type" := tpe.name)
-    case Dialect.Ruby(encoding, _)     => Seq("encoding" := encoding.name)
-    case Dialect.Perl(utf8, source, _) => Seq("utf8" := utf8, "source" := source.name)
-    case Dialect.BoostRegex(tpe, _)    => Seq("type" := tpe.name)
-    case _: Dialect.JavaScript | _: Dialect.Java | _: Dialect.DotNet | _: Dialect.PCRE | _: Dialect.ICU => Seq.empty
-  Json.obj(("name" := d.name) +: settings :+ ("usage" := usage.name)*)
+/** An `Encoder` for `Dialect`, an object of the name and every setting other than `usage`. */
+given encodeDialect: Encoder[Dialect] with
+  def apply(d: Dialect): Json =
+    val settings = d match
+      case Dialect.Python(tpe, _)        => Seq("type" := tpe.name)
+      case Dialect.PythonRegex(tpe, _)   => Seq("type" := tpe.name)
+      case Dialect.Ruby(encoding, _)     => Seq("encoding" := encoding.name)
+      case Dialect.Perl(utf8, source, _) => Seq("utf8" := utf8, "source" := source.name)
+      case Dialect.BoostRegex(tpe, _)    => Seq("type" := tpe.name)
+      case _: Dialect.JavaScript | _: Dialect.Java | _: Dialect.DotNet | _: Dialect.PCRE | _: Dialect.ICU => Seq.empty
+    Json.obj(("name" := d.name) +: settings*)
+
+/** An `Encoder` for `UsageKind`. */
+given encodeUsageKind: Encoder[UsageKind] with
+  def apply(usage: UsageKind): Json = usage.name.asJson
 
 /** A `Decoder` for `Dialect`, which is the name of the language, or an object of the name and the settings.
   *

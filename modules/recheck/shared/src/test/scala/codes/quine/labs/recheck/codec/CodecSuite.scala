@@ -57,8 +57,9 @@ class CodecSuite extends munit.FunSuite:
       Json.obj(
         "source" := "a",
         "flags" := "",
-        "dialect" := Json.obj("name" := "javascript", "usage" := "match"),
+        "dialect" := Json.obj("name" := "javascript"),
         "unitMode" := "utf16",
+        "usage" := "match",
         "status" := "safe",
         "complexity" := AttackComplexity.Linear.asInstanceOf[AttackComplexity],
         "upperBound" := Json.Null,
@@ -131,8 +132,9 @@ class CodecSuite extends munit.FunSuite:
       Json.obj(
         "source" := "(a|a)*$",
         "flags" := "",
-        "dialect" := Json.obj("name" := "javascript", "usage" := "match"),
+        "dialect" := Json.obj("name" := "javascript"),
         "unitMode" := "utf16",
+        "usage" := "match",
         "status" := "vulnerable",
         "complexity" := AttackComplexity.Exponential(false).asInstanceOf[AttackComplexity],
         "attack" -> encodeAttackPattern(Dialect.JavaScript(), UnitMode.UTF16)(
@@ -185,8 +187,9 @@ class CodecSuite extends munit.FunSuite:
       Json.obj(
         "source" := "",
         "flags" := "#",
-        "dialect" := Json.obj("name" := "javascript", "usage" := "auto"),
+        "dialect" := Json.obj("name" := "javascript"),
         "unitMode" := Json.Null,
+        "usage" := Json.Null,
         "status" := "unknown",
         "error" := ErrorKind.InvalidRegExp("unknown flag").asInstanceOf[ErrorKind],
         "upperBound" := Json.Null,
@@ -211,8 +214,9 @@ class CodecSuite extends munit.FunSuite:
       Json.obj(
         "source" := "a*a*!",
         "flags" := "",
-        "dialect" := Json.obj("name" := "javascript", "usage" := "match"),
+        "dialect" := Json.obj("name" := "javascript"),
         "unitMode" := "utf16",
+        "usage" := "match",
         "status" := "unknown",
         "error" := Json.obj("kind" := "runtime-attacks-refuted"),
         "upperBound" := encodeUpperBound(upperBound),
@@ -788,27 +792,22 @@ class CodecSuite extends munit.FunSuite:
 
   test("codec.encodeDialect"):
     for name <- Seq("javascript", "java", "dotnet", "pcre", "icu") do
-      assertEquals(
-        encodeDialect(UsageKind.MatchLoop)(Dialect.of(name).get),
-        Json.obj("name" := name, "usage" := "match-loop")
-      )
+      assertEquals(encodeDialect(Dialect.of(name).get), Json.obj("name" := name))
+    assertEquals(encodeDialect(Dialect.Python()), Json.obj("name" := "python", "type" := "str"))
     assertEquals(
-      encodeDialect(UsageKind.Match)(Dialect.Python()),
-      Json.obj("name" := "python", "type" := "str", "usage" := "match")
+      encodeDialect(Dialect.PythonRegex(Dialect.Python.Type.Bytes, Dialect.Python.Usage.FullMatch)),
+      Json.obj("name" := "python-regex", "type" := "bytes")
+    )
+    assertEquals(encodeDialect(Dialect.BoostRegex()), Json.obj("name" := "boost-regex", "type" := "char"))
+    assertEquals(
+      encodeDialect(Dialect.Ruby(Dialect.Ruby.Encoding.ASCII8Bit)),
+      Json.obj("name" := "ruby", "encoding" := "ASCII-8BIT")
     )
     assertEquals(
-      encodeDialect(UsageKind.FullMatch)(Dialect.PythonRegex(Dialect.Python.Type.Bytes)),
-      Json.obj("name" := "python-regex", "type" := "bytes", "usage" := "full-match")
+      encodeDialect(Dialect.Perl(utf8 = false)),
+      Json.obj("name" := "perl", "utf8" := false, "source" := "literal")
     )
-    assertEquals(
-      encodeDialect(UsageKind.Auto)(Dialect.BoostRegex()),
-      Json.obj("name" := "boost-regex", "type" := "char", "usage" := "auto")
-    )
-    assertEquals(
-      encodeDialect(UsageKind.PrefixMatch)(Dialect.Ruby(Dialect.Ruby.Encoding.ASCII8Bit)),
-      Json.obj("name" := "ruby", "encoding" := "ASCII-8BIT", "usage" := "prefix-match")
-    )
-    assertEquals(
-      encodeDialect(UsageKind.MatchLoop)(Dialect.Perl(utf8 = false)),
-      Json.obj("name" := "perl", "utf8" := false, "source" := "literal", "usage" := "match-loop")
-    )
+
+  test("codec.encodeUsageKind"):
+    assertEquals(encodeUsageKind(UsageKind.Match), "match".asJson)
+    assertEquals(encodeUsageKind(UsageKind.MatchLoop), "match-loop".asJson)

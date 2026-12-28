@@ -1,5 +1,6 @@
 Input         : /^(?(?=a)(?:a|a)*$|b)/
-Dialect       : pcre (usage: match)
+Dialect       : pcre
+Usage         : match
 Status        : vulnerable
 Complexity    : exponential
 Attack string : 'a' . str_repeat('a', 31) . '!'
@@ -7,19 +8,22 @@ Hotspot       : /^(?(?=<cold>a</>)(?:<hot>a</>|<hot>a</>)*$|b)/
 Checker       : automaton
 ---
 Input     : /^(?(?=a)a+|b+)$/
-Dialect   : pcre (usage: match)
+Dialect   : pcre
+Usage     : match
 Status    : safe
 Complexity: linear
 Checker   : automaton
 ---
 Input     : /^(a)?(?(1)b+|c)$/
-Dialect   : python (type: str, usage: match)
+Dialect   : python (type: str)
+Usage     : match
 Status    : safe
 Complexity: linear
 Checker   : automaton
 ---
 Input         : /^(a)?(?(1)(?:b|b)*|b*)$/
-Dialect       : python (type: str, usage: match)
+Dialect       : python (type: str)
+Usage         : match
 Status        : vulnerable
 Complexity    : exponential
 Attack string : 'a' + 'b' * 31 + 'あ'
@@ -27,13 +31,15 @@ Hotspot       : /^(<cold>a</>)?(?(1)(?:<hot>b</>|<hot>b</>)*|b*)$/
 Checker       : automaton
 ---
 Input     : /^(a)(?(1)b*|(?:b|b)*)$/
-Dialect   : python (type: str, usage: match)
+Dialect   : python (type: str)
+Usage     : match
 Status    : safe
 Complexity: linear
 Checker   : automaton
 ---
 Input         : /^(?=acxacx)(?:(a(?(1)b|c))x){2}(?:d|d)*$/
-Dialect       : python (type: str, usage: match)
+Dialect       : python (type: str)
+Usage         : match
 Status        : vulnerable
 Complexity    : exponential
 Attack string : 'acxacx' + 'd' * 31 + 'b'
@@ -41,13 +47,15 @@ Hotspot       : /^(?=<cold>acxacx</>)(?:(<cold>a</>(?(1)b|<cold>c</>))<cold>x</>
 Checker       : automaton
 ---
 Input     : /^(?=acxacx)(?:(a(?(1)b|c))x){2}(?:d|d)*$/
-Dialect   : pcre (usage: match)
+Dialect   : pcre
+Usage     : match
 Status    : safe
 Complexity: constant
 Checker   : automaton
 ---
 Input     : /^(a)?(?(1)b+|c)$/
-Dialect   : perl (utf8: true, source: literal, usage: match)
+Dialect   : perl (utf8: true, source: literal)
+Usage     : match
 Status    : safe
 Complexity: safe
 Checker   : fuzz

@@ -6,7 +6,7 @@ import { parse } from "yaml";
 
 import { generateTypescriptType } from "../typescript.js";
 
-import type { Property, Schema, Setting, Variant } from "../index.js";
+import type { Property, Schema, Variant } from "../index.js";
 
 const schemaUrl = new URL(
   "../../../schema/parameters.schema.yaml",
@@ -63,26 +63,21 @@ const generateSettingTypesDts = (variants: Variant[]): string[] => {
   ]);
 };
 
-// The diagnostics have the value that `auto` stands for.
-const generateResolvedType = (setting: Setting): string => {
-  const type = generateTypescriptType(setting);
-  return setting.enum?.includes("auto") ? `Exclude<${type}, "auto">` : type;
-};
-
-// The variants of `dialect` give the diagnostics' `Dialect` with every setting, and the parameter with optional ones.
+// The variants of `dialect` give the diagnostics' `Dialect` with every setting other than `usage`, which is a field of
+// the diagnostics, and the parameter with optional ones.
 const generateDialectDts = (dialect: Property): string[] => {
   const variants = (dialect.oneOf ?? []).filter(
     (variant) => variant.type === "object",
   );
-  const union = (resolved: boolean): string =>
+  const union = (isParameter: boolean): string =>
     variants
       .map((variant) => {
-        const fields = Object.entries(variant.properties ?? {}).map(
-          ([key, setting]) =>
-            resolved
-              ? `${key}: ${generateResolvedType(setting)}`
-              : `${key}${key === "name" ? "" : "?"}: ${generateTypescriptType(setting)}`,
-        );
+        const fields = Object.entries(variant.properties ?? {})
+          .filter(([key]) => isParameter || key !== "usage")
+          .map(
+            ([key, setting]) =>
+              `${key}${isParameter && key !== "name" ? "?" : ""}: ${generateTypescriptType(setting)}`,
+          );
         return `\n  | { ${fields.join("; ")} }`;
       })
       .join("");
@@ -90,12 +85,12 @@ const generateDialectDts = (dialect: Property): string[] => {
     ...generateSettingTypesDts(variants),
     comment(
       [
-        "Dialect is the dialect in the diagnostics, with every setting of the dialect.",
-        "A setting that the `dialect` parameter omits is the default, and `usage` is the one that `auto` stands for.",
+        "Dialect is the dialect in the diagnostics, with every setting of the dialect other than `usage`.",
+        "A setting that the `dialect` parameter omits is the default.",
       ],
       "",
     ),
-    `export type Dialect =${union(true)};`,
+    `export type Dialect =${union(false)};`,
     "",
     comment(
       [
@@ -103,7 +98,7 @@ const generateDialectDts = (dialect: Property): string[] => {
       ],
       "",
     ),
-    `export type DialectSettings =${union(false)};`,
+    `export type DialectSettings =${union(true)};`,
     "",
     comment(
       [

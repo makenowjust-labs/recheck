@@ -104,7 +104,8 @@ Then the fuzz checker finds an attack with `∆`, and V8 confirms it.
 ```console
 $ recheck --alphabet-representative=smallest --runtime-attack '/«(\w+|[^∆]*∆\w+∆[^»]*)»/'
 Input         : /«(\w+|[^∆]*∆\w+∆[^»]*)»/
-Dialect       : javascript (usage: match)
+Dialect       : javascript
+Usage         : match
 Status        : vulnerable
 Complexity    : 2nd degree polynomial (fuzz)
 Attack string : '«∆0∆0'.repeat(24495)

@@ -26,7 +26,8 @@ object Diagnostics:
 
     override def toString: String =
       s"""|Input     : /$source/$flags
-          |Dialect   : ${show(dialect, usage)}
+          |Dialect   : ${show(dialect)}
+          |Usage     : ${usage.name}
           |Status    : safe
           |Complexity: $complexity
           |Checker   : $checker""".stripMargin + showUpperBound(source, flags, upperBound) +
@@ -51,7 +52,8 @@ object Diagnostics:
     override def toString: String =
       val lines = Seq(
         s"Input         : /$source/$flags",
-        s"Dialect       : ${show(dialect, usage)}",
+        s"Dialect       : ${show(dialect)}",
+        s"Usage         : ${usage.name}",
         "Status        : vulnerable",
         s"Complexity    : $complexity",
         s"Attack string : ${attack.toString(AttackPatternStyle.of(dialect, unitMode))}",
@@ -79,7 +81,8 @@ object Diagnostics:
 
     override def toString: String =
       s"""|Input  : /$source/$flags
-          |Dialect: ${show(dialect, usage.getOrElse(dialect.usageKind))}
+          |Dialect: ${show(dialect)}
+          |Usage  : ${usage.map(_.name).getOrElse("(none)")}
           |Status : unknown
           |Error  : $error
           |Checker: ${checker.map(_.toString).getOrElse("(none)")}""".stripMargin +
@@ -109,8 +112,8 @@ object Diagnostics:
             |  Runtime attack: ${r.runtimeAttack}""".stripMargin
       items.mkString("\n\nRefuted attacks:\n", "\n", "")
 
-  /** Returns the dialect with its settings and the usage on one line (e.g. `python (type: str, usage: match)`). */
-  private def show(dialect: Dialect, usage: UsageKind): String =
+  /** Returns the dialect with its settings other than `usage` on one line (e.g. `python (type: str)`). */
+  private def show(dialect: Dialect): String =
     val settings = dialect match
       case Dialect.Python(tpe, _)        => Seq(s"type: ${tpe.name}")
       case Dialect.PythonRegex(tpe, _)   => Seq(s"type: ${tpe.name}")
@@ -118,7 +121,7 @@ object Diagnostics:
       case Dialect.Perl(utf8, source, _) => Seq(s"utf8: $utf8", s"source: ${source.name}")
       case Dialect.BoostRegex(tpe, _)    => Seq(s"type: ${tpe.name}")
       case _: Dialect.JavaScript | _: Dialect.Java | _: Dialect.DotNet | _: Dialect.PCRE | _: Dialect.ICU => Seq.empty
-    (settings :+ s"usage: ${usage.name}").mkString(s"${dialect.name} (", ", ", ")")
+    if settings.isEmpty then dialect.name else settings.mkString(s"${dialect.name} (", ", ", ")")
 
   /** Checker is the checker that gives the diagnostics. */
   enum Checker:

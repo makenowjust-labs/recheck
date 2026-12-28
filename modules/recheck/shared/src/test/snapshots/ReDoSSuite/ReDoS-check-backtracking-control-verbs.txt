@@ -1,5 +1,6 @@
 Input         : /^(?:a|a)*(*F)/
-Dialect       : pcre (usage: match)
+Dialect       : pcre
+Usage         : match
 Status        : vulnerable
 Complexity    : exponential
 Attack string : str_repeat('a', 31)
@@ -7,13 +8,15 @@ Hotspot       : /^(?:<hot>a</>|<hot>a</>)*(*F)/
 Checker       : automaton
 ---
 Input     : /^(?:a|a)*/
-Dialect   : pcre (usage: match)
+Dialect   : pcre
+Usage     : match
 Status    : safe
 Complexity: linear
 Checker   : automaton
 ---
 Input         : /^(?:a|a)*$/
-Dialect       : pcre (usage: match)
+Dialect       : pcre
+Usage         : match
 Status        : vulnerable
 Complexity    : exponential
 Attack string : str_repeat('a', 31) . '!'
@@ -21,7 +24,8 @@ Hotspot       : /^(?:<hot>a</>|<hot>a</>)*$/
 Checker       : automaton
 ---
 Input     : /^(?:a|a)*(*COMMIT)$/
-Dialect   : pcre (usage: match)
+Dialect   : pcre
+Usage     : match
 Status    : safe
 Complexity: safe (fuzz)
 Checker   : fuzz
@@ -31,7 +35,8 @@ Upper bound:
   Hotspot   : /^(?:<hot>a</>|<hot>a</>)*(*COMMIT)$/
 ---
 Input     : /^(?:(?:a|a)(*PRUNE))*$/
-Dialect   : pcre (usage: match)
+Dialect   : pcre
+Usage     : match
 Status    : safe
 Complexity: safe (fuzz)
 Checker   : fuzz
@@ -41,7 +46,8 @@ Upper bound:
   Hotspot   : /^(?:(?:<hot>a</>|<hot>a</>)(*PRUNE))*$/
 ---
 Input     : /^(?:(?:a|a)*(*THEN)b|c)/
-Dialect   : pcre (usage: match)
+Dialect   : pcre
+Usage     : match
 Status    : safe
 Complexity: safe (fuzz)
 Checker   : fuzz
@@ -51,7 +57,8 @@ Upper bound:
   Hotspot   : /^(?:(?:<hot>a</>|<hot>a</>)*(*THEN)b|c)/
 ---
 Input     : /(?:a|a)*(*SKIP)b/
-Dialect   : perl (utf8: true, source: literal, usage: match)
+Dialect   : perl (utf8: true, source: literal)
+Usage     : match
 Status    : safe
 Complexity: safe (fuzz)
 Checker   : fuzz
@@ -61,7 +68,8 @@ Upper bound:
   Hotspot   : /(?:<hot>a</>|<hot>a</>)*(*SKIP)b/
 ---
 Input         : /(?:a|a)*b/
-Dialect       : perl (utf8: true, source: literal, usage: match)
+Dialect       : perl (utf8: true, source: literal)
+Usage         : match
 Status        : vulnerable
 Complexity    : exponential
 Attack string : "a" . "a" x 31
