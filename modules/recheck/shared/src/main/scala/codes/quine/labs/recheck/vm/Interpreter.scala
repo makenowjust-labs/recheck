@@ -723,6 +723,8 @@ private[vm] class Interpreter(program: Program, input: UString, options: Options
                   memoTable(jx.state) = Diff(steps - jx.steps, diffHeats, captures, diffHeld)
                   junctions = junctions.tail
                   d -= 1
+              // The failed frames would link to all the later ones otherwise, from the initial frame.
+              frame.fallback = None
               frame = fallback
               if held.nonEmpty then restoreHeld(frame)
             case None =>
