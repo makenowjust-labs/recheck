@@ -77,6 +77,49 @@ test("check: with abort (3)", async () => {
   });
 });
 
+test("check: with abort while waiting", async () => {
+  const pool = start();
+
+  const controller = new AbortController();
+  const signal = controller.signal;
+  const settled: string[] = [];
+  const record = (name: string) => (diagnostics: { status: string }) => {
+    settled.push(`${name}: ${diagnostics.status}`);
+  };
+  const promises = [
+    pool.check("^(a|a)*$", "").then(record("running")),
+    pool.check("^(a|a)*$", "", { signal }).then(record("aborted")),
+    pool.check("^(a|a)*$", "").then(record("waiting")),
+  ];
+  controller.abort();
+  await Promise.all(promises);
+  expect(settled).toEqual([
+    "aborted: unknown",
+    "running: vulnerable",
+    "waiting: vulnerable",
+  ]);
+});
+
+test("check: with abort of a shared signal", async () => {
+  const pool = start();
+
+  const controller = new AbortController();
+  const signal = controller.signal;
+  const promises = [];
+  for (let i = 0; i < 3; i++) {
+    promises.push(pool.check("^(a|a)*$", "", { signal }));
+  }
+  const last = pool.check("^(a|a)*$", "");
+  controller.abort();
+  const diagnostics = await Promise.all(promises);
+  expect(diagnostics.map((d) => d.status)).toEqual([
+    "unknown",
+    "unknown",
+    "unknown",
+  ]);
+  expect((await last).status).toBe("vulnerable");
+});
+
 test("check: parallel", async () => {
   const pool = start(2);
 
