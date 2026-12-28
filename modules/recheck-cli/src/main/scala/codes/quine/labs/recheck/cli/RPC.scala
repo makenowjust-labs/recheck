@@ -70,7 +70,13 @@ object RPC:
         // If the field `id` exists, it must be a valid ID. In other case, ID is missing.
         id <- if c.downField("id").succeeded then c.get[ID]("id").map(Some(_)) else Right(None)
         method <- c.get[String]("method")
-        params <- c.getOrElse[Json]("params")(Json.obj())
+        paramsCursor = c.downField("params")
+        params <- if paramsCursor.succeeded then paramsCursor.as[Json] else Right(Json.obj())
+        _ <- Either.cond(
+          params.isObject || params.isArray,
+          (),
+          DecodingFailure("object or array is expected", paramsCursor.history)
+        )
       yield Request(jsonrpc, id, method, params)
 
   /** Notification is JSON-RPC notification object sent to the client. */

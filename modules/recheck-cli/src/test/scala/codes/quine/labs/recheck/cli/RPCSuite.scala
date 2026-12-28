@@ -56,6 +56,19 @@ class RPCSuite extends munit.FunSuite:
       RPC.Request.decode.decodeJson(Json.obj("jsonrpc" := RPC.JsonRPCVersion, "id" := 1, "method" := "foo")),
       Right(RPC.Request(RPC.JsonRPCVersion, Some(numberID(1)), "foo", Json.obj()))
     )
+    assertEquals(
+      RPC.Request.decode
+        .decodeJson(Json.obj("jsonrpc" := RPC.JsonRPCVersion, "method" := "foo", "params" := Json.arr(1.asJson))),
+      Right(RPC.Request(RPC.JsonRPCVersion, None, "foo", Json.arr(1.asJson)))
+    )
+    for params <- Seq(Json.Null, 1.asJson, "bar".asJson) do
+      assertEquals(
+        RPC.Request.decode
+          .decodeJson(Json.obj("jsonrpc" := RPC.JsonRPCVersion, "method" := "foo", "params" := params))
+          .left
+          .map(_.getMessage),
+        Left("DecodingFailure at .params: object or array is expected")
+      )
     assert(clue(RPC.Request.decode.decodeJson(Json.obj())).isLeft)
 
   test("RPC.Error.encode"):
