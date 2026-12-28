@@ -255,7 +255,7 @@ class EpsNFABuilderSuite extends munit.FunSuite:
   test("EpsNFABuilder: marks"):
     def countMarks(source: String, marks: Set[Int], dialect: Dialect = Dialect.JavaScript()): Map[CaptureMark, Int] =
       val ir = ReDoS.parse(source, "", dialect)
-      val nfa = new EpsNFABuilder(ir, PatternAlphabet.of(ir), false, false, marks, false, Int.MaxValue).build()
+      val nfa = new EpsNFABuilder(ir, PatternAlphabet.of(ir), false, false, marks, false, false, Int.MaxValue).build()
       nfa.tau.values.toSeq.collect { case MarkCapture(mark, _) => mark }.groupMapReduce(identity)(_ => 1)(_ + _)
 
     import CaptureMark.*
@@ -342,6 +342,51 @@ class EpsNFABuilderSuite extends munit.FunSuite:
       build("(?<=(?:(?<=a)bc|(?<!a)d))", "", Dialect.PCRE())
     )
 
+  test("EpsNFABuilder.build: conditionals on captures"):
+    def check(source: String, dialects: Dialect*)(accepted: String*)(rejected: String*): Unit =
+      for dialect <- dialects do
+        for input <- accepted do assert(matches(source, "", dialect, input), (source, dialect, input))
+        for input <- rejected do assert(!matches(source, "", dialect, input), (source, dialect, input))
+
+    val all = Seq(Dialect.PCRE(), Dialect.Python(), Dialect.Ruby(), Dialect.DotNet())
+    check("^(a)?(?(1)b|c)$", all*)("ab", "c")("ac", "b", "a")
+    check("^(a)?(?(1)b)$", all*)("ab", "")("a", "b")
+    check("^(a?)(?(1)b|c)$", all*)("ab", "b")("ac", "c")
+    // Backtracking restores the captures, and an iteration keeps the ones of the last iterations.
+    check("^(?:(a)|a)(?(1)b|c)$", all*)("ab", "ac")("a")
+    check("^(?:(a)|b)*(?(1)c|d)$", all*)("abc", "bd", "d")("abd", "bc")
+    check("^(?:(a)(?(2)b|c)|(d))*$", Dialect.PCRE(), Dialect.Python(), Dialect.DotNet())("ac", "dab")(
+      "ab",
+      "dac",
+      "acdac"
+    )
+    // Look-aheads and atomic groups read the captures before them.
+    check("^(a)?(?=(?(1)b|c)).$", all*)("ab", "c")("ac", "b")
+    check("^(a)?(?>(?(1)b|c)|bd)$", all*)("ab", "c", "bd")("abd", "ac")
+    // The pattern may have a look-behind and a conditional on a look-around.
+    check("^(a)?(?<!b)(?(1)b|c)$", all*)("ab", "c")("ac")
+    check("^(?(?=a)(a)|b)(?(1)b|c)$", Dialect.PCRE())("ab", "bc")("ac", "bb")
+    check("^(a|b)?(?(1)\\1|c)$", Dialect.PCRE(), Dialect.Python(), Dialect.Ruby())("aa", "bb", "c")("ab", "ac")
+    // An empty iteration of a repetition may set a capture, which the next one tests in Python.
+    check("^(?:(?:(?(1)a)())?)+$", Dialect.Python())("", "a", "aa")("b")
+    check("^(?:(?:(?(1)a)())?)+$", Dialect.PCRE())("")("a")
+    // A conditional in the group that it tests sees the capture of the last iteration.
+    check("^(a(?(1)b|c))+$", Dialect.PCRE(), Dialect.Python(), Dialect.DotNet())("ac", "acab")("ab", "acac")
+    check("^(?:(a(?(1)b|c))x)+$", Dialect.PCRE(), Dialect.DotNet())("acxabx")("acxacx")
+    // In Python, it sees the capture only if the iteration ends where the group opens again.
+    check("^(?:(a(?(1)b|c))x)+$", Dialect.Python())("acxacx")("acxabx")
+    check("^(?:(a(?=(?(1)b|c))(?>(?(1)b|c)))x?)+$", Dialect.Python())("acab", "acxac", "acxacab")("acac", "acxab")
+    check("^(?:(a(?(1)b|c))x|a(?(1)c|b)y)+$", Dialect.Python())("acxacy")("acxaby")
+    check("^(d)?(?:(a(?(2)b|c))\\1?)+$", Dialect.Python())("dacdac", "dacab")("dacdab", "dacac")
+    // A group may hold another of the same name, which closes before it.
+    check("^(?<x>a(?<x>b)c)\\1$", Dialect.DotNet(), Dialect.PythonRegex())("abcabc")("abcb", "abcbc")
+    check("^(?<x>a(?<x>b)c)(?(x)\\k<x>|d)$", Dialect.DotNet())("abcabc")("abcb", "abcd")
+    // Ruby tests only the first group of a name.
+    check("^(?:(?<x>a)|(?<x>b))(?(<x>)c|d)$", Dialect.Ruby())("ac", "bd")("ad", "bc")
+    check("(?J)^(?:(?<x>a)|(?<x>b)|e)(?(<x>)c|d)$", Dialect.PCRE())("ac", "bc", "ed")("ad", "bd", "ec")
+    // The copies for `(*NOTEMPTY)` test the captures too.
+    check("(*NOTEMPTY)^(a)?(?(1)b|)$", Dialect.PCRE())("ab")("", "a")
+
   test("EpsNFABuilder.buildSimplified"):
     val PCRE = Dialect.PCRE()
     // A back-reference is a choice of the bodies of the referred groups and the empty string.
@@ -424,7 +469,9 @@ class EpsNFABuilderSuite extends munit.FunSuite:
     interceptMessage[UnsupportedException]("unsupported syntax (RCall) at 1")(
       build("a(?R)?", "", Dialect.PCRE())
     )
-    interceptMessage[UnsupportedException]("conditional")(build("(a)?(?(1)b|c)", "", Dialect.PCRE()))
+    interceptMessage[UnsupportedException]("conditional")(build("(a)?(?(1)b|c)", "", Dialect.Perl()))
+    interceptMessage[UnsupportedException]("conditional")(build("(?>(a)?)(?(1)b|c)", "", Dialect.PCRE()))
+    interceptMessage[UnsupportedException]("conditional")(build("(a)?(?<=(?(1)a|b))", "", Dialect.PCRE()))
     interceptMessage[UnsupportedException]("look-ahead assertion")(build("(?*a)", "", Dialect.PCRE()))
     interceptMessage[UnsupportedException]("look-behind assertion")(build("(?<*a)", "", Dialect.PCRE()))
     for verb <- Seq("ACCEPT", "COMMIT", "PRUNE", "SKIP", "SKIP:x", "THEN") do
@@ -574,6 +621,11 @@ class EpsNFABuilderSuite extends munit.FunSuite:
     assert(!matches("x(?>(?<=x)a|ab)c", "", Dialect.Java(), "xabc"))
     assert(!matches("(?>(?>a|ab)|abc)c", "", Dialect.Java(), "abcc"))
     assert(matches("(?>(?>a|ab)|abc)c", "", Dialect.Java(), "ac"))
+    // An enclosing loop enters the inner loop again at the position where its last iteration was empty.
+    assert(!matches("^a(?>(?:a?)*|b+)*a$", "", Dialect.PCRE(), "aaba"))
+    // The tests read the captures too.
+    assert(matches("^(a|b)(?>\\1|c)$", "", Dialect.PCRE(), "ac"))
+    assert(!matches("^(a|b)(?>\\1|ac)$", "", Dialect.PCRE(), "aac"))
     // .NET matches the inner expression of a look-behind backward, where an atomic group finds its first success.
     assert(matches("(?<=(?>a|ab)c)d", "", Dialect.DotNet(), "abcd"))
     // An atomic group in the inner expression of a look-behind matched forward finds its first success forward.

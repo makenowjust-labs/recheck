@@ -577,8 +577,27 @@ class EngineBehaviorSuite extends munit.FunSuite with RuntimeHelper:
   /** The cases of back-references in an open capture after backtracking in it, which Ruby does not restore. */
   val openCaptureBacktrackCases: Seq[(String, Seq[String])] = Seq("^(a|ab\\1)*$" -> Seq("aba", "aaba", "aabaa"))
 
-  /** The cases of capture tests in an open capture. */
-  val openCaptureTestCases: Seq[(String, Seq[String])] = Seq("^(a(?(1)b|c))+$" -> Seq("acab", "acac"))
+  /** The cases of capture tests, the first of which are in an open capture. */
+  val captureTestCases: Seq[(String, Seq[String])] = Seq(
+    "^(a(?(1)b|c))+$" -> Seq("acab", "acac"),
+    "^(?:(a(?(1)b|c))x?)+$" -> Seq("acxab", "acxac", "acxacab", "acxacac"),
+    "^(?:(?=(a(?(1)b|c).*))..)+$" -> Seq("acab", "acac"),
+    "^(a?)(?(1)b|c)$" -> Seq("ab", "b", "c"),
+    "^(?:(a)|a)(?(1)b|c)$" -> Seq("ab", "ac"),
+    "^(?:(a)|b)*(?(1)c|d)$" -> Seq("abc", "abd", "bc", "bd"),
+    "^(?:(a|))*(?(1)b|c)$" -> Seq("ab", "b", "c"),
+    "^(?:((?(1)a))?)+$" -> Seq("", "a", "aa"),
+    "^(a)?(?=(?(1)b|c)).$" -> Seq("ab", "ac", "b", "c"),
+    "^(a)?(?>(?(1)b|c)|bd)$" -> Seq("ab", "abd", "bd", "c")
+  )
+
+  /** The cases of a group that holds another of the same name, which .NET allows. */
+  val nestedSameNameCases: Seq[(String, Seq[String])] = Seq(
+    "^(?<x>a(?<x>b)c)\\k<x>$" -> Seq("abcabc", "abcb"),
+    "^(?<x>a(?<x>b)c)(?(x)\\k<x>|d)$" -> Seq("abcabc", "abcd"),
+    "^(?<x>a(?<x>b)\\k<x>c)+$" -> Seq("abbcabbc", "abc"),
+    "(?<=^(?<x>a(?<x>b)c))\\k<x>$" -> Seq("abcabc", "abcb")
+  )
 
   /** The cases of back-references in an open capture in a look-behind, which JavaScript and .NET match backward. */
   val openCaptureLookBehindCases: Seq[(String, Seq[String])] = Seq("(?<=^(a|\\1b)+)$" -> Seq("aba", "abab"))
@@ -609,9 +628,9 @@ class EngineBehaviorSuite extends munit.FunSuite with RuntimeHelper:
     assertEquals(cases(NodeExecutor, script), openCaptureModel(all, Dialect.JavaScript()))
 
   // Checked with PHP and PCRE2.
-  runtimeTest("PCRE: back-references in an open capture", "php"):
+  runtimeTest("PCRE: back-references in an open capture and capture tests", "php"):
     val style = AttackPatternStyle.PHP(bytes = false)
-    val all = openCaptureCases ++ openCaptureBacktrackCases ++ openCaptureTestCases
+    val all = openCaptureCases ++ openCaptureBacktrackCases ++ captureTestCases
     val runs = all.map: (source, subjects) =>
       s"run(${literals(style, UnitMode.CodePoint, Seq(s"/$source/"))}, [${literals(style, UnitMode.CodePoint, subjects)}]);"
     val script =
@@ -628,9 +647,9 @@ class EngineBehaviorSuite extends munit.FunSuite with RuntimeHelper:
     assertEquals(cases(PHPExecutor, script), openCaptureModel(all, Dialect.PCRE()))
 
   // Checked with Perl.
-  runtimeTest("Perl: back-references in an open capture", "perl"):
+  runtimeTest("Perl: back-references in an open capture and capture tests", "perl"):
     val style = AttackPatternStyle.Perl
-    val all = openCaptureCases ++ openCaptureBacktrackCases ++ openCaptureTestCases
+    val all = openCaptureCases ++ openCaptureBacktrackCases ++ captureTestCases
     val runs = all.map: (source, subjects) =>
       s"run(${literals(style, UnitMode.CodePoint, source +: subjects)});"
     val script =
@@ -678,9 +697,10 @@ class EngineBehaviorSuite extends munit.FunSuite with RuntimeHelper:
     assertEquals(cases(JavaExecutor(SourceFile("Main.java", program))), openCaptureModel(all, Dialect.Java()))
 
   // Checked with .NET.
-  runtimeTest(".NET: back-references in an open capture", "dotnet"):
+  runtimeTest(".NET: back-references in an open capture and capture tests", "dotnet"):
     val style = AttackPatternStyle.CSharp
-    val all = openCaptureCases ++ openCaptureBacktrackCases ++ openCaptureTestCases ++ openCaptureLookBehindCases
+    val all = openCaptureCases ++ openCaptureBacktrackCases ++ captureTestCases ++ openCaptureLookBehindCases ++
+      nestedSameNameCases
     val runs = all.map: (source, subjects) =>
       s"Run(${literals(style, UnitMode.UTF16, Seq(source))}, new[] { ${literals(style, UnitMode.UTF16, subjects)} });"
     val program =
@@ -863,9 +883,9 @@ class EngineBehaviorSuite extends munit.FunSuite with RuntimeHelper:
     assertEquals(cases(DotNetExecutor(SourceFile("Cases.cs", program)), input), dotNetModel(dotNetCases))
 
   // Checked with Ruby.
-  runtimeTest("Ruby: back-references in an open capture", "ruby"):
+  runtimeTest("Ruby: back-references in an open capture and capture tests", "ruby"):
     val style = AttackPatternStyle.Ruby(bytes = false)
-    val all = openCaptureCases ++ openCaptureTestCases
+    val all = openCaptureCases ++ captureTestCases
     val runs = all.map: (source, subjects) =>
       s"run(${literals(style, UnitMode.CodePoint, Seq(source))}, [${literals(style, UnitMode.CodePoint, subjects)}])"
     val script =
@@ -881,9 +901,9 @@ class EngineBehaviorSuite extends munit.FunSuite with RuntimeHelper:
     assertEquals(cases(RubyExecutor, script), openCaptureModel(all, Dialect.Ruby()))
 
   // Checked with Python.
-  runtimeTest("Python: capture tests in an open capture", "python3"):
+  runtimeTest("Python: capture tests", "python3"):
     val style = AttackPatternStyle.Python(bytes = false)
-    val runs = openCaptureTestCases.map: (source, subjects) =>
+    val runs = captureTestCases.map: (source, subjects) =>
       s"run(${literals(style, UnitMode.CodePoint, Seq(source))}, [${literals(style, UnitMode.CodePoint, subjects)}])"
     val script =
       s"""|import re
@@ -893,7 +913,7 @@ class EngineBehaviorSuite extends munit.FunSuite with RuntimeHelper:
           |        print('case:' + ('none' if m is None else ' '.join('-' if b < 0 else f'{b}-{e}' for b, e in m.regs)))
           |${runs.mkString("\n")}
           |""".stripMargin
-    assertEquals(cases(PythonExecutor, script), openCaptureModel(openCaptureTestCases, Dialect.Python()))
+    assertEquals(cases(PythonExecutor, script), openCaptureModel(captureTestCases, Dialect.Python()))
 
   /** The cases of python-regex: a pattern, its flags and a subject, which the first match in it tells. */
   val pythonRegexCases: Seq[(String, String, String)] = Seq(

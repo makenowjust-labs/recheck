@@ -22,11 +22,62 @@ class BackReferenceExpansionSuite extends munit.FunSuite:
     assertEquals(groups("^([a-z]{2})\\1$"), None)
     assertEquals(groups("^(a+)\\1$"), None)
     assertEquals(groups("^(a(?=b))\\1$"), None)
+    assertEquals(groups("^(a)(?(?<=a)b|c)\\1$", "", Dialect.PCRE()), None)
     assertEquals(groups("^(?>(a))\\1$", "", Dialect.PCRE()), None)
+    assertEquals(groups("^(?|(a)|(?>([bc])))\\1$", "", Dialect.PCRE()), None)
+    assertEquals(groups("^(?|(a)|([bc]))\\1$", "", Dialect.PCRE()), Some(Set(1)))
     // python-regex's iteration changing the group is not empty.
     assertEquals(groups("^(?:(a|)\\1)*$", "", Dialect.PythonRegex()), None)
     assertEquals(groups("^(?:(a|)\\1)+$", "", Dialect.PCRE()), Some(Set(1)))
     assertEquals(groups("^(a|)\\1(?:b|)*$", "", Dialect.PythonRegex()), Some(Set(1)))
+    // Whether Ruby's iteration is empty depends on the group too, unless it is the only one.
+    assertEquals(groups("^(?:(?:\\1b)?())*$", "", Dialect.Ruby()), None)
+    assertEquals(groups("^(?:(a)|)?\\1$", "", Dialect.Ruby()), Some(Set(1)))
+
+  test("BackReferenceExpansion.testedGroups"):
+    def testedGroups(source: String, dialect: Dialect = Dialect.PCRE()): Option[Set[Int]] =
+      BackReferenceExpansion.testedGroups(ReDoS.parse(source, "", dialect))
+
+    assertEquals(testedGroups("^(a)(b)\\1$"), Some(Set.empty))
+    assertEquals(testedGroups("^(a+)?(b)?(?(1)c|d)$"), Some(Set(1)))
+    assertEquals(testedGroups("^(a)?(?(1)(b)?|c)(?(2)d|e)$"), Some(Set(1, 2)))
+    assertEquals(testedGroups("^(a)?(?=(?(1)b|c))(?>(?(1)b|c))(?<=(b))$"), Some(Set(1)))
+    // A look-around or an atomic group holds the tested group, or a look-behind holds the conditional.
+    assertEquals(testedGroups("^(?=(a)?)(?(1)b|c)$"), None)
+    assertEquals(testedGroups("^(?>(a)?)(?(1)b|c)$"), None)
+    assertEquals(testedGroups("^(?(?=(a))b|c)(?(1)b|c)$"), None)
+    assertEquals(testedGroups("^(?|(a)|(?>(b)))(?(1)b|c)$"), None)
+    assertEquals(testedGroups("^(a)?(?<=(?(1)a|b))$"), None)
+    assertEquals(testedGroups("^(a)?(?(?<=(?(1)a|b))c|d)$"), None)
+    assertEquals(testedGroups("^(a)?(?<*(?(1)a|b))$"), None)
+    // Perl does not restore the captures on backtracking.
+    assertEquals(testedGroups("^(a)?(?(1)b|c)$", Dialect.Perl()), None)
+    // A test in the tested group or before it, and an empty iteration with the group are approximate in Ruby.
+    val approximates = Seq(
+      "^(?:(a(?(1)b|c))x)+$",
+      "^(a(?=(?(1)b|c)).)+$",
+      "^(?:|(?(1)a|x))(a|b)c$",
+      "^(?:(?(1)a|b(a))c)+$",
+      "^(?:(?(1)a)())*b$",
+      "^(?:(a)|)*(?(1)b|c)$"
+    )
+    for source <- approximates do
+      assertEquals(testedGroups(source, Dialect.Ruby()), None)
+      assertEquals(testedGroups(source, Dialect.Python()), Some(Set(1)))
+    assertEquals(testedGroups("^(a)?(b(?(1)b|c))+$", Dialect.Ruby()), Some(Set(1)))
+    assertEquals(testedGroups("^(?:(a)|)?(?(1)b|c)$", Dialect.Ruby()), Some(Set(1)))
+    // A test in the tested group out of repetitions is approximate in Python.
+    assertEquals(testedGroups("^((a|(?(1)ab|c)))$", Dialect.Python()), None)
+    assertEquals(testedGroups("^(?:((a|(?(1)ab|c))))?$", Dialect.Python()), Some(Set(1)))
+    assertEquals(testedGroups("^((a|(?(1)ab|c)))$", Dialect.PCRE()), Some(Set(1)))
+
+  test("BackReferenceExpansion.expiringGroups"):
+    def expiringGroups(source: String, dialect: Dialect): Set[Int] =
+      BackReferenceExpansion.expiringGroups(ReDoS.parse(source, "", dialect))
+
+    // Only a conditional in the group that it tests sees the group expired in Python.
+    assertEquals(expiringGroups("^(?:(a(?(1)b|c))(b(?(1)b|c)))+$", Dialect.Python()), Set(1))
+    assertEquals(expiringGroups("^(?:(a(?(1)b|c))(b(?(1)b|c)))+$", Dialect.PCRE()), Set.empty[Int])
 
   test("BackReferenceExpansion.refinements"):
     val pattern = ReDoS.parse("^([\\q{ab}c])\\1$", "v", Dialect.JavaScript())

@@ -456,6 +456,7 @@ class AutomatonCheckerSuite extends munit.FunSuite:
         ("a*$(?<=ba*)", Dialect.JavaScript()),
         ("(?>a*)a*b", Dialect.PCRE()),
         ("^(?:(?>a)|a)*b", Dialect.PCRE()),
-        ("^(?(?=a)a*|b*)a*$", Dialect.PCRE())
+        ("^(?(?=a)a*|b*)a*$", Dialect.PCRE()),
+        ("^(a)?(?(1)a*|b*)a*$", Dialect.PCRE())
       )
     do assert(degree(check(source, "", dialect, true).get) >= degree(check(source, "", dialect).get), source)

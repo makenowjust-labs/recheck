@@ -209,8 +209,16 @@ class ReDoSSuite extends munit.FunSuite with SnapshotHelper:
       // PCRE2 doubles its time for each `a`.
       check("^(?(?=a)(?:a|a)*$|b)", PCRE()),
       check("^(?(?=a)a+|b+)$", PCRE()),
-      // The upper bound, a choice of the branches, is linear.
-      check("^(a)?(?(1)b+|c)$", Python())
+      check("^(a)?(?(1)b+|c)$", Python()),
+      // Only the branch for the set group is exponential.
+      check("^(a)?(?(1)(?:b|b)*|b*)$", Python()),
+      check("^(a)(?(1)b*|(?:b|b)*)$", Python()),
+      // The group is unset in its second iteration in Python, so only Python reaches the last repetition.
+      check("^(?=acxacx)(?:(a(?(1)b|c))x){2}(?:d|d)*$", Python()),
+      check("^(?=acxacx)(?:(a(?(1)b|c))x){2}(?:d|d)*$", PCRE()),
+      // Perl keeps the captures on backtracking, so the fuzz checker decides it by the upper bound, a choice of the
+      // branches.
+      check("^(a)?(?(1)b+|c)$", Perl())
     )
 
   testDiagnostics("ReDoS.check: backtracking control verbs"):

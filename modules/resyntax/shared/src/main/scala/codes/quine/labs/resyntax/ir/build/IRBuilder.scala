@@ -98,13 +98,16 @@ object IRBuilder:
         keptOnBacktracking = featureSet.keepsCapturesOnBacktracking,
         heldAfterAtomicMatch = featureSet.holdsCapturesAfterAtomicMatch,
         restoredByNegativeCondition = featureSet.restoresCapturesByNegativeCondition,
-        unsetWhileOpen = featureSet.unsetsCapturesWhileOpen,
+        open = featureSet.openCapture,
+        approximatesUnclosedTest = featureSet.approximatesUnclosedCaptureTest,
+        approximatesUnrepeatedOpenTest = featureSet.approximatesUnrepeatedOpenCaptureTest,
         startsFromAttempt = featureSet.startsMatchFromAttempt
       ),
       IREmptyIterationSemantics(
         featureSet.unboundedEmptyIteration,
         featureSet.boundedEmptyIteration,
-        featureSet.countsReferencedCaptures
+        featureSet.countsReferencedCaptures,
+        featureSet.approximatesCapturesInEmptyIteration
       ),
       IRBacktrackControlSemantics(featureSet.thenPassesAssertions, featureSet.acceptEndsAtomic),
       featureSet.anchored,

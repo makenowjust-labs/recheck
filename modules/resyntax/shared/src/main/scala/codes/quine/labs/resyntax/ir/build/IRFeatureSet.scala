@@ -116,8 +116,12 @@ final case class IRFeatureSet(
     holdsCapturesAfterAtomicMatch: Boolean,
     // .NET
     restoresCapturesByNegativeCondition: Boolean,
+    // Python: PreviousNotBefore, Ruby: Unset, the others: Previous
+    openCapture: IROpenCapture,
     // Ruby
-    unsetsCapturesWhileOpen: Boolean,
+    approximatesUnclosedCaptureTest: Boolean,
+    // Python
+    approximatesUnrepeatedOpenCaptureTest: Boolean,
     // Ruby
     startsMatchFromAttempt: Boolean,
     // JavaScript: Reject, Boost.Regex, Java, python-regex: ExitAll, Python, Ruby: ExitOptional, the others: ExitFromMin
@@ -126,6 +130,8 @@ final case class IRFeatureSet(
     boundedEmptyIteration: IREmptyIteration,
     // python-regex
     countsReferencedCaptures: Boolean,
+    // Ruby
+    approximatesCapturesInEmptyIteration: Boolean,
     // Perl
     thenPassesAssertions: Boolean,
     // Perl
@@ -587,7 +593,12 @@ object IRFeatureSet:
       keepsCapturesOnBacktracking = isPerl,
       holdsCapturesAfterAtomicMatch = isJava,
       restoresCapturesByNegativeCondition = isDotNet,
-      unsetsCapturesWhileOpen = isRuby,
+      openCapture =
+        if isPython then IROpenCapture.PreviousNotBefore
+        else if isRuby then IROpenCapture.Unset
+        else IROpenCapture.Previous,
+      approximatesUnclosedCaptureTest = isRuby,
+      approximatesUnrepeatedOpenCaptureTest = isPython,
       startsMatchFromAttempt = isRuby,
       unboundedEmptyIteration =
         if isJavaScript then IREmptyIteration.Reject
@@ -603,6 +614,7 @@ object IRFeatureSet:
         else if isPython || isRuby then IREmptyIteration.ExitOptional
         else IREmptyIteration.ExitFromMin,
       countsReferencedCaptures = isPythonRegex,
+      approximatesCapturesInEmptyIteration = isRuby,
       thenPassesAssertions = isPerl,
       acceptEndsAtomic = isPerl,
       buildsBacktrackControlAsUnsupported = isBoostRegex || isPythonRegex,

@@ -475,17 +475,33 @@ final case class IRCaptureSemantics(
     heldAfterAtomicMatch: Boolean,
     /** Whether a negative look-around condition restores the captures in it, as a negative look-around does (.NET). */
     restoredByNegativeCondition: Boolean,
-    /** Whether a capture is unset from where it opens until it closes, which back-references and capture tests in it
-      * see (Ruby).
-      *
-      * Otherwise, they see the value of the capture before it opens.
+    /** The value of a capture from where it opens until it closes, which back-references and capture tests in it see.
       */
-    unsetWhileOpen: Boolean,
+    open: IROpenCapture,
+    /** Whether a capture test before the end of the tested capture in the pattern is approximate, as the engine sees
+      * the end of the capture of the failed matching there (Ruby).
+      */
+    approximatesUnclosedTest: Boolean,
+    /** Whether a capture test in the tested capture is approximate out of repetitions, for the same reason (Python). */
+    approximatesUnrepeatedOpenTest: Boolean,
     /** Whether `\K` in a look-behind before the position where the match is tried sets the start of the match to that
       * position (Ruby).
       */
     startsFromAttempt: Boolean
 )
+
+/** IROpenCapture is the value of a capture while it is open. */
+enum IROpenCapture:
+
+  /** Previous is the value before it opens. */
+  case Previous
+
+  /** PreviousNotBefore is the value before it opens, unless the value ends before the position where it opens (Python).
+    */
+  case PreviousNotBefore
+
+  /** Unset is no value (Ruby). */
+  case Unset
 
 /** IREmptyIterationSemantics is how repetitions handle an iteration matching the empty string, which differs among
   * dialects.
@@ -498,7 +514,11 @@ final case class IREmptyIterationSemantics(
     /** Whether an iteration that changes a capture that a back-reference refers to is not empty, even if it does not
       * advance (python-regex).
       */
-    countsReferencedCaptures: Boolean
+    countsReferencedCaptures: Boolean,
+    /** Whether the handling of an iteration that has a capture is approximate, as whether it is empty depends on the
+      * capture (Ruby).
+      */
+    approximatesCaptures: Boolean
 )
 
 /** IREmptyIteration is how a repetition handles an iteration matching the empty string. */

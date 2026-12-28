@@ -197,7 +197,7 @@ private[vm] class Interpreter(program: Program, input: UString, options: Options
       var label: Label,
       var pos: Int,
       var captures: Vector[Int],
-      /** The position where each capture opens, which `cap_end` (or `cap_begin`) closes it from. */
+      /** The open registers: the position where each capture opens, which `cap_end` (or `cap_begin`) closes it from. */
       var opens: Vector[Int],
       var counters: Vector[Int],
       var canaries: Vector[Int],
@@ -242,17 +242,17 @@ private[vm] class Interpreter(program: Program, input: UString, options: Options
       val c = currentCode
       c >= 0 && f(c)
 
-    /** Opens a capture of the index at the position. */
-    def capOpen(index: Int, pos: Int): Unit =
-      opens = opens.updated(index, pos)
+    /** Sets the position where a capture opens to the open register. */
+    def capOpen(open: Int, pos: Int): Unit =
+      opens = opens.updated(open, pos)
 
-    /** Closes a capture of the index, which spans from the current position to the position where it opens. */
-    def capBegin(index: Int): Unit =
-      setCapture(index, pos, opens(index))
+    /** Closes a capture of the index, which spans from the current position to the one in the open register. */
+    def capBegin(index: Int, open: Int): Unit =
+      setCapture(index, pos, opens(open))
 
-    /** Closes a capture of the index, which spans from the position where it opens to the current position. */
-    def capEnd(index: Int): Unit =
-      setCapture(index, opens(index), pos)
+    /** Closes a capture of the index, which spans from the position in the open register to the current one. */
+    def capEnd(index: Int, open: Int): Unit =
+      setCapture(index, opens(open), pos)
 
     private def setCapture(index: Int, begin: Int, end: Int): Unit =
       captures = captures.updated(index * 2, begin).updated(index * 2 + 1, end)
@@ -503,7 +503,7 @@ private[vm] class Interpreter(program: Program, input: UString, options: Options
       label,
       pos,
       Vector.fill((program.meta.capturesSize + 1) * 2)(-1),
-      Vector.fill(program.meta.capturesSize + 1)(-1),
+      Vector.fill(program.meta.opensSize)(-1),
       Vector.fill(program.meta.countersSize)(0),
       Vector.fill(program.meta.canariesSize)(0),
       Vector.fill(program.meta.canariesSize)(Vector.fill(referencedCaptures.size * 2)(-1)),
@@ -858,21 +858,24 @@ private[vm] class Interpreter(program: Program, input: UString, options: Options
           n += 1
         countReads(frame, read, read.kind, n, n == read.n)
         n == read.n
-      case Inst.CapOpen(index) =>
-        if index == 0 then attemptBegin = frame.pos
-        frame.capOpen(index, frame.pos)
+      case Inst.CapOpen(open) =>
+        if open == 0 then attemptBegin = frame.pos
+        frame.capOpen(open, frame.pos)
         true
       case Inst.MatchReset =>
         frame.capOpen(0, Math.max(frame.pos, attemptBegin))
         true
-      case Inst.CapBegin(index) =>
-        frame.capBegin(index)
+      case Inst.CapBegin(index, open) =>
+        frame.capBegin(index, open)
         true
-      case Inst.CapEnd(index) =>
-        frame.capEnd(index)
+      case Inst.CapEnd(index, open) =>
+        frame.capEnd(index, open)
         true
       case Inst.CapReset(from, to) =>
         frame.capReset(from, to)
+        true
+      case Inst.CapExpire(index) =>
+        if frame.captures(index * 2 + 1) < frame.pos then frame.capReset(index, index)
         true
       case Inst.CapHold(from, to) =>
         val time = tick()

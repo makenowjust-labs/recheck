@@ -147,6 +147,8 @@ object Program:
       /** The label of the matching at one start position, without trying the next ones. */
       attempt: Label,
       capturesSize: Int,
+      /** The number of the open registers, which are more than the captures if one holds another of the same index. */
+      opensSize: Int,
       countersSize: Int,
       canariesSize: Int,
       /** The captures that make an iteration of a repetition not empty when they change, even if it does not advance

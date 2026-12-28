@@ -265,13 +265,14 @@ object Inst:
         case None                             => ""
       s"read_back $kind$loc"
 
-  /** `cap_open`: Saves current position as the position where a capture `index` opens.
+  /** `cap_open`: Saves current position to the open register `open` as the position where a capture opens.
     *
-    * The capture keeps its previous value until it closes, which a back-reference in it sees.
+    * The capture keeps its previous value until it closes, which a back-reference in it sees. The open register is the
+    * index of the capture, unless a capture of the same index holds it.
     */
-  final case class CapOpen(index: Int) extends NonTerminator:
+  final case class CapOpen(open: Int) extends NonTerminator:
 
-    override def toString: String = s"cap_open $index"
+    override def toString: String = s"cap_open $open"
 
   /** `match_reset`: Saves current position as the position where the capture `0` opens, or the one where the match is
     * tried if current position is before it.
@@ -280,17 +281,19 @@ object Inst:
 
     override def toString: String = "match_reset"
 
-  /** `cap_begin`: Closes a capture `index` matched backward, which spans from current position to the position where it
-    * opens.
+  /** `cap_begin`: Closes a capture `index` matched backward, which spans from current position to the position in the
+    * open register `open`.
     */
-  final case class CapBegin(index: Int) extends NonTerminator:
+  final case class CapBegin(index: Int, open: Int) extends NonTerminator:
 
-    override def toString: String = s"cap_begin $index"
+    override def toString: String = s"cap_begin $index $open"
 
-  /** `cap_end`: Closes a capture `index`, which spans from the position where it opens to current position. */
-  final case class CapEnd(index: Int) extends NonTerminator:
+  /** `cap_end`: Closes a capture `index`, which spans from the position in the open register `open` to current
+    * position.
+    */
+  final case class CapEnd(index: Int, open: Int) extends NonTerminator:
 
-    override def toString: String = s"cap_end $index"
+    override def toString: String = s"cap_end $index $open"
 
   /** `cap_keep`: Takes the captures of the last failed matching, as Perl does not restore them on backtracking.
     *
@@ -312,6 +315,11 @@ object Inst:
   final case class CapReset(from: Int, to: Int) extends NonTerminator:
 
     override def toString: String = s"cap_reset $from $to"
+
+  /** `cap_expire`: Resets a capture `index` if it ends before current position. */
+  final case class CapExpire(index: Int) extends NonTerminator:
+
+    override def toString: String = s"cap_expire $index"
 
   /** `verb`: Pushes a backtracking point of a backtracking control verb, which acts when backtracking reaches it. */
   final case class Verb(kind: VerbKind) extends NonTerminator:

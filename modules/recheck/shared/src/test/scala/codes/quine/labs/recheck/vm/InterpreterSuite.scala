@@ -505,9 +505,11 @@ class InterpreterSuite extends munit.FunSuite:
     // Onigmo does not restore the end of an open capture on backtracking in it, and a reference sees the end of a
     // failed attempt (e.g. this matches `"aba"` in Ruby), which is not reproduced.
     check("^(a|ab\\1)*$", "aba", Ruby())(NoMatch)
-    // Python's `re` sees an open capture as unset when its old end is before its new start (e.g. this matches
-    // `"acxacx"` in Python), which is not reproduced.
-    check("^(?:(a(?(1)b|c))x)+$", "acxabx", PCRE(), Perl(), Python(), DotNet())(Seq(g(0, 6), g(3, 5)))
+    // Python's `re` sees an open capture as unset when its old end is before its new start.
+    check("^(?:(a(?(1)b|c))x)+$", "acxabx", PCRE(), Perl(), DotNet())(Seq(g(0, 6), g(3, 5)))
+    check("^(?:(a(?(1)b|c))x)+$", "acxacx", Python())(Seq(g(0, 6), g(3, 5)))
+    check("^(?:(a(?(1)b|c))x)+$", "acxabx", Python())(NoMatch)
+    check("^(?:(?=(a(?(1)b|c).*))..)+$", "acab", Python())(Seq(g(0, 4), g(2, 4)))
     // Boost.Regex sets only the start of a capture on entering it, so a reference in it matches the empty string (e.g.
     // this matches `"abab"` in Boost.Regex), which is not reproduced.
     check("^(a|b\\1)+$", "aba", BoostRegex())(Seq(g(0, 3), g(1, 3)))
@@ -541,6 +543,13 @@ class InterpreterSuite extends munit.FunSuite:
     accepts("^(?<x>a)(?<x>b)\\k<x>$", Ruby(), "abb")
     accepts("^(?<x>a)(?<x>b)\\k<x>$", Ruby(), "aba")
     refutes("^(?<x>a)(?<x>b)\\k<x>$", Ruby(), "abc")
+    // A group may hold another of the same name, which closes before it.
+    for dialect <- Seq(DotNet(), PythonRegex()) do
+      check("^(?<x>a(?<x>b)c)\\1$", "abcabc", dialect)(Seq(g(0, 6), g(0, 3)))
+      check("^(?<x>a(?<x>b)c)\\1$", "abcb", dialect)(NoMatch)
+      check("^(?<x>a(?=(?<x>b(?<x>c)))bc)\\1$", "abcabc", dialect)(Seq(g(0, 6), g(0, 3)))
+    check("^(?<x>a(?<x>b)\\k<x>c)+$", "abbcabbc", DotNet())(Seq(g(0, 8), g(4, 8)))
+    check("(?<=^(?<x>a(?<x>b)c))\\k<x>$", "abcabc", DotNet())(Seq(g(3, 6), g(0, 3)))
     // Ruby takes only the groups of the name opened before the reference.
     refutes("^(?:(?<x>a)|\\k<x>x|(?<x>b))+$", Ruby(), "abbx")
     accepts("^(?:(?<x>a)|\\k<x>x|(?<x>b))+$", Ruby(), "baax")
