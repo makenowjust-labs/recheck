@@ -432,13 +432,16 @@ class CodecSuite extends munit.FunSuite:
     )
 
   test("codec.decodeHotspot"):
-    assertEquals(
-      decodeHotspot
-        .decodeJson(Json.arr(Json.obj("start" := 1, "end" := 2, "temperature" := "foo")))
+    def decode(start: Int, end: Int, temperature: String): Either[String, Hotspot] =
+      decodeHotspot("ab")
+        .decodeJson(Json.arr(Json.obj("start" := start, "end" := end, "temperature" := temperature)))
         .left
-        .map(_.message),
-      Left("Unknown temperature: foo")
-    )
+        .map(_.message)
+
+    assertEquals(decode(0, 2, "hot"), Right(Hotspot(Seq(Hotspot.Spot(0, 2, Hotspot.Hot)))))
+    assertEquals(decode(1, 2, "foo"), Left("Unknown temperature: foo"))
+    for (start, end) <- Seq((-1, 1), (2, 1), (1, 3)) do
+      assertEquals(decode(start, end, "hot"), Left(s"Hotspot out of the source: $start-$end"))
 
   test("codec.encodeRuntimeAttack"):
     assertEquals(

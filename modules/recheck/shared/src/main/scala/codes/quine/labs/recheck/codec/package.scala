@@ -94,8 +94,11 @@ given encodeDiagnostics: Encoder[Diagnostics] with
 /** A `Decoder` for `Diagnostics`, which is the inverse of [[encodeDiagnostics]]. */
 given decodeDiagnostics: Decoder[Diagnostics] with
   def apply(c: HCursor): Decoder.Result[Diagnostics] =
-    def refutedAttacks(unitMode: UnitMode): Decoder.Result[Seq[RefutedAttack]] =
-      c.get("refutedAttacks")(using Decoder.decodeSeq(using decodeRefutedAttack(unitMode)))
+    def refutedAttacks(source: String, unitMode: UnitMode): Decoder.Result[Seq[RefutedAttack]] =
+      c.get("refutedAttacks")(using Decoder.decodeSeq(using decodeRefutedAttack(source, unitMode)))
+
+    def upperBound(source: String): Decoder.Result[Option[UpperBound]] =
+      c.get("upperBound")(using Decoder.decodeOption(using decodeUpperBound(source)))
 
     c.get[String]("status")
       .flatMap:
@@ -107,9 +110,9 @@ given decodeDiagnostics: Decoder[Diagnostics] with
             unitMode <- c.get[UnitMode]("unitMode")
             usage <- c.get[UsageKind]("usage")
             complexity <- c.get[AttackComplexity.Safe]("complexity")
-            refutedAttacks <- refutedAttacks(unitMode)
+            refutedAttacks <- refutedAttacks(source, unitMode)
             checker <- c.get[Diagnostics.Checker]("checker")
-            upperBound <- c.get[Option[UpperBound]]("upperBound")
+            upperBound <- upperBound(source)
           yield Diagnostics
             .Safe(source, flags, dialect, unitMode, usage, complexity, refutedAttacks, checker, upperBound)
         case "vulnerable" =>
@@ -121,11 +124,11 @@ given decodeDiagnostics: Decoder[Diagnostics] with
             usage <- c.get[UsageKind]("usage")
             complexity <- c.get[AttackComplexity.Vulnerable]("complexity")
             attack <- c.get("attack")(using decodeAttackPattern(unitMode))
-            hotspot <- c.get[Hotspot]("hotspot")
+            hotspot <- c.get("hotspot")(using decodeHotspot(source))
             runtimeAttack <- c.get[Option[RuntimeAttack]]("runtimeAttack")
-            refutedAttacks <- refutedAttacks(unitMode)
+            refutedAttacks <- refutedAttacks(source, unitMode)
             checker <- c.get[Diagnostics.Checker]("checker")
-            upperBound <- c.get[Option[UpperBound]]("upperBound")
+            upperBound <- upperBound(source)
           yield Diagnostics.Vulnerable(
             source,
             flags,
@@ -149,9 +152,11 @@ given decodeDiagnostics: Decoder[Diagnostics] with
             usage <- c.get[Option[UsageKind]]("usage")
             error <- c.get[ErrorKind]("error")
             // There are no refuted attacks without the unit mode.
-            refutedAttacks <- unitMode.fold[Decoder.Result[Seq[RefutedAttack]]](Right(Seq.empty))(refutedAttacks)
+            refutedAttacks <- unitMode match
+              case Some(unitMode) => refutedAttacks(source, unitMode)
+              case None           => Right(Seq.empty)
             checker <- c.get[Option[Diagnostics.Checker]]("checker")
-            upperBound <- c.get[Option[UpperBound]]("upperBound")
+            upperBound <- upperBound(source)
           yield Diagnostics.Unknown(source, flags, dialect, unitMode, usage, error, refutedAttacks, checker, upperBound)
         case status => Left(DecodingFailure(s"Unknown status: $status", c.history))
 
@@ -344,12 +349,14 @@ def encodeRefutedAttack(dialect: Diagnostics.Dialect, unitMode: UnitMode): Encod
       "runtimeAttack" := r.runtimeAttack
     )
 
-/** Returns a `Decoder` for `RefutedAttack` of the unit mode, which is the inverse of [[encodeRefutedAttack]]. */
-def decodeRefutedAttack(unitMode: UnitMode): Decoder[RefutedAttack] = (c: HCursor) =>
+/** Returns a `Decoder` for `RefutedAttack` on the source of the unit mode, which is the inverse of
+  * [[encodeRefutedAttack]].
+  */
+def decodeRefutedAttack(source: String, unitMode: UnitMode): Decoder[RefutedAttack] = (c: HCursor) =>
   for
     complexity <- c.get[AttackComplexity.Vulnerable]("complexity")
     attack <- c.get("attack")(using decodeAttackPattern(unitMode))
-    hotspot <- c.get[Hotspot]("hotspot")
+    hotspot <- c.get("hotspot")(using decodeHotspot(source))
     runtimeAttack <- c.get[RuntimeAttack]("runtimeAttack")
   yield RefutedAttack(complexity, attack, hotspot, runtimeAttack)
 
@@ -357,13 +364,12 @@ def decodeRefutedAttack(unitMode: UnitMode): Decoder[RefutedAttack] = (c: HCurso
 given encodeUpperBound: Encoder[UpperBound] with
   def apply(b: UpperBound): Json = Json.obj("complexity" := b.complexity, "hotspot" := b.hotspot)
 
-/** A `Decoder` for `UpperBound`, which is the inverse of [[encodeUpperBound]]. */
-given decodeUpperBound: Decoder[UpperBound] with
-  def apply(c: HCursor): Decoder.Result[UpperBound] =
-    for
-      complexity <- c.get[AttackComplexity]("complexity")
-      hotspot <- c.get[Hotspot]("hotspot")
-    yield UpperBound(complexity, hotspot)
+/** Returns a `Decoder` for `UpperBound` on the source, which is the inverse of [[encodeUpperBound]]. */
+def decodeUpperBound(source: String): Decoder[UpperBound] = (c: HCursor) =>
+  for
+    complexity <- c.get[AttackComplexity]("complexity")
+    hotspot <- c.get("hotspot")(using decodeHotspot(source))
+  yield UpperBound(complexity, hotspot)
 
 /** An `Encoder` for `Hotspot`. */
 given encodeHotspot: Encoder[Hotspot] with
@@ -372,17 +378,22 @@ given encodeHotspot: Encoder[Hotspot] with
       case Hotspot.Spot(s, e, t) => Json.obj("start" := s, "end" := e, "temperature" := t.toString)
     Json.arr(spots*)
 
-/** A `Decoder` for `Hotspot`, which is the inverse of [[encodeHotspot]]. */
-given decodeHotspot: Decoder[Hotspot] =
+/** Returns a `Decoder` for `Hotspot` on the source, which is the inverse of [[encodeHotspot]] and rejects a spot out of
+  * the source.
+  */
+def decodeHotspot(source: String): Decoder[Hotspot] =
   given Decoder[Hotspot.Temperature] = Decoder[String].emap: name =>
     Seq(Hotspot.Hot, Hotspot.Warm, Hotspot.Cold).find(_.toString == name).toRight(s"Unknown temperature: $name")
-  given Decoder[Hotspot.Spot] = (c: HCursor) =>
+  val decodeSpot: Decoder[Hotspot.Spot] = (c: HCursor) =>
     for
       start <- c.get[Int]("start")
       end <- c.get[Int]("end")
       temperature <- c.get[Hotspot.Temperature]("temperature")
     yield Hotspot.Spot(start, end, temperature)
-  Decoder[Seq[Hotspot.Spot]].map(Hotspot(_))
+  val decodeValidSpot = decodeSpot.emap: spot =>
+    val isValid = 0 <= spot.start && spot.start <= spot.end && spot.end <= source.length
+    Either.cond(isValid, spot, s"Hotspot out of the source: ${spot.start}-${spot.end}")
+  Decoder.decodeSeq(using decodeValidSpot).map(Hotspot(_))
 
 /** An `Encoder` for `RuntimeAttack`. */
 given encodeRuntimeAttack: Encoder[RuntimeAttack] with
