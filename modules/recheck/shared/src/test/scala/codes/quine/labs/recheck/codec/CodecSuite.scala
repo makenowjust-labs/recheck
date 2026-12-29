@@ -442,6 +442,11 @@ class CodecSuite extends munit.FunSuite:
     assertEquals(decode(1, 2, "foo"), Left("Unknown temperature: foo"))
     for (start, end) <- Seq((-1, 1), (2, 1), (1, 3)) do
       assertEquals(decode(start, end, "hot"), Left(s"Hotspot out of the source: $start-$end"))
+    val overlapping = Hotspot(Seq(Hotspot.Spot(0, 3, Hotspot.Cold), Hotspot.Spot(1, 2, Hotspot.Hot)))
+    assertEquals(
+      decodeHotspot("abcd").decodeJson(encodeHotspot(overlapping)).left.map(_.message),
+      Left("Overlapping hotspots")
+    )
 
   test("codec.encodeRuntimeAttack"):
     assertEquals(

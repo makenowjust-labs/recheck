@@ -378,8 +378,9 @@ given encodeHotspot: Encoder[Hotspot] with
       case Hotspot.Spot(s, e, t) => Json.obj("start" := s, "end" := e, "temperature" := t.toString)
     Json.arr(spots*)
 
-/** Returns a `Decoder` for `Hotspot` on the source, which is the inverse of [[encodeHotspot]] and rejects a spot out of
-  * the source.
+/** Returns a `Decoder` for `Hotspot` on the source, which is the inverse of [[encodeHotspot]].
+  *
+  * It rejects a spot out of the source, and overlapping spots.
   */
 def decodeHotspot(source: String): Decoder[Hotspot] =
   given Decoder[Hotspot.Temperature] = Decoder[String].emap: name =>
@@ -393,7 +394,10 @@ def decodeHotspot(source: String): Decoder[Hotspot] =
   val decodeValidSpot = decodeSpot.emap: spot =>
     val isValid = 0 <= spot.start && spot.start <= spot.end && spot.end <= source.length
     Either.cond(isValid, spot, s"Hotspot out of the source: ${spot.start}-${spot.end}")
-  Decoder.decodeSeq(using decodeValidSpot).map(Hotspot(_))
+  Decoder
+    .decodeSeq(using decodeValidSpot)
+    .map(Hotspot(_))
+    .ensure(h => h.spots.zip(h.spots.drop(1)).forall((s1, s2) => s1.end <= s2.start), "Overlapping hotspots")
 
 /** An `Encoder` for `RuntimeAttack`. */
 given encodeRuntimeAttack: Encoder[RuntimeAttack] with
