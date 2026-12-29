@@ -186,17 +186,19 @@ impl Hotspot {
         self.start..self.end
     }
 
-    /// Returns the range in the source, counted in bytes, or `None` if it is out of the source.
+    /// Returns the range in the source, counted in bytes, or `None` if it is empty or out of the source.
     ///
     /// The range has the whole character even if the hotspot has only one half of its surrogate pair.
     pub fn byte_range(&self, source: &str) -> Option<Range<usize>> {
-        let chars: Vec<_> = source
+        let mut units = source
             .char_indices()
-            .flat_map(|(i, c)| std::iter::repeat_n(i..i + c.len_utf8(), c.len_utf16()))
-            .collect();
-        let units = chars.get(self.utf16_range())?;
-        let start = chars.get(self.start).map_or(source.len(), |c| c.start);
-        Some(start..units.last().map_or(start, |c| c.end))
+            .flat_map(|(i, c)| std::iter::repeat_n(i..i + c.len_utf8(), c.len_utf16()));
+        let first = units.nth(self.start)?;
+        let end = match self.end.checked_sub(self.start + 1)? {
+            0 => first.end,
+            rest => units.nth(rest - 1)?.end,
+        };
+        Some(first.start..end)
     }
 }
 

@@ -91,7 +91,9 @@ fn hotspot() {
             ("a", Temperature::Hot)
         ]
     );
-    assert_eq!(hotspot[2].byte_range("a"), None);
+    for source in ["^", "^あ"] {
+        assert_eq!(hotspot[0].byte_range(source), None);
+    }
 }
 
 #[test]
