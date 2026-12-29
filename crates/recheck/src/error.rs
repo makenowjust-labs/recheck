@@ -9,10 +9,10 @@ pub enum Error {
     Thread(io::Error),
     /// The library has no memory for the response.
     OutOfMemory,
-    /// The library rejects the request (e.g. a parameter is out of range), or fails unexpectedly.
+    /// The library rejects the input (e.g. a parameter is out of range), or fails unexpectedly.
     Library(String),
-    /// The response is not the expected one.
-    Response(serde_json::Error),
+    /// The JSON is invalid, or not of the diagnostics.
+    Json(serde_json::Error),
 }
 
 impl fmt::Display for Error {
@@ -21,7 +21,7 @@ impl fmt::Display for Error {
             Self::Thread(error) => write!(f, "the thread of the check does not start: {error}"),
             Self::OutOfMemory => write!(f, "no memory for the response"),
             Self::Library(message) => write!(f, "{message}"),
-            Self::Response(error) => write!(f, "unexpected response: {error}"),
+            Self::Json(error) => write!(f, "unexpected JSON: {error}"),
         }
     }
 }
@@ -30,7 +30,7 @@ impl std::error::Error for Error {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
             Self::Thread(error) => Some(error),
-            Self::Response(error) => Some(error),
+            Self::Json(error) => Some(error),
             Self::OutOfMemory | Self::Library(_) => None,
         }
     }

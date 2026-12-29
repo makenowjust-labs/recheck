@@ -7,14 +7,14 @@ use std::time::Duration;
 use recheck::*;
 
 fn vulnerable(source: &str, flags: &str, params: &Parameters) -> VulnerableDiagnostics {
-    match check(source, flags, params).unwrap() {
+    match check(source, flags, params).unwrap().parse().unwrap() {
         Diagnostics::Vulnerable(diagnostics) => diagnostics,
         diagnostics => panic!("{diagnostics:?}"),
     }
 }
 
 fn unknown(source: &str, flags: &str, params: &Parameters) -> UnknownDiagnostics {
-    match check(source, flags, params).unwrap() {
+    match check(source, flags, params).unwrap().parse().unwrap() {
         Diagnostics::Unknown(diagnostics) => diagnostics,
         diagnostics => panic!("{diagnostics:?}"),
     }
@@ -22,9 +22,9 @@ fn unknown(source: &str, flags: &str, params: &Parameters) -> UnknownDiagnostics
 
 #[test]
 fn safe() {
-    let Diagnostics::Safe(diagnostics) = check("^あ$", "i", &Parameters::default()).unwrap()
-    else {
-        panic!()
+    let json = check("^あ$", "i", &Parameters::default()).unwrap();
+    let Diagnostics::Safe(diagnostics) = json.parse().unwrap() else {
+        panic!("{json}")
     };
     assert_eq!(diagnostics.source, "^あ$");
     assert_eq!(diagnostics.flags, "i");
@@ -103,6 +103,56 @@ fn hotspot_within_surrogate_pair_takes_whole_character() {
 }
 
 #[test]
+fn json() {
+    let source = "^あ😀(?:a|a)*$";
+    let json = check(source, "u", &Parameters::default()).unwrap();
+    let saved: DiagnosticsJson = json.to_string().parse().unwrap();
+    assert_eq!(saved.as_str(), json.as_str());
+    assert_eq!(saved.parse().unwrap(), json.parse().unwrap());
+
+    let text = saved.format(false).unwrap();
+    assert!(text.contains(&format!("Hotspot       : /{source}/u")));
+    assert!(!text.contains('\x1b'));
+    assert!(saved.format(true).unwrap().contains('\x1b'));
+}
+
+#[test]
+fn status() {
+    let params = Parameters::default();
+    for (source, status) in [
+        ("^a$", Status::Safe),
+        ("^(a|a)*$", Status::Vulnerable),
+        ("(", Status::Unknown),
+    ] {
+        let json = check(source, "", &params).unwrap();
+        assert_eq!(json.status().unwrap(), status, "{json}");
+    }
+}
+
+#[test]
+fn invalid_json() {
+    assert!(matches!(
+        "{".parse::<DiagnosticsJson>(),
+        Err(Error::Json(_))
+    ));
+    let json: DiagnosticsJson = "{}".parse().unwrap();
+    assert!(matches!(json.status(), Err(Error::Json(_))));
+    assert!(matches!(json.parse(), Err(Error::Json(_))));
+    assert!(matches!(json.format(false), Err(Error::Library(_))));
+}
+
+#[test]
+fn json_with_hotspot_out_of_source() {
+    let json = check("^(a|a)*$", "", &Parameters::default()).unwrap();
+    let json = json
+        .as_str()
+        .replace(r#""source":"^(a|a)*$""#, r#""source":"a""#);
+    let json: DiagnosticsJson = json.parse().unwrap();
+    assert!(matches!(json.parse(), Err(Error::Json(_))));
+    assert!(matches!(json.format(true), Err(Error::Library(_))));
+}
+
+#[test]
 fn units_of_attack_string() {
     let dialect = DialectSettings::Python(PythonSettings {
         r#type: PythonType::Bytes,
@@ -142,10 +192,10 @@ fn every_dialect() {
             dialect,
             ..Default::default()
         };
-        let diagnostics = check("^ab$", "", &params).unwrap();
+        let json = check("^ab$", "", &params).unwrap();
         assert!(
-            matches!(diagnostics, Diagnostics::Safe(_)),
-            "{diagnostics:?}"
+            matches!(json.parse().unwrap(), Diagnostics::Safe(_)),
+            "{json}"
         );
     }
 }
@@ -184,14 +234,14 @@ fn cancel() {
     };
     let source = "(?:a|b)*".repeat(500);
     let token = CancellationToken::new();
-    let diagnostics = thread::scope(|scope| {
+    let json = thread::scope(|scope| {
         let running = scope.spawn(|| CheckBuilder::new(&params).token(&token).check(&source, ""));
         thread::sleep(Duration::from_millis(100));
         token.cancel();
         running.join().unwrap().unwrap()
     });
-    let Diagnostics::Unknown(diagnostics) = diagnostics else {
-        panic!("{diagnostics:?}")
+    let Diagnostics::Unknown(diagnostics) = json.parse().unwrap() else {
+        panic!("{json}")
     };
     assert_eq!(diagnostics.error, ErrorKind::Cancel);
 }
@@ -214,13 +264,13 @@ fn logger() {
 fn cancel_in_logger() {
     let params = Parameters::default();
     let token = CancellationToken::new();
-    let diagnostics = CheckBuilder::new(&params)
+    let json = CheckBuilder::new(&params)
         .token(&token)
         .logger(|_| token.cancel())
         .check("^(a|a)*$", "")
         .unwrap();
-    let Diagnostics::Unknown(diagnostics) = diagnostics else {
-        panic!("{diagnostics:?}")
+    let Diagnostics::Unknown(diagnostics) = json.parse().unwrap() else {
+        panic!("{json}")
     };
     assert_eq!(diagnostics.error, ErrorKind::Cancel);
 }
@@ -292,6 +342,6 @@ fn deep_recursion() {
         max_pattern_size: 1_000_000,
         ..Default::default()
     };
-    let diagnostics = check(&source, "", &params).unwrap();
-    assert!(matches!(diagnostics, Diagnostics::Safe(_)));
+    let json = check(&source, "", &params).unwrap();
+    assert_eq!(json.status().unwrap(), Status::Safe);
 }

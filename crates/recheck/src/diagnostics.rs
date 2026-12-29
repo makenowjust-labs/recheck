@@ -8,7 +8,7 @@ use crate::codec;
 
 /// What a check reports about a pattern: the evidence for judging its ReDoS risk, not a final verdict.
 #[derive(Clone, Debug, PartialEq, Deserialize)]
-#[serde(tag = "status", rename_all = "lowercase")]
+#[serde(try_from = "Utf16Diagnostics")]
 #[allow(clippy::large_enum_variant)]
 pub enum Diagnostics {
     /// The checking found no attack string within its limits.
@@ -17,6 +17,62 @@ pub enum Diagnostics {
     Vulnerable(VulnerableDiagnostics),
     /// The checking could not finish because of an error, so it gives no evidence either way.
     Unknown(UnknownDiagnostics),
+}
+
+/// Diagnostics in JSON, whose hotspots have the ranges of the UTF-16 code units.
+#[derive(Deserialize)]
+#[serde(tag = "status", rename_all = "lowercase")]
+#[allow(clippy::large_enum_variant)]
+enum Utf16Diagnostics {
+    Safe(SafeDiagnostics),
+    Vulnerable(VulnerableDiagnostics),
+    Unknown(UnknownDiagnostics),
+}
+
+impl TryFrom<Utf16Diagnostics> for Diagnostics {
+    type Error = String;
+
+    fn try_from(mut diagnostics: Utf16Diagnostics) -> Result<Self, String> {
+        let (source, hotspot, upper_bound, refuted_attacks) = match &mut diagnostics {
+            Utf16Diagnostics::Safe(d) => {
+                (&d.source, None, &mut d.upper_bound, &mut d.refuted_attacks)
+            }
+            Utf16Diagnostics::Vulnerable(d) => (
+                &d.source,
+                Some(&mut d.hotspot),
+                &mut d.upper_bound,
+                &mut d.refuted_attacks,
+            ),
+            Utf16Diagnostics::Unknown(d) => {
+                (&d.source, None, &mut d.upper_bound, &mut d.refuted_attacks)
+            }
+        };
+        let spots = hotspot
+            .into_iter()
+            .chain(upper_bound.iter_mut().map(|bound| &mut bound.hotspot))
+            .chain(refuted_attacks.iter_mut().map(|attack| &mut attack.hotspot))
+            .flatten();
+
+        // The characters of the UTF-16 code units, where a range within a surrogate pair takes the whole character.
+        let chars: Vec<Range<usize>> = source
+            .char_indices()
+            .flat_map(|(i, c)| std::iter::repeat_n(i..i + c.len_utf8(), c.len_utf16()))
+            .collect();
+        for spot in spots {
+            let range = &spot.range;
+            let units = chars
+                .get(range.clone())
+                .ok_or_else(|| format!("the hotspot {range:?} is out of the source"))?;
+            let start = chars.get(range.start).map_or(source.len(), |c| c.start);
+            spot.range = start..units.last().map_or(start, |c| c.end);
+        }
+
+        Ok(match diagnostics {
+            Utf16Diagnostics::Safe(d) => Self::Safe(d),
+            Utf16Diagnostics::Vulnerable(d) => Self::Vulnerable(d),
+            Utf16Diagnostics::Unknown(d) => Self::Unknown(d),
+        })
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]
@@ -312,38 +368,6 @@ pub enum ErrorKind {
         #[serde(deserialize_with = "codec::deserialize_string")]
         message: String,
     },
-}
-
-impl Diagnostics {
-    /// Converts the ranges of the hotspots from UTF-16 code units to bytes.
-    pub(crate) fn convert_hotspots(&mut self, source: &str) {
-        let (hotspot, upper_bound, refuted_attacks) = match self {
-            Self::Safe(d) => (None, &mut d.upper_bound, &mut d.refuted_attacks),
-            Self::Vulnerable(d) => (
-                Some(&mut d.hotspot),
-                &mut d.upper_bound,
-                &mut d.refuted_attacks,
-            ),
-            Self::Unknown(d) => (None, &mut d.upper_bound, &mut d.refuted_attacks),
-        };
-        let spots = hotspot
-            .into_iter()
-            .chain(upper_bound.iter_mut().map(|bound| &mut bound.hotspot))
-            .chain(refuted_attacks.iter_mut().map(|attack| &mut attack.hotspot))
-            .flatten();
-
-        // The characters of the UTF-16 code units, where a range within a surrogate pair takes the whole character.
-        let chars: Vec<Range<usize>> = source
-            .char_indices()
-            .flat_map(|(i, c)| std::iter::repeat_n(i..i + c.len_utf8(), c.len_utf16()))
-            .collect();
-        for spot in spots {
-            let Range { start, end } = spot.range;
-            let start = chars.get(start).map_or(source.len(), |c| c.start);
-            let end = end.checked_sub(1).map_or(0, |last| chars[last].end);
-            spot.range = start..end;
-        }
-    }
 }
 
 #[cfg(test)]

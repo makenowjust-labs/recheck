@@ -39,8 +39,8 @@ $ RECHECK_LIB="$PWD/librecheck-linux-x64.a" cargo build
 ```rust
 use recheck::{Diagnostics, Parameters, check};
 
-let diagnostics = check("^(a|a)*$", "", &Parameters::default())?;
-if let Diagnostics::Vulnerable(vulnerable) = diagnostics {
+let json = check("^(a|a)*$", "", &Parameters::default())?;
+if let Diagnostics::Vulnerable(vulnerable) = json.parse()? {
     println!("{}", vulnerable.complexity.summary); // => exponential
     println!("{}", vulnerable.attack.pattern); // => 'a'.repeat(31) + 'あ'
 }
@@ -70,7 +70,7 @@ See [this page](parameters.mdx) for detailed information on the parameters.
 
 :::
 
-The result is `Diagnostics`.
+The result is `DiagnosticsJson`, and its `parse` method returns `Diagnostics`.
 It is the evidence for judging the ReDoS risk of the regular expression, not a final verdict.
 `Diagnostics` is an `enum`, and it has three variants.
 
@@ -90,6 +90,30 @@ The names of the fields are in snake case in Rust, and the range of a hotspot is
 An invalid regular expression is not an `Err` but `Diagnostics::Unknown`.
 `Err` is a failure of the library itself (e.g. a parameter is out of range).
 
+### Output
+
+`DiagnosticsJson` has the same JSON as the output of the CLI with `--json`.
+Its `format` method returns the text that the CLI shows, and the argument is whether to highlight the hotspots with colors.
+Its `status` method returns only the status, which is enough to choose the exit code of a command, for example.
+
+```rust
+use recheck::{Parameters, Status, check};
+
+let json = check("^(a|a)*$", "", &Parameters::default())?;
+println!("{json}");
+println!("{}", json.format(true)?);
+let is_safe = json.status()? == Status::Safe;
+```
+
+To read a saved JSON, parse the string as `DiagnosticsJson`.
+
+```rust
+use recheck::{DiagnosticsJson, Parameters, check};
+
+let saved = check("^(a|a)*$", "", &Parameters::default())?.to_string();
+let json: DiagnosticsJson = saved.parse()?;
+```
+
 ### Cancel
 
 `check` blocks the current thread until the checking finishes.
@@ -104,7 +128,7 @@ use recheck::{CancellationToken, CheckBuilder, Parameters};
 let params = Parameters::default();
 let token = CancellationToken::new();
 
-let diagnostics = thread::scope(|scope| {
+let json = thread::scope(|scope| {
     // Cancels the checking after 100 ms if it is not finished.
     scope.spawn(|| {
         thread::sleep(Duration::from_millis(100));
@@ -131,7 +155,7 @@ The `timeout` parameter is usually all you need to bound a check.
 use recheck::{CheckBuilder, Parameters};
 
 let params = Parameters::default();
-let diagnostics = CheckBuilder::new(&params)
+let json = CheckBuilder::new(&params)
     .logger(|message| eprintln!("{message}"))
     .check("^(a|a)*$", "")?;
 ```

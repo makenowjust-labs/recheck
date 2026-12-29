@@ -5,8 +5,8 @@
 ```rust
 use recheck::{Diagnostics, Parameters, check};
 
-let diagnostics = check("^(a|a)*$", "", &Parameters::default())?;
-if let Diagnostics::Vulnerable(vulnerable) = diagnostics {
+let json = check("^(a|a)*$", "", &Parameters::default())?;
+if let Diagnostics::Vulnerable(vulnerable) = json.parse()? {
     println!("{}: {}", vulnerable.complexity.summary, vulnerable.attack.pattern);
 }
 # Ok::<(), recheck::Error>(())

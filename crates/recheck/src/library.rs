@@ -8,10 +8,11 @@ use std::slice;
 use std::sync::{Arc, Once};
 use std::thread;
 
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
 use crate::codec;
-use crate::{Diagnostics, Error, Parameters};
+use crate::{DiagnosticsJson, Error, Parameters};
 
 /// A stack overflow in the library kills the process, so the checks take a larger stack than the default.
 const STACK_SIZE: usize = 64 << 20;
@@ -58,7 +59,7 @@ type Logger<'a> = Box<dyn FnMut(&str) + Send + 'a>;
 /// # use recheck::{CancellationToken, CheckBuilder, Parameters};
 /// let params = Parameters::default();
 /// let token = CancellationToken::new();
-/// let diagnostics = CheckBuilder::new(&params)
+/// let json = CheckBuilder::new(&params)
 ///     .token(&token)
 ///     .logger(|message| eprintln!("{message}"))
 ///     .check("^(a|a)*$", "")?;
@@ -81,7 +82,7 @@ impl<'a> CheckBuilder<'a> {
 
     /// Sets the token to cancel the checks.
     ///
-    /// The diagnostics of a cancelled check are [`Diagnostics::Unknown`] with [`ErrorKind::Cancel`](crate::ErrorKind::Cancel).
+    /// The diagnostics of a cancelled check are [`Diagnostics::Unknown`](crate::Diagnostics::Unknown) with [`ErrorKind::Cancel`](crate::ErrorKind::Cancel).
     pub fn token(mut self, token: &CancellationToken) -> Self {
         self.token = Some(token.clone());
         self
@@ -96,7 +97,7 @@ impl<'a> CheckBuilder<'a> {
     }
 
     /// Checks the pattern as [`check`](crate::check) does.
-    pub fn check(&mut self, source: &str, flags: &str) -> Result<Diagnostics, Error> {
+    pub fn check(&mut self, source: &str, flags: &str) -> Result<DiagnosticsJson, Error> {
         let request = Request {
             source,
             flags,
@@ -107,7 +108,7 @@ impl<'a> CheckBuilder<'a> {
         let token = self.token.as_ref().map_or(0, |token| token.0.0);
         let logger = self.logger.as_mut();
 
-        let response = thread::scope(|scope| {
+        thread::scope(|scope| {
             thread::Builder::new()
                 .name("recheck".to_owned())
                 .stack_size(STACK_SIZE)
@@ -115,15 +116,7 @@ impl<'a> CheckBuilder<'a> {
                 .map_err(Error::Thread)?
                 .join()
                 .unwrap_or_else(|panic| resume_unwind(panic))
-        })?;
-
-        match serde_json::from_slice(&response).map_err(Error::Response)? {
-            Response::Result(mut diagnostics) => {
-                diagnostics.convert_hotspots(source);
-                Ok(*diagnostics)
-            }
-            Response::Error { message } => Err(Error::Library(message)),
-        }
+        })
     }
 }
 
@@ -136,8 +129,8 @@ struct Request<'a> {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "lowercase")]
-enum Response {
-    Result(Box<Diagnostics>),
+enum Response<T> {
+    Result(T),
     Error {
         #[serde(deserialize_with = "codec::deserialize_string")]
         message: String,
@@ -150,7 +143,34 @@ struct LogData<'a, 'b> {
     panic: Option<Box<dyn Any + Send>>,
 }
 
-fn call(request: &CStr, token: u64, logger: Option<&mut Logger>) -> Result<Vec<u8>, Error> {
+pub(crate) fn format(json: &CStr, color: bool) -> Result<String, Error> {
+    initialize();
+    // SAFETY: The runtime is initialized.
+    unsafe { read(recheck_sys::recheck_format(json.as_ptr(), color.into())) }
+}
+
+/// Reads the response, and frees it.
+///
+/// # Safety
+///
+/// The response must be null or what the library returned, and must not be freed yet.
+unsafe fn read<T: DeserializeOwned>(response: *mut c_char) -> Result<T, Error> {
+    if response.is_null() {
+        return Err(Error::OutOfMemory);
+    }
+    // SAFETY: The response is a string in C until it is freed.
+    let result = unsafe {
+        let result = serde_json::from_slice(CStr::from_ptr(response).to_bytes());
+        recheck_sys::recheck_free(response);
+        result
+    };
+    match result.map_err(Error::Json)? {
+        Response::Result(result) => Ok(result),
+        Response::Error { message } => Err(Error::Library(message)),
+    }
+}
+
+fn call(request: &CStr, token: u64, logger: Option<&mut Logger>) -> Result<DiagnosticsJson, Error> {
     initialize();
     let mut data = logger.map(|logger| LogData {
         logger,
@@ -163,21 +183,19 @@ fn call(request: &CStr, token: u64, logger: Option<&mut Logger>) -> Result<Vec<u
         ),
         None => (None, ptr::null_mut()),
     };
-    // SAFETY: The runtime is initialized, the data is of the logger, and the response is a string in C until it is freed.
-    let response = unsafe {
-        let response = recheck_sys::recheck_check(request.as_ptr(), token, function, pointer);
-        if response.is_null() {
-            Err(Error::OutOfMemory)
-        } else {
-            let result = CStr::from_ptr(response).to_bytes().to_owned();
-            recheck_sys::recheck_free(response);
-            Ok(result)
-        }
+    // SAFETY: The runtime is initialized, and the data is of the logger.
+    let result = unsafe {
+        read(recheck_sys::recheck_check(
+            request.as_ptr(),
+            token,
+            function,
+            pointer,
+        ))
     };
     if let Some(panic) = data.and_then(|data| data.panic) {
         resume_unwind(panic);
     }
-    response
+    result
 }
 
 unsafe extern "C" fn log(message: *const c_char, length: usize, data: *mut c_void) {
