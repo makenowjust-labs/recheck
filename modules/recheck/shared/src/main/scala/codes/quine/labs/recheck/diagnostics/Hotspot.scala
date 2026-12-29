@@ -7,12 +7,20 @@ import codes.quine.labs.recheck.diagnostics.Hotspot.*
 /** Hotspot is a collection of hotspots in the analyzed RegExp. */
 final case class Hotspot(spots: Seq[Spot]):
 
-  /** Highlights the hotspots on the source. */
+  /** Highlights the hotspots on the source, where a surrogate pair split by a spot becomes two escapes. */
   def highlight(source: String): String =
+    def splitsPair(i: Int): Boolean =
+      0 < i && i < source.length && Character.isSurrogatePair(source(i - 1), source(i))
+
+    def part(start: Int, end: Int): String =
+      val chars = (start until end).map: i =>
+        val isSplit = i == start && splitsPair(start) || i == end - 1 && splitsPair(end)
+        if isSplit then f"\\u${source(i).toInt}%04X" else source(i).toString
+      chars.mkString
+
     val (str, i) = spots.foldLeft(("", 0)):
-      case ((acc, i), Spot(s, e, t)) =>
-        (acc + source.substring(i, s) + t.color + source.substring(s, e) + RESET, e)
-    str + source.substring(i)
+      case ((acc, i), Spot(s, e, t)) => (acc + part(i, s) + t.color + part(s, e) + RESET, e)
+    str + part(i, source.length)
 
 /** Hotspot utilities. */
 object Hotspot:
