@@ -305,8 +305,28 @@ jobs:
         with:
           name: librecheck-${{ matrix.platform }}.a
           path: target/recheck-c/
-      - name: Test
+      - if: matrix.platform != 'linux-x64'
+        name: Test
         run: cargo test --workspace --locked
+      - if: matrix.platform == 'linux-x64'
+        uses: ./.github/actions/mise
+        with:
+          tools: aqua:taiki-e/cargo-llvm-cov
+          cache-key: "{{default}}-rust"
+      - if: matrix.platform == 'linux-x64'
+        name: Test with the coverage
+        run: |
+          rustup component add llvm-tools
+          # `parameters-gen` is a tool of the build, whose coverage is not taken as for the ones in `project`.
+          cargo llvm-cov --workspace --locked --exclude-from-report parameters-gen --lcov --output-path target/rust.lcov
+          # The coverage of the examples in the documents needs the nightly toolchain.
+          cargo test --workspace --locked --doc
+      - if: matrix.platform == 'linux-x64'
+        uses: codecov/codecov-action@v7
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          files: target/rust.lcov
+          disable_search: true
 
   node-test-e2e-native:
     needs: [build, node-lint, native-build]

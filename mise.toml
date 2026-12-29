@@ -8,6 +8,7 @@ ruby = "4.1.0"
 dotnet = "11.0.100"
 perl = "5.44.0.1"
 zig = "0.17.1"
+"aqua:taiki-e/cargo-llvm-cov" = "0.9.4"
 
 # The tests of icu compile programs with ICU 79.1: the prebuilt binaries on Linux (x64 only), and static libraries built
 # from the sources on macOS, whose shared libraries built here do not load without `DYLD_LIBRARY_PATH`.
