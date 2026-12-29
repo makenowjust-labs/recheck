@@ -1,0 +1,130 @@
+---
+id: as-rust-library
+title: As Rust Library
+---
+
+Describes how to use `recheck` as a Rust library.
+
+## Install
+
+[![crates.io](https://img.shields.io/crates/v/recheck?logo=rust&style=for-the-badge)](https://crates.io/crates/recheck)
+
+To install the Rust library of `recheck`, run the following command in your package.
+
+```console
+$ cargo add recheck
+```
+
+It supports macOS and Linux (glibc) on x64 and arm64.
+
+The build downloads the static library of `recheck` from [the GitHub releases](https://github.com/makenowjust-labs/recheck/releases) by `curl`.
+To build without a network, download `librecheck-<platform>.a.gz` of the same version beforehand (e.g. `librecheck-linux-x64.a.gz`), decompress it, and set its absolute path to the environment variable `RECHECK_LIB`.
+
+```console
+$ gunzip librecheck-linux-x64.a.gz
+$ RECHECK_LIB="$PWD/librecheck-linux-x64.a" cargo build
+```
+
+## Usage
+
+`check` checks the vulnerability of a regular expression.
+
+```rust
+use recheck::{Diagnostics, Parameters, check};
+
+let diagnostics = check("^(a|a)*$", "", &Parameters::default())?;
+if let Diagnostics::Vulnerable(vulnerable) = diagnostics {
+    println!("{}", vulnerable.complexity.summary); // => exponential
+    println!("{}", vulnerable.attack.pattern); // => 'a'.repeat(31) + 'あ'
+}
+```
+
+The first argument is the source of the regular expression, and the second is its flags (e.g. `"i"`).
+The third is the parameters to specify the checker behavior.
+
+```rust
+use std::time::Duration;
+
+use recheck::{DialectSettings, Parameters, PythonSettings, check};
+
+let params = Parameters {
+    dialect: DialectSettings::Python(PythonSettings::default()),
+    timeout: Some(Duration::from_secs(5)),
+    ..Default::default()
+};
+check("^(a|a)*$", "", &params)?;
+```
+
+The `dialect` parameter checks a regular expression of another language (see [Dialects](dialects.mdx)).
+
+:::info
+
+See [this page](parameters.mdx) for detailed information on the parameters.
+
+:::
+
+The result is `Diagnostics`.
+It is the evidence for judging the ReDoS risk of the regular expression, not a final verdict.
+`Diagnostics` is an `enum`, and it has three variants.
+
+- `Diagnostics::Safe` means that the checking found no attack string within its limits.
+- `Diagnostics::Vulnerable` means that the checking found an attack string.
+- `Diagnostics::Unknown` means that the checking could not finish (timeout, cancel, or error).
+
+The strings of an attack are `AttackString::Text`, or `AttackString::Units` of the units of `unit_mode` when a string cannot carry them exactly (e.g. a byte above `0x7F`).
+
+:::info
+
+See [this page](diagnostics.mdx) for detailed information on the `Diagnostics` value.
+The names of the fields are in snake case in Rust, and the range of a hotspot is in bytes, so `&source[spot.range]` is the part of the source.
+
+:::
+
+An invalid regular expression is not an `Err` but `Diagnostics::Unknown`.
+`Err` is a failure of the library itself (e.g. a parameter is out of range).
+
+### Cancel
+
+`check` blocks the current thread until the checking finishes.
+`CheckBuilder` takes a `CancellationToken`, which cancels the checking from another thread.
+
+```rust
+use std::thread;
+use std::time::Duration;
+
+use recheck::{CancellationToken, CheckBuilder, Parameters};
+
+let params = Parameters::default();
+let token = CancellationToken::new();
+
+let diagnostics = thread::scope(|scope| {
+    // Cancels the checking after 100 ms if it is not finished.
+    scope.spawn(|| {
+        thread::sleep(Duration::from_millis(100));
+        token.cancel();
+    });
+    CheckBuilder::new(&params).token(&token).check("^a+a+$", "")
+})?;
+```
+
+The result of a cancelled checking is `Diagnostics::Unknown` with `ErrorKind::Cancel`.
+
+:::note
+
+The `timeout` parameter is usually all you need to bound a check.
+`CancellationToken` is for cancelling a running check from outside, for example when a user gives up waiting.
+
+:::
+
+### Logging
+
+`CheckBuilder` also takes a logger, which receives the execution traces.
+
+```rust
+use recheck::{CheckBuilder, Parameters};
+
+let params = Parameters::default();
+let diagnostics = CheckBuilder::new(&params)
+    .logger(|message| eprintln!("{message}"))
+    .check("^(a|a)*$", "")?;
+```

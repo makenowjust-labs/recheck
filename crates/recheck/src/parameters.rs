@@ -202,7 +202,7 @@ pub struct Parameters {
     /// In the browser, `recheck` downloads and compiles the [WASI build](https://makenowjust-labs.github.io/recheck/docs/usage/runtime-attack-verification#browser) of the runtime instead.
     /// This time limits them, which do not count toward `timeout`.
     /// Exceeding this time makes the result `unknown` with the `unexpected` error.
-    /// It has no limit if it is infinite in Scala or `null` in TypeScript.
+    /// It has no limit if it is infinite in Scala, `null` in TypeScript or `None` in Rust.
     ///
     /// `None` is infinite.
     #[serde(serialize_with = "codec::serialize_duration")]
@@ -220,7 +220,7 @@ pub struct Parameters {
     /// With a time that is too long, an effective attack finishes within it and is refuted.
     /// With one that is too short, an attack that the engine handles fast is confirmed.
     /// The time is also bounded by the time left of `timeout`.
-    /// It has no limit of its own if it is infinite in Scala or `null` in TypeScript.
+    /// It has no limit of its own if it is infinite in Scala, `null` in TypeScript or `None` in Rust.
     ///
     /// `None` is infinite.
     #[serde(serialize_with = "codec::serialize_duration")]
@@ -244,7 +244,7 @@ pub struct Parameters {
     /// The upper limit of checking time.
     ///
     /// When it is exceeded, the result is `unknown` with the `timeout` error.
-    /// It has no limit if it is infinite in Scala or `null` in TypeScript.
+    /// It has no limit if it is infinite in Scala, `null` in TypeScript or `None` in Rust.
     /// The time starts when the check starts, not while the check waits in a queue.
     /// The compilation of the program of a runtime attack does not count, and [`runtime_attack_compile_timeout`](Self::runtime_attack_compile_timeout) limits it instead (see [Runtime-Attack Verification](https://makenowjust-labs.github.io/recheck/docs/usage/runtime-attack-verification#runtime-command)).
     /// In TypeScript, it is in milliseconds.

@@ -55,6 +55,20 @@ ReDoS.check("a*b|a", "", Parameters(dialect = Dialect.JavaScript(Dialect.JavaScr
 ```
 
 </TabItem>
+<TabItem value="rust" label="Rust">
+
+```rust
+use recheck::{DialectSettings, JavaScriptSettings, JavaScriptUsage, Parameters, check};
+
+check("^(a|a)*$", "", &Parameters::default())?;
+
+let dialect = DialectSettings::JavaScript(JavaScriptSettings {
+    usage: JavaScriptUsage::MatchLoop,
+});
+check("a*b|a", "", &Parameters { dialect, ..Default::default() })?;
+```
+
+</TabItem>
 </Tabs>
 
 ## Flags and Units

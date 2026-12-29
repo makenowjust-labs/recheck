@@ -50,6 +50,20 @@ ReDoS.check("^(a|a)*$", "", Parameters(dialect = Dialect.Ruby(), runtimeAttack =
 ```
 
 </TabItem>
+<TabItem value="rust" label="Rust">
+
+```rust
+use recheck::{DialectSettings, Parameters, RubySettings, check};
+
+let params = Parameters {
+    dialect: DialectSettings::Ruby(RubySettings::default()),
+    runtime_attack: true,
+    ..Default::default()
+};
+check("^(a|a)*$", "", &params)?;
+```
+
+</TabItem>
 </Tabs>
 
 :::info
@@ -144,6 +158,24 @@ ReDoS.check("^(a|a)*$", "", params)
 ```
 
 </TabItem>
+<TabItem value="rust" label="Rust">
+
+```rust
+use std::time::Duration;
+
+use recheck::{DialectSettings, Parameters, RubySettings, check};
+
+let params = Parameters {
+    dialect: DialectSettings::Ruby(RubySettings::default()),
+    runtime_attack: true,
+    max_runtime_attack_string_size: 10000,
+    runtime_attack_timeout: Some(Duration::from_millis(500)),
+    ..Default::default()
+};
+check("^(a|a)*$", "", &params)?;
+```
+
+</TabItem>
 </Tabs>
 
 ## Refuted Attacks
@@ -215,6 +247,24 @@ val params = Parameters(
   runtimeAttackCommand = Map("ruby" -> "/opt/ruby/bin/ruby --yjit")
 )
 ReDoS.check("^(a|a)*$", "", params)
+```
+
+</TabItem>
+<TabItem value="rust" label="Rust">
+
+```rust
+use std::collections::BTreeMap;
+
+use recheck::{DialectSettings, Parameters, RubySettings, check};
+
+let command = "/opt/ruby/bin/ruby --yjit".to_owned();
+let params = Parameters {
+    dialect: DialectSettings::Ruby(RubySettings::default()),
+    runtime_attack: true,
+    runtime_attack_command: BTreeMap::from([("ruby".to_owned(), command)]),
+    ..Default::default()
+};
+check("^(a|a)*$", "", &params)?;
 ```
 
 </TabItem>

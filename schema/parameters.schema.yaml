@@ -459,6 +459,7 @@ properties:
       The logger function to record execution traces.
 
       `null` in TypeScript or `None` in Scala disables the logging.
+      In Rust, `CheckBuilder` takes the logger instead of the parameters.
       The CLI enables it with `--enable-log`.
     default: null
     x-scala-type: "Option[Context.Logger]"
@@ -733,7 +734,7 @@ properties:
       In the browser, `recheck` downloads and compiles the [WASI build](/docs/usage/runtime-attack-verification#browser) of the runtime instead.
       This time limits them, which do not count toward `timeout`.
       Exceeding this time makes the result `unknown` with the `unexpected` error.
-      It has no limit if it is infinite in Scala or `null` in TypeScript.
+      It has no limit if it is infinite in Scala, `null` in TypeScript or `None` in Rust.
     type: [integer, "null"]
     default: 60000
     x-unit: "milliseconds"
@@ -763,7 +764,7 @@ properties:
       With a time that is too long, an effective attack finishes within it and is refuted.
       With one that is too short, an attack that the engine handles fast is confirmed.
       The time is also bounded by the time left of `timeout`.
-      It has no limit of its own if it is infinite in Scala or `null` in TypeScript.
+      It has no limit of its own if it is infinite in Scala, `null` in TypeScript or `None` in Rust.
     type: [integer, "null"]
     default: 1000
     x-unit: "milliseconds"
@@ -811,7 +812,7 @@ properties:
       The upper limit of checking time.
 
       When it is exceeded, the result is `unknown` with the `timeout` error.
-      It has no limit if it is infinite in Scala or `null` in TypeScript.
+      It has no limit if it is infinite in Scala, `null` in TypeScript or `None` in Rust.
       The time starts when the check starts, not while the check waits in a queue.
       The compilation of the program of a runtime attack does not count, and `runtimeAttackCompileTimeout` limits it instead (see [Runtime-Attack Verification](/docs/usage/runtime-attack-verification#runtime-command)).
       In TypeScript, it is in milliseconds.

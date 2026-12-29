@@ -60,6 +60,28 @@ ReDoS.check("a*b", "", Parameters(dialect = Dialect.Ruby(usage = Dialect.Ruby.Us
 ```
 
 </TabItem>
+<TabItem value="rust" label="Rust">
+
+```rust
+use recheck::{DialectSettings, Parameters, RubyEncoding, RubySettings, RubyUsage, check};
+
+let dialect = DialectSettings::Ruby(RubySettings::default());
+check("^(a|a)*$", "", &Parameters { dialect, ..Default::default() })?;
+
+let dialect = DialectSettings::Ruby(RubySettings {
+    encoding: RubyEncoding::Ascii8bit,
+    ..Default::default()
+});
+check("^(a|a)*$", "", &Parameters { dialect, ..Default::default() })?;
+
+let dialect = DialectSettings::Ruby(RubySettings {
+    usage: RubyUsage::PrefixMatch,
+    ..Default::default()
+});
+check("a*b", "", &Parameters { dialect, ..Default::default() })?;
+```
+
+</TabItem>
 </Tabs>
 
 ## Flags and Units

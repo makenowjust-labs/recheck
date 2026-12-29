@@ -65,6 +65,30 @@ ReDoS.check("(a|a)*", "", Parameters(dialect = Dialect.BoostRegex(usage = Dialec
 ```
 
 </TabItem>
+<TabItem value="rust" label="Rust">
+
+```rust
+use recheck::{
+    BoostRegexSettings, BoostRegexType, BoostRegexUsage, DialectSettings, Parameters, check,
+};
+
+let dialect = DialectSettings::BoostRegex(BoostRegexSettings::default());
+check("^(a|a)*$", "", &Parameters { dialect, ..Default::default() })?;
+
+let dialect = DialectSettings::BoostRegex(BoostRegexSettings {
+    r#type: BoostRegexType::U32regex,
+    ..Default::default()
+});
+check("^(a|a)*$", "", &Parameters { dialect, ..Default::default() })?;
+
+let dialect = DialectSettings::BoostRegex(BoostRegexSettings {
+    usage: BoostRegexUsage::FullMatch,
+    ..Default::default()
+});
+check("(a|a)*", "", &Parameters { dialect, ..Default::default() })?;
+```
+
+</TabItem>
 </Tabs>
 
 ## Flags and Units

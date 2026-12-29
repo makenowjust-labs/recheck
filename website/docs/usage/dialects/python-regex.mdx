@@ -63,6 +63,28 @@ ReDoS.check("(a|a)*", "", Parameters(dialect = Dialect.PythonRegex(usage = Diale
 ```
 
 </TabItem>
+<TabItem value="rust" label="Rust">
+
+```rust
+use recheck::{DialectSettings, Parameters, PythonRegexSettings, PythonType, PythonUsage, check};
+
+let dialect = DialectSettings::PythonRegex(PythonRegexSettings::default());
+check("^(a|a)*$", "", &Parameters { dialect, ..Default::default() })?;
+
+let dialect = DialectSettings::PythonRegex(PythonRegexSettings {
+    r#type: PythonType::Bytes,
+    ..Default::default()
+});
+check("^(a|a)*$", "", &Parameters { dialect, ..Default::default() })?;
+
+let dialect = DialectSettings::PythonRegex(PythonRegexSettings {
+    usage: PythonUsage::FullMatch,
+    ..Default::default()
+});
+check("(a|a)*", "", &Parameters { dialect, ..Default::default() })?;
+```
+
+</TabItem>
 </Tabs>
 
 ## Flags and Units

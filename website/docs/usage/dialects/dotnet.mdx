@@ -52,6 +52,21 @@ ReDoS.check("a*b|a", "", Parameters(dialect = Dialect.DotNet(Dialect.DotNet.Usag
 ```
 
 </TabItem>
+<TabItem value="rust" label="Rust">
+
+```rust
+use recheck::{DialectSettings, DotNetSettings, DotNetUsage, Parameters, check};
+
+let dialect = DialectSettings::DotNet(DotNetSettings::default());
+check("^(a|a)*$", "", &Parameters { dialect, ..Default::default() })?;
+
+let dialect = DialectSettings::DotNet(DotNetSettings {
+    usage: DotNetUsage::MatchLoop,
+});
+check("a*b|a", "", &Parameters { dialect, ..Default::default() })?;
+```
+
+</TabItem>
 </Tabs>
 
 ## Flags and Units
