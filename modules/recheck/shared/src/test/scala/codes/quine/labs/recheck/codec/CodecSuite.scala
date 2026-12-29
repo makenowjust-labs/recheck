@@ -309,6 +309,14 @@ class CodecSuite extends munit.FunSuite:
       Left("Unknown status: foo")
     )
 
+  test("codec.encodeDiagnostics: flags with a lone surrogate"):
+    val error = ErrorKind.InvalidRegExp("foo")
+    val diagnostics =
+      Diagnostics.Unknown("a", "\ud800", Diagnostics.Dialect.JavaScript, None, None, error, Seq.empty, None)
+    val json = encodeDiagnostics(diagnostics)
+    assertEquals(json.hcursor.get[Json]("flags"), Right(Json.arr(Json.fromInt(0xd800))))
+    assertEquals(decodeDiagnostics.decodeJson(json), Right(diagnostics))
+
   test("codec.encodeRefutedAttack"):
     assertEquals(
       encodeRefutedAttack(Diagnostics.Dialect.Python(Dialect.Python.Type.Str), UnitMode.CodePoint)(refutedAttack),

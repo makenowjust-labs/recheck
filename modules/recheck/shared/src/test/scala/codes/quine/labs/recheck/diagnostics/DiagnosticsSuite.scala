@@ -345,6 +345,25 @@ class DiagnosticsSuite extends munit.FunSuite:
           |  Hotspot   : /(a|aa)+$$/i""".stripMargin
     )
 
+  test("Diagnostics#format: lone surrogates"):
+    val text = Diagnostics
+      .Vulnerable(
+        "^\ud800(a|a)*\\\ude00$",
+        "",
+        Diagnostics.Dialect.JavaScript,
+        UnitMode.UTF16,
+        UsageKind.Match,
+        AttackComplexity.Exponential(false),
+        refutedAttack.attack,
+        Hotspot(Seq(Hotspot.Spot(3, 4, Hotspot.Hot))),
+        None,
+        Seq.empty,
+        Diagnostics.Checker.Automaton
+      )
+      .format(color = false)
+    assert(clue(text).startsWith("Input         : /^\\uD800(a|a)*\\uDE00$/\n"))
+    assert(clue(text).contains("Hotspot       : /^\\uD800(a|a)*\\uDE00$/\n"))
+
   test("Diagnostics.Dialect.from"):
     import Diagnostics.Dialect.*
     for (dialect, expected) <- Seq(

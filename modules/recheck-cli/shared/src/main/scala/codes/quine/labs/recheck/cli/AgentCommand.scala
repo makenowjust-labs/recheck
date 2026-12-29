@@ -45,7 +45,7 @@ object AgentCommand:
     given decode: Decoder[CheckParams] = (c: HCursor) =>
       for
         source <- c.get("source")(using decodeString)
-        flags <- c.get[String]("flags")
+        flags <- c.get("flags")(using decodeString)
         params <- c.get[Parameters]("params")
       yield CheckParams(source, flags, params)
 

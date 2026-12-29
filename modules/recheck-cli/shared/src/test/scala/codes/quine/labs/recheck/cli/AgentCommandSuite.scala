@@ -25,6 +25,13 @@ class AgentCommandSuite extends munit.FunSuite:
       Left("DecodingFailure at .source: Invalid unit in UTF16 mode: 10000")
     )
 
+  test("AgentCommand.CheckParams.decode: flags with a lone surrogate"):
+    val params = Json.obj("source" := "a", "flags" := Seq(0xd800), "params" := Json.obj())
+    assertEquals(
+      AgentCommand.CheckParams.decode.decodeJson(params),
+      Right(AgentCommand.CheckParams("a", "\ud800", Parameters()))
+    )
+
   test("AgentCommand.run"):
     val simple = """"method":"check","params":{"source":"a","flags":"","params":{}}"""
     val complex =

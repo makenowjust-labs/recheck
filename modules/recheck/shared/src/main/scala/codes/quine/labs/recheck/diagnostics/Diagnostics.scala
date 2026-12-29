@@ -10,7 +10,10 @@ import codes.quine.labs.resyntax.dialect.UsageKind
 sealed abstract class Diagnostics extends Product with Serializable:
 
   /** Returns the text of the diagnostics, which highlights the hotspots by escape sequences if `color` is `true`. */
-  def format(color: Boolean): String
+  final def format(color: Boolean): String = LoneSurrogates.escape(show(color))
+
+  /** Returns the text of [[format]], whose source may have lone surrogates. */
+  protected def show(color: Boolean): String
 
   final override def toString: String = format(color = true)
 
@@ -30,9 +33,9 @@ object Diagnostics:
       upperBound: Option[UpperBound] = None
   ) extends Diagnostics:
 
-    def format(color: Boolean): String =
+    protected def show(color: Boolean): String =
       s"""|Input     : /$source/$flags
-          |Dialect   : ${show(dialect)}
+          |Dialect   : ${showDialect(dialect)}
           |Usage     : ${usage.name}
           |Status    : safe
           |Complexity: $complexity
@@ -55,10 +58,10 @@ object Diagnostics:
       upperBound: Option[UpperBound] = None
   ) extends Diagnostics:
 
-    def format(color: Boolean): String =
+    protected def show(color: Boolean): String =
       val lines = Seq(
         s"Input         : /$source/$flags",
-        s"Dialect       : ${show(dialect)}",
+        s"Dialect       : ${showDialect(dialect)}",
         s"Usage         : ${usage.name}",
         "Status        : vulnerable",
         s"Complexity    : $complexity",
@@ -85,9 +88,9 @@ object Diagnostics:
 
     require(refutedAttacks.isEmpty || unitMode.isDefined, "refuted attacks without the unit mode")
 
-    def format(color: Boolean): String =
+    protected def show(color: Boolean): String =
       s"""|Input  : /$source/$flags
-          |Dialect: ${show(dialect)}
+          |Dialect: ${showDialect(dialect)}
           |Usage  : ${usage.map(_.name).getOrElse("(none)")}
           |Status : unknown
           |Error  : $error
@@ -124,7 +127,7 @@ object Diagnostics:
       items.mkString("\n\nRefuted attacks:\n", "\n", "")
 
   /** Returns the dialect with its settings on one line (e.g. `python (type: str)`). */
-  private def show(dialect: Dialect): String =
+  private def showDialect(dialect: Dialect): String =
     val settings = dialect match
       case Dialect.Python(tpe)        => Seq(s"type: ${tpe.name}")
       case Dialect.PythonRegex(tpe)   => Seq(s"type: ${tpe.name}")

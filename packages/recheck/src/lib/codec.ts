@@ -9,7 +9,11 @@ export function decodeString(json: string | number[]): string {
 
 /** Returns the diagnostics of the JSON. */
 export function decodeDiagnostics(json: any): Diagnostics {
-  const diagnostics = { ...json, source: decodeString(json.source) };
+  const diagnostics = {
+    ...json,
+    source: decodeString(json.source),
+    flags: decodeString(json.flags),
+  };
   if (json.error?.message !== undefined) {
     diagnostics.error = {
       ...json.error,

@@ -32,7 +32,7 @@ unsafe extern "C" {
     ///
     /// Both are JSON in UTF-8, and the token is zero if the check takes no token.
     /// The request is `{"source": ..., "flags": ..., "params": {...}}`, and the response is `{"result": ...}` with the diagnostics or `{"error": {"message": ...}}`.
-    /// `source` and `message` are arrays of UTF-16 code units instead of strings when they have a lone surrogate.
+    /// `source`, `flags` and `message` are arrays of UTF-16 code units instead of strings when they have a lone surrogate.
     ///
     /// The check calls the logger on the current thread.
     pub fn recheck_check(

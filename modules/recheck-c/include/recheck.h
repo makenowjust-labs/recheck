@@ -33,8 +33,8 @@ typedef void (*recheck_logger)(const char *message, size_t length, void *data);
 /* Checks the pattern of the request, and returns the response, which `recheck_free` frees, or NULL without memory.
  *
  * Both are JSON in UTF-8. The request is `{"source": ..., "flags": ..., "params": {...}}`, and the response is
- * `{"result": ...}` with the diagnostics or `{"error": {"message": ...}}`. `source` and `message` are arrays of UTF-16
- * code units instead of strings when they have a lone surrogate.
+ * `{"result": ...}` with the diagnostics or `{"error": {"message": ...}}`. `source`, `flags` and `message` are arrays of
+ * UTF-16 code units instead of strings when they have a lone surrogate.
  *
  * The check calls the logger on the current thread, unless it is NULL. */
 char *recheck_check(const char *request, recheck_token token, recheck_logger logger, void *data);

@@ -27,3 +27,11 @@ test("decodeDiagnostics", () => {
   const cancelled = { ...safe, status: "unknown", error: { kind: "cancel" } };
   expect(decodeDiagnostics(cancelled)).toEqual(cancelled);
 });
+
+test("decodeDiagnostics: flags with a lone surrogate", () => {
+  const unknown = { source: "a", status: "unknown", error: { kind: "cancel" } };
+  expect(decodeDiagnostics({ ...unknown, flags: [0xd800] })).toEqual({
+    ...unknown,
+    flags: "\ud800",
+  });
+});

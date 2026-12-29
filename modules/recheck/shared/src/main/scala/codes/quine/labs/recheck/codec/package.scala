@@ -38,7 +38,7 @@ given encodeDiagnostics: Encoder[Diagnostics] with
     case Diagnostics.Safe(source, flags, dialect, unitMode, usage, complexity, refutedAttacks, checker, upperBound) =>
       Json.obj(
         "source" -> encodeString(source),
-        "flags" := flags,
+        "flags" -> encodeString(flags),
         "dialect" := dialect,
         "unitMode" := unitMode,
         "usage" := usage,
@@ -64,7 +64,7 @@ given encodeDiagnostics: Encoder[Diagnostics] with
         ) =>
       Json.obj(
         "source" -> encodeString(source),
-        "flags" := flags,
+        "flags" -> encodeString(flags),
         "dialect" := dialect,
         "unitMode" := unitMode,
         "usage" := usage,
@@ -80,7 +80,7 @@ given encodeDiagnostics: Encoder[Diagnostics] with
     case Diagnostics.Unknown(source, flags, dialect, unitMode, usage, error, refutedAttacks, checker, upperBound) =>
       Json.obj(
         "source" -> encodeString(source),
-        "flags" := flags,
+        "flags" -> encodeString(flags),
         "dialect" := dialect,
         "unitMode" := unitMode,
         "usage" := usage,
@@ -105,7 +105,7 @@ given decodeDiagnostics: Decoder[Diagnostics] with
         case "safe" =>
           for
             source <- c.get("source")(using decodeString)
-            flags <- c.get[String]("flags")
+            flags <- c.get("flags")(using decodeString)
             dialect <- c.get[Diagnostics.Dialect]("dialect")
             unitMode <- c.get[UnitMode]("unitMode")
             usage <- c.get[UsageKind]("usage")
@@ -118,7 +118,7 @@ given decodeDiagnostics: Decoder[Diagnostics] with
         case "vulnerable" =>
           for
             source <- c.get("source")(using decodeString)
-            flags <- c.get[String]("flags")
+            flags <- c.get("flags")(using decodeString)
             dialect <- c.get[Diagnostics.Dialect]("dialect")
             unitMode <- c.get[UnitMode]("unitMode")
             usage <- c.get[UsageKind]("usage")
@@ -146,7 +146,7 @@ given decodeDiagnostics: Decoder[Diagnostics] with
         case "unknown" =>
           for
             source <- c.get("source")(using decodeString)
-            flags <- c.get[String]("flags")
+            flags <- c.get("flags")(using decodeString)
             dialect <- c.get[Diagnostics.Dialect]("dialect")
             unitMode <- c.get[Option[UnitMode]]("unitMode")
             usage <- c.get[Option[UsageKind]]("usage")

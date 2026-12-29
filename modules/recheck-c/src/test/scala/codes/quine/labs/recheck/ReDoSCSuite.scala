@@ -36,6 +36,11 @@ class ReDoSCSuite extends munit.FunSuite:
       val result = check(s"""{"source": $source, "flags": "", "params": {}}""").downField("result")
       assertEquals(result.get[Seq[Int]]("source"), Right(Seq(0xd800)))
 
+  test("ReDoSC.check: flags with a lone surrogate"):
+    for flags <- Seq("\"\\ud800\"", "[55296]") do
+      val result = check(s"""{"source": "a", "flags": $flags, "params": {}}""").downField("result")
+      assertEquals(result.get[Seq[Int]]("flags"), Right(Seq(0xd800)))
+
   test("ReDoSC.check: an invalid request"):
     for request <- Seq("", "{", "{}", """{"source": "a", "flags": "", "params": {"checker": "foo"}}""") do
       assert(clue(check(request).downField("error").get[String]("message")).isRight)
@@ -65,6 +70,14 @@ class ReDoSCSuite extends munit.FunSuite:
     val request = """{"source": "^あ\u0000$", "flags": "", "params": {}}"""
     val result = check(request, logger = CFuncPtr.toPtr(logger), data = count).downField("result")
     assertEquals(result.get[String]("status"), Right("safe"))
+    assertEquals(!count, 1)
+
+  test("ReDoSC.check: a logger with a lone surrogate"):
+    val logger = CFuncPtr3.fromScalaFunction[CString, CSize, CVoidPtr, Unit]: (message, _, data) =>
+      val count = data.asInstanceOf[Ptr[CInt]]
+      if fromCString(message).contains("/^\\uD800$/") then !count = !count + 1
+    val count = stackalloc[CInt]()
+    check("""{"source": "^\ud800$", "flags": "", "params": {}}""", logger = CFuncPtr.toPtr(logger), data = count)
     assertEquals(!count, 1)
 
   test("ReDoSC.format"):
