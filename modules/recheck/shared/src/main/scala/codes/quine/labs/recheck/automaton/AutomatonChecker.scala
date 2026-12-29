@@ -111,13 +111,13 @@ object AutomatonChecker:
 
   /** Drops the end-of-input markers from the witness of the complexity. */
   private def dropInputEnds[A](c: Complexity[Option[A]]): Complexity[A] =
-    def dropFromWitness[B <: Option[A]](w: Witness[B]): Witness[A] =
-      Witness(w.pumps.map((pre, pump) => (pre.flatten[A], pump.flatten[A])), w.suffix.flatten[A])
+    def dropFromWitness(w: Witness[Option[A]]): Witness[A] =
+      Witness(w.pumps.map((pre, pump) => (pre.flatten, pump.flatten)), w.suffix.flatten)
 
     c match
-      case Exponential(witness, hotspot)        => Exponential(dropFromWitness(witness), hotspot)
-      case Polynomial(degree, witness, hotspot) => Polynomial(degree, dropFromWitness(witness), hotspot)
-      case safe: Safe                           => safe
+      case c: Exponential[Option[A]] => Exponential(dropFromWitness(c.witness), c.hotspot)
+      case c: Polynomial[Option[A]]  => Polynomial(c.degree, dropFromWitness(c.witness), c.hotspot)
+      case safe: Safe                => safe
 
 /** AutomatonChecker is a ReDoS vulnerable RegExp checker based on automata theory.
   *
@@ -274,7 +274,7 @@ private final class AutomatonChecker[A, Q, P](
         .filterNot(sccIsAtom)
         .flatMap(findEDA)
         .map: pump =>
-          val (w, hotspot) = witness(Vector(pump))
+          lazy val (w, hotspot) = witness(Vector(pump))
           Exponential(w, hotspot)
 
   /** Finds an EDA structure in the SCC of the index. */
@@ -331,7 +331,7 @@ private final class AutomatonChecker[A, Q, P](
           case (degree, _) if degree <= 0 => Constant
           case (1, _)                     => Linear
           case (degree, pumps)            =>
-            val (w, hotspot) = witness(pumps)
+            lazy val (w, hotspot) = witness(pumps)
             Polynomial(degree, w, hotspot)
 
   /** An internal cache of [[findIDAChain]] method's result. */

@@ -73,8 +73,8 @@ object WitnessSeeder:
     val seqs =
       (pumps.flatten ++ witness.suffix.map(FString.Wrap(_))) +: (pumps.size - 1 to 1 by -1).map(pumps.take(_).flatten)
     val lowerDegrees = complexity match
-      case _: Complexity.Exponential[UChar]    => maxDegree to 2 by -1
-      case Complexity.Polynomial(degree, _, _) => degree - 1 to 2 by -1
+      case _: Complexity.Exponential[UChar] => maxDegree to 2 by -1
+      case p: Complexity.Polynomial[UChar]  => p.degree - 1 to 2 by -1
     val counts =
       complexity.bestRepeatCount(limit, maxSize) +:
         lowerDegrees.map(Complexity.Polynomial(_, witness).bestRepeatCount(limit, maxSize))
