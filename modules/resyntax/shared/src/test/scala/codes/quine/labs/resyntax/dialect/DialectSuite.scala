@@ -82,6 +82,23 @@ class DialectSuite extends munit.FunSuite:
     assertEquals(ICU(), ICU(ICU.Usage.Auto))
     assertEquals(BoostRegex(), BoostRegex(BoostRegex.Type.Char, BoostRegex.Usage.Auto))
 
+  test("Dialect#withMatchLoop"):
+    for dialect <- All do
+      assertEquals(dialect.withMatchLoop.usageKind, Some(UsageKind.MatchLoop), dialect)
+      assertEquals(dialect.withMatchLoop.name, dialect.name)
+    assertEquals(
+      Perl(utf8 = false, PerlSource.String).withMatchLoop,
+      Perl(utf8 = false, PerlSource.String, Perl.Usage.MatchLoop)
+    )
+    assertEquals(
+      Python(Python.Type.Bytes, Python.Usage.FullMatch).withMatchLoop,
+      Python(Python.Type.Bytes, Python.Usage.MatchLoop)
+    )
+    assertEquals(
+      Ruby(Ruby.Encoding.ASCII8Bit).withMatchLoop,
+      Ruby(Ruby.Encoding.ASCII8Bit, Ruby.Usage.MatchLoop)
+    )
+
   test("Dialect#usageKind"):
     for usage <- JavaScript.Usage.values do assertEquals(JavaScript(usage).usageKind, usage.kind)
     for usage <- Java.Usage.values do assertEquals(Java(usage).usageKind, usage.kind)

@@ -160,3 +160,15 @@ class CaptureAnalyzerSuite extends munit.FunSuite with IRHelper:
   captures("(?<x>a)(b)(?<x>c)", "", PythonRegex())(2, Map("x" -> Seq(1)))
   captures("(?|(?<x>a)|(?<y>b))", "", PythonRegex())(2, Map("x" -> Seq(1), "y" -> Seq(2)))
   captures("(?|(?<x>a)|(b))", "", PythonRegex())(1, Map("x" -> Seq(1)))
+
+  // The groups are in the order of the source, with the ones that never run.
+  def groups(s: String, dialects: Dialect*)(expected: (Int, Option[String], Int)*)(using loc: munit.Location): Unit =
+    checkIR(s, "", dialects*): ir =>
+      assertEquals(ir.captureGroups.map(group => (group.index, group.name, group.loc.start)), expected)
+  groups("((a)(?:b))(c)", All*)((1, None, 0), (2, None, 1), (3, None, 10))
+  groups("(?(DEFINE)(a)(?<x>b))(c)", PCRE(), Perl())((1, None, 10), (2, Some("x"), 13), (3, None, 21))
+  groups("(?<x>a)(b)(?<5>c)", DotNet())((2, Some("x"), 0), (1, None, 7), (5, None, 10))
+  groups("(?<x>a)(?<y-x>b)", DotNet())((1, Some("x"), 0), (2, Some("y"), 7))
+  groups("(?P<x>a)(b)", Python())((1, Some("x"), 0), (2, None, 8))
+  groups("(?|(a)|(?<x>b))(c)", PCRE(), Perl())((1, None, 3), (1, Some("x"), 7), (2, None, 15))
+  groups("(a)(?<x>b)", Ruby())((1, Some("x"), 3))

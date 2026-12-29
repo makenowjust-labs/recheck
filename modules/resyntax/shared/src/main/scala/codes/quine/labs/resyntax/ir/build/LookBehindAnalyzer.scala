@@ -541,14 +541,8 @@ private[build] final class LookBehindAnalyzer(
       kind != EscapeClassKind.GeneralNewline && kind != EscapeClassKind.GraphemeCluster
     case _ => false
 
-  private def bounds(quantifier: Quantifier): (Long, Long) = quantifier match
-    case Quantifier.Star(_)              => (0, Inf)
-    case Quantifier.Plus(_)              => (1, Inf)
-    case Quantifier.Question(_)          => (0, 1)
-    case Quantifier.Exact(n, _)          => (n, n)
-    case Quantifier.Bounded(min, max, _) => (min, max)
-    case Quantifier.MaxBounded(max, _)   => (0, max)
-    case Quantifier.Unbounded(min, _)    => (min, Inf)
+  private def bounds(quantifier: Quantifier): (Long, Long) =
+    (quantifier.minCount, quantifier.maxCount.fold(Inf)(_.toLong))
 
   private def fail(message: String, node: SyntaxNode): Nothing =
     throw new IRBuildingException(message, node.loc)

@@ -17,6 +17,32 @@ sealed abstract class Quantifier extends Product with Serializable:
 
   def strategy: BacktrackStrategy
 
+  /** The least number of the iterations. */
+  def minCount: Int = this match
+    case Quantifier.Star(_) | Quantifier.Question(_) | Quantifier.MaxBounded(_, _) => 0
+    case Quantifier.Plus(_)                                                        => 1
+    case Quantifier.Exact(n, _)                                                    => n
+    case Quantifier.Bounded(min, _, _)                                             => min
+    case Quantifier.Unbounded(min, _)                                              => min
+
+  /** The largest number of the iterations, or `None` without a limit. */
+  def maxCount: Option[Int] = this match
+    case Quantifier.Star(_) | Quantifier.Plus(_) | Quantifier.Unbounded(_, _) => None
+    case Quantifier.Question(_)                                               => Some(1)
+    case Quantifier.Exact(n, _)                                               => Some(n)
+    case Quantifier.Bounded(_, max, _)                                        => Some(max)
+    case Quantifier.MaxBounded(max, _)                                        => Some(max)
+
+  /** Returns the quantifier of the same numbers with the strategy. */
+  def withStrategy(strategy: BacktrackStrategy): Quantifier = this match
+    case Quantifier.Star(_)              => Quantifier.Star(strategy)
+    case Quantifier.Plus(_)              => Quantifier.Plus(strategy)
+    case Quantifier.Question(_)          => Quantifier.Question(strategy)
+    case Quantifier.Exact(n, _)          => Quantifier.Exact(n, strategy)
+    case Quantifier.Bounded(min, max, _) => Quantifier.Bounded(min, max, strategy)
+    case Quantifier.MaxBounded(max, _)   => Quantifier.MaxBounded(max, strategy)
+    case Quantifier.Unbounded(min, _)    => Quantifier.Unbounded(min, strategy)
+
 object Quantifier:
 
   /** Star is a star quantifier (e.g. `*`). */

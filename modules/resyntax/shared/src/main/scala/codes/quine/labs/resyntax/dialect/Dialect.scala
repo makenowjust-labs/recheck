@@ -79,6 +79,19 @@ enum Dialect:
     case ICU(usage)            => usage.kind
     case BoostRegex(_, usage)  => usage.kind
 
+  /** Returns the dialect with the usage `MatchLoop`. */
+  def withMatchLoop: Dialect = this match
+    case _: JavaScript         => JavaScript(JavaScript.Usage.MatchLoop)
+    case _: Java               => Java(Java.Usage.MatchLoop)
+    case _: DotNet             => DotNet(DotNet.Usage.MatchLoop)
+    case _: PCRE               => PCRE(PCRE.Usage.MatchLoop)
+    case Python(tpe, _)        => Python(tpe, Python.Usage.MatchLoop)
+    case PythonRegex(tpe, _)   => PythonRegex(tpe, Python.Usage.MatchLoop)
+    case Ruby(encoding, _)     => Ruby(encoding, Ruby.Usage.MatchLoop)
+    case Perl(utf8, source, _) => Perl(utf8, source, Perl.Usage.MatchLoop)
+    case _: ICU                => ICU(ICU.Usage.MatchLoop)
+    case BoostRegex(tpe, _)    => BoostRegex(tpe, BoostRegex.Usage.MatchLoop)
+
   def isJavaScript: Boolean = this match
     case _: JavaScript => true
     case _             => false

@@ -19,6 +19,14 @@ final case class IRPattern(
     node: IRNode,
     /** The largest capture index, or `0` without captures. */
     captureCount: Int,
+    /** The groups that capture, in the order of the source, with the ones that never run, which the node lacks (e.g. in
+      * PCRE's `(?(DEFINE)...)`).
+      */
+    captureGroups: Seq[IRCaptureGroup],
+    /** The indices of the captures that the back-references, the calls and the tests in the source refer to, with the
+      * ones that the node lacks (e.g. of `(?=(a))\1`, which is an atomic group).
+      */
+    referredCaptures: Seq[Int],
     /** How back-references behave in the dialect. */
     backReference: IRBackReferenceSemantics,
     /** How backtracking treats the captures in the dialect. */

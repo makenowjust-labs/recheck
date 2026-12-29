@@ -92,6 +92,8 @@ object IRBuilder:
         IRNode(IRNodeData.Sequence(Seq(root, IRNode(IRNodeData.Assert(IRAssertKind.TextEnd)))))
       else root,
       table.count,
+      table.captureGroups,
+      semanticAnalyzer.referredCaptures,
       IRBackReferenceSemantics(featureSet.unsetBackReferenceMatchesEmpty, featureSet.backReferenceChoice),
       IRCaptureSemantics(
         resetsEachIteration = featureSet.resetsCapturesEachIteration,
@@ -692,16 +694,9 @@ private[build] class IRBuilder(
 
   /** Builds a look-around condition, where .NET reads a bare group name as a capture test (e.g. `(?(x)a|b)`). */
   def buildLookAroundCondition(kind: Option[GroupKind.LookAround], body: SyntaxNode): IRCondition =
-    def dotNetName: Option[String] = body.data match
-      case NodeData.Literal(c)      => Some(String(Character.toChars(c)))
-      case NodeData.Sequence(nodes) =>
-        val cs = nodes.collect { case NodeData.Literal(c) => String(Character.toChars(c)) }
-        Option.when(cs.size == nodes.size)(cs.mkString)
-      case _ => None
-
     kind match
       case None =>
-        dotNetName.flatMap(table.names.get) match
+        table.testedBy(body) match
           case Some(indices) => IRCondition.Captured(indices)
           case None          => IRCondition.LookAhead(false, scoped(build(body)))
       case Some(_: GroupKind.PositiveLookAhead)  => IRCondition.LookAhead(false, scoped(build(body)))
