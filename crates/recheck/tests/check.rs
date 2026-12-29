@@ -74,12 +74,14 @@ fn upper_bound() {
 }
 
 #[test]
-fn hotspot_is_in_bytes() {
+fn hotspot() {
     let source = "^あ😀(?:a|a)*$";
     let hotspot = vulnerable(source, "u", &Parameters::default()).hotspot;
+    let ranges: Vec<_> = hotspot.iter().map(|spot| spot.utf16_range()).collect();
+    assert_eq!(ranges, [1..4, 7..8, 9..10]);
     let parts: Vec<_> = hotspot
-        .into_iter()
-        .map(|spot| (&source[spot.range], spot.temperature))
+        .iter()
+        .map(|spot| (&source[spot.byte_range(source).unwrap()], spot.temperature))
         .collect();
     assert_eq!(
         parts,
@@ -89,16 +91,26 @@ fn hotspot_is_in_bytes() {
             ("a", Temperature::Hot)
         ]
     );
+    assert_eq!(hotspot[2].byte_range("a"), None);
 }
 
 #[test]
-fn hotspot_within_surrogate_pair_takes_whole_character() {
+fn hotspot_within_surrogate_pair() {
     let source = "^😀*\\ude00*$";
-    let hotspot = vulnerable(source, "", &Parameters::default()).hotspot;
+    let json = check(source, "", &Parameters::default()).unwrap();
+    let Diagnostics::Vulnerable(diagnostics) = json.parse().unwrap() else {
+        panic!("{json}")
+    };
+    let ranges: Vec<_> = diagnostics
+        .hotspot
+        .iter()
+        .map(|spot| (spot.utf16_range(), spot.byte_range(source).unwrap()))
+        .collect();
+    assert_eq!(ranges, [(1..2, 1..5), (2..3, 1..5), (4..10, 6..12)]);
+    let text = json.format(true).unwrap();
     assert!(
-        hotspot
-            .iter()
-            .any(|spot| &source[spot.range.clone()] == "😀")
+        text.contains("\x1b[44m\\uD83D\x1b[0m\x1b[41m\\uDE00\x1b[0m*"),
+        "{text}"
     );
 }
 
@@ -142,14 +154,15 @@ fn invalid_json() {
 }
 
 #[test]
-fn json_with_hotspot_out_of_source() {
+fn format_with_hotspot_out_of_source() {
     let json = check("^(a|a)*$", "", &Parameters::default()).unwrap();
     let json = json
         .as_str()
         .replace(r#""source":"^(a|a)*$""#, r#""source":"a""#);
     let json: DiagnosticsJson = json.parse().unwrap();
-    assert!(matches!(json.parse(), Err(Error::Json(_))));
-    assert!(matches!(json.format(true), Err(Error::Library(_))));
+    for color in [false, true] {
+        assert!(matches!(json.format(color), Err(Error::Library(_))));
+    }
 }
 
 #[test]

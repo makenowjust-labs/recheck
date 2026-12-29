@@ -83,7 +83,9 @@ The strings of an attack are `AttackString::Text`, or `AttackString::Units` of t
 :::info
 
 See [this page](diagnostics.mdx) for detailed information on the `Diagnostics` value.
-The names of the fields are in snake case in Rust, and the range of a hotspot is in bytes, so `&source[spot.range]` is the part of the source.
+The names of the fields are in snake case in Rust.
+A hotspot has the `utf16_range` and `byte_range` methods instead of `start` and `end`.
+`spot.utf16_range()` is counted in UTF-16 code units, and `spot.byte_range(source)` is counted in bytes to slice the source.
 
 :::
 

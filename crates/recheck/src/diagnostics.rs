@@ -8,7 +8,7 @@ use crate::codec;
 
 /// What a check reports about a pattern: the evidence for judging its ReDoS risk, not a final verdict.
 #[derive(Clone, Debug, PartialEq, Deserialize)]
-#[serde(try_from = "Utf16Diagnostics")]
+#[serde(tag = "status", rename_all = "lowercase")]
 #[allow(clippy::large_enum_variant)]
 pub enum Diagnostics {
     /// The checking found no attack string within its limits.
@@ -17,62 +17,6 @@ pub enum Diagnostics {
     Vulnerable(VulnerableDiagnostics),
     /// The checking could not finish because of an error, so it gives no evidence either way.
     Unknown(UnknownDiagnostics),
-}
-
-/// Diagnostics in JSON, whose hotspots have the ranges of the UTF-16 code units.
-#[derive(Deserialize)]
-#[serde(tag = "status", rename_all = "lowercase")]
-#[allow(clippy::large_enum_variant)]
-enum Utf16Diagnostics {
-    Safe(SafeDiagnostics),
-    Vulnerable(VulnerableDiagnostics),
-    Unknown(UnknownDiagnostics),
-}
-
-impl TryFrom<Utf16Diagnostics> for Diagnostics {
-    type Error = String;
-
-    fn try_from(mut diagnostics: Utf16Diagnostics) -> Result<Self, String> {
-        let (source, hotspot, upper_bound, refuted_attacks) = match &mut diagnostics {
-            Utf16Diagnostics::Safe(d) => {
-                (&d.source, None, &mut d.upper_bound, &mut d.refuted_attacks)
-            }
-            Utf16Diagnostics::Vulnerable(d) => (
-                &d.source,
-                Some(&mut d.hotspot),
-                &mut d.upper_bound,
-                &mut d.refuted_attacks,
-            ),
-            Utf16Diagnostics::Unknown(d) => {
-                (&d.source, None, &mut d.upper_bound, &mut d.refuted_attacks)
-            }
-        };
-        let spots = hotspot
-            .into_iter()
-            .chain(upper_bound.iter_mut().map(|bound| &mut bound.hotspot))
-            .chain(refuted_attacks.iter_mut().map(|attack| &mut attack.hotspot))
-            .flatten();
-
-        // The characters of the UTF-16 code units, where a range within a surrogate pair takes the whole character.
-        let chars: Vec<Range<usize>> = source
-            .char_indices()
-            .flat_map(|(i, c)| std::iter::repeat_n(i..i + c.len_utf8(), c.len_utf16()))
-            .collect();
-        for spot in spots {
-            let range = &spot.range;
-            let units = chars
-                .get(range.clone())
-                .ok_or_else(|| format!("the hotspot {range:?} is out of the source"))?;
-            let start = chars.get(range.start).map_or(source.len(), |c| c.start);
-            spot.range = start..units.last().map_or(start, |c| c.end);
-        }
-
-        Ok(match diagnostics {
-            Utf16Diagnostics::Safe(d) => Self::Safe(d),
-            Utf16Diagnostics::Vulnerable(d) => Self::Vulnerable(d),
-            Utf16Diagnostics::Unknown(d) => Self::Unknown(d),
-        })
-    }
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]
@@ -229,34 +173,30 @@ pub enum UpperBoundComplexityKind {
 
 /// A part of the pattern that the matching goes through on the attack string.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
-#[serde(from = "Spot")]
 #[non_exhaustive]
 pub struct Hotspot {
-    /// The range of the bytes in the source.
-    pub range: Range<usize>,
+    start: usize,
+    end: usize,
     pub temperature: Temperature,
 }
 
-/// A hotspot in JSON, whose range is of the UTF-16 code units.
-#[derive(Deserialize)]
-struct Spot {
-    start: usize,
-    end: usize,
-    temperature: Temperature,
-}
+impl Hotspot {
+    /// Returns the range in the source, counted in UTF-16 code units.
+    pub fn utf16_range(&self) -> Range<usize> {
+        self.start..self.end
+    }
 
-impl From<Spot> for Hotspot {
-    fn from(
-        Spot {
-            start,
-            end,
-            temperature,
-        }: Spot,
-    ) -> Self {
-        Self {
-            range: start..end,
-            temperature,
-        }
+    /// Returns the range in the source, counted in bytes, or `None` if it is out of the source.
+    ///
+    /// The range has the whole character even if the hotspot has only one half of its surrogate pair.
+    pub fn byte_range(&self, source: &str) -> Option<Range<usize>> {
+        let chars: Vec<_> = source
+            .char_indices()
+            .flat_map(|(i, c)| std::iter::repeat_n(i..i + c.len_utf8(), c.len_utf16()))
+            .collect();
+        let units = chars.get(self.utf16_range())?;
+        let start = chars.get(self.start).map_or(source.len(), |c| c.start);
+        Some(start..units.last().map_or(start, |c| c.end))
     }
 }
 
