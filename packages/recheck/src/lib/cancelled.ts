@@ -6,6 +6,7 @@ import type {
   DialectSettings,
   Diagnostics,
   Parameters,
+  Rx,
 } from "../..";
 
 /** The default settings of each dialect, read from the variants of `dialect` in the schema. */
@@ -40,21 +41,31 @@ const dialectOf = (dialect: DialectParameter = defaults.dialect): Dialect => {
   ) as Dialect;
 };
 
-/** Returns the result of a check that is cancelled without an answer. */
+/** Returns the result of a check or a repair that is cancelled without an answer. */
 export function cancelledResult(
+  method: "check" | "repair",
   source: string,
   flags: string,
   params: Parameters,
-): Diagnostics {
-  return {
-    source,
-    flags,
-    dialect: dialectOf(params.dialect),
-    unitMode: null,
-    usage: null,
-    status: "unknown",
-    error: { kind: "cancel" },
-    upperBound: null,
-    refutedAttacks: [],
-  };
+): Diagnostics | Rx {
+  const dialect = dialectOf(params.dialect);
+  return method === "repair"
+    ? {
+        source,
+        flags,
+        dialect,
+        status: "unknown",
+        error: { kind: "cancel" },
+      }
+    : {
+        source,
+        flags,
+        dialect,
+        unitMode: null,
+        usage: null,
+        status: "unknown",
+        error: { kind: "cancel" },
+        upperBound: null,
+        refutedAttacks: [],
+      };
 }

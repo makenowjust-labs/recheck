@@ -1,11 +1,18 @@
 import { cancelledResult } from "./cancelled";
 import createWorker from "./worker";
 
-import type { Diagnostics, HasAbortSignal, Parameters } from "../..";
+import type {
+  Diagnostics,
+  HasAbortSignal,
+  Parameters,
+  RepairParameters,
+  Rx,
+} from "../..";
 
-/** Ref is an object contains a check information to resolve or to cancel. */
+/** Ref is an object contains a check or repair information to resolve or to cancel. */
 type Ref = {
   id: number;
+  method: "check" | "repair";
   source: string;
   flags: string;
   params: Parameters;
@@ -47,6 +54,25 @@ export class WorkerPool {
     flags: string,
     params: Parameters & HasAbortSignal = {},
   ): Promise<Diagnostics> {
+    return this.request("check", source, flags, params);
+  }
+
+  /** Repairs a given regular expression using this pool. */
+  public repair(
+    source: string,
+    flags: string,
+    params: RepairParameters & HasAbortSignal = {},
+  ): Promise<Rx> {
+    return this.request("repair", source, flags, params);
+  }
+
+  /** Requests the method on a given regular expression using this pool. */
+  private request(
+    method: "check" | "repair",
+    source: string,
+    flags: string,
+    params: RepairParameters & HasAbortSignal,
+  ): Promise<any> {
     const id = this.nextID++;
 
     const newParams = { ...params };
@@ -67,10 +93,17 @@ export class WorkerPool {
       // Creates and registers a reference.
       const ref: Ref = {
         id,
+        method,
         source,
         flags,
         params: newParams,
-        message: JSON.stringify({ id, source, flags, params: newParams }),
+        message: JSON.stringify({
+          id,
+          method,
+          source,
+          flags,
+          params: newParams,
+        }),
         resolve,
         reject,
         subscribe: logger,
@@ -227,7 +260,7 @@ export class WorkerPool {
 
   /** Resolves the given reference with the cancelled result, and removes it from this pool. */
   private resolveCancelled(ref: Ref): void {
-    ref.resolve(cancelledResult(ref.source, ref.flags, ref.params));
+    ref.resolve(cancelledResult(ref.method, ref.source, ref.flags, ref.params));
     this.unregisterRef(ref);
   }
 

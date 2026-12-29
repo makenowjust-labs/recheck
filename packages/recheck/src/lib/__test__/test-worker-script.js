@@ -19,6 +19,13 @@ parentPort.on("message", (message) => {
     return;
   }
   setTimeout(() => {
+    // A fake `repair` returns its method and `keep`.
+    if (json.method === "repair") {
+      const keep = json.params.keep ?? null;
+      const result = { status: "safe", method: json.method, keep };
+      parentPort.postMessage(JSON.stringify({ id, result }));
+      return;
+    }
     parentPort.postMessage(
       JSON.stringify({
         id,

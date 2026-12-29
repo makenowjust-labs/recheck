@@ -1,11 +1,17 @@
 import { spawn } from "child_process";
 
 import { cancelledResult } from "./cancelled";
-import { decodeDiagnostics, decodeString } from "./codec";
+import { decodeDiagnostics, decodeRx, decodeString } from "./codec";
 
 import type { ChildProcess, StdioNull, StdioPipe } from "child_process";
 
-import type { Diagnostics, HasAbortSignal, Parameters } from "../..";
+import type {
+  Diagnostics,
+  HasAbortSignal,
+  Parameters,
+  RepairParameters,
+  Rx,
+} from "../..";
 
 /** Ref is a pair of promise `resolve`/`reject` functions, and `subscribe` handler of request. */
 type Ref = {
@@ -238,13 +244,38 @@ export async function start(
   return agent;
 }
 
-/** Checks a given regular expression on the `agent`, unless it is aborted already. */
+/** Checks a given regular expression on the `agent`. */
 export async function check(
   agent: Agent,
   source: string,
   flags: string,
   params: Parameters & HasAbortSignal = {},
 ): Promise<Diagnostics> {
+  return decodeDiagnostics(
+    await call(agent, "check", source, flags, {}, params),
+  );
+}
+
+/** Repairs a given regular expression on the `agent`. */
+export async function repair(
+  agent: Agent,
+  source: string,
+  flags: string,
+  params: RepairParameters & HasAbortSignal = {},
+): Promise<Rx> {
+  const { keep, ...rest } = params;
+  return decodeRx(await call(agent, "repair", source, flags, { keep }, rest));
+}
+
+/** Sends a request of the method with the arguments and the parameters to the `agent`, unless it is aborted already. */
+async function call(
+  agent: Agent,
+  method: "check" | "repair",
+  source: string,
+  flags: string,
+  args: Record<string, unknown>,
+  params: Parameters & HasAbortSignal,
+): Promise<any> {
   const newParams = { ...params };
 
   // Drops `signal` parameter from `newParams`.
@@ -255,7 +286,7 @@ export async function check(
 
   // The agent may answer a request before it reads the cancel.
   if (signal?.aborted) {
-    return cancelledResult(source, flags, newParams);
+    return cancelledResult(method, source, flags, newParams);
   }
 
   // Drops `logger` parameter from `newParams`.
@@ -264,10 +295,10 @@ export async function check(
     newParams.logger = {} as any;
   }
 
-  // Sends `'check'` method request.
+  // Sends the method request.
   const { id, promise } = agent.request(
-    "check",
-    { source, flags, params: newParams },
+    method,
+    { source, flags, ...args, params: newParams },
     logger,
   );
 
@@ -277,7 +308,7 @@ export async function check(
   signal?.addEventListener("abort", onabort);
 
   try {
-    return decodeDiagnostics(await promise);
+    return await promise;
   } finally {
     // The signal may live longer than the request.
     signal?.removeEventListener("abort", onabort);

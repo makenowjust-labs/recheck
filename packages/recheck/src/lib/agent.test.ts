@@ -2,7 +2,12 @@ import { getEventListeners } from "node:events";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
-import { check as checkAgent, start as startAgent, Agent } from "./agent";
+import {
+  check as checkAgent,
+  repair as repairAgent,
+  start as startAgent,
+  Agent,
+} from "./agent";
 
 import type { StdioNull, StdioPipe } from "child_process";
 
@@ -168,6 +173,17 @@ test("check: the abort handler is removed after the check", async () => {
   expect(getEventListeners(signal, "abort")).toEqual([]);
 });
 
+test("repair", async () => {
+  const agent = await start("node", [testAgent]);
+  await expect(repairAgent(agent, "test", "")).resolves.toEqual({
+    status: "safe",
+    keep: null,
+  });
+  await expect(
+    repairAgent(agent, "test", "", { keep: ["year"] }),
+  ).resolves.toEqual({ status: "safe", keep: ["year"] });
+});
+
 test("check: with abort (1)", async () => {
   const agent = await start("node", [testAgent]);
   const signal = AbortSignal.abort();
@@ -186,6 +202,18 @@ test("check: with abort (1)", async () => {
   const { id, promise } = agent.request("test-request", {});
   await promise;
   expect(id).toBe(1);
+});
+
+test("repair: with abort", async () => {
+  const agent = await start("node", [testAgent]);
+  const signal = AbortSignal.abort();
+  await expect(repairAgent(agent, "test", "", { signal })).resolves.toEqual({
+    source: "test",
+    flags: "",
+    dialect: { name: "javascript" },
+    status: "unknown",
+    error: { kind: "cancel" },
+  });
 });
 
 test("check: with abort (2)", async () => {

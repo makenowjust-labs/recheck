@@ -22,16 +22,18 @@ port.onMessage(async (message) => {
       port.postMessage(JSON.stringify({ id: request.id, message }));
     };
   }
+  const { source, flags } = request;
+  const params = { ...request.params, logger };
   try {
-    if (runner !== null && request.params.runtimeAttack) {
+    if (request.method === "repair") {
+      const result = pure.repair(source, flags, params);
+      port.postMessage(JSON.stringify({ id: request.id, result }));
+      return;
+    }
+    if (runner !== null && params.runtimeAttack) {
       await runner.start();
     }
-    const result = pure.check(
-      request.source,
-      request.flags,
-      { ...request.params, logger },
-      runner ?? undefined,
-    );
+    const result = pure.check(source, flags, params, runner ?? undefined);
     port.postMessage(JSON.stringify({ id: request.id, result }));
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);

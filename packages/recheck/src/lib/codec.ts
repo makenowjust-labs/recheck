@@ -1,4 +1,4 @@
-import type { Diagnostics } from "../..";
+import type { Diagnostics, Rx } from "../..";
 
 /** Returns the string of the JSON, which is an array of UTF-16 code units when it has a lone surrogate. */
 export function decodeString(json: string | number[]): string {
@@ -9,16 +9,30 @@ export function decodeString(json: string | number[]): string {
 
 /** Returns the diagnostics of the JSON. */
 export function decodeDiagnostics(json: any): Diagnostics {
-  const diagnostics = {
+  return decodeResult(json);
+}
+
+/** Returns the result of a repair of the JSON. */
+export function decodeRx(json: any): Rx {
+  const rx = decodeResult(json);
+  if (json.repaired !== undefined) {
+    rx.repaired = decodeString(json.repaired);
+  }
+  return rx;
+}
+
+/** Returns the result of the JSON with the strings that every result has. */
+function decodeResult(json: any): any {
+  const result = {
     ...json,
     source: decodeString(json.source),
     flags: decodeString(json.flags),
   };
   if (json.error?.message !== undefined) {
-    diagnostics.error = {
+    result.error = {
       ...json.error,
       message: decodeString(json.error.message),
     };
   }
-  return diagnostics;
+  return result;
 }
