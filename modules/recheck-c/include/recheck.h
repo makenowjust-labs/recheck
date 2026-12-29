@@ -39,6 +39,12 @@ typedef void (*recheck_logger)(const char *message, size_t length, void *data);
  * The check calls the logger on the current thread, unless it is NULL. */
 char *recheck_check(const char *request, recheck_token token, recheck_logger logger, void *data);
 
+/* Formats diagnostics as the CLI shows them, and returns the response, which `recheck_free` frees, or NULL without memory.
+ *
+ * It takes the `result` of `recheck_check`, and `result` of its response is the text, which highlights the hotspots by
+ * escape sequences unless `color` is zero. The response has `error` for invalid diagnostics. */
+char *recheck_format(const char *diagnostics, int color);
+
 void recheck_free(char *response);
 
 #ifdef __cplusplus

@@ -313,6 +313,38 @@ class DiagnosticsSuite extends munit.FunSuite:
           |- Complexity: linear""".stripMargin
     )
 
+  test("Diagnostics#format: without the color"):
+    assertEquals(
+      Diagnostics
+        .Vulnerable(
+          "(a|aa)+$",
+          "i",
+          Diagnostics.Dialect.JavaScript,
+          UnitMode.UTF16,
+          UsageKind.Match,
+          AttackComplexity.Exponential(true),
+          refutedAttack.attack,
+          upperBound.hotspot,
+          None,
+          Seq.empty,
+          Diagnostics.Checker.Fuzz,
+          Some(upperBound)
+        )
+        .format(color = false),
+      s"""|Input         : /(a|aa)+$$/i
+          |Dialect       : javascript
+          |Usage         : match
+          |Status        : vulnerable
+          |Complexity    : exponential (fuzz)
+          |Attack string : 'a'.repeat(2) + '!'
+          |Hotspot       : /(a|aa)+$$/i
+          |Checker       : fuzz
+          |
+          |Upper bound:
+          |- Complexity: exponential
+          |  Hotspot   : /(a|aa)+$$/i""".stripMargin
+    )
+
   test("Diagnostics.Dialect.from"):
     import Diagnostics.Dialect.*
     for (dialect, expected) <- Seq(

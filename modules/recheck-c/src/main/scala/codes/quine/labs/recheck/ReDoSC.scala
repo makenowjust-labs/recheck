@@ -21,6 +21,7 @@ import codes.quine.labs.recheck.codec.given
 import codes.quine.labs.recheck.context.CancellationToken
 import codes.quine.labs.recheck.context.CancellationTokenSource
 import codes.quine.labs.recheck.context.Context
+import codes.quine.labs.recheck.diagnostics.Diagnostics
 import codes.quine.labs.recheck.parameters.Parameters
 
 /** ReDoSC is a C interface of this library, which `include/recheck.h` declares. */
@@ -71,24 +72,30 @@ object ReDoSC:
     * frees.
     */
   @exported("recheck_check")
-  @nowarn("msg=Catching Throwable")
   def check(request: CString, token: Long, logger: CVoidPtr, data: CVoidPtr): CString =
-    val response =
-      try respond(fromCString(request, StandardCharsets.UTF_8), token, contextLogger(logger, data)).noSpaces
-      // No exception must go through the frames of C, even a fatal one.
-      catch case ex: Throwable => error(ex).noSpaces
-    allocate(response.getBytes(StandardCharsets.UTF_8))
+    respond:
+      decode[Request](fromCString(request, StandardCharsets.UTF_8)).map:
+        case Request(source, flags, params) =>
+          val newParams = params.copy(logger = contextLogger(logger, data))
+          ReDoS.check(source, flags, newParams, cancellationToken(token)).asJson
+
+  /** Formats the diagnostics in JSON as the CLI shows them, and returns the response, which [[free]] frees. */
+  @exported("recheck_format")
+  def format(diagnostics: CString, color: CInt): CString =
+    respond:
+      decode[Diagnostics](fromCString(diagnostics, StandardCharsets.UTF_8)).map(_.format(color != 0).asJson)
 
   @exported("recheck_free")
   def free(response: CString): Unit = stdlib.free(response)
 
-  /** Checks the pattern of the request in JSON, and returns the response in JSON. */
-  private def respond(request: String, token: Long, logger: Option[Context.Logger]): Json =
-    decode[Request](request) match
-      case Right(Request(source, flags, params)) =>
-        val diagnostics = ReDoS.check(source, flags, params.copy(logger = logger), cancellationToken(token))
-        Json.obj("result" -> diagnostics.asJson)
-      case Left(ex) => error(ex)
+  /** Returns the response of the result, or of the error if it fails. */
+  @nowarn("msg=Catching Throwable")
+  private def respond(result: => Either[Throwable, Json]): CString =
+    val response =
+      try result.fold(error, json => Json.obj("result" -> json)).noSpaces
+      // No exception must go through the frames of C, even a fatal one.
+      catch case ex: Throwable => error(ex).noSpaces
+    allocate(response.getBytes(StandardCharsets.UTF_8))
 
   /** Returns a logger calling the logger of C with the data. */
   private def contextLogger(logger: CVoidPtr, data: CVoidPtr): Option[Context.Logger] =
