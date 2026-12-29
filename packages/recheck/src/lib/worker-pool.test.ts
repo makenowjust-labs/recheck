@@ -212,6 +212,24 @@ test("check: with an exit of the worker", async () => {
   expect((await waiting).status).toBe("vulnerable");
 });
 
+test("check: with a worker that the page forbids", async () => {
+  pool = new WorkerPool(1, () => {
+    throw new Error("forbidden");
+  });
+
+  const { signal } = new AbortController();
+  const promises = [
+    pool.check("^(a|a)*$", "", { signal }),
+    pool.check("^(a|a)*$", "", { signal }),
+  ];
+  for (const { status, reason } of (await Promise.allSettled(
+    promises,
+  )) as any) {
+    expect([status, reason.message]).toEqual(["rejected", "forbidden"]);
+  }
+  expect(getEventListeners(signal, "abort")).toEqual([]);
+});
+
 test("check: with a parameter that JSON cannot have", async () => {
   const pool = start();
 

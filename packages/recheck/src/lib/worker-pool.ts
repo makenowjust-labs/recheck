@@ -31,6 +31,8 @@ export class WorkerPool {
   /** A maximum upper limit of running workers. */
   private readonly maxWorkerSize: number;
 
+  private readonly newWorker: () => Worker;
+
   /** The running workers. */
   private readonly workers: Set<Worker> = new Set();
   /** A list of workers not being checking. */
@@ -44,8 +46,12 @@ export class WorkerPool {
   /** The next request ID number. */
   private nextID: number = 0;
 
-  constructor(maxWorkerSize: number = 1) {
+  constructor(
+    maxWorkerSize: number = 1,
+    newWorker: () => Worker = createWorker,
+  ) {
     this.maxWorkerSize = maxWorkerSize;
+    this.newWorker = newWorker;
   }
 
   /** Checks a given regular expression using this pool. */
@@ -179,7 +185,7 @@ export class WorkerPool {
   }
 
   private createWorker(): Worker {
-    const worker = createWorker();
+    const worker = this.newWorker();
     this.workers.add(worker);
 
     // A worker does not answer after an error (e.g. one out of memory).
