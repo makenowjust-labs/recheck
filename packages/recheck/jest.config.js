@@ -8,7 +8,7 @@ module.exports =
     testMatch: ["**/?(*.)test.+(js|ts)"],
     testPathIgnorePatterns: ["/node_modules/", "e2e\\.test\\.(?:js|ts)$"],
     moduleNameMapper: {
-      "./worker$": "<rootDir>/src/lib/__test__/test-worker.js",
+      "./worker$": "<rootDir>/src/lib/__test__/test-worker.ts",
     },
     transform: {},
     extensionsToTreatAsEsm: [".ts"],
