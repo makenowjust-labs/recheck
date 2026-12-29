@@ -133,12 +133,11 @@ private[repair] final class RepairSearch(
     val chosen = scoredEdits
       .find((next, _) => next.score.isSafe && isKeptAfterMatch(next))
       .orElse:
-        // The rank is negated as a `Long`, since `-Int.MinValue` (the rank of an exponential one) overflows.
         scoredEdits
           .filter((next, _) => isBetter(next, current) && isKeptAfterMatch(next))
           .minByOption: (next, candidate) =>
             (
-              -next.score.rank.toLong,
+              next.score.degree,
               candidate.isFallback,
               next.score.count,
               next.score.complexity.isFuzz,
@@ -197,7 +196,7 @@ private[repair] final class RepairSearch(
     */
   private def isBetter(next: State, current: State): Boolean =
     val (a, b) = (next.score, current.score)
-    a > b || (a.rank == b.rank && a.attack.nonEmpty && b.attack.nonEmpty &&
+    a > b || (a.degree == b.degree && a.attack.nonEmpty && b.attack.nonEmpty &&
       isWeakened(next.pattern, current.pattern) && !isWeakened(current.pattern, next.pattern))
 
   /** Tests whether any of the attack strings takes far fewer steps on `a` than on `b`. */

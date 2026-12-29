@@ -13,11 +13,10 @@ import codes.quine.labs.recheck.parameters.Parameters
 import codes.quine.labs.resyntax.ast.SourceLocation
 import codes.quine.labs.resyntax.ir.IRPattern
 
-/** Score is the vulnerabilities of a pattern that the checker finds, with the rank of the worst one (higher is better),
-  * their count, the spots of the worst one, the complexity, and the attack string if the fuzz checker finds one.
+/** Score is the vulnerabilities of a pattern that the checker finds, with their count, the spots of the worst one, the
+  * complexity, and the attack string if the fuzz checker finds one.
   */
 private[repair] final case class Score(
-    rank: Int,
     count: Int,
     spots: Set[SourceLocation],
     complexity: AttackComplexity,
@@ -26,10 +25,19 @@ private[repair] final case class Score(
 
   def isSafe: Boolean = count == 0
 
+  /** The degree of the complexity, which is `1` for every safe one, as it is linear at most, or the maximum integer for
+    * the exponential one, which is above every polynomial.
+    */
+  def degree: Int = complexity match
+    case _: AttackComplexity.Safe               => 1
+    case AttackComplexity.Polynomial(degree, _) => degree
+    case _: AttackComplexity.Exponential        => Int.MaxValue
+
   /** Tests whether this is better, where the count of the fuzz checker, which finds one in a run, compares with none.
     */
   def >(that: Score): Boolean =
-    rank > that.rank || (rank == that.rank && !complexity.isFuzz && !that.complexity.isFuzz && count < that.count)
+    degree < that.degree ||
+      (degree == that.degree && !complexity.isFuzz && !that.complexity.isFuzz && count < that.count)
 
 private[repair] object Score:
 
@@ -61,7 +69,7 @@ private[repair] object Score:
     found.headOption match
       case Some(worst: Complexity.Vulnerable[?]) =>
         val count = found.count(_.isInstanceOf[Complexity.Vulnerable[?]])
-        Score(worst.toAttackComplexity.rank, count, hotSpots(worst.hotspot), worst.toAttackComplexity)
+        Score(count, hotSpots(worst.hotspot), worst.toAttackComplexity)
       case safe =>
         Checkers.checkStepBound(ir, params)
         ofSafe(safe.fold(AttackComplexity.Safe(false))(_.toAttackComplexity))
@@ -84,10 +92,9 @@ private[repair] object Score:
       case _ => None
 
   private def ofVulnerable(d: Diagnostics.Vulnerable): Score =
-    Score(d.complexity.rank, 1, hotSpots(d.hotspot), d.complexity, Some(d.attack))
+    Score(1, hotSpots(d.hotspot), d.complexity, Some(d.attack))
 
   private def hotSpots(hotspot: Hotspot): Set[SourceLocation] =
     hotspot.spots.collect { case Hotspot.Spot(start, end, Hotspot.Hot) => SourceLocation(start, end) }.toSet
 
-  /** Every safe complexity is as good. */
-  private def ofSafe(complexity: AttackComplexity): Score = Score(Int.MaxValue, 0, Set.empty, complexity)
+  private def ofSafe(complexity: AttackComplexity): Score = Score(0, Set.empty, complexity)
