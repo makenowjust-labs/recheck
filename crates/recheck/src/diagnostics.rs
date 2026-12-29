@@ -4,11 +4,11 @@ use std::time::Duration;
 use serde::Deserialize;
 
 use crate::Dialect;
-use crate::codec;
+use crate::{codec, validation};
 
 /// What a check reports about a pattern: the evidence for judging its ReDoS risk, not a final verdict.
 #[derive(Clone, Debug, PartialEq, Deserialize)]
-#[serde(tag = "status", rename_all = "lowercase")]
+#[serde(try_from = "UncheckedDiagnostics")]
 #[allow(clippy::large_enum_variant)]
 pub enum Diagnostics {
     /// The checking found no attack string within its limits.
@@ -19,12 +19,37 @@ pub enum Diagnostics {
     Unknown(UnknownDiagnostics),
 }
 
+/// [`Diagnostics`] in JSON whose attack strings may not be of the unit mode, and whose hotspots may be out of the source.
+#[derive(Deserialize)]
+#[serde(tag = "status", rename_all = "lowercase")]
+#[allow(clippy::large_enum_variant)]
+enum UncheckedDiagnostics {
+    Safe(SafeDiagnostics),
+    Vulnerable(VulnerableDiagnostics),
+    Unknown(UnknownDiagnostics),
+}
+
+impl TryFrom<UncheckedDiagnostics> for Diagnostics {
+    type Error = String;
+
+    fn try_from(diagnostics: UncheckedDiagnostics) -> Result<Self, String> {
+        let diagnostics = match diagnostics {
+            UncheckedDiagnostics::Safe(diagnostics) => Self::Safe(diagnostics),
+            UncheckedDiagnostics::Vulnerable(diagnostics) => Self::Vulnerable(diagnostics),
+            UncheckedDiagnostics::Unknown(diagnostics) => Self::Unknown(diagnostics),
+        };
+        validation::validate_diagnostics(&diagnostics)?;
+        Ok(diagnostics)
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[non_exhaustive]
 pub struct SafeDiagnostics {
     #[serde(deserialize_with = "codec::deserialize_string")]
     pub source: String,
+    #[serde(deserialize_with = "codec::deserialize_string")]
     pub flags: String,
     pub dialect: Dialect,
     pub unit_mode: UnitMode,
@@ -41,6 +66,7 @@ pub struct SafeDiagnostics {
 pub struct VulnerableDiagnostics {
     #[serde(deserialize_with = "codec::deserialize_string")]
     pub source: String,
+    #[serde(deserialize_with = "codec::deserialize_string")]
     pub flags: String,
     pub dialect: Dialect,
     pub unit_mode: UnitMode,
@@ -61,6 +87,7 @@ pub struct VulnerableDiagnostics {
 pub struct UnknownDiagnostics {
     #[serde(deserialize_with = "codec::deserialize_string")]
     pub source: String,
+    #[serde(deserialize_with = "codec::deserialize_string")]
     pub flags: String,
     pub dialect: Dialect,
     /// The unit mode of the pattern, or `None` if the error happened on parsing the pattern.
@@ -234,7 +261,7 @@ pub struct Pump {
     pub bias: i32,
 }
 
-/// A part of an attack string.
+/// A part of an attack string, or the input of a [`Counterexample`](crate::Counterexample).
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(untagged)]
 pub enum AttackString {
@@ -287,7 +314,7 @@ pub enum RuntimeAttackResult {
     EngineError { message: String },
 }
 
-/// The error that the checking could not finish because of.
+/// The error that the checking or the repair could not finish because of.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(tag = "kind", rename_all = "kebab-case")]
 #[non_exhaustive]
@@ -301,6 +328,11 @@ pub enum ErrorKind {
     },
     /// The pattern is invalid.
     Invalid {
+        #[serde(deserialize_with = "codec::deserialize_string")]
+        message: String,
+    },
+    /// A number or a name of [`Keep::Captures`](crate::Keep::Captures) refers to no capture.
+    InvalidKeep {
         #[serde(deserialize_with = "codec::deserialize_string")]
         message: String,
     },

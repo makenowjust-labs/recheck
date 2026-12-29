@@ -12,12 +12,12 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
 use crate::codec;
-use crate::{DiagnosticsJson, Error, Parameters};
+use crate::{DiagnosticsJson, Error, Keep, Parameters, RxJson};
 
-/// A stack overflow in the library kills the process, so the checks take a larger stack than the default.
+/// A stack overflow in the library kills the process, so the checks and the repairs take a larger stack than the default.
 const STACK_SIZE: usize = 64 << 20;
 
-/// A token to cancel checks from another thread, whose clones cancel the same checks.
+/// A token to cancel checks and repairs from another thread, whose clones cancel the same ones.
 #[derive(Clone, Debug)]
 pub struct CancellationToken(Arc<Token>);
 
@@ -31,7 +31,7 @@ impl CancellationToken {
         Self(Arc::new(Token(unsafe { recheck_sys::recheck_token_new() })))
     }
 
-    /// Cancels the running checks with this token, and the ones that start later.
+    /// Cancels the running checks and repairs with this token, and the ones that start later.
     pub fn cancel(&self) {
         // SAFETY: The runtime is initialized, and the token is freed only on dropping.
         unsafe { recheck_sys::recheck_token_cancel(self.0.0) }
@@ -65,26 +65,18 @@ type Logger<'a> = Box<dyn FnMut(&str) + Send + 'a>;
 ///     .check("^(a|a)*$", "")?;
 /// # Ok::<(), recheck::Error>(())
 /// ```
-pub struct CheckBuilder<'a> {
-    params: &'a Parameters,
-    token: Option<CancellationToken>,
-    logger: Option<Logger<'a>>,
-}
+pub struct CheckBuilder<'a>(Caller<'a>);
 
 impl<'a> CheckBuilder<'a> {
     pub fn new(params: &'a Parameters) -> Self {
-        Self {
-            params,
-            token: None,
-            logger: None,
-        }
+        Self(Caller::new(params))
     }
 
     /// Sets the token to cancel the checks.
     ///
     /// The diagnostics of a cancelled check are [`Diagnostics::Unknown`](crate::Diagnostics::Unknown) with [`ErrorKind::Cancel`](crate::ErrorKind::Cancel).
     pub fn token(mut self, token: &CancellationToken) -> Self {
-        self.token = Some(token.clone());
+        self.0.token = Some(token.clone());
         self
     }
 
@@ -92,16 +84,105 @@ impl<'a> CheckBuilder<'a> {
     ///
     /// A panic of the logger goes on after the check finishes.
     pub fn logger(mut self, logger: impl FnMut(&str) + Send + 'a) -> Self {
-        self.logger = Some(Box::new(logger));
+        self.0.logger = Some(Box::new(logger));
         self
     }
 
     /// Checks the pattern as [`check`](crate::check) does.
     pub fn check(&mut self, source: &str, flags: &str) -> Result<DiagnosticsJson, Error> {
+        self.0.call(recheck_sys::recheck_check, source, flags, None)
+    }
+}
+
+/// A builder of repairs with what they keep, a cancellation token or a logger.
+///
+/// ```
+/// # use recheck::{Keep, Parameters, RepairBuilder};
+/// let params = Parameters::default();
+/// let json = RepairBuilder::new(&params)
+///     .keep(Keep::MatchRange)
+///     .repair("^(a+)+$", "")?;
+/// # Ok::<(), recheck::Error>(())
+/// ```
+pub struct RepairBuilder<'a> {
+    caller: Caller<'a>,
+    keep: Keep,
+}
+
+impl<'a> RepairBuilder<'a> {
+    pub fn new(params: &'a Parameters) -> Self {
+        Self {
+            caller: Caller::new(params),
+            keep: Keep::All,
+        }
+    }
+
+    /// Sets what the repairs keep, which is [`Keep::All`] by default.
+    pub fn keep(mut self, keep: Keep) -> Self {
+        self.keep = keep;
+        self
+    }
+
+    /// Sets the token to cancel the repairs.
+    ///
+    /// The result of a cancelled repair is [`Rx::Unknown`](crate::Rx::Unknown) with [`ErrorKind::Cancel`](crate::ErrorKind::Cancel).
+    pub fn token(mut self, token: &CancellationToken) -> Self {
+        self.caller.token = Some(token.clone());
+        self
+    }
+
+    /// Sets the logger, which takes the execution traces of the repairs on another thread.
+    ///
+    /// A panic of the logger goes on after the repair finishes.
+    pub fn logger(mut self, logger: impl FnMut(&str) + Send + 'a) -> Self {
+        self.caller.logger = Some(Box::new(logger));
+        self
+    }
+
+    /// Repairs the pattern as [`repair`](crate::repair) does, keeping what [`keep`](Self::keep) sets.
+    pub fn repair(&mut self, source: &str, flags: &str) -> Result<RxJson, Error> {
+        let keep = Some(&self.keep);
+        self.caller
+            .call(recheck_sys::recheck_repair, source, flags, keep)
+    }
+}
+
+type Function = unsafe extern "C" fn(
+    *const c_char,
+    u64,
+    Option<recheck_sys::recheck_logger>,
+    *mut c_void,
+) -> *mut c_char;
+
+/// What the builders share to call the library.
+struct Caller<'a> {
+    params: &'a Parameters,
+    token: Option<CancellationToken>,
+    logger: Option<Logger<'a>>,
+}
+
+impl<'a> Caller<'a> {
+    fn new(params: &'a Parameters) -> Self {
+        Self {
+            params,
+            token: None,
+            logger: None,
+        }
+    }
+
+    /// Calls `recheck_check` or `recheck_repair` on a thread with the larger stack.
+    fn call<T: DeserializeOwned + Send>(
+        &mut self,
+        function: Function,
+        source: &str,
+        flags: &str,
+        keep: Option<&Keep>,
+    ) -> Result<T, Error> {
         let request = Request {
             source,
             flags,
             params: self.params,
+            keep,
         };
         let request = serde_json::to_string(&request).expect("the request is always valid JSON");
         let request = CString::new(request).expect("JSON has no NUL");
@@ -112,7 +193,7 @@ impl<'a> CheckBuilder<'a> {
             thread::Builder::new()
                 .name("recheck".to_owned())
                 .stack_size(STACK_SIZE)
-                .spawn_scoped(scope, || call(&request, token, logger))
+                .spawn_scoped(scope, || call(function, &request, token, logger))
                 .map_err(Error::Thread)?
                 .join()
                 .unwrap_or_else(|panic| resume_unwind(panic))
@@ -125,6 +206,7 @@ struct Request<'a> {
     source: &'a str,
     flags: &'a str,
     params: &'a Parameters,
+    keep: Option<&'a Keep>,
 }
 
 #[derive(Deserialize)]
@@ -143,7 +225,7 @@ struct LogData<'a, 'b> {
     panic: Option<Box<dyn Any + Send>>,
 }
 
-pub(crate) fn format(json: &CStr, color: bool) -> Result<String, Error> {
+pub(crate) fn format_diagnostics(json: &CStr, color: bool) -> Result<String, Error> {
     initialize();
     // SAFETY: The runtime is initialized.
     unsafe {
@@ -152,6 +234,12 @@ pub(crate) fn format(json: &CStr, color: bool) -> Result<String, Error> {
             color.into(),
         ))
     }
+}
+
+pub(crate) fn format_rx(json: &CStr) -> Result<String, Error> {
+    initialize();
+    // SAFETY: The runtime is initialized.
+    unsafe { read(recheck_sys::recheck_rx_format(json.as_ptr())) }
 }
 
 /// Reads the response, and frees it.
@@ -175,13 +263,18 @@ unsafe fn read<T: DeserializeOwned>(response: *mut c_char) -> Result<T, Error> {
     }
 }
 
-fn call(request: &CStr, token: u64, logger: Option<&mut Logger>) -> Result<DiagnosticsJson, Error> {
+fn call<T: DeserializeOwned>(
+    function: Function,
+    request: &CStr,
+    token: u64,
+    logger: Option<&mut Logger>,
+) -> Result<T, Error> {
     initialize();
     let mut data = logger.map(|logger| LogData {
         logger,
         panic: None,
     });
-    let (function, pointer) = match &mut data {
+    let (logger, pointer) = match &mut data {
         Some(data) => (
             Some(log as recheck_sys::recheck_logger),
             ptr::from_mut(data).cast(),
@@ -189,14 +282,7 @@ fn call(request: &CStr, token: u64, logger: Option<&mut Logger>) -> Result<Diagn
         None => (None, ptr::null_mut()),
     };
     // SAFETY: The runtime is initialized, and the data is of the logger.
-    let result = unsafe {
-        read(recheck_sys::recheck_check(
-            request.as_ptr(),
-            token,
-            function,
-            pointer,
-        ))
-    };
+    let result = unsafe { read(function(request.as_ptr(), token, logger, pointer)) };
     if let Some(panic) = data.and_then(|data| data.panic) {
         resume_unwind(panic);
     }
@@ -204,7 +290,7 @@ fn call(request: &CStr, token: u64, logger: Option<&mut Logger>) -> Result<Diagn
 }
 
 unsafe extern "C" fn log(message: *const c_char, length: usize, data: *mut c_void) {
-    // SAFETY: `call` gives the data, and the library calls this function only during the check on the same thread.
+    // SAFETY: `call` gives the data, and the library calls this function only during the check or the repair on the same thread.
     let (message, data) = unsafe {
         (
             slice::from_raw_parts(message.cast(), length),

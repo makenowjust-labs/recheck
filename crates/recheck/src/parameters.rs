@@ -182,6 +182,26 @@ pub struct Parameters {
     /// The PRNG seed number.
     pub random_seed: i64,
 
+    /// The upper limit of matching time on an attack string of the fuzz checker while the repair scores the edits, instead of [`attack_timeout`](Self::attack_timeout).
+    ///
+    /// An attack string that runs over it is an attack, as for [`attack_timeout`](Self::attack_timeout), so a shorter one only ends the run sooner.
+    /// The repair checks its result with [`attack_timeout`](Self::attack_timeout) (see [Repair](https://makenowjust-labs.github.io/recheck/docs/usage/repair)).
+    /// In TypeScript, it is in milliseconds.
+    ///
+    /// `None` is infinite.
+    #[serde(serialize_with = "codec::serialize_duration")]
+    pub repair_attack_timeout: Option<Duration>,
+
+    /// The upper limit of repairing time, instead of `timeout`.
+    ///
+    /// When it is exceeded before the repair finds a better RegExp, the result is `unknown` with the `timeout` error, and after it, the result is the best one so far (see [Repair](https://makenowjust-labs.github.io/recheck/docs/usage/repair)).
+    /// It has no limit if it is infinite in Scala, `null` in TypeScript or `None` in Rust.
+    /// In TypeScript, it is in milliseconds.
+    ///
+    /// `None` is infinite.
+    #[serde(serialize_with = "codec::serialize_duration")]
+    pub repair_timeout: Option<Duration>,
+
     /// Whether to verify the attack strings by the runtime attack.
     ///
     /// The runtime attack runs the attack string on the real engine of the dialect (see [Runtime-Attack Verification](https://makenowjust-labs.github.io/recheck/docs/usage/runtime-attack-verification)).
@@ -291,6 +311,8 @@ impl Default for Parameters {
             max_simple_repeat_count: 100,
             mutation_size: 50,
             random_seed: 0,
+            repair_attack_timeout: Some(Duration::from_millis(100)),
+            repair_timeout: Some(Duration::from_millis(30000)),
             runtime_attack: false,
             runtime_attack_command: BTreeMap::new(),
             runtime_attack_compile_timeout: Some(Duration::from_millis(60000)),

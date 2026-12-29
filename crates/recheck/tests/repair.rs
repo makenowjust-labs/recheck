@@ -1,0 +1,181 @@
+use std::time::Duration;
+
+use recheck::*;
+
+fn repaired(json: RxJson) -> RepairedRx {
+    match json.parse().unwrap() {
+        Rx::Repaired(rx) => rx,
+        rx => panic!("{rx:?}"),
+    }
+}
+
+fn unknown(json: RxJson) -> UnknownRx {
+    match json.parse().unwrap() {
+        Rx::Unknown(rx) => rx,
+        rx => panic!("{rx:?}"),
+    }
+}
+
+#[test]
+fn safe() {
+    let json = repair("^あ$", "i", &Parameters::default()).unwrap();
+    let Rx::Safe(rx) = json.parse().unwrap() else {
+        panic!("{json}")
+    };
+    assert_eq!(rx.source, "^あ$");
+    assert_eq!(rx.flags, "i");
+    assert_eq!(rx.dialect, Dialect::JavaScript);
+}
+
+#[test]
+fn equivalent() {
+    let rx = repaired(repair("^(a+)+$", "", &Parameters::default()).unwrap());
+    assert_eq!(rx.source, "^(a+)+$");
+    assert_eq!(rx.unit_mode, UnitMode::Utf16);
+    assert_eq!(rx.usage, Usage::Match);
+    assert_eq!(rx.repaired.as_str(), Some("^(a+)$"));
+    let Complexity::Safe(complexity) = rx.complexity else {
+        panic!("{:?}", rx.complexity)
+    };
+    assert_eq!(complexity.kind, SafeComplexityKind::Linear);
+    assert_eq!(rx.kept, [0, 1]);
+    assert_eq!(rx.comparison, Comparison::Equivalent);
+    assert!(!rx.is_timeout);
+}
+
+#[test]
+fn different() {
+    let source = r"^\{\s*([^;]+?)\s*\}$";
+    let rx = repaired(repair(source, "", &Parameters::default()).unwrap());
+    let Comparison::Different(counterexample) = rx.comparison else {
+        panic!("{:?}", rx.comparison)
+    };
+    assert_eq!(counterexample.input, AttackString::Text("{\t}".to_owned()));
+    assert_eq!(counterexample.original, Some(vec![Some(0..3), Some(1..2)]));
+    assert_eq!(counterexample.repaired, None);
+}
+
+#[test]
+fn keep() {
+    let params = Parameters::default();
+    let mut builder = RepairBuilder::new(&params).keep(Keep::MatchRange);
+    let rx = repaired(builder.repair("^(a+)+$", "").unwrap());
+    assert_eq!(rx.repaired.as_str(), Some("^(a)+$"));
+    assert_eq!(rx.kept, [0]);
+}
+
+#[test]
+fn keep_captures() {
+    let params = Parameters::default();
+    let source = "^(a+)+(b)(?<c>c)$";
+    for (captures, kept) in [(vec![2.into()], [0, 2]), (vec!["c".into()], [0, 3])] {
+        let mut builder = RepairBuilder::new(&params).keep(Keep::Captures(captures));
+        assert_eq!(repaired(builder.repair(source, "").unwrap()).kept, kept);
+    }
+}
+
+#[test]
+fn invalid_keep() {
+    let params = Parameters::default();
+    let mut builder = RepairBuilder::new(&params).keep(Keep::Captures(vec![2.into()]));
+    let rx = unknown(builder.repair("^(a+)+$", "").unwrap());
+    assert!(matches!(rx.error, Some(ErrorKind::InvalidKeep { .. })));
+}
+
+#[test]
+fn split_surrogate_pair() {
+    let source = r"^😀*\ude00*\ude00*$";
+    let json = repair(source, "", &Parameters::default()).unwrap();
+    let expected = r"^😀*(?!\uDE00)\ude00*\ude00*$";
+    let text = json.format().unwrap();
+    assert!(text.contains(&format!("Repaired  : /{expected}/")));
+    assert_eq!(repaired(json).repaired.as_str(), Some(expected));
+}
+
+#[test]
+fn units_of_repaired_source() {
+    let json = repair("^(?:a+)+$", "u", &Parameters::default()).unwrap();
+    let units = json.as_str().replace(r#""^a+$""#, "[94,55296,43,36]");
+    let json: RxJson = units.parse().unwrap();
+    let text = json.format().unwrap();
+    assert!(text.contains(r"Repaired  : /^\uD800+$/u"));
+    let rx = repaired(json);
+    assert_eq!(rx.repaired.as_str(), None);
+    assert_eq!(rx.repaired, RepairedSource::Units(vec![94, 55296, 43, 36]));
+}
+
+#[test]
+fn json() {
+    let json = repair("^(a+)+$", "", &Parameters::default()).unwrap();
+    let saved: RxJson = json.to_string().parse().unwrap();
+    assert_eq!(saved.as_str(), json.as_str());
+    assert_eq!(saved.parse().unwrap(), json.parse().unwrap());
+}
+
+#[test]
+fn status() {
+    let params = Parameters::default();
+    for (source, status) in [
+        ("^a$", RxStatus::Safe),
+        ("^(a+)+$", RxStatus::Repaired),
+        ("(", RxStatus::Unknown),
+    ] {
+        let json = repair(source, "", &params).unwrap();
+        assert_eq!(json.status().unwrap(), status, "{json}");
+    }
+}
+
+#[test]
+fn invalid_json() {
+    assert!(matches!("{".parse::<RxJson>(), Err(Error::Json(_))));
+    let json: RxJson = "{}".parse().unwrap();
+    assert!(matches!(json.status(), Err(Error::Json(_))));
+    assert!(matches!(json.parse(), Err(Error::Json(_))));
+    assert!(matches!(json.format(), Err(Error::Library(_))));
+}
+
+#[test]
+fn capture_out_of_input() {
+    let json = repair(r"^\{\s*([^;]+?)\s*\}$", "", &Parameters::default()).unwrap();
+    let json: RxJson = json.as_str().replace("[0,3]", "[0,4]").parse().unwrap();
+    assert!(matches!(json.parse(), Err(Error::Json(_))));
+    assert!(matches!(json.format(), Err(Error::Library(_))));
+}
+
+#[test]
+fn large_capture_number() {
+    let params = Parameters::default();
+    let mut builder = RepairBuilder::new(&params).keep(Keep::Captures(vec![usize::MAX.into()]));
+    let rx = unknown(builder.repair("^(a+)+$", "").unwrap());
+    assert!(matches!(rx.error, Some(ErrorKind::InvalidKeep { .. })));
+}
+
+#[test]
+fn format() {
+    let json = repair(r"^\{\s*([^;]+?)\s*\}$", "", &Parameters::default()).unwrap();
+    let text = json.format().unwrap();
+    assert!(text.contains(r"Input     : /^\{\s*([^;]+?)\s*\}$/"));
+    assert!(text.contains(r"different on '{\t}' (original: ['{\t}' at 0–3, '\t' at 1–2]"));
+}
+
+#[test]
+fn timeout() {
+    let params = Parameters {
+        repair_timeout: Some(Duration::ZERO),
+        ..Default::default()
+    };
+    let rx = unknown(repair("^(a+)+$", "", &params).unwrap());
+    assert_eq!(rx.error, Some(ErrorKind::Timeout));
+}
+
+#[test]
+fn cancel_in_logger() {
+    let params = Parameters::default();
+    let token = CancellationToken::new();
+    let json = RepairBuilder::new(&params)
+        .token(&token)
+        .logger(|_| token.cancel())
+        .repair("^(a+)+$", "")
+        .unwrap();
+    assert_eq!(unknown(json).error, Some(ErrorKind::Cancel));
+}

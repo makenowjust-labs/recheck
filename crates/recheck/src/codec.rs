@@ -4,6 +4,8 @@ use std::time::Duration;
 
 use serde::{Deserialize, Deserializer, Serializer};
 
+use crate::Match;
+
 pub(crate) fn serialize_duration<S: Serializer>(
     duration: &Option<Duration>,
     serializer: S,
@@ -41,4 +43,13 @@ pub(crate) fn deserialize_string<'de, D: Deserializer<'de>>(
         Text::String(string) => string,
         Text::Units(units) => String::from_utf16_lossy(&units),
     })
+}
+
+/// Reads a match, or `null`, where a capture is the pair of the begin and the end, or `null` for an unset one.
+pub(crate) fn deserialize_match<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<Match>, D::Error> {
+    let captures = Option::<Vec<Option<(usize, usize)>>>::deserialize(deserializer)?;
+    let range = |(begin, end)| begin..end;
+    Ok(captures.map(|captures| captures.into_iter().map(|c| c.map(range)).collect()))
 }
