@@ -26,7 +26,8 @@ fn main() {
 fn link() -> Result<(), Box<dyn Error>> {
     let out_dir = PathBuf::from(env::var("OUT_DIR")?);
     let library = out_dir.join("librecheck-c.a");
-    match env::var_os("RECHECK_LIB") {
+    // An empty path is for the release, which must not use the one of `.cargo/config.toml`.
+    match env::var_os("RECHECK_LIB").filter(|path| !path.is_empty()) {
         Some(path) => {
             let path = Path::new(&path);
             println!("cargo::rerun-if-changed={}", path.display());
