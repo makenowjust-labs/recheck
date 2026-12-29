@@ -25,12 +25,6 @@ $ cargo add recheck
 It supports macOS and Linux (glibc) on x64 and arm64.
 
 The build downloads the static library of `recheck` from [the GitHub releases](https://github.com/makenowjust-labs/recheck/releases) by `curl`.
-To build without a network, download `librecheck-<platform>.a.gz` of the same version beforehand (e.g. `librecheck-linux-x64.a.gz`), decompress it, and set its absolute path to the environment variable `RECHECK_LIB`.
-
-```console
-$ gunzip librecheck-linux-x64.a.gz
-$ RECHECK_LIB="$PWD/librecheck-linux-x64.a" cargo build
-```
 
 ## Usage
 
@@ -161,3 +155,40 @@ let json = CheckBuilder::new(&params)
     .logger(|message| eprintln!("{message}"))
     .check("^(a|a)*$", "")?;
 ```
+
+## Manual Build
+
+You can also build the static library and the Rust library from the repository.
+
+It needs Rust, a JDK, [sbt](https://www.scala-sbt.org/), and Clang (see [the setup of Scala Native](https://scala-native.org/en/stable/user/setup.html)).
+
+First, clone the repository.
+
+```console
+$ git clone https://github.com/makenowjust-labs/recheck.git
+$ cd recheck
+```
+
+Next, build the static library with Scala Native.
+The output is `target/recheck-c/librecheck-c.a`.
+
+```console
+$ sbt c/nativeLink
+```
+
+Then, build the Rust library.
+In the repository, the build links the static library above instead of downloading one.
+
+```console
+$ cargo build --release
+```
+
+To use this build in your package, add the Rust library by its path, and set the absolute path of the static library to the environment variable `RECHECK_LIB`.
+
+```console
+$ cargo add --path /path/to/recheck/crates/recheck
+$ RECHECK_LIB=/path/to/recheck/target/recheck-c/librecheck-c.a cargo build
+```
+
+`RECHECK_LIB` also works with the crate from crates.io.
+To build it without a network, download `librecheck-<platform>.a.gz` of the same version from the GitHub releases beforehand, decompress it, and set its absolute path.
