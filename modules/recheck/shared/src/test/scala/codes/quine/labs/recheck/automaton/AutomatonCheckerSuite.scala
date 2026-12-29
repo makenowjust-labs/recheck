@@ -269,34 +269,6 @@ class AutomatonCheckerSuite extends munit.FunSuite:
     // `a*` above.
     assertEquals(degrees("^(?:b|b)*a+(?<=ba)$"), Seq(Int.MaxValue, 1, 0))
 
-  test("AutomatonChecker.find"):
-    // It finds what `check` gives, with the locations that are hot in it.
-    for source <- Seq("^(?:a|a)*$", "^x[^]*a[^]*a$", "c?a+(?<=ba*)$", "^a*$") do
-      val ir = ReDoS.parse(source, "", Dialect.JavaScript()).ir
-      val nfa = EpsNFABuilder
-        .build(
-          ir,
-          Set.empty,
-          maxBackReferenceStrings = Parameters.DefaultMaxBackReferenceStrings,
-          maxNFASize = Int.MaxValue
-        )
-        .toOrderedNFA(false, maxDFASize = Int.MaxValue, maxNFASize = Int.MaxValue)
-        .rename
-      val found = AutomatonChecker.find(nfa, false, Int.MaxValue, Int.MaxValue).toSeq
-      val checked = AutomatonChecker.check(nfa, false, Int.MaxValue, Int.MaxValue).toSeq
-      assertEquals(found.map(_.toComplexity).distinct, checked, source)
-      for finding <- found do
-        finding.toComplexity match
-          case vul: Vulnerable[?] =>
-            val hot = Hotspot(finding.hot.map(loc => Spot(loc.start, loc.end, Hot))).spots
-            assertEquals(finding.complexity, vul.toAttackComplexity, source)
-            assert(hot.nonEmpty, source)
-            assert(
-              hot.forall(spot => vul.hotspot.spots.exists(s => s.start <= spot.start && spot.end <= s.end)),
-              source
-            )
-          case safe: Safe => assertEquals(finding.complexity, safe.toAttackComplexity, source)
-
   test("AutomatonChecker.check: exponential"):
     val a = CharSet.single('a')
     val b = CharSet.single('b')

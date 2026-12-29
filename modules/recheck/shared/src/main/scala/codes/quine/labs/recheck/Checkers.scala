@@ -65,13 +65,13 @@ private[recheck] object Checkers:
     )
 
   /** Finds the complexities by the automaton checker, the vulnerable ones from the worst followed by the safe one if
-    * any, without their witnesses.
+    * any.
     *
     * It throws [[UnsupportedException]] when it gives up.
     */
   def findAutomatonComplexities(ir: IRPattern, params: Parameters)(using
       ctx: Context
-  ): Iterator[AutomatonChecker.Finding[UChar]] =
+  ): Iterator[Complexity[UChar]] =
     import params.*
     val maxNFASize = if checker == Checker.Auto then params.maxNFASize else Int.MaxValue
     val maxDFASize = if checker == Checker.Auto then params.maxDFASize else Int.MaxValue
@@ -89,7 +89,7 @@ private[recheck] object Checkers:
       val epsNFA =
         EpsNFABuilder.build(ir, Set.empty, maxBackReferenceStrings = maxBackReferenceStrings, maxNFASize = maxNFASize)
       val orderedNFA = epsNFA.toOrderedNFA(false, maxDFASize = maxDFASize, maxNFASize = maxNFASize).rename
-      AutomatonChecker.find(
+      AutomatonChecker.check(
         epsNFA.restrictInputs(orderedNFA).mapAlphabet(alphabetRepresentative.of),
         false,
         maxDFASize = maxDFASize,

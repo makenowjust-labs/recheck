@@ -101,10 +101,7 @@ object ReDoS:
     var hasTooLong = false
 
     // The safe complexities follow the vulnerable ones.
-    val (vulnerable, rest) = findAutomatonComplexities(ir, params)
-      .map(_.toComplexity)
-      .distinct
-      .span(_.isInstanceOf[Complexity.Vulnerable[?]])
+    val (vulnerable, rest) = findAutomatonComplexities(ir, params).span(_.isInstanceOf[Complexity.Vulnerable[?]])
     val diagnostics = vulnerable
       .collect:
         case vul: Complexity.Vulnerable[UChar] => vul

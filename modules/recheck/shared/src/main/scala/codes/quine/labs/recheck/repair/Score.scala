@@ -1,6 +1,7 @@
 package codes.quine.labs.recheck
 package repair
 
+import codes.quine.labs.recheck.automaton.Complexity
 import codes.quine.labs.recheck.context.Context
 import codes.quine.labs.recheck.diagnostics.AttackComplexity
 import codes.quine.labs.recheck.diagnostics.AttackPattern
@@ -57,13 +58,13 @@ private[repair] object Score:
   private def ofAutomaton(ir: IRPattern, params: Parameters)(using ctx: Context): Score =
     // The safe ones follow the vulnerable ones.
     val found = Checkers.findAutomatonComplexities(ir, params).take(MaxCount).toSeq
-    found.headOption.map(worst => (worst.complexity, worst.hot)) match
-      case Some((complexity: AttackComplexity.Vulnerable, hot)) =>
-        val count = found.count(_.complexity.isInstanceOf[AttackComplexity.Vulnerable])
-        Score(complexity.rank, count, hot.toSet, complexity)
+    found.headOption match
+      case Some(worst: Complexity.Vulnerable[?]) =>
+        val count = found.count(_.isInstanceOf[Complexity.Vulnerable[?]])
+        Score(worst.toAttackComplexity.rank, count, hotSpots(worst.hotspot), worst.toAttackComplexity)
       case safe =>
         Checkers.checkStepBound(ir, params)
-        ofSafe(safe.fold(AttackComplexity.Safe(false))(_._1))
+        ofSafe(safe.fold(AttackComplexity.Safe(false))(_.toAttackComplexity))
 
   /** Scores the pattern by the first attack that the fuzz checker finds, which would run again for another one. */
   private def ofFuzz(pattern: Repair.Pattern, params: Parameters)(using ctx: Context): Score =
@@ -83,8 +84,10 @@ private[repair] object Score:
       case _ => None
 
   private def ofVulnerable(d: Diagnostics.Vulnerable): Score =
-    val hot = d.hotspot.spots.collect { case Hotspot.Spot(s, e, Hotspot.Hot) => SourceLocation(s, e) }
-    Score(d.complexity.rank, 1, hot.toSet, d.complexity, Some(d.attack))
+    Score(d.complexity.rank, 1, hotSpots(d.hotspot), d.complexity, Some(d.attack))
+
+  private def hotSpots(hotspot: Hotspot): Set[SourceLocation] =
+    hotspot.spots.collect { case Hotspot.Spot(start, end, Hotspot.Hot) => SourceLocation(start, end) }.toSet
 
   /** Every safe complexity is as good. */
   private def ofSafe(complexity: AttackComplexity): Score = Score(Int.MaxValue, 0, Set.empty, complexity)

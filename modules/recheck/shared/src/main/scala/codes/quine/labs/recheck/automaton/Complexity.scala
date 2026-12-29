@@ -6,7 +6,10 @@ import codes.quine.labs.recheck.diagnostics.Hotspot
 import codes.quine.labs.recheck.diagnostics.RepeatCount
 
 /** Complexity is a result of [[AutomatonChecker.check]] method. */
-sealed abstract class Complexity[+A] extends Serializable with Product
+sealed abstract class Complexity[+A] extends Serializable with Product:
+
+  /** Converts this into the complexity of the diagnostics. */
+  def toAttackComplexity: AttackComplexity
 
 /** Complexity types. */
 object Complexity:

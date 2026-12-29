@@ -8,7 +8,6 @@ import codes.quine.labs.recheck.automaton.AutomatonChecker.*
 import codes.quine.labs.recheck.automaton.Complexity.*
 import codes.quine.labs.recheck.context.Context
 import codes.quine.labs.recheck.data.Graph
-import codes.quine.labs.recheck.diagnostics.AttackComplexity
 import codes.quine.labs.recheck.diagnostics.Hotspot
 import codes.quine.labs.recheck.exception.UnsupportedException
 import codes.quine.labs.resyntax.ast.SourceLocation
@@ -28,16 +27,6 @@ object AutomatonChecker:
       maxDFASize: Int,
       maxNFASize: Int
   )(using ctx: Context): Iterator[Complexity[A]] =
-    find(nfa, isUpperBound, maxDFASize = maxDFASize, maxNFASize = maxNFASize).map(_.toComplexity).distinct
-
-  /** Finds the complexities that [[check]] gives, without their witnesses. */
-  def find[A, Q](
-      nfa: OrderedNFA[A, Q],
-      isUpperBound: Boolean,
-      // Parameters:
-      maxDFASize: Int,
-      maxNFASize: Int
-  )(using ctx: Context): Iterator[Finding[A]] =
     ctx.interrupt:
       val lookAheadDFA =
         if isUpperBound then DFA.universal(nfa.alphabet, Set.empty[Q])
@@ -45,25 +34,16 @@ object AutomatonChecker:
       // The look-ahead DFA states are numbered, since hashing their sets takes most of the time on a large NFA.
       val sets = lookAheadDFA.stateSet.toIndexedSeq
       val nfaWLA = nfa.toNFAwLA(lookAheadDFA.mapState(sets.zipWithIndex.toMap), sets, isUpperBound, maxNFASize)
-      val findings = new AutomatonChecker(nfaWLA, false, isUpperBound).find()
+      val complexities = new AutomatonChecker(nfaWLA, false, isUpperBound).check()
       nfa.lookBehind match
-        case None => findings
+        case None => complexities
         // A look-behind whose inner expression has no cycle costs at most a constant on each attempt, which is less
         // than the cost of the transition that tries it.
-        case Some(lookBehind) if !hasCycle(lookBehind.inner) => findings
+        case Some(lookBehind) if !hasCycle(lookBehind.inner) => complexities
         case Some(lookBehind)                                =>
           val product = LookBehindProduct.build(nfaWLA, lookBehind, maxNFASize)
-          val lookBehindFindings =
-            new AutomatonChecker(product, true, isUpperBound)
-              .find()
-              .map(finding => Finding(finding.complexity, finding.hot)(dropInputEnds(finding.toComplexity)))
-          merge(findings, lookBehindFindings)
-
-  /** Finding is a complexity and the locations on its loops, which makes its witness only when needed. */
-  final class Finding[A](val complexity: AttackComplexity, val hot: Seq[SourceLocation])(build: => Complexity[A]):
-
-    /** The complexity with its witness. */
-    lazy val toComplexity: Complexity[A] = build
+          val lookBehindComplexities = new AutomatonChecker(product, true, isUpperBound).check().map(dropInputEnds)
+          merge(complexities, lookBehindComplexities).distinct
 
   /** The bits of a number of a state in the products of the searches, which pack three of them into a `Long`. */
   private[automaton] val StateBits = 21
@@ -111,17 +91,17 @@ object AutomatonChecker:
 
   private def charState(c: CharNumber, q: StateNumber): CharState = (c.toLong << 32) | q
 
-  /** Merges the findings, each ordered from the worst as [[AutomatonChecker#find]] gives them, into one ordered from
-    * the worst, where `xs` comes first on a tie.
+  /** Merges the complexities, each ordered from the worst as [[AutomatonChecker#check]] gives them, into one ordered
+    * from the worst, where `xs` comes first on a tie.
     */
-  private def merge[A](xs: Iterator[Finding[A]], ys: Iterator[Finding[A]]): Iterator[Finding[A]] =
+  private def merge[A](xs: Iterator[Complexity[A]], ys: Iterator[Complexity[A]]): Iterator[Complexity[A]] =
     val bx = xs.buffered
     val by = ys.buffered
     Iterator
       .continually(())
       .takeWhile(_ => bx.hasNext || by.hasNext)
       .map: _ =>
-        def isFirst = bx.head.complexity.rank <= by.head.complexity.rank
+        def isFirst = bx.head.toAttackComplexity.rank <= by.head.toAttackComplexity.rank
         if !by.hasNext || bx.hasNext && isFirst then bx.next() else by.next()
 
   /** Tests whether the NFA has a cycle of transitions. */
@@ -277,33 +257,25 @@ private final class AutomatonChecker[A, Q, P](
     */
   private final case class Pump(r1: R, path: Seq[B], r2: R, loops: Seq[SourceLocation], between: Seq[SourceLocation])
 
-  /** Finds the complexities from the worst, followed by the ones of [[findHiddenChains]] on an upper bound. */
-  def find(): Iterator[Finding[A]] = interrupt:
+  /** Runs a checker, which gives the complexities from the worst, followed by the ones of [[findHiddenChains]] on an
+    * upper bound.
+    */
+  def check(): Iterator[Complexity[A]] = interrupt:
     ctx.log:
       s"""|automaton: start
           |  scc size: ${scc.size}""".stripMargin
-    // The longest chains of an upper bound may not be attacks, unlike the ones that they hide.
-    val hidden = if isUpperBound then findHiddenChains() else Iterator.empty
-    (findExponential() ++ findPolynomial() ++ hidden).distinct.map: (complexity, pumps) =>
-      Finding(complexity, pumps.flatMap(_.loops)):
-        complexity match
-          case _: AttackComplexity.Exponential =>
-            val (w, hotspot) = witness(pumps)
-            Exponential(w, hotspot)
-          case AttackComplexity.Polynomial(degree, _) =>
-            val (w, hotspot) = witness(pumps)
-            Polynomial(degree, w, hotspot)
-          case AttackComplexity.Linear => Linear
-          case _                       => Constant
+    (checkExponential() ++ checkPolynomial()).distinct
 
   /** Finds an EDA structure in the graph. */
-  private def findExponential(): Iterator[(AttackComplexity, Seq[Pump])] =
+  private def checkExponential(): Iterator[Complexity[A]] =
     log("automaton: find EDA")
     interrupt:
       scc.indices.iterator
         .filterNot(sccIsAtom)
         .flatMap(findEDA)
-        .map(pump => (AttackComplexity.Exponential(false), Vector(pump)))
+        .map: pump =>
+          val (w, hotspot) = witness(Vector(pump))
+          Exponential(w, hotspot)
 
   /** Finds an EDA structure in the SCC of the index. */
   private def findEDA(sc: Int): Option[Pump] =
@@ -346,18 +318,21 @@ private final class AutomatonChecker[A, Q, P](
           result
 
   /** Finds an IDA structure chain in the graph. */
-  private def findPolynomial(): Iterator[(AttackComplexity, Seq[Pump])] =
+  private def checkPolynomial(): Iterator[Complexity[A]] =
     log("automaton: find IDA")
     interrupt:
-      scc.indices
-        .map(findIDAChain)
-        .sortBy(-_._1)
-        .iterator
+      val longest = scc.indices.map(findIDAChain).sortBy(-_._1).iterator
+      // The longest chains of an upper bound may not be attacks, unlike the ones that they hide.
+      val hidden = if isUpperBound then findHiddenChains() else Iterator.empty
+      // The SCCs before a chain have the same one.
+      (longest ++ hidden).distinct
         .map((degree, pumps) => (degree - degreeOffset, pumps))
         .map:
-          case (degree, _) if degree <= 0 => (AttackComplexity.Constant, Vector.empty)
-          case (1, _)                     => (AttackComplexity.Linear, Vector.empty)
-          case (degree, pumps)            => (AttackComplexity.Polynomial(degree, false), pumps)
+          case (degree, _) if degree <= 0 => Constant
+          case (1, _)                     => Linear
+          case (degree, pumps)            =>
+            val (w, hotspot) = witness(pumps)
+            Polynomial(degree, w, hotspot)
 
   /** An internal cache of [[findIDAChain]] method's result. */
   private val idaChainCache = mutable.Map.empty[Int, (Int, Seq[Pump])]
@@ -397,7 +372,7 @@ private final class AutomatonChecker[A, Q, P](
   /** Finds the shorter IDA structure chains that start at each SCC, one for each degree that the chain of
     * [[findIDAChain]] does not go through at first (e.g. `)` of `[)]*[|]*.*x`, whose longest chain is of `|`).
     */
-  private def findHiddenChains(): Iterator[(AttackComplexity, Seq[Pump])] =
+  private def findHiddenChains(): Iterator[(Int, Seq[Pump])] =
     for
       sc <- scc.indices.iterator
       if !sccIsAtom(sc)
@@ -406,7 +381,7 @@ private final class AutomatonChecker[A, Q, P](
       degree <- (if startsHere then longest - 1 else longest) to 2 by -1
       if degree - degreeOffset >= 2
       chain <- extendIDAChain(sc, degree - 1)
-    yield (AttackComplexity.Polynomial(degree - degreeOffset, false), chain)
+    yield (degree, chain)
 
   /** Finds an IDA structure between the source and the target SCCs of the indices. */
   private def findIDABetween(source: Int, target: Int): Option[Pump] =
