@@ -234,25 +234,12 @@ private[repair] final class NodeWriter(features: RepairFeatureSet):
   /** Returns the characters that the last token of the node reads as its part when they follow it (e.g. a digit after
     * `\1`, and `?` after `a*`).
     */
-  private def continues(n: NodeData): Char => Boolean =
-    n.text.elements.reverseIterator.find(isWritten(n, _)) match
-      case Some(TextElement.Child(index)) =>
-        n.children(index) match
-          case child: NodeData => continues(child)
-          case _               => _ => false
-      case Some(TextElement.Piece(_)) =>
-        n match
-          case NodeData.Repeat(_, _)    => c => c == '?' || c == '+' || c == '*' || c == '{'
-          case NodeData.Backslash(kind) => backslashContinues(kind)
-          case NodeData.Literal(value) if features.unitMode.isCodePoint && UTF16Encoding.isHighSurrogate(value) =>
-            UTF16Encoding.isLowSurrogate(_)
-          case _ => _ => false
-      case _ => _ => false
-
-  private def isWritten(n: NodeData, element: TextElement): Boolean = element match
-    case TextElement.Child(index)   => n.children(index).width > 0
-    case TextElement.Piece(text)    => text.nonEmpty
-    case TextElement.Trivia(trivia) => trivia.text.nonEmpty
+  private def continues(n: NodeData): Char => Boolean = n match
+    case NodeData.Repeat(_, _)    => c => c == '?' || c == '+' || c == '*' || c == '{'
+    case NodeData.Backslash(kind) => backslashContinues(kind)
+    case NodeData.Literal(value) if features.unitMode.isCodePoint && UTF16Encoding.isHighSurrogate(value) =>
+      UTF16Encoding.isLowSurrogate(_)
+    case _ => _ => false
 
   private def backslashContinues(kind: BackslashKind): Char => Boolean = kind match
     case BackslashKind.EscapeBackReference(

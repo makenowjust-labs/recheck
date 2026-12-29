@@ -94,6 +94,4 @@ private[repair] object SeparateAdjacent extends EditRule:
       if edits.nonEmpty
     yield edits
 
-  private def isSibling(a: SyntaxNode, b: SyntaxNode): Boolean = (a.parent, b.parent) match
-    case (Some(p), Some(q)) => p eq q
-    case _                  => false
+  private def isSibling(a: SyntaxNode, b: SyntaxNode): Boolean = a.parent.exists(p => b.parent.exists(_ eq p))

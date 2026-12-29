@@ -35,8 +35,7 @@ private[recheck] object HeldCaptures:
     */
   def ofIteration(repeat: IRNode): Option[(Int, Int)] = repeat.data match
     case Repeat(_, IRQuantifier.Exact(0) | IRQuantifier.Bounded(0, 1, _)) => None
-    case Repeat(child, _) if mayBacktrack(child)                          => None
-    case Repeat(child, _)                                                 =>
+    case Repeat(child, _) if !mayBacktrack(child)                         =>
       child.data match
         // The locations tell `(a)*` from `(?:(a))*`, whose group is not the capture.
         case Capture(_, _, body) if child.loc.start == repeat.loc.start => body.captureRange
@@ -87,11 +86,10 @@ private[recheck] object HeldCaptures:
 
   /** Checks whether the node leaves something to backtrack to once it matches. */
   private def hasChoice(node: IRNode): Boolean = node.data match
-    case _: Atomic | _: LookAhead | _: LookBehind                        => false
-    case _: Disjunction | _: Strings                                     => true
-    case Repeat(child, quantifier)                                       => !isExact(quantifier) || hasChoice(child)
-    case _: Conditional | _: NonAtomicLookAhead | _: NonAtomicLookBehind => true
-    case _                                                               => node.children.exists(hasChoice)
+    case _: Atomic | _: LookAhead | _: LookBehind                                                      => false
+    case _: Disjunction | _: Strings | _: Conditional | _: NonAtomicLookAhead | _: NonAtomicLookBehind => true
+    case Repeat(child, quantifier) => !isExact(quantifier) || hasChoice(child)
+    case _                         => node.children.exists(hasChoice)
 
   private def isExact(quantifier: IRQuantifier): Boolean = quantifier match
     case _: IRQuantifier.Exact => true
