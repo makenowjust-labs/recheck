@@ -1,36 +1,30 @@
 import useBaseUrl from '@docusaurus/useBaseUrl';
 import useDocusaurusContext from '@docusaurus/useDocusaurusContext';
 import React from 'react';
-import { FormProvider, useForm } from 'react-hook-form';
+import { FormProvider } from 'react-hook-form';
 
-import { availableBuilds, findBuild, formatBuild, isAtLeast, sameBuild } from './builds';
-import { loadChecker } from './checker';
+import { availableBuilds, formatBuild, isAtLeast } from './builds';
+import DemoAlerts from './DemoAlerts';
 import DemoInput from './DemoInput';
 import DemoResult from './DemoResult';
 import { isolate } from './isolation';
-import { extract, formValues, parseParams } from './params';
-import { decode, encode, makeSnapshot, sameRequest, summarize } from './permalink';
+import { encode, makeSnapshot, summarize } from './permalink';
 import { runtimeCommandsOf } from './runtimes';
+import { useLog } from './useLog';
+import { useRun } from './useRun';
 
-import type { Diagnostics } from 'recheck';
-import type { InvalidInput, Snapshot } from './permalink';
-
-const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
+import type { Snapshot } from './permalink';
 
 // The first release whose browser build runs the runtime attacks, which is the one after 5.0.0-beta.2.
 const BROWSER_RUNTIME_ATTACK_VERSION = '5.0.0-beta.3';
 
+const repairUrlOf = ({ build, input, params }: Snapshot): string =>
+  `/playground/repair/#${encode({ v: 1, build, input, params }, 'input')}`;
+
 const Demo: React.FC = () => {
   const { siteConfig } = useDocusaurusContext();
   const builds = React.useMemo(() => availableBuilds(siteConfig.customFields ?? {}), [siteConfig.customFields]);
-  const defaultBuild = builds[0]!;
-
-  const methods = useForm();
-  const [running, setRunning] = React.useState(false);
-  const [current, setCurrent] = React.useState<Snapshot | null>(null);
-  const [log, setLog] = React.useState<string[]>([]);
-  const [recorded, setRecorded] = React.useState<Snapshot | null>(null);
-  const [error, setError] = React.useState<string | null>(null);
+  const { log, clearLog, loggerOf } = useLog();
   const [notice, setNotice] = React.useState<string | null>(null);
   const isolationWorkerUrl = useBaseUrl('/isolation-worker.js');
   const playgroundUrl = useBaseUrl('/playground/');
@@ -38,63 +32,26 @@ const Demo: React.FC = () => {
   React.useEffect(() => {
     void isolate(isolationWorkerUrl, playgroundUrl);
   }, []);
-  const abortControllerRef = React.useRef<AbortController | null>(null);
 
-  const build = findBuild(builds, String(methods.watch('version'))) ?? defaultBuild;
-
-  React.useEffect(() => {
-    const snapshot = decode(window.location.hash);
-    if (snapshot !== null) {
-      setRecorded(snapshot);
-      const recordedBuild = findBuild(builds, formatBuild(snapshot.build)) ?? defaultBuild;
-      methods.reset({ input: snapshot.input, ...formValues(snapshot.params), version: formatBuild(recordedBuild) });
-    }
-  }, []);
-
-  const check = methods.handleSubmit(async (values) => {
-    setRunning(true);
-    setCurrent(null);
-    setLog([]);
-    setError(null);
-    setNotice(null);
-
-    const input = String(values['input']);
-    const build = findBuild(builds, String(values['version'])) ?? defaultBuild;
-    const params = parseParams(values, build);
-    const extracted = extract(input);
-
-    if (recorded !== null && !sameRequest(recorded, input, params, build)) {
-      setRecorded(null);
-    }
-
-    let checker;
-    try {
-      checker = await loadChecker(build);
-    } catch (error) {
-      setError(`Failed to load recheck ${formatBuild(build)}: ${messageOf(error)}`);
-      setRunning(false);
-      return;
-    }
-
-    const start = Date.now();
-    let result: Diagnostics | InvalidInput;
-    if (extracted === null) {
-      result = { status: 'invalid' };
-    } else {
-      const { logger, ...checkParams } = params;
-      const runsRuntimeAttack = isAtLeast(build, BROWSER_RUNTIME_ATTACK_VERSION);
-      if (checkParams.runtimeAttack) {
-        if (!runsRuntimeAttack) {
-          setNotice(`recheck ${formatBuild(build)} does not run the runtime-attack verification in the browser.`);
-        } else if (!window.crossOriginIsolated) {
-          setNotice('The runtime-attack verification does not run, since this browser does not isolate this page.');
+  const { methods, build, defaultBuild, running, current, currentUrl, recorded, recordedUrl, error, run, cancel } =
+    useRun({
+      mode: 'check',
+      builds,
+      onStart: () => {
+        clearLog();
+        setNotice(null);
+      },
+      run: (checker, { source, flags }, { build, params }, signal) => {
+        const runsRuntimeAttack = isAtLeast(build, BROWSER_RUNTIME_ATTACK_VERSION);
+        if (params.runtimeAttack) {
+          if (!runsRuntimeAttack) {
+            setNotice(`recheck ${formatBuild(build)} does not run the runtime-attack verification in the browser.`);
+          } else if (!window.crossOriginIsolated) {
+            setNotice('The runtime-attack verification does not run, since this browser does not isolate this page.');
+          }
         }
-      }
-      const controller = new AbortController();
-      abortControllerRef.current = controller;
-      try {
-        result = await checker.check(extracted.source, extracted.flags, {
-          ...checkParams,
+        return checker.check(source, flags, {
+          ...params,
           ...(runsRuntimeAttack
             ? {
                 runtimeAttackCommand: runtimeCommandsOf(
@@ -104,75 +61,29 @@ const Demo: React.FC = () => {
                 ),
               }
             : {}),
-          logger:
-            logger === 'on'
-              ? (message: string) => {
-                  console.log(message);
-                  setLog((log) => log.concat(message));
-                }
-              : undefined,
-          signal: controller.signal,
+          logger: loggerOf(params),
+          signal,
         });
-      } catch (error) {
-        setError(`Failed to check with recheck ${formatBuild(build)}: ${messageOf(error)}`);
-        setRunning(false);
-        return;
-      } finally {
-        abortControllerRef.current = null;
-      }
-    }
-
-    const snapshot = makeSnapshot({
-      build,
-      input,
-      params,
-      result,
-      time: Date.now() - start,
-      date: new Date().toISOString(),
+      },
+      makeSnapshot: ({ build, input, params }, record) => makeSnapshot({ build, input, params, ...record }),
     });
-    window.history.replaceState(null, '', `#${encode(snapshot)}`);
-    setCurrent(snapshot);
-    setRunning(false);
-  });
-
-  const cancel = React.useCallback(() => {
-    abortControllerRef.current?.abort();
-  }, []);
-
-  const permalink = typeof window === 'undefined' ? null : window.location.href;
 
   return (
     <FormProvider {...methods}>
       <div className="container">
-        {build.type === 'head' ? (
-          <div className="alert alert--info margin-vert--lg" role="note">
-            HEAD is recheck built from commit {build.commit.slice(0, 7)} of the main branch. Its results may change
-            between builds, so a permalink records the build that produced them.
-          </div>
-        ) : null}
-
-        {error !== null ? (
-          <div className="alert alert--danger margin-vert--lg" role="alert">
-            {error}
-          </div>
-        ) : null}
-
-        {notice !== null ? (
-          <div className="alert alert--warning margin-vert--lg" role="alert">
-            {notice}
-          </div>
-        ) : null}
-
-        {recorded !== null && !sameBuild(recorded.build, build) ? (
-          <div className="alert alert--warning margin-vert--lg" role="alert">
-            This permalink was recorded with recheck {formatBuild(recorded.build)}, but the Playground now runs{' '}
-            {formatBuild(build)}. Press Check to run the same input and parameters again and compare the results.
-          </div>
-        ) : null}
+        <DemoAlerts
+          build={build}
+          recordedBuild={recorded?.build ?? null}
+          error={error}
+          notice={notice}
+          action="Check"
+        />
 
         <DemoInput
+          mode="check"
+          action="Check"
           running={running}
-          check={check}
+          run={run}
           cancel={cancel}
           builds={builds}
           build={build}
@@ -186,7 +97,8 @@ const Demo: React.FC = () => {
             log={log}
             build={current?.build ?? build}
             date={current?.date ?? null}
-            permalink={current === null ? null : permalink}
+            permalink={current === null ? null : currentUrl}
+            repairUrl={current === null ? null : repairUrlOf(current)}
           >
             {recorded !== null && current !== null ? (
               summarize(recorded.result) === summarize(current.result) ? (
@@ -208,7 +120,8 @@ const Demo: React.FC = () => {
             log={[]}
             build={recorded.build}
             date={recorded.date}
-            permalink={permalink}
+            permalink={recordedUrl}
+            repairUrl={repairUrlOf(recorded)}
           />
         ) : null}
       </div>

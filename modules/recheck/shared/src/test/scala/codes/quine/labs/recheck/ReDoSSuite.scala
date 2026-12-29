@@ -9,6 +9,10 @@ import codes.quine.labs.recheck.diagnostics.AttackPattern
 import codes.quine.labs.recheck.diagnostics.Diagnostics
 import codes.quine.labs.recheck.parameters.Checker
 import codes.quine.labs.recheck.parameters.Parameters
+import codes.quine.labs.recheck.repair.Keep
+import codes.quine.labs.recheck.repair.Rx
+import codes.quine.labs.resyntax.charset.UString
+import codes.quine.labs.resyntax.charset.UnitMode
 import codes.quine.labs.resyntax.dialect.Dialect
 import codes.quine.labs.resyntax.dialect.Dialect.*
 import codes.quine.labs.resyntax.dialect.PerlSource
@@ -198,6 +202,10 @@ class ReDoSSuite extends munit.FunSuite with SnapshotHelper:
       check("^(?:a++)+$", Java()),
       check("^(?:(?>a|a)|a)*$", Java())
     )
+
+  testDiagnostics("ReDoS.check: atomic groups with an end assertion"):
+    // The group backtracks until its `$` holds (e.g. `'a'.repeat(n) + '!'` takes quadratic time on the first in Python).
+    Seq(check("^(?>a*a*$)", Python()), check("^(?>(?:a|a)*$)", Python()))
 
   // The following PCRE behaviors are of PHP (PCRE2) without JIT, with a large `pcre.backtrack_limit`, and with
   // `(*NO_START_OPT)` where the start optimizations skip the attempts, on `'a'.repeat(n) + '!'`.
@@ -523,3 +531,164 @@ class ReDoSSuite extends munit.FunSuite with SnapshotHelper:
 
   testDiagnostics("ReDoS.check: a literal with too many multi-character case foldings"):
     Seq(check("s" * 8, Ruby(), "i"))
+
+  test("ReDoS.repair"):
+    val js = Diagnostics.Dialect.JavaScript
+    assertEquals(ReDoS.repair("^a+$", ""), Rx.Safe("^a+$", "", js))
+    assertEquals(
+      ReDoS.repair("^(a+)+$", ""),
+      Rx.Repaired(
+        "^(a+)+$",
+        "",
+        Diagnostics.Dialect.JavaScript,
+        UnitMode.UTF16,
+        UsageKind.Match,
+        "^(a+)$",
+        AttackComplexity.Linear,
+        Seq(0, 1),
+        Rx.Comparison.Equivalent,
+        isTimeout = false
+      )
+    )
+    val java = Parameters(dialect = Dialect.Java())
+    assertEquals(
+      ReDoS.repair("^(\\d+).(\\d+)$", "", java),
+      Rx.Repaired(
+        "^(\\d+).(\\d+)$",
+        "",
+        Diagnostics.Dialect.Java,
+        UnitMode.UTF16CodePoint,
+        UsageKind.Match,
+        "^(\\d++).(\\d+)$",
+        AttackComplexity.Linear,
+        Seq(0, 1, 2),
+        Rx.Comparison.Different(
+          Rx.Counterexample(
+            UString(0x30, 0x30, 0x30),
+            Some(Seq(Some((0, 3)), Some((0, 1)), Some((2, 3)))),
+            None
+          )
+        ),
+        isTimeout = false
+      )
+    )
+    // No edit around the hotspot makes this better.
+    val notFound = "^[^*]*(?:\\*(?!/)[^*]*)*@[^*]*(?:\\*(?!/)[^*]*)*$"
+    assertEquals(ReDoS.repair(notFound, ""), Rx.Unknown(notFound, "", js, None))
+    // Equivalence does not support a capture in a look-behind that Java matches forward from several starts.
+    assertEquals(
+      ReDoS.repair("(?<=(a??)(a|aa))(?:b|b)*$", "", java),
+      Rx.Repaired(
+        "(?<=(a??)(a|aa))(?:b|b)*$",
+        "",
+        Diagnostics.Dialect.Java,
+        UnitMode.UTF16CodePoint,
+        UsageKind.Match,
+        "(?<=(a??)(a|aa))b*$",
+        AttackComplexity.Linear,
+        Seq(0, 1, 2),
+        Rx.Comparison.Unknown,
+        isTimeout = false
+      )
+    )
+    assertEquals(
+      ReDoS.repair("(", ""),
+      Rx.Unknown("(", "", js, Some(Diagnostics.ErrorKind.InvalidRegExp("Unclosed group at 1")))
+    )
+    assertEquals(
+      ReDoS.repair("^(a+)+$", "", keep = Keep.Captures(Seq("y"))),
+      Rx.Unknown("^(a+)+$", "", js, Some(Diagnostics.ErrorKind.InvalidKeep("no capture of y")))
+    )
+    // The repair removes the first capture, so the second one is the first in the repaired RegExp.
+    assertEquals(
+      ReDoS.repair("^(\\s*x\\s*)*(a|aa)+$", "", keep = Keep.Captures(Seq(2))),
+      Rx.Repaired(
+        "^(\\s*x\\s*)*(a|aa)+$",
+        "",
+        Diagnostics.Dialect.JavaScript,
+        UnitMode.UTF16,
+        UsageKind.Match,
+        "^(?:\\s*x(?:\\s*x)*\\s*)?(a)+$",
+        AttackComplexity.Linear,
+        Seq(0, 2),
+        Rx.Comparison.Equivalent,
+        isTimeout = false
+      )
+    )
+
+  test("ReDoS.repair: keep"):
+    val source = "^((?<x>a)+)+$"
+    def kept(keep: Keep): Seq[Int] = ReDoS.repair(source, "", keep = keep) match
+      case r: Rx.Repaired => r.kept
+      case rx             => fail(s"not repaired: $rx")
+
+    assertEquals(kept(Keep.All), Seq(0, 1, 2))
+    assertEquals(kept(Keep.Named), Seq(0, 2))
+    assertEquals(kept(Keep.MatchRange), Seq(0))
+    assertEquals(kept(Keep.Match), Seq.empty)
+    assertEquals(kept(Keep.Captures(Seq(1, "x"))), Seq(0, 1, 2))
+
+  test("ReDoS.repair: repairTimeout"):
+    // The repair runs out of `repairTimeout`, not `timeout`.
+    assertEquals(
+      ReDoS.repair("^(a|a)*$", "", Parameters(timeout = Duration.Inf, repairTimeout = Duration.Zero)),
+      Rx.Unknown("^(a|a)*$", "", Diagnostics.Dialect.JavaScript, Some(Diagnostics.ErrorKind.Timeout))
+    )
+    assertEquals(
+      ReDoS.repair("^(a|a)*$", "", Parameters(timeout = Duration.Zero)) match
+        case r: Rx.Repaired => r.repaired
+        case rx             => fail(s"not repaired: $rx")
+      ,
+      "^(a)*$"
+    )
+
+  test("ReDoS.repair: timeout while keeping less"):
+    // The search keeping less has no time, so the result is of the earlier one, with its counterexample.
+    val timeout = 5.seconds
+    val deadline = timeout.fromNow
+    val logger: Context.Logger =
+      message => if message.startsWith("repair: keep") then while deadline.hasTimeLeft() do ()
+    // The capture has to start at the last `<`, so the search keeping all does not end in a safe pattern.
+    val source = "\\+OK.*(<[^>]+>)"
+    val params = Parameters(dialect = Dialect.Java(), repairTimeout = timeout, logger = Some(logger))
+    ReDoS.repair(source, "", params) match
+      case Rx.Repaired(_, _, _, _, _, repaired, complexity, kept, Rx.Comparison.Different(counterexample), isTimeout) =>
+        assertNotEquals(repaired, source)
+        assertEquals((complexity.isInstanceOf[AttackComplexity.Safe], kept, isTimeout), (false, Seq(0, 1), true))
+        assertNotEquals(counterexample.original, counterexample.repaired)
+      case rx => fail(s"not repaired: $rx")
+
+  test("ReDoS.repair: keeping the captures without the match"):
+    assertEquals(
+      ReDoS.repair("<!--(.*?)-->", "") match
+        case r: Rx.Repaired => (r.repaired, r.kept, r.comparison)
+        case rx             => fail(s"not repaired: $rx")
+      ,
+      ("(?<!.)(?:(?!<!--).)*<!--(.*?)-->", Seq(1), Rx.Comparison.Equivalent)
+    )
+
+  test("ReDoS.repair: keeping less"):
+    // JavaScript has no `\K`, so the repair that moves the start of the match keeps only whether it matches.
+    assertEquals(
+      ReDoS.repair("<!--.*?-->", ""),
+      Rx.Repaired(
+        "<!--.*?-->",
+        "",
+        Diagnostics.Dialect.JavaScript,
+        UnitMode.UTF16,
+        UsageKind.Match,
+        "(?<!.)(?:(?!<!--).)*<!--.*?-->",
+        AttackComplexity.Linear,
+        Seq.empty,
+        Rx.Comparison.Equivalent,
+        isTimeout = false
+      )
+    )
+    // PCRE keeps the start of the match by `\K`.
+    assertEquals(
+      ReDoS.repair("<!--.*?-->", "", Parameters(dialect = Dialect.PCRE())) match
+        case r: Rx.Repaired => (r.repaired, r.kept)
+        case rx             => fail(s"not repaired: $rx")
+      ,
+      ("(?:(?<!.)|\\G)(?:(?!<!--).)*\\K<!--.*?-->", Seq(0))
+    )

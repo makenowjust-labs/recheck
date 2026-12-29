@@ -186,3 +186,27 @@ class ReferenceResolverSuite extends munit.FunSuite with IRHelper:
   error("(a(?P=1))", "", PythonRegex())("Reference to an open group at 2")
   error("(?<n>a\\g<n>)", "", PythonRegex())("Reference to an open group at 6")
   error("(a)\\g<2>", "", PythonRegex())("Reference to non-existent group at 3")
+
+  // Every reference in the source refers to its captures, with the ones that the node lacks.
+  def refers(s: String, dialects: Dialect*)(expected: Int*)(using loc: munit.Location): Unit =
+    checkIR(s, "", dialects*)(ir => assertEquals(ir.referredCaptures, expected))
+  refers("(a)(b)", All*)()
+  refers("(a)(b)\\2\\1\\2", All*)(1, 2)
+  refers("(a)(?=(b))\\2", All*)(2)
+  refers("\\1", Java(), JavaScript())()
+  refers("(?<n>a)|(?<n>b)|\\k<n>", JavaScript(), Perl(), Ruby())(1, 2)
+  refers("(a)(b)(?(2)c|d)", DotNet(), PCRE(), Perl(), Python(), Ruby())(2)
+  refers("(a)(b)(?(-2)c|d)", PCRE())(1)
+  refers("(a)(?(2)c|d)", Perl())()
+  refers("(?<x>a)(?(x)b|c)", DotNet())(1)
+  refers("(a)(?(b)b|c)", DotNet())()
+  refers("(?<x>a)(?<y-x>b)", DotNet())(1)
+  refers("(a)(b)(?(DEFINE)\\1(?(2)b|c))", PCRE(), Perl())(1, 2)
+  refers("(a)(?<x>b)(?<y>c)(?R)(?1)(?&x)(?P>y)", PCRE(), Perl())(1, 2, 3)
+  refers("(a)(b)(?-2)", PCRE(), Perl())(1)
+  refers("(?<x>a)(?<y>b)\\g<0>\\g<y>", Ruby())(2)
+  refers("(a)(b)(*scs:(2)c)", PCRE())(2)
+  refers("(a)(?<x>b)(?(R1)c|d)(?(R&x)c|d)", PCRE())(1, 2)
+  // PCRE reads a recursion test as a capture test with a group of the name.
+  refers("(a)(?<R>b)(?(R)c|d)", PCRE())(2)
+  refers("(a)(?<R1>b)(?(R1)c|d)", PCRE())(1, 2)

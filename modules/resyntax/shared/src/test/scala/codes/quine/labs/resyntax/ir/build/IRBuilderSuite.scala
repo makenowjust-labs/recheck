@@ -64,6 +64,12 @@ class IRBuilderSuite extends munit.FunSuite with IRHelper:
   // `^(?:a|ab){1}+c` does not match `abc` in Java, PCRE, Perl and Python, so a possessive exact count is atomic.
   check("(?:){4}+", "", Java(), PCRE(), Perl(), Python())(Atomic(Repeat(Empty, Exact(4))))
   check("(?:){4}+", "", Ruby())(Repeat(Repeat(Empty, Exact(4)), Unbounded(1, Greedy)))
+  // `^(?:a|ab){2}+$` does not match `aba` in Java and Python, so each iteration is atomic too.
+  for (interval, quantifier) <- Seq("{2}" -> Exact(2), "{2,}" -> Unbounded(2, Greedy), "{2,3}" -> Bounded(2, 3, Greedy))
+  do
+    check(s"(?:|)$interval+", "", Java(), Python())(Atomic(Repeat(Atomic(Disjunction(Empty, Empty)), quantifier)))
+    check(s"(?:|)$interval+", "", PCRE(), Perl())(Atomic(Repeat(Disjunction(Empty, Empty), quantifier)))
+  check("(?:|)++", "", Java(), Python())(Atomic(Repeat(Disjunction(Empty, Empty), Unbounded(1, Greedy))))
   check("(?:){2,3}", "", All*)(Repeat(Empty, Bounded(2, 3, Greedy)))
   check("(?:){2,2}", "", All*)(Repeat(Empty, Exact(2)))
   check("(?:){2,3}?", "", All*)(Repeat(Empty, Bounded(2, 3, Lazy)))
@@ -662,7 +668,11 @@ class IRBuilderSuite extends munit.FunSuite with IRHelper:
 
     assert(irOf(JavaScript()).captures.resetsEachIteration)
     assert(irOf(Perl()).captures.keptOnBacktracking)
-    assert(irOf(Java()).captures.heldAfterAtomicMatch)
+    for dialect <- Seq(BoostRegex(), Java()) do assert(irOf(dialect).captures.heldAfterAtomicMatch, dialect)
+    assert(irOf(Java()).captures.heldAfterIteration)
+    assert(!irOf(BoostRegex()).captures.heldAfterIteration)
+    assert(irOf(Java()).captures.heldOverStarts)
+    assert(!irOf(BoostRegex()).captures.heldOverStarts)
     assert(irOf(DotNet()).captures.restoredByNegativeCondition)
     assertEquals(irOf(PCRE()).captures.open, IROpenCapture.Previous)
     assertEquals(irOf(Python()).captures.open, IROpenCapture.PreviousNotBefore)

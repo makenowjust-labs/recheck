@@ -19,6 +19,14 @@ final case class IRPattern(
     node: IRNode,
     /** The largest capture index, or `0` without captures. */
     captureCount: Int,
+    /** The groups that capture, in the order of the source, with the ones that never run, which the node lacks (e.g. in
+      * PCRE's `(?(DEFINE)...)`).
+      */
+    captureGroups: Seq[IRCaptureGroup],
+    /** The indices of the captures that the back-references, the calls and the tests in the source refer to, with the
+      * ones that the node lacks (e.g. of `(?=(a))\1`, which is an atomic group).
+      */
+    referredCaptures: Seq[Int],
     /** How back-references behave in the dialect. */
     backReference: IRBackReferenceSemantics,
     /** How backtracking treats the captures in the dialect. */
@@ -205,7 +213,11 @@ final case class IRPattern(
       case Assert(kind) => kind.isBegin || kind.isEnd
       case _            => false
 
-  /** Checks whether a begin assertion (resp. an end assertion) is placed not at a begin point (resp. an end point). */
+  /** Checks whether a begin assertion (resp. an end assertion) is placed not at a begin point (resp. an end point).
+    *
+    * The end of an atomic group is not an end point, since the group takes its first path that succeeds, and an end
+    * assertion in it decides which path that is.
+    */
   def existsLineAssertionInMiddle: Boolean =
     def loop(isBegin: Boolean, isEnd: Boolean, node: IRNode): Boolean =
       node.data match
@@ -213,7 +225,7 @@ final case class IRPattern(
         case Sequence(ns)    =>
           ns.indices.exists(i => loop(isBegin && i == 0, isEnd && i == ns.size - 1, ns(i)))
         case Capture(_, _, n)       => loop(isBegin, isEnd, n)
-        case Atomic(n)              => loop(isBegin, isEnd, n)
+        case Atomic(n)              => loop(isBegin, false, n)
         case Repeat(n, _)           => loop(false, false, n)
         case Assert(k) if k.isBegin => !isBegin
         case Assert(k) if k.isEnd   => !isEnd
@@ -250,14 +262,13 @@ final case class IRPattern(
 
   /** Checks whether an assertion satisfying `p` is placed at every end point.
     *
-    * A node other than an assertion is regarded as `otherwise`.
+    * A node other than an assertion, which an atomic group is too, is regarded as `otherwise`.
     */
   def everyEndPointIs(p: IRAssertKind => Boolean, otherwise: Boolean = false): Boolean =
     def loop(node: IRNode): Boolean = node.data match
       case Disjunction(ns)  => ns.forall(loop)
       case Sequence(ns)     => ns.lastOption.exists(loop)
       case Capture(_, _, n) => loop(n)
-      case Atomic(n)        => loop(n)
       case Assert(k)        => p(k)
       case _                => otherwise
 
@@ -274,7 +285,8 @@ final case class IRPattern(
 
   /** Returns the text end assertions before a final line terminator (e.g. Python's `$`) not at an end point.
     *
-    * No end point of a repeated search is at the end of the matching.
+    * No end point of a repeated search is at the end of the matching, and the end of an atomic group is not an end
+    * point (see [[existsLineAssertionInMiddle]]).
     */
   def chompTextEndsInMiddle: Seq[IRNode] =
     def loop(isEnd: Boolean, node: IRNode): Seq[IRNode] =
@@ -284,7 +296,6 @@ final case class IRPattern(
           val last = ns.size - 1
           ns.zipWithIndex.flatMap((n, i) => loop(isEnd && i == last, n))
         case Capture(_, _, n)                     => loop(isEnd, n)
-        case Atomic(n)                            => loop(isEnd, n)
         case Assert(_: IRAssertKind.ChompTextEnd) => if isEnd then Seq.empty else Seq(node)
         case _                                    => node.children.flatMap(loop(false, _))
 
@@ -489,14 +500,16 @@ final case class IRBackReferenceSemantics(unsetMatchesEmpty: Boolean, choice: IR
 final case class IRCaptureSemantics(
     /** Whether each iteration of a repetition resets the captures in it (JavaScript). */
     resetsEachIteration: Boolean,
-    /** Whether backtracking keeps the captures of the failed matching instead of restoring them, which back-references
-      * and capture tests see (Perl).
-      */
+    /** Whether backtracking keeps the captures of the failed matching instead of restoring them (Perl). */
     keptOnBacktracking: Boolean,
-    /** Whether the captures in an atomic group or a look-around keep their values over backtracking once it matches,
-      * which back-references see (Java).
+    /** Whether the captures in an atomic group or a look-around keep their values over backtracking once it matches
+      * (Boost.Regex and Java).
       */
     heldAfterAtomicMatch: Boolean,
+    /** Whether the captures in an iteration that has nothing to backtrack to also do so (Java). */
+    heldAfterIteration: Boolean,
+    /** Whether the captures that keep their values also do so in the matching at the later start positions (Java). */
+    heldOverStarts: Boolean,
     /** Whether a negative look-around condition restores the captures in it, as a negative look-around does (.NET). */
     restoredByNegativeCondition: Boolean,
     /** The value of a capture from where it opens until it closes, which back-references and capture tests in it see.

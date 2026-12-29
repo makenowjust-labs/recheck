@@ -1,3 +1,5 @@
+import { getEventListeners } from "node:events";
+
 import { WorkerPool } from "./worker-pool";
 
 let pool: WorkerPool | null = null;
@@ -121,6 +123,47 @@ test("check: with abort of a shared signal", async () => {
   expect((await last).status).toBe("vulnerable");
 });
 
+test("check: with abort of a signal shared by many requests", async () => {
+  const pool = start();
+
+  const controller = new AbortController();
+  const signal = controller.signal;
+  const promises = [];
+  for (let i = 0; i < 20000; i++) {
+    promises.push(pool.check("^(a|a)*$", "", { signal }));
+  }
+  const last = pool.check("^(a|a)*$", "");
+  controller.abort();
+  const diagnostics = await Promise.all(promises);
+  expect(new Set(diagnostics.map((d) => d.status))).toEqual(
+    new Set(["unknown"]),
+  );
+  expect((await last).status).toBe("vulnerable");
+});
+
+test("repair", async () => {
+  const pool = start();
+
+  const rx = await pool.repair("^(a+)+$", "", { keep: "match" });
+  expect(rx).toEqual({ status: "safe", method: "repair", keep: "match" });
+});
+
+test("repair: with abort", async () => {
+  const pool = start();
+
+  const controller = new AbortController();
+  const signal = controller.signal;
+  controller.abort();
+  const rx = await pool.repair("^(a+)+$", "", { signal });
+  expect(rx).toEqual({
+    source: "^(a+)+$",
+    flags: "",
+    dialect: { name: "javascript" },
+    status: "unknown",
+    error: { kind: "cancel" },
+  });
+});
+
 test("check: parallel", async () => {
   const pool = start(2);
 
@@ -136,9 +179,79 @@ test("check: parallel", async () => {
   ]);
 });
 
+test("check: with a crash of the worker", async () => {
+  const pool = start();
+
+  const { signal } = new AbortController();
+  const crashed = pool.check("test-crash", "", { signal });
+  const waiting = pool.check("^(a|a)*$", "");
+  await expect(crashed).rejects.toThrow("crash");
+  expect(getEventListeners(signal, "abort")).toEqual([]);
+  expect((await waiting).status).toBe("vulnerable");
+});
+
+test("check: with a crash of the worker without an error object", async () => {
+  const pool = start();
+
+  const crashed = pool.check("test-crash-null", "");
+  const waiting = pool.check("^(a|a)*$", "");
+  await expect(crashed).rejects.toThrow("recheck worker is closed");
+  expect((await waiting).status).toBe("vulnerable");
+});
+
+test("check: with an exit of the worker", async () => {
+  const pool = start();
+
+  const { signal } = new AbortController();
+  const exited = pool.check("test-exit", "", { signal });
+  const waiting = pool.check("^(a|a)*$", "");
+  await expect(exited).rejects.toThrow(
+    "recheck worker is closed (exit code: 1)",
+  );
+  expect(getEventListeners(signal, "abort")).toEqual([]);
+  expect((await waiting).status).toBe("vulnerable");
+});
+
+test("check: with a worker that the page forbids", async () => {
+  pool = new WorkerPool(1, () => {
+    throw new Error("forbidden");
+  });
+
+  const { signal } = new AbortController();
+  const promises = [
+    pool.check("^(a|a)*$", "", { signal }),
+    pool.check("^(a|a)*$", "", { signal }),
+  ];
+  for (const { status, reason } of (await Promise.allSettled(
+    promises,
+  )) as any) {
+    expect([status, reason.message]).toEqual(["rejected", "forbidden"]);
+  }
+  expect(getEventListeners(signal, "abort")).toEqual([]);
+});
+
+test("check: with a parameter that JSON cannot have", async () => {
+  const pool = start();
+
+  const params = { timeout: 1n as any };
+  await expect(pool.check("^(a|a)*$", "", params)).rejects.toThrow(TypeError);
+  const diagnostics = await pool.check("^(a|a)*$", "");
+  expect(diagnostics.status).toBe("vulnerable");
+});
+
 test("kill", async () => {
   const pool = start();
-  const promise = pool.check("^(a|a)*$", "");
+  const promises = [
+    pool.check("^(a|a)*$", ""),
+    pool.check("^(a|a)*$", ""),
+    pool.check("^(a|a)*$", ""),
+  ];
   pool.kill();
-  expect((await promise).status).toBe("unknown");
+  const diagnostics = await Promise.all(promises);
+  expect(diagnostics.map((d) => d.status)).toEqual([
+    "unknown",
+    "unknown",
+    "unknown",
+  ]);
+  expect((await pool.check("^(a|a)*$", "")).status).toBe("vulnerable");
 });

@@ -34,6 +34,7 @@ class EpsNFABuilderSuite extends munit.FunSuite:
       else
         EpsNFABuilder.build(
           ir,
+          Set.empty,
           maxBackReferenceStrings = Parameters.DefaultMaxBackReferenceStrings,
           maxNFASize = Int.MaxValue
         )
@@ -252,11 +253,15 @@ class EpsNFABuilderSuite extends munit.FunSuite:
     // Strings are tried from the longest, and then the characters.
     assertEquals(build("^[\\q{ab|c}d]$", "v"), build("^(?:ab|[cd])$", "u"))
 
-  test("EpsNFABuilder: marks"):
-    def countMarks(source: String, marks: Set[Int], dialect: Dialect = Dialect.JavaScript()): Map[CaptureMark, Int] =
+  test("EpsNFABuilder.build: marks"):
+    def buildMarked(source: String, marks: Set[Int], dialect: Dialect = Dialect.JavaScript()): EpsNFA[Int] =
       val ir = ReDoS.parse(source, "", dialect).ir
-      val nfa = new EpsNFABuilder(ir, PatternAlphabet.of(ir), false, false, marks, false, false, Int.MaxValue).build()
-      nfa.tau.values.toSeq.collect { case MarkCapture(mark, _) => mark }.groupMapReduce(identity)(_ => 1)(_ + _)
+      EpsNFABuilder.build(ir, marks, Int.MaxValue, Parameters.DefaultMaxBackReferenceStrings)
+
+    def countMarks(source: String, marks: Set[Int], dialect: Dialect = Dialect.JavaScript()): Map[CaptureMark, Int] =
+      val nfa = buildMarked(source, marks, dialect)
+      val transitions = nfa.tau.values.toSeq ++ nfa.lookBehind.toSeq.flatMap(_.tau.values)
+      transitions.collect { case MarkCapture(mark, _) => mark }.groupMapReduce(identity)(_ => 1)(_ + _)
 
     import CaptureMark.*
     assertEquals(countMarks("^(a)(b)$", Set(0, 2)), Map(Begin(0) -> 1, End(0) -> 1, Begin(2) -> 1, End(2) -> 1))
@@ -267,6 +272,9 @@ class EpsNFABuilderSuite extends munit.FunSuite:
     )
     assertEquals(countMarks("^(?:(a)|b)*$", Set(1), Dialect.Perl()), Map(Begin(1) -> 1, End(1) -> 1))
     assertEquals(countMarks("a\\Kb", Set(0), Dialect.PCRE()), Map(Begin(0) -> 2, End(0) -> 1))
+    // The outer one of the captures of the same index sets it at its end.
+    assertEquals(countMarks("(?<x>a(?<x>b)c)", Set(1), Dialect.DotNet()), Map(Begin(1) -> 1, End(1) -> 1))
+    assertEquals(countMarks("(?<x>a(?<x>b)c)\\k<x>", Set(1), Dialect.DotNet()), Map(Begin(1) -> 1, End(1) -> 1))
     // Each search of a loop begins with the captures unset, where `Retry` has another one after an empty match.
     assertEquals(
       countMarks("^(a)(b)$", Set(1, 2), Dialect.PythonRegex(usage = Dialect.Python.Usage.ContiguousMatchLoop)),
@@ -279,9 +287,29 @@ class EpsNFABuilderSuite extends munit.FunSuite:
     // The copies for `(*NOTEMPTY)` have the marks too, but the tests of an atomic group do not.
     assertEquals(countMarks("(*NOTEMPTY)(a)", Set(1), Dialect.PCRE()), Map(Begin(1) -> 2, End(1) -> 2))
     assertEquals(countMarks("(?>(a))", Set(1), Dialect.PCRE()), Map(Begin(1) -> 1, End(1) -> 1))
-    interceptMessage[UnsupportedException]("capture in look-around assertion")(countMarks("(?=(a))", Set(1)))
+    // The captures and `\K` in a negative look-around never take effect.
+    assertEquals(countMarks("(?!(a))(?<!(?:(b)|c)*)", Set(1, 2)), Map.empty)
+    assertEquals(countMarks("(?=(?!(a)))(?!(?<=(b)))", Set(1, 2)), Map.empty)
+    assertEquals(countMarks("^(?!a\\K)", Set(0), Dialect.Ruby()), Map(Begin(0) -> 1, End(0) -> 1))
+    assertEquals(countMarks("(?=(a))(?<=(b))", Set(1, 2)), Map(Begin(1) -> 1, End(1) -> 1, Begin(2) -> 1, End(2) -> 1))
+    // The inner expression of a look-behind reads the input backward, so it meets the end of a capture first.
+    val lookBehind = buildMarked("(?<=(a))", Set(1))
+    val inner = lookBehind.tau.values.collectFirst { case LookBehindAssert(_, inner, _) => inner }
+    val innerTau = lookBehind.lookBehind.fold(Map.empty[Int, Transition[Int]])(_.tau)
+    assertEquals(inner.flatMap(innerTau.get).collect { case MarkCapture(mark, _) => mark }, Some(End(1)))
+    interceptMessage[UnsupportedException]("capture in nested look-behind assertion")(
+      countMarks("(?<=a(?<=(b)))", Set(1))
+    )
+    assertEquals(countMarks("(?<=(a)(?<=b))", Set(1)), Map(Begin(1) -> 1, End(1) -> 1))
+    // An engine matching a look-behind forward from several starts may set other captures than matching it backward.
+    interceptMessage[UnsupportedException]("capture in look-behind assertion matched forward")(
+      countMarks("(?<=(a??)(a|aa))", Set(1), Dialect.Java())
+    )
+    assertEquals(countMarks("(?<=(a??)(a|aa))", Set.empty, Dialect.Java()), Map.empty)
+    assertEquals(countMarks("(?<!(a??)(a|aa))", Set(1), Dialect.Java()), Map.empty)
+    assertEquals(countMarks("(?<=(a)b)", Set(1), Dialect.Java()), Map(Begin(1) -> 1, End(1) -> 1))
     assertEquals(countMarks("(?=a\\K)", Set.empty, Dialect.Ruby()), Map.empty)
-    interceptMessage[UnsupportedException]("\\K in look-around assertion")(
+    interceptMessage[UnsupportedException]("\\K in positive look-around assertion")(
       countMarks("(?=a\\K)", Set(0), Dialect.Ruby())
     )
 
@@ -440,6 +468,10 @@ class EpsNFABuilderSuite extends munit.FunSuite:
       build("a(?R)?", "", PCRE, isSimplified = true)
     )
     // The copies of the referred groups make the ε-NFA large.
+    for source <- Seq("a{1000000000}", "a{0,1000000000}", "a{1000000000,}") do
+      interceptMessage[UnsupportedException]("EpsNFA size is too large")(
+        EpsNFABuilder.build(ReDoS.parse(source, "", Dialect.JavaScript()).ir, Set.empty, 0, maxNFASize = 35000)
+      )
     interceptMessage[UnsupportedException]("EpsNFA size is too large")(
       EpsNFABuilder.buildSimplified(ReDoS.parse("(a{10})\\1\\1", "", Dialect.JavaScript()).ir, false, 30)
     )
@@ -482,7 +514,7 @@ class EpsNFABuilderSuite extends munit.FunSuite:
     val matchLoop = Dialect.PythonRegex(usage = Dialect.Python.Usage.MatchLoop)
     val rubyLoop = Dialect.Ruby(usage = Dialect.Ruby.Usage.MatchLoop)
     interceptMessage[UnsupportedException]("longest match in repeated search")(build("a", "p", matchLoop))
-    interceptMessage[UnsupportedException]("\\K in look-around assertion")(build("(?=a\\K)", "", rubyLoop))
+    interceptMessage[UnsupportedException]("\\K in positive look-around assertion")(build("(?=a\\K)", "", rubyLoop))
     interceptMessage[UnsupportedException]("assertion in look-behind assertion")(build("(?<=\\Ga)", "", rubyLoop))
     // A contiguous match loop goes on after a match that advances, wherever `\K` is.
     build("(?=a\\K)a", "", Dialect.Ruby(usage = Dialect.Ruby.Usage.ContiguousMatchLoop))
@@ -532,7 +564,7 @@ class EpsNFABuilderSuite extends munit.FunSuite:
 
   /** Tests whether the automaton of the source accepts the input, i.e. the source matches in the input. */
   def searches(source: String, flags: String, dialect: Dialect, input: String | UString): Boolean =
-    val nfa = build(source, flags, dialect).toOrderedNFA(false, Int.MaxValue, Int.MaxValue)
+    val nfa = build(source, flags, dialect).toOrderedNFA(false, maxDFASize = Int.MaxValue, maxNFASize = Int.MaxValue)
     val units = input match
       case s: String  => ReDoS.parse(source, flags, dialect).ir.unitMode.decode(s).iterator.toSeq
       case u: UString => u.iterator.toSeq
@@ -547,11 +579,21 @@ class EpsNFABuilderSuite extends munit.FunSuite:
   /** Tests whether the automaton of the source accepts the input with its look-ahead assertions, by its look-ahead DFA.
     */
   def matches(source: String, flags: String, dialect: Dialect, input: String): Boolean =
-    val nfa = build(source, flags, dialect).toOrderedNFA(false, Int.MaxValue, Int.MaxValue)
+    val nfa = build(source, flags, dialect).toOrderedNFA(false, maxDFASize = Int.MaxValue, maxNFASize = Int.MaxValue)
     val dfa = nfa.toLookAheadDFA(Int.MaxValue, Int.MaxValue)
     val units = ReDoS.parse(source, flags, dialect).ir.unitMode.decode(input).iterator.toSeq
     val p = units.reverse.foldLeft(dfa.init)((p, c) => dfa.delta((p, nfa.alphabet.find(_.contains(c)).get)))
     nfa.inits.exists(p.contains)
+
+  /** Tests the end assertions in an atomic group, which decide the path that the group takes. */
+  def testEndInAtomic(source: String, input: String, expected: Boolean)(using loc: munit.Location): Unit =
+    test(s"EpsNFABuilder.build: end in Atomic: $source on ${input.replace("\n", "\\n")}"):
+      assertEquals(matches(source, "", Dialect.Java(), input), expected)
+
+  testEndInAtomic("(?>(?:a|ab)\\z)", "ab", true)
+  testEndInAtomic("(?>(?:a|ab)\\z)", "abc", false)
+  testEndInAtomic("(?>a$)", "a\n", true)
+  testEndInAtomic("(?>a$)", "a\n\n", false)
 
   test("EpsNFABuilder.build: LookBehind with assertions"):
     // The inner expression of a look-behind reads the input backward, so its assertions see the characters the other way around.
@@ -676,6 +718,7 @@ class EpsNFABuilderSuite extends munit.FunSuite:
     val notEmpty = ReDoS.parse("(*NOTEMPTY)a|", "", Dialect.PCRE()).ir.copy(longestMatch = true)
     val notEmptyNFA = EpsNFABuilder.build(
       notEmpty,
+      Set.empty,
       maxBackReferenceStrings = Parameters.DefaultMaxBackReferenceStrings,
       maxNFASize = Int.MaxValue
     )

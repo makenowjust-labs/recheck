@@ -12,8 +12,13 @@ class ReDoSCSuite extends munit.FunSuite:
   def check(request: String, token: Long = 0, logger: CVoidPtr = null, data: CVoidPtr = null): HCursor =
     read(Zone(ReDoSC.check(toCString(request), token, logger, data)))
 
-  def format(diagnostics: String, color: Boolean): HCursor =
-    read(Zone(ReDoSC.format(toCString(diagnostics), if color then 1 else 0)))
+  def repair(request: String, token: Long = 0, logger: CVoidPtr = null, data: CVoidPtr = null): HCursor =
+    read(Zone(ReDoSC.repair(toCString(request), token, logger, data)))
+
+  def formatDiagnostics(diagnostics: String, color: Boolean): HCursor =
+    read(Zone(ReDoSC.formatDiagnostics(toCString(diagnostics), if color then 1 else 0)))
+
+  def formatRx(rx: String): HCursor = read(Zone(ReDoSC.formatRx(toCString(rx))))
 
   private def read(response: CString): HCursor =
     try parse(fromCString(response)).fold(throw _, _.hcursor)
@@ -35,6 +40,11 @@ class ReDoSCSuite extends munit.FunSuite:
     for source <- Seq("\"\\ud800\"", "[55296]") do
       val result = check(s"""{"source": $source, "flags": "", "params": {}}""").downField("result")
       assertEquals(result.get[Seq[Int]]("source"), Right(Seq(0xd800)))
+
+  test("ReDoSC.check: flags with a lone surrogate"):
+    for flags <- Seq("\"\\ud800\"", "[55296]") do
+      val result = check(s"""{"source": "a", "flags": $flags, "params": {}}""").downField("result")
+      assertEquals(result.get[Seq[Int]]("flags"), Right(Seq(0xd800)))
 
   test("ReDoSC.check: an invalid request"):
     for request <- Seq("", "{", "{}", """{"source": "a", "flags": "", "params": {"checker": "foo"}}""") do
@@ -67,10 +77,60 @@ class ReDoSCSuite extends munit.FunSuite:
     assertEquals(result.get[String]("status"), Right("safe"))
     assertEquals(!count, 1)
 
-  test("ReDoSC.format"):
+  test("ReDoSC.check: a logger with a lone surrogate"):
+    val logger = CFuncPtr3.fromScalaFunction[CString, CSize, CVoidPtr, Unit]: (message, _, data) =>
+      val count = data.asInstanceOf[Ptr[CInt]]
+      if fromCString(message).contains("/^\\uD800$/") then !count = !count + 1
+    val count = stackalloc[CInt]()
+    check("""{"source": "^\ud800$", "flags": "", "params": {}}""", logger = CFuncPtr.toPtr(logger), data = count)
+    assertEquals(!count, 1)
+
+  test("ReDoSC.formatDiagnostics"):
     val json =
       check("""{"source": "^(a|a)*$", "flags": "", "params": {}}""").get[Json]("result").fold(throw _, identity)
     val diagnostics = ReDoS.check("^(a|a)*$", "")
     for color <- Seq(false, true) do
-      assertEquals(format(json.noSpaces, color).get[String]("result"), Right(diagnostics.format(color)))
-    assert(clue(format("{}", false).downField("error").get[String]("message")).isRight)
+      assertEquals(formatDiagnostics(json.noSpaces, color).get[String]("result"), Right(diagnostics.format(color)))
+    assert(clue(formatDiagnostics("{}", false).downField("error").get[String]("message")).isRight)
+
+  test("ReDoSC.repair"):
+    def request(keep: String): String = s"""{"source": "^(a+)+$$", "flags": "", "params": {"logger": null}$keep}"""
+
+    val all = repair(request("")).downField("result")
+    assertEquals(all.get[String]("status"), Right("repaired"))
+    assertEquals(all.get[String]("repaired"), Right("^(a+)$"))
+    assertEquals(all.get[Seq[Int]]("kept"), Right(Seq(0, 1)))
+    val matchRange = repair(request(""", "keep": "match-range"""")).downField("result")
+    assertEquals(matchRange.get[String]("repaired"), Right("^(a)+$"))
+    assertEquals(matchRange.get[Seq[Int]]("kept"), Right(Seq(0)))
+    assert(repair(request(""", "keep": "foo"""")).downField("error").succeeded)
+
+  test("ReDoSC.repair: a lone surrogate"):
+    val result = repair("""{"source": "^(?:\ud800+)+$", "flags": "u", "params": {}}""").downField("result")
+    assertEquals(result.get[Seq[Int]]("repaired"), Right("^\ud800+$".map(_.toInt)))
+
+  test("ReDoSC.repair: a large capture number"):
+    val result =
+      repair("""{"source": "^(a+)+$", "flags": "", "params": {}, "keep": [2147483648]}""").downField("result")
+    assertEquals(result.downField("error").get[String]("kind"), Right("invalid-keep"))
+
+  test("ReDoSC.repair: a token"):
+    val token = ReDoSC.newToken()
+    ReDoSC.cancelToken(token)
+    val result = repair("""{"source": "^(a+)+$", "flags": "", "params": {}}""", token).downField("result")
+    assertEquals(result.downField("error").get[String]("kind"), Right("cancel"))
+    ReDoSC.freeToken(token)
+
+  test("ReDoSC.repair: a logger"):
+    val logger = CFuncPtr3.fromScalaFunction[CString, CSize, CVoidPtr, Unit]: (message, _, data) =>
+      val count = data.asInstanceOf[Ptr[CInt]]
+      if fromCString(message).startsWith("repair: ") then !count = !count + 1
+    val count = stackalloc[CInt]()
+    repair("""{"source": "^(a+)+$", "flags": "", "params": {}}""", logger = CFuncPtr.toPtr(logger), data = count)
+    assert(clue(!count) > 0)
+
+  test("ReDoSC.formatRx"):
+    val json =
+      repair("""{"source": "^(a+)+$", "flags": "", "params": {}}""").get[Json]("result").fold(throw _, identity)
+    assertEquals(formatRx(json.noSpaces).get[String]("result"), Right(ReDoS.repair("^(a+)+$", "").toString))
+    assert(clue(formatRx("{}").downField("error").get[String]("message")).isRight)

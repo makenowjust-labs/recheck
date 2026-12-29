@@ -23,6 +23,9 @@ private[build] final class SemanticAnalyzer(
 
   private val backReferences = mutable.Map.empty[SyntaxNode, Seq[Int]]
 
+  /** The indices of the captures that the other references refer to. */
+  private val otherReferences = mutable.Set.empty[Int]
+
   /** The first `\K` in a look-around of the analyzed pattern. */
   private[build] var cutInLookAround: Option[SyntaxNode] = None
 
@@ -32,6 +35,11 @@ private[build] final class SemanticAnalyzer(
   def analyze(root: SyntaxNode): Map[SyntaxNode, Seq[Int]] =
     walk(root, inLookAround = false)
     backReferences.toMap
+
+  /** The indices of the captures that the references of the analyzed pattern refer to, in order. */
+  private[build] def referredCaptures: Seq[Int] =
+    // `0` is the whole pattern.
+    (backReferences.values.flatten.toSet ++ otherReferences - 0).toSeq.sorted
 
   private def walk(node: SyntaxNode, inLookAround: Boolean): Unit =
     node.green match
@@ -47,20 +55,21 @@ private[build] final class SemanticAnalyzer(
           case _: GroupKind.LookAround | _: GroupKind.NonAtomicPositiveLookAhead =>
             walk(child, inLookAround = true)
           case GroupKind.Balance(_, _, test) =>
-            resolver.calledName(test, node.loc)
+            otherReferences ++= resolver.calledName(test, node.loc)
             walk(child, inLookAround)
           case GroupKind.ScanSubstring(_, refs) =>
-            for ref <- refs do resolver.resolveCall(ref, table.siteOf(node), node.loc)
+            for ref <- refs do otherReferences ++= resolver.resolveCall(ref, table.siteOf(node), node.loc)
             walk(child, inLookAround)
           case _ => walk(child, inLookAround)
       case NodeData.Command(kind) =>
         kind match
           case CommandKind.PBackReference(name) =>
             backReferences(node) = resolver.namedBackReference(name, table.siteOf(node), node.loc)
-          case CommandKind.IndexedCall(n)   => resolver.resolveIndex(n, node.loc)
-          case CommandKind.RelativeCall(n)  => resolver.resolveRelativeReference(n, table.siteOf(node), node.loc)
-          case CommandKind.NamedCall(name)  => resolver.calledName(name, node.loc)
-          case CommandKind.PNamedCall(name) => resolver.calledName(name, node.loc)
+          case CommandKind.IndexedCall(n)  => otherReferences ++= resolver.resolveIndex(n, node.loc)
+          case CommandKind.RelativeCall(n) =>
+            otherReferences ++= resolver.resolveRelativeReference(n, table.siteOf(node), node.loc)
+          case CommandKind.NamedCall(name)  => otherReferences ++= resolver.calledName(name, node.loc)
+          case CommandKind.PNamedCall(name) => otherReferences ++= resolver.calledName(name, node.loc)
           case kind: CommandKind.Conditional if SemanticAnalyzer.ignoresConditional(featureSet, kind) => ()
           case CommandKind.Conditional(test, _, _)                                                    =>
             walkTest(node, test)
@@ -69,7 +78,7 @@ private[build] final class SemanticAnalyzer(
       case NodeData.Backslash(BackslashKind.EscapeBackReference(_, ref)) =>
         backReferences(node) = resolver.backReference(ref, table.siteOf(node), node.loc)
       case NodeData.Backslash(BackslashKind.EscapeCall(_, ref)) =>
-        resolver.escapeCall(ref, table.siteOf(node), node.loc)
+        otherReferences ++= resolver.escapeCall(ref, table.siteOf(node), node.loc)
       case NodeData.Backslash(BackslashKind.Assert(AssertKind.Cut)) =>
         if inLookAround && featureSet.rejectsCutInLookAround then
           throw new IRBuildingException("\\K is not allowed in a look-around", node.loc)
@@ -90,12 +99,15 @@ private[build] final class SemanticAnalyzer(
         resolver.resolveTest(resolver.groupName(name, table.siteOf(node), node.loc), table.siteOf(node), node.loc)
     case ConditionalTest.Referenced(_, ref) =>
       backReferences(node) = resolver.backReference(ref, table.siteOf(node), node.loc)
+    case ConditionalTest.RRecursion          => testRecursion("R")
     case ConditionalTest.IndexedRecursion(n) =>
-      if featureSet.validatesIndexedRecursionTest then resolver.resolveIndex(n, node.loc)
-    case ConditionalTest.NamedRecursion(name) => resolver.calledName(name, node.loc)
+      if featureSet.validatesIndexedRecursionTest then otherReferences ++= resolver.resolveIndex(n, node.loc)
+      testRecursion(s"R$n")
+    case ConditionalTest.NamedRecursion(name) => otherReferences ++= resolver.calledName(name, node.loc)
     case ConditionalTest.LookAround(kind, _)  =>
       val body = node.child(0)
       kind match
+        case None                                  => otherReferences ++= table.testedBy(body).getOrElse(Seq.empty)
         case Some(_: GroupKind.PositiveLookBehind) =>
           lookBehindAnalyzer.validateLookBehind(node, body, negative = false)
         case Some(_: GroupKind.NegativeLookBehind) => lookBehindAnalyzer.validateLookBehind(node, body, negative = true)
@@ -103,6 +115,10 @@ private[build] final class SemanticAnalyzer(
       walk(body, inLookAround = true)
     case ConditionalTest.CalloutLookAround(_, test) => walkTest(node, test)
     case _                                          => ()
+
+  /** Adds the groups of the name of a recursion test, which PCRE reads as a capture test. */
+  private def testRecursion(name: String): Unit =
+    if featureSet.readsRecursionTestAsCaptureTest then otherReferences ++= table.names.getOrElse(name, Seq.empty)
 
 private[build] object SemanticAnalyzer:
 

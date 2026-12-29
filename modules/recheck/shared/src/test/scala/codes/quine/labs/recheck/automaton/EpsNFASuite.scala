@@ -289,6 +289,55 @@ class EpsNFASuite extends munit.FunSuite:
     val renamed = shifted.rename
     assertEquals(renamed.stateSet ++ renamed.lookBehind.get.stateSet, (0 until 10).toSet)
 
+  test("EpsNFA#foldCaptureMarks"):
+    import CaptureMark.*
+    val a = Set((CharSet.single('a'), CharKind.Normal))
+    val nfa = EpsNFA(
+      buildAlphabet(Seq(CharSet.single('a'))),
+      Set(0, 1, 2, 3, 4, 5, 6, 7, 8, 9),
+      0,
+      Map(
+        0 -> MarkCapture(Begin(1), 1),
+        1 -> LookAheadAssert(false, 9, 2),
+        2 -> MarkCapture(End(1), 3),
+        3 -> LookAheadAssert(true, 9, 4),
+        4 -> LookBehindAssert(false, 9, 5),
+        5 -> MarkCapture(Begin(1), 6),
+        6 -> LookBehindAssert(true, 9, 7),
+        7 -> Consume(a, 8),
+        9 -> Accept()
+      )
+    )
+    val folded = nfa.foldCaptureMarks
+    val none = Seq.empty[CaptureMark]
+    assertEquals(folded.init, (0, none))
+    assertEquals(folded.tau((0, none)), Eps(Vector((1, Seq(Begin(1))))))
+    // The marks before a positive look-around go with it, and the continuation starts without them.
+    assertEquals(folded.tau((1, Seq(Begin(1)))), LookAheadAssert(false, (9, Seq(Begin(1))), (2, none)))
+    assertEquals(folded.tau((4, Seq(End(1)))), LookBehindAssert(false, (9, none), (5, none)))
+    // The inner expression of a negative look-around starts without marks, and the continuation keeps them.
+    assertEquals(folded.tau((3, Seq(End(1)))), LookAheadAssert(true, (9, none), (4, Seq(End(1)))))
+    assertEquals(folded.tau((6, Seq(Begin(1)))), LookBehindAssert(true, (9, none), (7, Seq(Begin(1)))))
+    // A character starts without marks.
+    assertEquals(folded.tau((7, Seq(Begin(1)))), Consume(a, (8, none)))
+    // The begins of a search and of a match keep the marks.
+    val searches = EpsNFA(
+      buildAlphabet(Seq.empty),
+      Set(0, 1, 2, 3, 4),
+      0,
+      Map(
+        0 -> MarkCapture(Begin(1), 1),
+        1 -> SearchBegin(Set(0), 2),
+        2 -> MatchBegin(1, 3),
+        3 -> AssertSearchBegin(0, 4),
+        4 -> Accept()
+      )
+    ).foldCaptureMarks
+    val marks = Seq(Begin(1))
+    assertEquals(searches.tau((1, marks)), SearchBegin(Set(0), (2, marks)))
+    assertEquals(searches.tau((2, marks)), MatchBegin(1, (3, marks)))
+    assertEquals(searches.tau((3, marks)), AssertSearchBegin(0, (4, marks)))
+
   test("EpsNFA#toOrderedNFA"):
     val normal = CharKindState(CharKind.Normal)
     val terminator = CharKindState(CharKind.LineTerminator)
@@ -308,9 +357,9 @@ class EpsNFASuite extends munit.FunSuite:
     )
     val d0 = Set.empty[Int]
     val q36: Branch[Stop[Int]] =
-      Branch.Choice(Seq(Branch.Leaf(Stop.Read(3, Set(terminator, normal))), Branch.Leaf(Stop.End)))
+      Branch.Choice(Seq(Branch.Leaf(Stop.Read(3, Set(terminator, normal))), Branch.Leaf(Stop.End(6))))
     assertEquals(
-      nfa1.toOrderedNFA(false, Int.MaxValue, Int.MaxValue),
+      nfa1.toOrderedNFA(false, maxDFASize = Int.MaxValue, maxNFASize = Int.MaxValue),
       OrderedNFA[CharSet, (CharKindState, Branch[Stop[Int]], Set[Int])](
         Set(CharSet.single('\n'), CharSet.single('\n').complement(UnitMode.UTF16)),
         Set((terminator, q36, d0)),
@@ -350,11 +399,11 @@ class EpsNFASuite extends munit.FunSuite:
         Branch.Leaf(Stop.Read(5, Set(word))),
         Branch.Leaf(Stop.Read(4, Set(terminator, word, normal))),
         Branch.Leaf(Stop.Read(5, Set(terminator, word, normal))),
-        Branch.Leaf(Stop.End)
+        Branch.Leaf(Stop.End(10))
       )
     )
     assertEquals(
-      nfa2.toOrderedNFA(false, Int.MaxValue, Int.MaxValue),
+      nfa2.toOrderedNFA(false, maxDFASize = Int.MaxValue, maxNFASize = Int.MaxValue),
       OrderedNFA(
         Set(
           CharSet.single('\n'),
@@ -382,6 +431,7 @@ class EpsNFASuite extends munit.FunSuite:
     def build(source: String): EpsNFA[Int] =
       EpsNFABuilder.build(
         ReDoS.parse(source, "", Dialect.JavaScript()).ir,
+        Set.empty,
         maxBackReferenceStrings = Parameters.DefaultMaxBackReferenceStrings,
         maxNFASize = Int.MaxValue
       )
@@ -394,7 +444,7 @@ class EpsNFASuite extends munit.FunSuite:
     // The begin of the input is distinguished from a line terminator for an assertion seeing the difference.
     val begin = AssertKind.LineBegin(0, IRLineBeginAtEnd.InputBegin, false, false)
     val nfa3 = nfa1.copy(tau = nfa1.tau.updated(4, Assert(begin, 0)))
-    val inits = nfa3.toOrderedNFA(false, Int.MaxValue, Int.MaxValue).inits
+    val inits = nfa3.toOrderedNFA(false, maxDFASize = Int.MaxValue, maxNFASize = Int.MaxValue).inits
     assertEquals(inits.map(_._1), Vector(CharKindState(CharKind.Boundary)))
     interceptMessage[UnsupportedException]("look-ahead DFA size is too large"):
       build("(?<=a)b").toOrderedNFA(false, maxDFASize = 1, maxNFASize = Int.MaxValue)
@@ -407,4 +457,5 @@ class EpsNFASuite extends munit.FunSuite:
       (0 until length).map(q => q -> Eps(Seq(q + 1))).toMap.updated(length, Consume(any, 0))
     )
     val longState = (normal, Branch.Leaf(Stop.Read(length, Set(normal))), d0)
-    assertEquals(long.toOrderedNFA(false, Int.MaxValue, Int.MaxValue).stateSet, Set(longState))
+    val longNFA = long.toOrderedNFA(false, maxDFASize = Int.MaxValue, maxNFASize = Int.MaxValue)
+    assertEquals(longNFA.stateSet, Set(longState))

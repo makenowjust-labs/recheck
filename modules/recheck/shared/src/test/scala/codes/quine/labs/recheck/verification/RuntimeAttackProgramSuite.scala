@@ -492,6 +492,7 @@ class RuntimeAttackProgramSuite extends munit.FunSuite:
     assertEquals(line(chars, "my $regex"), "my $regex = qr/é\\w/;")
     assert(chars.script.startsWith("use utf8;\n"))
     assertEquals(line(chars, "utf8::"), "utf8::upgrade($input);")
+    assert(clue(generate("a\n|b", utf8 = true).script).contains("my $regex = qr/a\n|b/;\nmy $input = "))
     val bytes = generate("\\w", utf8 = false)
     assertEquals(line(bytes, "my $regex"), "my $regex = qr/\\w/;")
     assert(!bytes.script.contains("use utf8"))

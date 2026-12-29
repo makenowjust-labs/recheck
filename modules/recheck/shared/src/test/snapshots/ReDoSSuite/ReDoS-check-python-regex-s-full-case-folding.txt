@@ -12,7 +12,7 @@ Dialect       : python-regex (type: str)
 Usage         : match
 Status        : vulnerable
 Complexity    : exponential
-Attack string : 'ẞA' * 30 + 'ſ'
+Attack string : 'ẞA' * 30 + 'ẞ'
 Hotspot       : /^(?:<hot>ßa</>)*$/iV1
 Checker       : automaton
 ---

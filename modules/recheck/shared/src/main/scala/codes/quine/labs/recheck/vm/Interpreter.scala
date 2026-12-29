@@ -75,7 +75,7 @@ object Interpreter:
   ): Result =
     timeout match
       case d if d < Duration.Zero =>
-        Result(Status.Timeout, None, Seq.empty, 0, Seq.empty, Set.empty, Set.empty, Map.empty)
+        Result(Status.Timeout, None, Set.empty, Seq.empty, 0, Seq.empty, Set.empty, Set.empty, Map.empty)
       case _: Duration.Infinite => run(program, input, options)
       case d                    =>
         if (ctx.deadline ne null) && ctx.deadline.timeLeft < d then run(program, input, options)
@@ -118,6 +118,8 @@ object Interpreter:
       status: Status,
       /** The captures of the last match. */
       captures: Option[Seq[Int]],
+      /** The names of the marks that the last match goes through, if the program records them. */
+      marks: Set[String],
       /** The begin and the end of each match. */
       matches: Seq[(Int, Int)],
       steps: Int,
@@ -233,6 +235,9 @@ private[vm] class Interpreter(program: Program, input: UString, options: Options
     /** The largest index of the closed captures, which Perl uses to unset the captures on backtracking. */
     var lastParen: Int = 0
 
+    /** The names of the marks that the matching goes through, which do not change what it does after them. */
+    var marks: Set[String] = Set.empty
+
     /** The barrier that this frame is as a fallback for the backtracking control verbs, or `null`. */
     var barrier: Barrier = uninitialized
 
@@ -329,6 +334,7 @@ private[vm] class Interpreter(program: Program, input: UString, options: Options
         new Frame(label, pos, captures, opens, counters, canaries, canaryCaptures, rollback, fallback, junctions)
       frame.junctionsSize = junctionsSize
       frame.lastParen = lastParen
+      frame.marks = marks
       frame.time = tick()
       frame
 
@@ -408,6 +414,9 @@ private[vm] class Interpreter(program: Program, input: UString, options: Options
     */
   private var longestCaptures: Option[Vector[Int]] = None
 
+  /** The marks of the last match, or of the longest one at the current start position in a longest-match search. */
+  private var marks: Set[String] = Set.empty
+
   /** The captures held by `cap_hold`, with the time holding them, by the index. */
   private val held: mutable.Map[Int, (Int, Int, Long)] = mutable.Map.empty
 
@@ -475,7 +484,17 @@ private[vm] class Interpreter(program: Program, input: UString, options: Options
     val heatmap =
       heats.indices.iterator.collect { case k if heats(k) > 0 => program.heatLocations(k) -> heats(k) }.toMap
     val coverage = this.coverage.toSet ++ coveredInsts.iterator.map(program.coverageItems(_))
-    Result(status, captures, matches.toSeq, steps, loops, failedPoints.toSet, coverage, heatmap.withDefaultValue(0))
+    Result(
+      status,
+      captures,
+      marks,
+      matches.toSeq,
+      steps,
+      loops,
+      failedPoints.toSet,
+      coverage,
+      heatmap.withDefaultValue(0)
+    )
 
   /** Runs matching from the start of the input. */
   def run(): Result =
@@ -600,8 +619,10 @@ private[vm] class Interpreter(program: Program, input: UString, options: Options
               val captures =
                 if frame.captures(0) > frame.captures(1) then frame.captures.updated(0, frame.captures(1))
                 else frame.captures
-              if !program.meta.longestMatch then return Some(captures)
-              if longestCaptures.forall(_(1) < captures(1)) then longestCaptures = Some(captures)
+              if longestCaptures.forall(_(1) < captures(1)) then
+                marks = frame.marks
+                if !program.meta.longestMatch then return Some(captures)
+                longestCaptures = Some(captures)
               true
             case Inst.Jmp(next) =>
               frame.label = next
@@ -918,6 +939,9 @@ private[vm] class Interpreter(program: Program, input: UString, options: Options
       case Inst.CapHold(from, to) =>
         val time = tick()
         for index <- from to to do held(index) = (frame.captures(index * 2), frame.captures(index * 2 + 1), time)
+        true
+      case Inst.Mark(name) =>
+        frame.marks += name
         true
       case Inst.Verb(kind) =>
         val verbFrame = frame.clone()

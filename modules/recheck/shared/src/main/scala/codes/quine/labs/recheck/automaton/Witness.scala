@@ -11,13 +11,13 @@ import codes.quine.labs.resyntax.charset.UnitMode
   * For example, when a witness object forms `Witness(Seq((x, y), (z, w)), u)`, an actual witness string is `x y^n z w^n
   * u` for any integer `n`.
   */
-final case class Witness[A](pumps: Seq[(Seq[A], Seq[A])], suffix: Seq[A]):
+final case class Witness[+A](pumps: Seq[(Seq[A], Seq[A])], suffix: Seq[A]):
 
   /** Builds an attack pattern string of the units of the mode with `n` times repetition.
     *
     * It throws [[exception.UnexpectedException]] as [[diagnostics.AttackPattern.build]] does.
     */
-  def buildAttackPattern(n: Int, unitMode: UnitMode)(using ev: A =:= UChar): AttackPattern =
+  def buildAttackPattern(n: Int, unitMode: UnitMode)(using ev: A <:< UChar): AttackPattern =
     val pumps = this.pumps.map:
       case (s, t) => (UString.from(s.map(ev)), UString.from(t.map(ev)), 0)
     val suffix = UString.from(this.suffix.map(ev))

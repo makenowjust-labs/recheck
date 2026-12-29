@@ -1,6 +1,6 @@
 import { createSyncFn } from "synckit";
 
-import { check as checkAgent } from "./lib/agent";
+import { check as checkAgent, repair as repairAgent } from "./lib/agent";
 import * as env from "./lib/env";
 import { nodeRequire } from "./require";
 import * as java from "./lib/java";
@@ -8,7 +8,13 @@ import * as native from "./lib/native";
 import * as pure from "./lib/pure";
 import { WorkerPool } from "./lib/worker-pool";
 
-import type { Diagnostics, HasAbortSignal, Parameters } from "..";
+import type {
+  Diagnostics,
+  HasAbortSignal,
+  Parameters,
+  RepairParameters,
+  Rx,
+} from "..";
 import type { Agent } from "./lib/agent";
 
 /** A collection of variables to mock. */
@@ -50,40 +56,54 @@ const ensurePoolBackend = (): Backend => {
   return { type: "pool", pool: __mock__.pool };
 };
 
-/** Returns the backend of `RECHECK_BACKEND`, starting the agent on the first call. */
+/** Starts the agent of the backend, or returns `null` if it is not available. */
+async function startAgent(
+  name: "auto" | "java" | "native",
+): Promise<Agent | null> {
+  switch (name) {
+    case "java":
+      return java.ensure();
+    case "native":
+      return native.ensure();
+    case "auto":
+      for (const { ensure } of [native, java]) {
+        try {
+          const agent = await ensure();
+          if (agent) return agent;
+        } catch {
+          // The next one may start.
+        }
+      }
+      return null;
+  }
+}
+
+/** The agent being started, which the calls until it starts share. */
+let startingAgent: Promise<Agent | null> | null = null;
+
+/** Returns the running agent, which is started on the first call and on the next call after it ends. */
+async function ensureAgent(
+  name: "auto" | "java" | "native",
+): Promise<Agent | null> {
+  if (__mock__.agent !== undefined && !__mock__.agent?.isClosed) {
+    return __mock__.agent;
+  }
+
+  startingAgent ??= startAgent(name).finally(() => {
+    startingAgent = null;
+  });
+  const agent = await startingAgent;
+  __mock__.agent = agent;
+  return agent;
+}
+
+/** Returns the backend of `RECHECK_BACKEND`. */
 async function selectBackend(): Promise<Backend> {
   const name = env.RECHECK_BACKEND();
   switch (name) {
     case "auto":
-      if (__mock__.agent === undefined) {
-        try {
-          /* c8 ignore next */
-          __mock__.agent = (await native.ensure()) ?? undefined;
-        } catch {
-          __mock__.agent = undefined;
-        }
-      }
-      if (__mock__.agent === undefined) {
-        try {
-          /* c8 ignore next */
-          __mock__.agent = (await java.ensure()) ?? undefined;
-        } catch {
-          __mock__.agent = undefined;
-        }
-      }
-      if (__mock__.agent === undefined) {
-        __mock__.agent = null;
-      }
-      break;
     case "java":
-      if (__mock__.agent === undefined) {
-        __mock__.agent = await java.ensure();
-      }
-      break;
     case "native":
-      if (__mock__.agent === undefined) {
-        __mock__.agent = await native.ensure();
-      }
       break;
     case "worker":
       return ensurePoolBackend();
@@ -93,7 +113,7 @@ async function selectBackend(): Promise<Backend> {
       throw new Error(`invalid backend: ${name}`);
   }
 
-  const agent = __mock__.agent;
+  const agent = await ensureAgent(name);
   if (agent === null) {
     if (name !== "auto") {
       throw new Error("there is no available implementation");
@@ -122,30 +142,56 @@ export async function check(
   }
 }
 
-type SyncFn = (
+/** `repair` implementation. */
+export async function repair(
   source: string,
   flags: string,
-  params: Parameters,
-) => Diagnostics;
+  params: RepairParameters & HasAbortSignal = {},
+): Promise<Rx> {
+  validateArguments(source, flags);
+  const b = await selectBackend();
+  switch (b.type) {
+    case "agent":
+      return repairAgent(b.agent, source, flags, params);
+    case "pool":
+      return b.pool.repair(source, flags, params);
+    case "pure":
+      return pure.repair(source, flags, params);
+  }
+}
+
+type SyncFn = (
+  method: "check" | "repair",
+  source: string,
+  flags: string,
+  params: RepairParameters,
+) => Diagnostics | Rx;
+
+/** Runs the method of the pure implementation. */
+const pureSyncFn: SyncFn = (method, source, flags, params) =>
+  method === "repair"
+    ? pure.repair(source, flags, params)
+    : pure.check(source, flags, params);
 
 /** The result of the synckit worker. */
 export type SynckitResult = {
-  diagnostics: Diagnostics;
+  result: Diagnostics | Rx;
   logs: string[];
 };
 
 type SynckitFn = (
+  method: "check" | "repair",
   source: string,
   flags: string,
-  params: Parameters,
+  params: RepairParameters,
   needsLogs: boolean,
 ) => SynckitResult;
 
 /** The function calling the synckit worker, which is created on the first use. */
 let synckitFn: SynckitFn | null = null;
 
-/** Checks on the synckit worker, and calls the logger after the check. */
-const checkOnSynckit: SyncFn = (source, flags, params) => {
+/** Runs the method on the synckit worker, and calls the logger after it. */
+const synckitSyncFn: SyncFn = (method, source, flags, params) => {
   if (synckitFn === null) {
     synckitFn = createSyncFn<SynckitFn>(
       nodeRequire.resolve("./synckit-worker"),
@@ -155,12 +201,18 @@ const checkOnSynckit: SyncFn = (source, flags, params) => {
   // A function cannot be sent to the worker.
   const { logger, ...newParams } = params;
   const needsLogs = Boolean(logger);
-  const { diagnostics, logs } = synckitFn(source, flags, newParams, needsLogs);
+  const { result, logs } = synckitFn(
+    method,
+    source,
+    flags,
+    newParams,
+    needsLogs,
+  );
   for (const message of logs) {
     logger?.(message);
   }
 
-  return diagnostics;
+  return result;
 };
 
 /** Returns the function of `RECHECK_SYNC_BACKEND`. */
@@ -168,9 +220,9 @@ const selectSyncFn = (): SyncFn => {
   const name = env.RECHECK_SYNC_BACKEND();
   switch (name) {
     case "synckit":
-      return checkOnSynckit;
+      return synckitSyncFn;
     case "pure":
-      return pure.check;
+      return pureSyncFn;
   }
   throw new Error(`invalid sync backend: ${name}`);
 };
@@ -181,5 +233,14 @@ export const checkSync = (
   params: Parameters = {},
 ): Diagnostics => {
   validateArguments(source, flags);
-  return selectSyncFn()(source, flags, params);
+  return selectSyncFn()("check", source, flags, params) as Diagnostics;
+};
+
+export const repairSync = (
+  source: string,
+  flags: string,
+  params: RepairParameters = {},
+): Rx => {
+  validateArguments(source, flags);
+  return selectSyncFn()("repair", source, flags, params) as Rx;
 };

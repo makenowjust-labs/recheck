@@ -1,7 +1,13 @@
+import { getEventListeners } from "node:events";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
-import { check as checkAgent, start as startAgent, Agent } from "./agent";
+import {
+  check as checkAgent,
+  repair as repairAgent,
+  start as startAgent,
+  Agent,
+} from "./agent";
 
 import type { StdioNull, StdioPipe } from "child_process";
 
@@ -33,6 +39,10 @@ test("start: invalid", async () => {
   await expect(
     start("node", [invalid], ["pipe", "pipe", "ignore"]),
   ).rejects.toThrow();
+});
+
+test("start: unknown command", async () => {
+  await expect(start("recheck-unknown-command")).rejects.toThrow("ENOENT");
 });
 
 test("start: the process is killed on a ping error", async () => {
@@ -84,6 +94,42 @@ test("Agent#notify", async () => {
   await expect(agent.request("test-request", {}).promise).resolves.toBe(1);
 });
 
+test("Agent#kill", async () => {
+  const agent = await start("node", [testAgent]);
+  const running = checkAgent(agent, "test", "");
+  expect(agent.isClosed).toBe(false);
+  agent.kill();
+  expect(agent.isClosed).toBe(true);
+  await expect(running).rejects.toThrow("recheck agent is killed");
+});
+
+test("check: the process ends", async () => {
+  const agent = await start("node", [testAgent]);
+  const { signal } = new AbortController();
+  const message = "recheck agent is closed (exit code: 3)";
+  const running = [
+    checkAgent(agent, "test-exit", "", { signal }),
+    checkAgent(agent, "test", "", { signal }),
+  ];
+  for (const { status, reason } of (await Promise.allSettled(running)) as any) {
+    expect([status, reason.message]).toEqual(["rejected", message]);
+  }
+  expect(getEventListeners(signal, "abort")).toEqual([]);
+  expect(agent.isClosed).toBe(true);
+
+  await expect(checkAgent(agent, "test", "", { signal })).rejects.toThrow(
+    message,
+  );
+  expect(getEventListeners(signal, "abort")).toEqual([]);
+});
+
+test("check: the process no longer reads", async () => {
+  const agent = await start("node", [testAgent]);
+  (agent as any).child.stdin.destroy(new Error("write EPIPE"));
+  await expect(checkAgent(agent, "test", "")).rejects.toThrow();
+  expect(agent.isClosed).toBe(true);
+});
+
 test("check", async () => {
   const agent = await start("node", [testAgent]);
   await expect(checkAgent(agent, "test", "")).resolves.toEqual({
@@ -95,7 +141,7 @@ test("check: with large output", async () => {
   const agent = await start("node", [testAgent]);
   await expect(checkAgent(agent, "test-large", "")).resolves.toEqual({
     status: "vulnerable",
-    attack: { string: "a".repeat(300_000) },
+    attack: { string: "あ".repeat(100_000) },
   });
 });
 
@@ -117,13 +163,56 @@ test("check: with logger", async () => {
   });
 });
 
+test("check: the abort handler is removed after the check", async () => {
+  const agent = await start("node", [testAgent]);
+  const { signal } = new AbortController();
+  await checkAgent(agent, "test", "", { signal });
+  await expect(checkAgent(agent, "test-error", "", { signal })).rejects.toThrow(
+    "error",
+  );
+  expect(getEventListeners(signal, "abort")).toEqual([]);
+});
+
+test("repair", async () => {
+  const agent = await start("node", [testAgent]);
+  await expect(repairAgent(agent, "test", "")).resolves.toEqual({
+    status: "safe",
+    keep: null,
+  });
+  await expect(
+    repairAgent(agent, "test", "", { keep: ["year"] }),
+  ).resolves.toEqual({ status: "safe", keep: ["year"] });
+});
+
 test("check: with abort (1)", async () => {
   const agent = await start("node", [testAgent]);
-  const controller = new AbortController();
-  const signal = controller.signal;
-  controller.abort();
+  const signal = AbortSignal.abort();
   await expect(checkAgent(agent, "test", "", { signal })).resolves.toEqual({
+    source: "test",
+    flags: "",
+    dialect: { name: "javascript" },
+    unitMode: null,
+    usage: null,
     status: "unknown",
+    error: { kind: "cancel" },
+    upperBound: null,
+    refutedAttacks: [],
+  });
+  // The next ID after the one of `ping` tells that no request is sent.
+  const { id, promise } = agent.request("test-request", {});
+  await promise;
+  expect(id).toBe(1);
+});
+
+test("repair: with abort", async () => {
+  const agent = await start("node", [testAgent]);
+  const signal = AbortSignal.abort();
+  await expect(repairAgent(agent, "test", "", { signal })).resolves.toEqual({
+    source: "test",
+    flags: "",
+    dialect: { name: "javascript" },
+    status: "unknown",
+    error: { kind: "cancel" },
   });
 });
 

@@ -35,8 +35,13 @@ class AutomatonCheckerSuite extends munit.FunSuite:
         if isUpperBound then EpsNFABuilder.buildSimplified(ir, false, Int.MaxValue).orderedNFA
         else
           EpsNFABuilder
-            .build(ir, Int.MaxValue, Parameters.DefaultMaxBackReferenceStrings)
-            .toOrderedNFA(false, Int.MaxValue, Int.MaxValue)
+            .build(
+              ir,
+              Set.empty,
+              maxBackReferenceStrings = Parameters.DefaultMaxBackReferenceStrings,
+              maxNFASize = Int.MaxValue
+            )
+            .toOrderedNFA(false, maxDFASize = Int.MaxValue, maxNFASize = Int.MaxValue)
             .rename
       result <- Try(
         AutomatonChecker
@@ -45,6 +50,15 @@ class AutomatonCheckerSuite extends munit.FunSuite:
           .getOrElse(Complexity.Constant)
       )
     yield result
+
+  /** Asserts that the vulnerable complexity is of the same degree, witness and hotspot as `expected`. */
+  def assertVulnerable(obtained: Try[Complexity[CharSet]], expected: Vulnerable[CharSet])(using
+      munit.Location
+  ): Unit =
+    def parts(c: Vulnerable[CharSet]) = (c.toAttackComplexity, c.witness, c.hotspot)
+    obtained.get match
+      case c: Vulnerable[CharSet] => assertEquals(parts(c), parts(expected))
+      case safe: Safe             => fail(s"not vulnerable: $safe")
 
   /** Returns the degree of the complexity, where an exponential one is the largest. */
   def degree(c: Complexity[?]): Int = c match
@@ -96,88 +110,72 @@ class AutomatonCheckerSuite extends munit.FunSuite:
       CharSet.union(Seq(CharSet.range('0', '9'), CharSet.range('A', 'Z'), CharSet.single('_'), CharSet.range('a', 'z')))
     val other2 = word.union(at).complement(UnitMode.UTF16)
     // The loops are hot, `a` between them is warm, and `a` after them up to the failure is cold.
-    assertEquals(
+    assertVulnerable(
       check("^.*a.*a$", "s"),
-      Success(
-        Polynomial(
-          2,
-          Witness(Seq((Seq.empty, Seq(a))), Seq(other1)),
-          Hotspot(Seq(Spot(1, 2, Hot), Spot(3, 4, Warm), Spot(4, 5, Hot), Spot(6, 7, Cold)))
-        )
+      Polynomial(
+        2,
+        Witness(Seq((Seq.empty, Seq(a))), Seq(other1)),
+        Hotspot(Seq(Spot(1, 2, Hot), Spot(3, 4, Warm), Spot(4, 5, Hot), Spot(6, 7, Cold)))
       )
     )
-    assertEquals(
+    assertVulnerable(
       check("^(.a)*a(.a)*a$", "s"),
-      Success(
-        Polynomial(
-          2,
-          Witness(Seq((Seq.empty, Seq(a, a))), Seq(a, other1, a, a, a)),
-          Hotspot(Seq(Spot(2, 4, Hot), Spot(6, 7, Warm), Spot(8, 10, Hot), Spot(12, 13, Cold)))
-        )
+      Polynomial(
+        2,
+        Witness(Seq((Seq.empty, Seq(a, a))), Seq(a, a, a)),
+        Hotspot(Seq(Spot(2, 4, Hot), Spot(6, 7, Warm), Spot(8, 10, Hot), Spot(12, 13, Cold)))
       )
     )
-    assertEquals(
+    assertVulnerable(
       check("^.*a.*a.*a$", "s"),
-      Success(
-        Polynomial(
-          3,
-          Witness(Seq((Seq.empty, Seq(a)), (Seq.empty, Seq(a))), Seq(other1)),
-          Hotspot:
-            Seq(
-              Spot(1, 2, Hot),
-              Spot(3, 4, Warm),
-              Spot(4, 5, Hot),
-              Spot(6, 7, Warm),
-              Spot(7, 8, Hot),
-              Spot(9, 10, Cold)
-            )
-        )
+      Polynomial(
+        3,
+        Witness(Seq((Seq.empty, Seq(a)), (Seq.empty, Seq(a))), Seq(other1)),
+        Hotspot:
+          Seq(
+            Spot(1, 2, Hot),
+            Spot(3, 4, Warm),
+            Spot(4, 5, Hot),
+            Spot(6, 7, Warm),
+            Spot(7, 8, Hot),
+            Spot(9, 10, Cold)
+          )
       )
     )
-    assertEquals(
+    assertVulnerable(
       check("^(.+?)aa\\b[^@]*@", "s"),
-      Success(
-        Polynomial(
-          2,
-          Witness(Seq((Seq(word.diff(a)), Seq(a, a, other2, a))), Seq.empty),
-          Hotspot(Seq(Spot(2, 3, Hot), Spot(6, 8, Warm), Spot(10, 14, Hot)))
-        )
+      Polynomial(
+        2,
+        Witness(Seq((Seq(word.diff(a)), Seq(a, a, other2, word.diff(a)))), Seq.empty),
+        Hotspot(Seq(Spot(2, 3, Hot), Spot(6, 8, Warm), Spot(10, 14, Hot)))
       )
     )
-    assertEquals(
+    assertVulnerable(
       check("^a+(?!a*b)", ""),
-      Success(
-        Polynomial(
-          2,
-          Witness(Seq((Seq(a), Seq(a))), Seq(b)),
-          Hotspot(Seq(Spot(1, 2, Hot), Spot(6, 7, Hot), Spot(8, 9, Cold)))
-        )
+      Polynomial(
+        2,
+        Witness(Seq((Seq(a), Seq(a))), Seq(b)),
+        Hotspot(Seq(Spot(1, 2, Hot), Spot(6, 7, Hot), Spot(8, 9, Cold)))
       )
     )
-    assertEquals(
+    assertVulnerable(
       check("^a*(?<=a)a*$", ""),
-      Success(
-        Polynomial(2, Witness(Seq((Seq(a), Seq(a))), Seq(other1)), Hotspot(Seq(Spot(1, 2, Hot), Spot(9, 10, Hot))))
-      )
+      Polynomial(2, Witness(Seq((Seq(a), Seq(a))), Seq(other1)), Hotspot(Seq(Spot(1, 2, Hot), Spot(9, 10, Hot))))
     )
-    assertEquals(
+    assertVulnerable(
       check("^(?:a(?<=^a*))*$", ""),
-      Success(
-        Polynomial(
-          2,
-          Witness(Seq((Seq(a), Seq(a)), (Seq.empty, Seq(a))), Seq(other1)),
-          Hotspot(Seq(Spot(4, 5, Hot), Spot(10, 11, Hot)))
-        )
+      Polynomial(
+        2,
+        Witness(Seq((Seq(a), Seq(a)), (Seq.empty, Seq(a))), Seq(other1)),
+        Hotspot(Seq(Spot(4, 5, Hot), Spot(10, 11, Hot)))
       )
     )
-    assertEquals(
+    assertVulnerable(
       check("c?a+(?<=ba*)$", ""),
-      Success(
-        Polynomial(
-          3,
-          Witness(Seq((Seq(b), Seq(a)), (Seq.empty, Seq(a)), (Seq.empty, Seq(a))), Seq(b, a)),
-          Hotspot(Seq(Spot(2, 3, Hot), Spot(8, 9, Cold), Spot(9, 10, Hot)))
-        )
+      Polynomial(
+        3,
+        Witness(Seq((Seq.empty, Seq(a)), (Seq.empty, Seq(a)), (Seq.empty, Seq(a))), Seq(a)),
+        Hotspot(Seq(Spot(2, 3, Hot), Spot(9, 10, Hot)))
       )
     )
     // The chain ends before `bc` of the inner expression, which the witness reads to the accepting state.
@@ -185,32 +183,26 @@ class AutomatonCheckerSuite extends munit.FunSuite:
       CharSet
         .union(Seq(CharSet.range('a', 'c'), CharSet.single('\n'), CharSet.single('\r'), CharSet.range(0x2028, 0x2029)))
         .complement(UnitMode.UTF16)
-    assertEquals(
+    assertVulnerable(
       check("^.*$(?<=^a*a*bc)", ""),
-      Success(
-        Polynomial(
-          2,
-          Witness(Seq((Seq(notABCOrLine), Seq(a)), (Seq.empty, Seq(a))), Seq(b, CharSet.single('c'))),
-          Hotspot(Seq(Spot(1, 2, Hot), Spot(9, 10, Hot), Spot(11, 12, Hot), Spot(13, 15, Cold)))
-        )
+      Polynomial(
+        2,
+        Witness(Seq((Seq(notABCOrLine), Seq(a)), (Seq.empty, Seq(a))), Seq(b, CharSet.single('c'))),
+        Hotspot(Seq(Spot(1, 2, Hot), Spot(9, 10, Hot), Spot(11, 12, Hot), Spot(13, 15, Cold)))
       )
     )
     // The search tries the atomic `a*` from each start, which backtracking does not enter again.
-    assertEquals(
+    assertVulnerable(
       check("(?>a*)a*b", "", Dialect.PCRE()),
-      Success(
-        Polynomial(
-          2,
-          Witness(Seq((Seq.empty, Seq(a))), Seq(CharSet.range(0x00, 0xff).diff(CharSet.of('a', 'b')), b)),
-          Hotspot(Seq(Spot(3, 4, Hot), Spot(8, 9, Cold)))
-        )
+      Polynomial(
+        2,
+        Witness(Seq((Seq.empty, Seq(a))), Seq(CharSet.range(0x00, 0xff).diff(CharSet.of('a', 'b')), b)),
+        Hotspot(Seq(Spot(3, 4, Hot), Spot(8, 9, Cold)))
       )
     )
-    assertEquals(
+    assertVulnerable(
       check("^a*(?=a*$)", ""),
-      Success(
-        Polynomial(2, Witness(Seq((Seq(a), Seq(a))), Seq(other1)), Hotspot(Seq(Spot(1, 2, Hot), Spot(6, 7, Hot))))
-      )
+      Polynomial(2, Witness(Seq((Seq(a), Seq(a))), Seq(other1)), Hotspot(Seq(Spot(1, 2, Hot), Spot(6, 7, Hot))))
     )
 
   test("AutomatonChecker.check: temperatures"):
@@ -235,24 +227,32 @@ class AutomatonCheckerSuite extends munit.FunSuite:
     val nfa = EpsNFABuilder
       .build(
         ReDoS.parse("^(?:a|a)*$", "", Dialect.JavaScript()).ir,
-        Parameters.DefaultMaxBackReferenceStrings,
-        Int.MaxValue
+        Set.empty,
+        maxBackReferenceStrings = Parameters.DefaultMaxBackReferenceStrings,
+        maxNFASize = Int.MaxValue
       )
-      .toOrderedNFA(false, Int.MaxValue, Int.MaxValue)
-    intercept[CancelException](AutomatonChecker.check(nfa, false, Int.MaxValue, Int.MaxValue).nextOption())
+      .toOrderedNFA(false, maxDFASize = Int.MaxValue, maxNFASize = Int.MaxValue)
+    AutomatonChecker.check(nfa, false, Int.MaxValue, Int.MaxValue).next() match
+      case c: Vulnerable[CharSet] => intercept[CancelException](c.hotspot)
+      case safe: Safe             => fail(s"not vulnerable: $safe")
 
   test("AutomatonChecker.check: complexities of look-behinds"):
     // The complexities of the inner expressions of the look-behinds merge into the others, from the worst.
     def degrees(source: String): Seq[Int] =
       val ir = ReDoS.parse(source, "", Dialect.JavaScript()).ir
       val nfa = EpsNFABuilder
-        .build(ir, Int.MaxValue, Parameters.DefaultMaxBackReferenceStrings)
-        .toOrderedNFA(false, Int.MaxValue, Int.MaxValue)
+        .build(
+          ir,
+          Set.empty,
+          maxBackReferenceStrings = Parameters.DefaultMaxBackReferenceStrings,
+          maxNFASize = Int.MaxValue
+        )
+        .toOrderedNFA(false, maxDFASize = Int.MaxValue, maxNFASize = Int.MaxValue)
         .rename
       AutomatonChecker.check(nfa, false, Int.MaxValue, Int.MaxValue).map(degree).toSeq
 
     assertEquals(degrees("^(?:b|b)*a+(?<=a*)$"), Seq(Int.MaxValue, Int.MaxValue, 2, 1, 0))
-    assertEquals(degrees("c?a+(?<=ba*)$"), Seq(3, 3) ++ Seq.fill(9)(2) ++ Seq(1, 0))
+    assertEquals(degrees("c?a+(?<=ba*)$"), Seq(3, 3) ++ Seq.fill(12)(2) ++ Seq(1, 0))
     assertEquals(degrees("^a*$(?<=a*)"), Seq(1, 0))
     // An inner expression without a cycle costs at most a constant on each attempt, so it adds no complexity, unlike
     // `a*` above.
@@ -263,74 +263,58 @@ class AutomatonCheckerSuite extends munit.FunSuite:
     val b = CharSet.single('b')
     val other1 = CharSet.single('a').complement(UnitMode.UTF16)
     val other2 = CharSet.union(Seq(a, b)).complement(UnitMode.UTF16)
-    assertEquals(
+    assertVulnerable(
       check("^(a|a)*$", ""),
-      Success(
-        Exponential(Witness(Seq((Seq.empty, Seq(a))), Seq(other1)), Hotspot(Seq(Spot(2, 3, Hot), Spot(4, 5, Hot))))
-      )
+      Exponential(Witness(Seq((Seq.empty, Seq(a))), Seq(other1)), Hotspot(Seq(Spot(2, 3, Hot), Spot(4, 5, Hot))))
     )
     // The pump ends before `bc` of the inner expression, which the witness reads to the accepting state.
     val c = CharSet.single('c')
     val d = CharSet.single('d')
-    assertEquals(
+    assertVulnerable(
       check("^.*(?<=^(?:a|a)*bc)d", ""),
-      Success(
-        Exponential(
-          Witness(Seq((Seq(b, a), Seq(a))), Seq(b, c, d)),
-          Hotspot(Seq(Spot(1, 2, Hot), Spot(11, 12, Hot), Spot(13, 14, Hot), Spot(16, 18, Cold)))
-        )
+      Exponential(
+        Witness(Seq((Seq(d, a), Seq(a))), Seq(b, c, d)),
+        Hotspot(Seq(Spot(1, 2, Hot), Spot(11, 12, Hot), Spot(13, 14, Hot), Spot(16, 18, Cold)))
       )
     )
-    assertEquals(
+    assertVulnerable(
       check("^((a)*)*$", ""),
-      Success(Exponential(Witness(Seq((Seq(a), Seq(a))), Seq(other1)), Hotspot(Seq(Spot(3, 4, Hot)))))
+      Exponential(Witness(Seq((Seq(a), Seq(a))), Seq(other1)), Hotspot(Seq(Spot(3, 4, Hot))))
     )
-    assertEquals(
+    assertVulnerable(
       check("^(a|b|ab)*$", ""),
-      Success(
-        Exponential(
-          Witness(Seq((Seq(a), Seq(b, a, b, a))), Seq(other2)),
-          Hotspot(Seq(Spot(2, 3, Hot), Spot(4, 5, Hot), Spot(6, 8, Hot)))
-        )
+      Exponential(
+        Witness(Seq((Seq(a), Seq(b, a, b, a))), Seq(other2)),
+        Hotspot(Seq(Spot(2, 3, Hot), Spot(4, 5, Hot), Spot(6, 8, Hot)))
       )
     )
-    assertEquals(
+    assertVulnerable(
       check("^(aa|b|aab)*$", ""),
-      Success(
-        Exponential(
-          Witness(Seq((Seq(a), Seq(a, a, a, b, a))), Seq(other2)),
-          Hotspot(Seq(Spot(2, 4, Hot), Spot(5, 6, Hot), Spot(7, 10, Hot)))
-        )
+      Exponential(
+        Witness(Seq((Seq(a), Seq(a, a, a, b, a))), Seq(other2)),
+        Hotspot(Seq(Spot(2, 4, Hot), Spot(5, 6, Hot), Spot(7, 10, Hot)))
       )
     )
-    assertEquals(
+    assertVulnerable(
       check("^(?=(?:a|a)*$)", ""),
-      Success(
-        Exponential(Witness(Seq((Seq(a), Seq(a))), Seq(other1)), Hotspot(Seq(Spot(7, 8, Hot), Spot(9, 10, Hot))))
-      )
+      Exponential(Witness(Seq((Seq(a), Seq(a))), Seq(other1)), Hotspot(Seq(Spot(7, 8, Hot), Spot(9, 10, Hot))))
     )
-    assertEquals(
+    assertVulnerable(
       check("^(?:a|(?<=a)a)*$", ""),
-      Success(
-        Exponential(Witness(Seq((Seq(a), Seq(a))), Seq(other1)), Hotspot(Seq(Spot(4, 5, Hot), Spot(12, 13, Hot))))
-      )
+      Exponential(Witness(Seq((Seq(a), Seq(a))), Seq(other1)), Hotspot(Seq(Spot(4, 5, Hot), Spot(12, 13, Hot))))
     )
-    assertEquals(
+    assertVulnerable(
       check("^(?!(?:a|a)*b)", ""),
-      Success(Exponential(Witness(Seq((Seq(a), Seq(a))), Seq.empty), Hotspot(Seq(Spot(7, 8, Hot), Spot(9, 10, Hot)))))
+      Exponential(Witness(Seq((Seq(a), Seq(a))), Seq.empty), Hotspot(Seq(Spot(7, 8, Hot), Spot(9, 10, Hot))))
     )
-    assertEquals(
+    assertVulnerable(
       check("^(?:(?>a)|a)*b", "", Dialect.PCRE()),
-      Success(
-        Exponential(Witness(Seq((Seq.empty, Seq(a))), Seq.empty), Hotspot(Seq(Spot(7, 8, Hot), Spot(10, 11, Hot))))
-      )
+      Exponential(Witness(Seq((Seq.empty, Seq(a))), Seq.empty), Hotspot(Seq(Spot(7, 8, Hot), Spot(10, 11, Hot))))
     )
     // The group backtracks within itself until its first success, though not after it.
-    assertEquals(
+    assertVulnerable(
       check("^(?>(?:a|a)*b)", "", Dialect.PCRE()),
-      Success(
-        Exponential(Witness(Seq((Seq.empty, Seq(a))), Seq.empty), Hotspot(Seq(Spot(7, 8, Hot), Spot(9, 10, Hot))))
-      )
+      Exponential(Witness(Seq((Seq.empty, Seq(a))), Seq.empty), Hotspot(Seq(Spot(7, 8, Hot), Spot(9, 10, Hot))))
     )
 
   test("AutomatonChecker.check: longest match"):
@@ -359,17 +343,13 @@ class AutomatonCheckerSuite extends munit.FunSuite:
     // The pattern succeeds where it ends, whatever follows, so the search does not retry after a match of a prefix.
     // The match explores every path anyway, so the witness needs no suffix.
     val a = CharSet.single('a')
-    assertEquals(
+    assertVulnerable(
       check("(a|a)*", "p", pr),
-      Success(
-        Exponential(Witness(Seq((Seq(a), Seq(a))), Seq.empty), Hotspot(Seq(Spot(1, 2, Hot), Spot(3, 4, Hot))))
-      )
+      Exponential(Witness(Seq((Seq(a), Seq(a))), Seq.empty), Hotspot(Seq(Spot(1, 2, Hot), Spot(3, 4, Hot))))
     )
-    assertEquals(
+    assertVulnerable(
       check("a*a*", "p", pr),
-      Success(
-        Polynomial(2, Witness(Seq((Seq(a), Seq(a))), Seq.empty), Hotspot(Seq(Spot(0, 1, Hot), Spot(2, 3, Hot))))
-      )
+      Polynomial(2, Witness(Seq((Seq(a), Seq(a))), Seq.empty), Hotspot(Seq(Spot(0, 1, Hot), Spot(2, 3, Hot))))
     )
     assertEquals(degrees("a*b?"), (1, 1))
     assertEquals(degrees("(?:a|b)*c?"), (1, 1))

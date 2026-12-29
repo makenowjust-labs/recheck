@@ -321,6 +321,11 @@ object Inst:
 
     override def toString: String = s"cap_expire $index"
 
+  /** `mark`: Adds the name to the marks that the match goes through, which backtracking restores. */
+  final case class Mark(name: String) extends NonTerminator:
+
+    override def toString: String = s"mark $name"
+
   /** `verb`: Pushes a backtracking point of a backtracking control verb, which acts when backtracking reaches it. */
   final case class Verb(kind: VerbKind) extends NonTerminator:
 

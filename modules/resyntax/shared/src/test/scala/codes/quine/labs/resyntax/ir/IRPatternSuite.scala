@@ -98,6 +98,7 @@ class IRPatternSuite extends munit.FunSuite:
   check("IRPattern#existsLineAssertionInMiddle", dialect = Dialect.Java())(_.existsLineAssertionInMiddle)(
     "(?>^a)" -> false,
     "a(?>^)" -> true,
+    "(?>a$)" -> true,
     "a\\Z" -> false,
     "\\Za" -> true
   )
@@ -154,7 +155,8 @@ class IRPatternSuite extends munit.FunSuite:
   )
 
   check("IRPattern#everyEndPointIsLineEnd", dialect = Dialect.Java())(_.everyEndPointIsLineEnd)(
-    "(?>a$)" -> true,
+    "(?>a$)" -> false,
+    "(?>a)$" -> true,
     "(?>a)" -> false
   )
 
@@ -519,7 +521,10 @@ class IRPatternSuite extends munit.FunSuite:
       "\\A." -> false,
       "\\G." -> false
     )
-    check("IRPattern#chompTextEndsInMiddle", dialect = Dialect.Java())(_.chompTextEndsInMiddle.size)(".\\Z" -> 0)
+    check("IRPattern#chompTextEndsInMiddle", dialect = Dialect.Java())(_.chompTextEndsInMiddle.size)(
+      ".\\Z" -> 0,
+      "(?>.\\Z)" -> 1
+    )
 
   test("IRPattern#universe"):
     assertEquals(parse("a").universe, UnitMode.UTF16.universe)

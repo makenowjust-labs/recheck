@@ -1,4 +1,4 @@
-import { decodeDiagnostics, decodeString } from "./codec";
+import { decodeDiagnostics, decodeRx, decodeString } from "./codec";
 
 test("decodeString", () => {
   expect(decodeString("a😀")).toBe("a😀");
@@ -26,4 +26,24 @@ test("decodeDiagnostics", () => {
 
   const cancelled = { ...safe, status: "unknown", error: { kind: "cancel" } };
   expect(decodeDiagnostics(cancelled)).toEqual(cancelled);
+});
+
+test("decodeDiagnostics: flags with a lone surrogate", () => {
+  const unknown = { source: "a", status: "unknown", error: { kind: "cancel" } };
+  expect(decodeDiagnostics({ ...unknown, flags: [0xd800] })).toEqual({
+    ...unknown,
+    flags: "\ud800",
+  });
+});
+
+test("decodeRx", () => {
+  const safe = { source: "a", flags: "", status: "safe" };
+  expect(decodeRx(safe)).toEqual(safe);
+
+  const repaired = { ...safe, source: [0xd800], status: "repaired" };
+  expect(decodeRx({ ...repaired, repaired: [0xd800, 0x61] })).toEqual({
+    ...repaired,
+    source: "\ud800",
+    repaired: "\ud800a",
+  });
 });

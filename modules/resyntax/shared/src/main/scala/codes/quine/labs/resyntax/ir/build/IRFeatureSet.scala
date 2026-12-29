@@ -112,8 +112,12 @@ final case class IRFeatureSet(
     resetsCapturesEachIteration: Boolean,
     // Perl
     keepsCapturesOnBacktracking: Boolean,
-    // Java
+    // Boost.Regex, Java
     holdsCapturesAfterAtomicMatch: Boolean,
+    // Java
+    holdsCapturesAfterIteration: Boolean,
+    // Java
+    holdsCapturesOverStarts: Boolean,
     // .NET
     restoresCapturesByNegativeCondition: Boolean,
     // Python: PreviousNotBefore, Ruby: Unset, the others: Previous
@@ -124,6 +128,8 @@ final case class IRFeatureSet(
     approximatesUnrepeatedOpenCaptureTest: Boolean,
     // Ruby
     startsMatchFromAttempt: Boolean,
+    // Java, Python
+    hasAtomicPossessiveIteration: Boolean,
     // JavaScript: Reject, Boost.Regex, Java, python-regex: ExitAll, Python, Ruby: ExitOptional, the others: ExitFromMin
     unboundedEmptyIteration: IREmptyIteration,
     // JavaScript: Reject, Boost.Regex, Java, python-regex: ExitAll, ICU, PCRE: Ignore, Python, Ruby: ExitOptional, .NET, Perl: ExitFromMin
@@ -602,7 +608,9 @@ object IRFeatureSet:
       countsRelativeReferenceInSourceOrder = isPerl,
       resetsCapturesEachIteration = isJavaScript,
       keepsCapturesOnBacktracking = isPerl,
-      holdsCapturesAfterAtomicMatch = isJava,
+      holdsCapturesAfterAtomicMatch = isBoostRegex || isJava,
+      holdsCapturesAfterIteration = isJava,
+      holdsCapturesOverStarts = isJava,
       restoresCapturesByNegativeCondition = isDotNet,
       openCapture =
         if isPython then IROpenCapture.PreviousNotBefore
@@ -611,6 +619,7 @@ object IRFeatureSet:
       approximatesUnclosedCaptureTest = isRuby,
       approximatesUnrepeatedOpenCaptureTest = isPython,
       startsMatchFromAttempt = isRuby,
+      hasAtomicPossessiveIteration = isJava || isPython,
       unboundedEmptyIteration =
         if isJavaScript then IREmptyIteration.Reject
         // Boost.Regex ends a repetition after an empty iteration, as `check_null_repeat` sets the count to the maximum.

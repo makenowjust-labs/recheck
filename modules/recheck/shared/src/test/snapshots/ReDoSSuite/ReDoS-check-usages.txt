@@ -69,8 +69,8 @@ Dialect       : python (type: str)
 Usage         : match
 Status        : vulnerable
 Complexity    : 2nd degree polynomial
-Attack string : 'a' * 54773
-Hotspot       : /<hot>a</>*b/
+Attack string : 'a' * 54773 + 'あb'
+Hotspot       : /<hot>a</>*<cold>b</>/
 Checker       : automaton
 ---
 Input         : /a*b/
@@ -78,8 +78,8 @@ Dialect       : ruby (encoding: UTF-8)
 Usage         : match
 Status        : vulnerable
 Complexity    : 2nd degree polynomial
-Attack string : "a" * 54773
-Hotspot       : /<hot>a</>*b/
+Attack string : "a" * 54773 + "あb"
+Hotspot       : /<hot>a</>*<cold>b</>/
 Checker       : automaton
 ---
 Input         : /a*b/
@@ -87,8 +87,8 @@ Dialect       : boost-regex (type: char)
 Usage         : match
 Status        : vulnerable
 Complexity    : 2nd degree polynomial
-Attack string : b'a' * 54773
-Hotspot       : /<hot>a</>*b/
+Attack string : b'a' * 54773 + b'!b'
+Hotspot       : /<hot>a</>*<cold>b</>/
 Checker       : automaton
 ---
 Input     : /a*b/

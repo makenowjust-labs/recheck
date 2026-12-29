@@ -50,6 +50,31 @@ private[build] final class CaptureTable(
   def siteOf(node: SyntaxNode): ReferenceSite =
     sites.getOrElse(node, sys.error("unreachable"))
 
+  /** Returns the indices of the name that the body of a conditional's test is, which .NET reads as a capture test (e.g.
+    * `(?(x)a|b)`).
+    */
+  def testedBy(body: SyntaxNode): Option[Seq[Int]] =
+    val name = body.data match
+      case NodeData.Literal(c)      => Some(String(Character.toChars(c)))
+      case NodeData.Sequence(nodes) =>
+        val cs = nodes.collect { case NodeData.Literal(c) => String(Character.toChars(c)) }
+        Option.when(cs.size == nodes.size)(cs.mkString)
+      case _ => None
+    name.flatMap(names.get)
+
+  /** Returns the groups in the order of the source, where a numeric name of .NET is not a name. */
+  def captureGroups: Seq[IRCaptureGroup] =
+    val groups =
+      for (node, index) <- indices.toSeq
+      yield
+        val name = node.green match
+          case NodeData.Group(GroupKind.NamedCapture(_, name), _)     => Some(name)
+          case NodeData.Group(GroupKind.PNamedCapture(name), _)       => Some(name)
+          case NodeData.Group(GroupKind.Balance(_, Some(name), _), _) => Some(name)
+          case _                                                      => None
+        IRCaptureGroup(index, name.filter(names.contains), node.loc)
+    groups.sortBy(_.loc.start)
+
 /** CaptureAnalyzer numbers the capture groups of a whole pattern, including the groups in unsupported nodes. */
 private[build] final class CaptureAnalyzer(root: SyntaxNode, initial: BuildingContext):
 

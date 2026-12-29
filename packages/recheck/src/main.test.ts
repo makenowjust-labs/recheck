@@ -8,6 +8,9 @@ const RECHECK_JAR = fileURLToPath(
 const RECHECK_BIN = fileURLToPath(
   new URL("../../../target/recheck-native/recheck", import.meta.url),
 );
+const TEST_AGENT = fileURLToPath(
+  new URL("lib/__test__/test-agent.js", import.meta.url),
+);
 
 jest.setTimeout(30 * 1000);
 
@@ -98,6 +101,38 @@ test("check: java (2)", async () => {
   );
 });
 
+test("check: the first calls at once share an agent", async () => {
+  backend.mockReturnValueOnce("java").mockReturnValueOnce("java");
+  javaEnsure.mockClear();
+  javaEnsure.mockImplementationOnce(() => agent.start("node", [TEST_AGENT]));
+
+  await Promise.all([main.check("a", ""), main.check("a", "")]);
+  expect(javaEnsure).toHaveBeenCalledTimes(1);
+});
+
+test("check: the next call uses the running agent", async () => {
+  backend.mockReturnValueOnce("java").mockReturnValueOnce("java");
+  javaEnsure.mockClear();
+  javaEnsure.mockImplementationOnce(() => agent.start("node", [TEST_AGENT]));
+
+  await main.check("a", "");
+  await expect(main.check("a", "")).resolves.toEqual({ status: "safe" });
+  expect(javaEnsure).toHaveBeenCalledTimes(1);
+});
+
+test("check: another agent starts after the end of an agent", async () => {
+  backend.mockReturnValueOnce("java").mockReturnValueOnce("java");
+  javaEnsure.mockClear();
+  javaEnsure.mockImplementation(() => agent.start("node", [TEST_AGENT]));
+
+  await expect(main.check("test-exit", "")).rejects.toThrow(
+    "recheck agent is closed (exit code: 3)",
+  );
+  await expect(main.check("a", "")).resolves.toEqual({ status: "safe" });
+  expect(javaEnsure).toHaveBeenCalledTimes(2);
+  javaEnsure.mockReset();
+});
+
 // This test is skipped because the native binary is not available on CI environment.
 test.skip("check: native (1)", async () => {
   backend.mockReturnValueOnce("native");
@@ -141,15 +176,15 @@ test("check: invalid", async () => {
   );
 });
 
-// The synckit function is created once per module, so this is the only test using it.
+// The synckit function is created once per module, so the synckit tests share this one.
+const synckitFn = jest.fn((method: unknown, ..._: unknown[]) => ({
+  result: { status: method === "check" ? "vulnerable" : "safe" },
+  logs: ["message 1", "message 2"],
+}));
+
 test("checkSync: synckit", () => {
   syncBackend.mockReturnValueOnce("synckit");
-  const syncFn = jest.fn((..._: unknown[]) => ({
-    diagnostics: { status: "vulnerable" },
-    logs: ["message 1", "message 2"],
-  }));
-  const createSyncFn = jest.mocked(synckit.createSyncFn);
-  createSyncFn.mockReturnValueOnce(syncFn as any);
+  jest.mocked(synckit.createSyncFn).mockReturnValue(synckitFn as any);
 
   const logs: string[] = [];
   const diagnostics = main.checkSync("^(a|a)+$", "", {
@@ -158,8 +193,34 @@ test("checkSync: synckit", () => {
   });
   expect(diagnostics.status).toBe("vulnerable");
   expect(logs).toEqual(["message 1", "message 2"]);
-  expect(createSyncFn).toHaveBeenCalledTimes(1);
-  expect(syncFn).toHaveBeenCalledWith("^(a|a)+$", "", { timeout: 1000 }, true);
+  expect(synckitFn).toHaveBeenCalledWith(
+    "check",
+    "^(a|a)+$",
+    "",
+    { timeout: 1000 },
+    true,
+  );
+});
+
+test("repairSync: synckit", () => {
+  syncBackend.mockReturnValueOnce("synckit");
+  jest.mocked(synckit.createSyncFn).mockReturnValue(synckitFn as any);
+
+  const logs: string[] = [];
+  const rx = main.repairSync("^(a+)+$", "", {
+    keep: "match",
+    logger: (message: string) => logs.push(message),
+  });
+  expect(rx.status).toBe("safe");
+  expect(logs).toEqual(["message 1", "message 2"]);
+  expect(synckitFn).toHaveBeenCalledWith(
+    "repair",
+    "^(a+)+$",
+    "",
+    { keep: "match" },
+    true,
+  );
+  expect(synckit.createSyncFn).toHaveBeenCalledTimes(1);
 });
 
 test("checkSync: pure", () => {
@@ -167,6 +228,49 @@ test("checkSync: pure", () => {
 
   const diagnostics = main.checkSync("^(a|a)+$", "");
   expect(diagnostics.status).toBe("vulnerable");
+});
+
+test("repair: java", async () => {
+  backend.mockReturnValueOnce("java");
+  javaEnsure.mockImplementationOnce(() =>
+    agent.start("java", ["-jar", RECHECK_JAR, "agent"]),
+  );
+
+  const rx = await main.repair("^(a+)+$", "", { keep: "match-range" });
+  expect(rx).toMatchObject({
+    status: "repaired",
+    repaired: "^(a)+$",
+    kept: [0],
+  });
+});
+
+test("repair: worker", async () => {
+  backend.mockReturnValueOnce("worker");
+
+  const rx = await main.repair("^(a+)+$", "", { keep: "match" });
+  expect(rx).toEqual({ status: "safe", method: "repair", keep: "match" });
+});
+
+test("repair: pure", async () => {
+  backend.mockReturnValueOnce("pure");
+
+  const rx = await main.repair("^(a+)+$", "");
+  expect(rx).toMatchObject({
+    status: "repaired",
+    repaired: "^(a+)$",
+    kept: [0, 1],
+  });
+});
+
+test("repairSync: pure", () => {
+  syncBackend.mockReturnValueOnce("pure");
+
+  const rx = main.repairSync("^(a+)+$", "", { keep: "match" });
+  expect(rx).toMatchObject({
+    status: "repaired",
+    repaired: "^(a)+$",
+    kept: [],
+  });
 });
 
 test("checkSync: invalid", () => {

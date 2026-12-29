@@ -80,7 +80,7 @@ const expectDiagnostics = (diagnostics: Diagnostics, expected: Case): void => {
 
 describe.each(entries)(
   `backend: ${backend}, entry: %s`,
-  (_, { check, checkSync }) => {
+  (_, { check, checkSync, repair, repairSync }) => {
     for (const expected of cases) {
       const title = `/${expected.source}/${expected.flags}`;
 
@@ -114,6 +114,50 @@ describe.each(entries)(
       const params = { timeout: "invalid" } as unknown as Parameters;
       await expect(check("a", "", params)).rejects.toThrow("timeout");
       expect((await check("a", "")).status).toBe("safe");
+    });
+
+    const repaired = {
+      source: "^(a+)+$",
+      flags: "",
+      dialect: { name: "javascript" },
+      unitMode: "utf16",
+      usage: "match",
+      status: "repaired",
+      repaired: "^(a)+$",
+      complexity: { type: "linear", summary: "linear", isFuzz: false },
+      kept: [0],
+      comparison: { kind: "equivalent" },
+      isTimeout: false,
+    };
+
+    test("repair", async () => {
+      await expect(
+        repair("^(a+)+$", "", { keep: "match-range" }),
+      ).resolves.toEqual(repaired);
+    });
+
+    test("repair: lone surrogate", async () => {
+      await expect(
+        repair("^(\ud800+)+$", "u", { keep: "match-range" }),
+      ).resolves.toEqual({
+        ...repaired,
+        source: "^(\ud800+)+$",
+        flags: "u",
+        unitMode: "utf16-code-point",
+        repaired: "^(\ud800)+$",
+      });
+    });
+
+    test("repairSync", () => {
+      const logs: string[] = [];
+      expect(
+        repairSync("^(a+)+$", "", {
+          keep: "match-range",
+          logger: (message: string) => logs.push(message),
+        }),
+      ).toEqual(repaired);
+      expect(logs[0]).toBe("parse: start");
+      expect(logs.length).toBeGreaterThan(1);
     });
   },
 );

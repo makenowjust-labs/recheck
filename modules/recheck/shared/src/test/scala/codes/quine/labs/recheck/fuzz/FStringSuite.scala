@@ -187,6 +187,10 @@ class FStringSuite extends munit.FunSuite:
     intercept[UnexpectedException]:
       FString(2, IndexedSeq(Wrap(0xd800), Repeat(0, 1), Wrap(0xdc00))).toAttackPattern(UnitMode.UTF16CodePoint)
 
+  test("FString.from"):
+    val str = FString(3, IndexedSeq(Wrap('a'), Repeat(1, 2), Wrap('b'), Wrap('c'), Repeat(0, 1), Wrap('d'), Wrap('e')))
+    assertEquals(FString.from(str.toAttackPattern(UnitMode.UTF16)), str)
+
   test("FString#toString"):
     assertEquals(FString(2, IndexedSeq.empty).toString(AttackPatternStyle.JavaScript(unicode = false)), "''")
     assertEquals(

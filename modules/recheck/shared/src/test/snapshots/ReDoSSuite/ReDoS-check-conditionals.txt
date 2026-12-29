@@ -42,7 +42,7 @@ Dialect       : python (type: str)
 Usage         : match
 Status        : vulnerable
 Complexity    : exponential
-Attack string : 'acxacx' + 'd' * 31 + 'b'
+Attack string : 'acxacx' + 'd' * 31 + 'c'
 Hotspot       : /^(?=<cold>acxacx</>)(?:(<cold>a</>(?(1)b|<cold>c</>))<cold>x</>){2}(?:<hot>d</>|<hot>d</>)*$/
 Checker       : automaton
 ---

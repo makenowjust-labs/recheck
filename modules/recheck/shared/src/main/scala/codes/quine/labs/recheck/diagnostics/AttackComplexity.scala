@@ -8,6 +8,9 @@ sealed abstract class AttackComplexity extends Product with Serializable:
   /** Whether this complexity comes from fuzzing, which may be wrong, instead of a precise analysis. */
   def isFuzz: Boolean
 
+  /** The degree of the polynomial, or the maximum integer for the exponential one, which is above every polynomial. */
+  def degree: Int
+
 /** AttackComplexity types. */
 object AttackComplexity:
 
@@ -23,15 +26,22 @@ object AttackComplexity:
     def apply(isFuzz: Boolean): Safe = UnknownSafe(isFuzz)
 
   /** UnknownSafe is a complexity for a safe RegExp but the true complexity is unknown. */
-  final private case class UnknownSafe(override val isFuzz: Boolean) extends Safe(isFuzz)
+  final private case class UnknownSafe(override val isFuzz: Boolean) extends Safe(isFuzz):
+
+    /** A safe complexity is linear at most. */
+    def degree: Int = 1
 
   /** Constant is the complexity of a RegExp that checks a match in constant time. */
   case object Constant extends Safe(false):
+
+    def degree: Int = 0
 
     override def toString: String = s"constant"
 
   /** Linear is the complexity of a RegExp that checks a match in linear time. */
   case object Linear extends Safe(false):
+
+    def degree: Int = 1
 
     override def toString: String = s"linear"
 
@@ -46,5 +56,7 @@ object AttackComplexity:
 
   /** Exponential is the complexity of a RegExp that checks a match in exponential time. */
   final case class Exponential(isFuzz: Boolean) extends Vulnerable:
+
+    def degree: Int = Int.MaxValue
 
     override def toString: String = s"exponential${if isFuzz then " (fuzz)" else ""}"

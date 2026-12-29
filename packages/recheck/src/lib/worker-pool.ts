@@ -1,54 +1,23 @@
-import { defaults, schema } from "recheck-parameters";
-
+import { cancelledResult } from "./cancelled";
 import createWorker from "./worker";
 
 import type {
-  Dialect,
-  DialectParameter,
-  DialectSettings,
   Diagnostics,
   HasAbortSignal,
   Parameters,
+  RepairParameters,
+  Rx,
 } from "../..";
 
-/** The default settings of each dialect, read from the variants of `dialect` in the schema. */
-const defaultSettings: Record<
-  string,
-  Record<string, unknown>
-> = Object.fromEntries(
-  (schema.properties["dialect"]!.oneOf ?? []).flatMap(({ properties }) => {
-    const { name, ...settings } = properties ?? {};
-    if (name?.const === undefined) return [];
-    const values = Object.entries(settings).map(([key, setting]) => [
-      key,
-      setting.default,
-    ]);
-    return [[name.const, Object.fromEntries(values)]];
-  }),
-);
-
-/**
- * Returns the dialect of the parameter as the diagnostics have it, where an omitted setting is the default, without
- * `usage`.
- */
-const dialectOf = (dialect: DialectParameter = defaults.dialect): Dialect => {
-  const given: DialectSettings =
-    typeof dialect === "string" ? { name: dialect } : dialect;
-  const settings = [
-    ...Object.entries(defaultSettings[given.name] ?? {}),
-    ...Object.entries(given).filter(([, value]) => value !== undefined),
-  ];
-  return Object.fromEntries(
-    settings.filter(([key]) => key !== "usage"),
-  ) as Dialect;
-};
-
-/** Ref is an object contains a check information to resolve or to cancel. */
+/** Ref is an object contains a check or repair information to resolve or to cancel. */
 type Ref = {
   id: number;
+  method: "check" | "repair";
   source: string;
   flags: string;
   params: Parameters;
+  /** The message requesting this to a worker. */
+  message: string;
   resolve: (value: any) => void;
   reject: (err: Error) => void;
   subscribe: ((message: any) => void) | null;
@@ -62,8 +31,10 @@ export class WorkerPool {
   /** A maximum upper limit of running workers. */
   private readonly maxWorkerSize: number;
 
-  /** A size number of current running workers. */
-  private runningWorkerSize: number = 0;
+  private readonly newWorker: () => Worker;
+
+  /** The running workers. */
+  private readonly workers: Set<Worker> = new Set();
   /** A list of workers not being checking. */
   private readonly freeWorkers: Worker[] = [];
 
@@ -75,8 +46,12 @@ export class WorkerPool {
   /** The next request ID number. */
   private nextID: number = 0;
 
-  constructor(maxWorkerSize: number = 1) {
+  constructor(
+    maxWorkerSize: number = 1,
+    newWorker: () => Worker = createWorker,
+  ) {
     this.maxWorkerSize = maxWorkerSize;
+    this.newWorker = newWorker;
   }
 
   /** Checks a given regular expression using this pool. */
@@ -85,6 +60,25 @@ export class WorkerPool {
     flags: string,
     params: Parameters & HasAbortSignal = {},
   ): Promise<Diagnostics> {
+    return this.request("check", source, flags, params);
+  }
+
+  /** Repairs a given regular expression using this pool. */
+  public repair(
+    source: string,
+    flags: string,
+    params: RepairParameters & HasAbortSignal = {},
+  ): Promise<Rx> {
+    return this.request("repair", source, flags, params);
+  }
+
+  /** Requests the method on a given regular expression using this pool. */
+  private request(
+    method: "check" | "repair",
+    source: string,
+    flags: string,
+    params: RepairParameters & HasAbortSignal,
+  ): Promise<any> {
     const id = this.nextID++;
 
     const newParams = { ...params };
@@ -105,9 +99,17 @@ export class WorkerPool {
       // Creates and registers a reference.
       const ref: Ref = {
         id,
+        method,
         source,
         flags,
         params: newParams,
+        message: JSON.stringify({
+          id,
+          method,
+          source,
+          flags,
+          params: newParams,
+        }),
         resolve,
         reject,
         subscribe: logger,
@@ -134,39 +136,39 @@ export class WorkerPool {
 
   /** Kills this pool workers. */
   public kill(): void {
-    this.runningWorkerSize = 0;
+    // No waiting reference takes the place of a cancelled one.
+    this.queue.length = 0;
     for (const ref of this.refs.values()) {
       this.cancelRef(ref);
     }
-    for (const worker of this.freeWorkers) {
-      worker.terminate();
+    for (const worker of this.workers) {
+      this.removeWorker(worker);
     }
   }
 
   /** Consumes the waiting queue if possible. */
   private wakeUp(): void {
-    while (this.queue.length > 0) {
-      // Gets or creates a free worker.
-      let worker = this.freeWorkers.shift();
-      if (worker === undefined) {
-        if (this.runningWorkerSize < this.maxWorkerSize) {
-          worker = this.createWorker();
-        }
-      }
-
-      // If there is no free worker, it breaks this loop.
-      if (worker === undefined) {
-        break;
-      }
-
+    while (
+      this.queue.length > 0 &&
+      (this.freeWorkers.length > 0 || this.workers.size < this.maxWorkerSize)
+    ) {
       // Gets a waiting reference and removes it from the queue.
       const ref = this.queue.shift()!;
 
-      // If a reference is aborted, this is cancelled and the worker keeps free.
+      // If a reference is aborted, this is cancelled.
       // The `abort` handler of another reference sharing the signal may come here before the one of this reference.
       if (ref.signal?.aborted) {
-        this.cancelRef(ref);
-        this.freeWorkers.unshift(worker);
+        this.resolveCancelled(ref);
+        continue;
+      }
+
+      // Gets or creates a free worker.
+      let worker: Worker;
+      try {
+        worker = this.freeWorkers.shift() ?? this.createWorker();
+      } catch (err) {
+        ref.reject(err as Error);
+        this.unregisterRef(ref);
         continue;
       }
 
@@ -178,21 +180,29 @@ export class WorkerPool {
       ref.worker = worker;
 
       // Posts a check request.
-      worker.postMessage(
-        JSON.stringify({
-          id: ref.id,
-          source: ref.source,
-          flags: ref.flags,
-          params: ref.params,
-        }),
-      );
+      worker.postMessage(ref.message);
     }
   }
 
   private createWorker(): Worker {
-    // Increases a number of running workers, and creates a worker.
-    this.runningWorkerSize += 1;
-    const worker = createWorker();
+    const worker = this.newWorker();
+    this.workers.add(worker);
+
+    // A worker does not answer after an error (e.g. one out of memory).
+    worker.addEventListener("error", ({ message }) => {
+      // The end of a removed worker is also an error on Node.
+      if (!this.workers.has(worker)) {
+        return;
+      }
+      this.removeWorker(worker);
+      for (const ref of this.refs.values()) {
+        if (ref.worker === worker) {
+          ref.reject(new Error(message || "recheck worker is closed"));
+          this.unregisterRef(ref);
+        }
+      }
+      this.wakeUp();
+    });
 
     // Sets a handler to the worker.
     worker.addEventListener("message", ({ data }) => {
@@ -233,30 +243,31 @@ export class WorkerPool {
     return worker;
   }
 
-  /** Cancels the given reference. */
-  private cancelRef(ref: Ref): void {
-    const cancelled: Diagnostics = {
-      source: ref.source,
-      flags: ref.flags,
-      dialect: dialectOf(ref.params.dialect),
-      unitMode: null,
-      usage: null,
-      status: "unknown",
-      error: { kind: "cancel" },
-      upperBound: null,
-      refutedAttacks: [],
-    };
-    ref.resolve(cancelled);
+  /** Terminates the worker, and removes it from this pool. */
+  private removeWorker(worker: Worker): void {
+    worker.terminate();
+    this.workers.delete(worker);
+    if (this.freeWorkers.includes(worker)) {
+      this.freeWorkers.splice(this.freeWorkers.indexOf(worker), 1);
+    }
+  }
 
-    this.unregisterRef(ref);
+  /** Cancels the given reference, and consumes the waiting queue. */
+  private cancelRef(ref: Ref): void {
+    this.resolveCancelled(ref);
     if (ref.worker) {
-      this.runningWorkerSize -= 1;
-      ref.worker.terminate();
+      this.removeWorker(ref.worker);
     } else if (this.queue.includes(ref)) {
       this.queue.splice(this.queue.indexOf(ref), 1);
     }
 
     this.wakeUp();
+  }
+
+  /** Resolves the given reference with the cancelled result, and removes it from this pool. */
+  private resolveCancelled(ref: Ref): void {
+    ref.resolve(cancelledResult(ref.method, ref.source, ref.flags, ref.params));
+    this.unregisterRef(ref);
   }
 
   /** Removes a reference from this pool. */

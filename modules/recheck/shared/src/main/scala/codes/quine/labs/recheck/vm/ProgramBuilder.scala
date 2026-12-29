@@ -33,10 +33,11 @@ object ProgramBuilder:
   /** Builds a corresponding program from the RegExp pattern, which runs as the engine of its dialect.
     *
     * With `omitsCaptures`, the program does not record the captures of the groups unless the pattern reads them, which
-    * change neither the steps nor the match then.
+    * change neither the steps nor the match then. With `recordsMarks`, it records the names of `(*MARK:NAME)` that the
+    * match goes through.
     */
-  def build(ir: IRPattern, omitsCaptures: Boolean)(using ctx: Context): Program =
-    new ProgramBuilder(ir, ir.captureCount, omitsCaptures).build()
+  def build(ir: IRPattern, omitsCaptures: Boolean, recordsMarks: Boolean = false)(using ctx: Context): Program =
+    new ProgramBuilder(ir, ir.captureCount, omitsCaptures, recordsMarks).build()
 
 /** AcceptScope is what `(*ACCEPT)` ends successfully. */
 private[vm] enum AcceptScope:
@@ -53,7 +54,8 @@ private[vm] enum AcceptScope:
 private[vm] class ProgramBuilder(
     private val ir: IRPattern,
     private val capturesSize: Int,
-    private val omitsCaptures: Boolean
+    private val omitsCaptures: Boolean,
+    private val recordsMarks: Boolean
 )(using ctx: Context):
 
   import ctx.*
@@ -72,15 +74,17 @@ private[vm] class ProgramBuilder(
   /** Whether the program records the captures of the groups. */
   private val emitsCaptures = !omitsCaptures || readsCaptures
 
-  /** Whether backtracking keeps the captures of the failed matching, which back-references and capture tests only see.
-    */
-  private val keepsCaptures = ir.captures.keptOnBacktracking && readsCaptures
+  /** Whether backtracking keeps the captures of the failed matching. */
+  private val keepsCaptures = ir.captures.keptOnBacktracking && emitsCaptures
 
-  /** Whether the captures in an atomic group or a look-around are held over backtracking once it matches, which
-    * back-references only see.
-    */
-  private val holdsCaptures =
-    ir.captures.heldAfterAtomicMatch && ir.node.exists(_.isInstanceOf[IRNodeData.BackReference])
+  /** Whether the captures in an atomic group or a look-around are held over backtracking once it matches. */
+  private val holdsCaptures = ir.captures.heldAfterAtomicMatch && emitsCaptures
+
+  /** Whether the captures in an iteration that has nothing to backtrack to are held as in an atomic group. */
+  private val holdsIterations = ir.captures.heldAfterIteration && emitsCaptures
+
+  /** The range of the captures held once an iteration of the current repeat matches, if any. */
+  private var iterationHold: Option[(Int, Int)] = None
 
   /** The captures that back-references refer to, which make an iteration not empty when they change in python-regex. */
   private val referencedCaptures =
@@ -223,10 +227,10 @@ private[vm] class ProgramBuilder(
 
     // Updates a meta information.
     inst match
-      case Inst.Read(_: ReadKind.Ref, _) | _: Inst.RejectEmpty => hasRef = true
-      case _: Inst.Verb                                        => hasVerb = true
-      case Inst.Assert(AssertKind.SearchBegin)                 => hasSearchBegin = true
-      case _                                                   => // Nothing to do
+      case Inst.Read(_: ReadKind.Ref, _) | _: Inst.RejectEmpty | _: Inst.CapHold => hasRef = true
+      case _: Inst.Verb                                                          => hasVerb = true
+      case Inst.Assert(AssertKind.SearchBegin)                                   => hasSearchBegin = true
+      case _                                                                     => // Nothing to do
 
     instsBuffer.append(inst)
 
@@ -329,6 +333,9 @@ private[vm] class ProgramBuilder(
       emitTerminator(Inst.Jmp(main))
 
       enterBlock(cont)
+      if holdsCaptures && !ir.captures.heldOverStarts && HeldCaptureAnalyzer.hasAtomicCapture(ir) then
+        emitInst(Inst.CapReset(1, capturesSize))
+        emitInst(Inst.CapHold(1, capturesSize))
 
     emitInst(Inst.CapOpen(0))
     build(ir.node)
@@ -356,10 +363,14 @@ private[vm] class ProgramBuilder(
       case IRNodeData.Disjunction(children) =>
         val alternatives = children.toIndexedSeq
         buildDisjunction(alternatives, i => build(alternatives(i)))
-      case IRNodeData.Sequence(children)            => buildSequence(children)
-      case IRNodeData.Empty                         => ()
-      case IRNodeData.Capture(index, _, child)      => buildCapture(index, child)
-      case IRNodeData.Repeat(child, q)              => buildRepeat(q, child)
+      case IRNodeData.Sequence(children)       => buildSequence(children)
+      case IRNodeData.Empty                    => ()
+      case IRNodeData.Capture(index, _, child) => buildCapture(index, child)
+      case IRNodeData.Repeat(child, q)         =>
+        val saved = iterationHold
+        iterationHold = if holdsIterations then HeldCaptureAnalyzer.ofIteration(node) else None
+        buildRepeat(q, child)
+        iterationHold = saved
       case IRNodeData.Atomic(child)                 => buildAtomic(child)
       case IRNodeData.Assert(kind)                  => emitAssert(assertKind(kind))
       case IRNodeData.LookAhead(false, child)       => wrapLookAhead(buildPositiveLookAround(child))
@@ -704,6 +715,7 @@ private[vm] class ProgramBuilder(
       emitTerminator(Inst.Fail)
       enterBlock(next)
     build(child)
+    for (from, to) <- iterationHold do emitInst(Inst.CapHold(from, to))
 
   /** Emits a loop block entering instructions. */
   def enterLoopBlock(isLazy: Boolean, loop: Label, cont: Label): Unit =
@@ -760,7 +772,6 @@ private[vm] class ProgramBuilder(
 
   /** Emits `cap_hold` of the captures in the node, if they are held over backtracking. */
   def emitHold(node: IRNode): Unit =
-    // Java does not restore the captures in an atomic group or a look-around, once it matches.
     if holdsCaptures then for (from, to) <- node.captureRange do emitInst(Inst.CapHold(from, to))
 
   def withAcceptScope(scope: AcceptScope)(run: => Unit): Unit =
@@ -873,8 +884,10 @@ private[vm] class ProgramBuilder(
     case IRBacktrackControl.Prune      => emitInst(Inst.Verb(VerbKind.Prune))
     case IRBacktrackControl.Skip(name) => emitInst(Inst.Verb(VerbKind.Skip(name)))
     case IRBacktrackControl.Then       => emitInst(Inst.Verb(VerbKind.Then(thenScope)))
-    // A mark has no effect on matching without `(*SKIP)` of the name.
-    case IRBacktrackControl.Mark(name) => if skipNames.contains(name) then emitInst(Inst.Verb(VerbKind.Mark(name)))
+    case IRBacktrackControl.Mark(name) =>
+      if recordsMarks then emitInst(Inst.Mark(name))
+      // A mark has no effect on matching without `(*SKIP)` of the name.
+      if skipNames.contains(name) then emitInst(Inst.Verb(VerbKind.Mark(name)))
 
   /** A builder for `(*ACCEPT)`, which closes the open captures and ends its scope successfully.
     *

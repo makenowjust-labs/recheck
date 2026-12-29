@@ -8,12 +8,14 @@ import { parseParams } from "./params";
 import type {
   Diagnostics,
   Hotspot,
+  Match,
   RefutedAttack,
   RuntimeAttack,
+  Rx,
   UpperBound,
 } from "recheck";
 import type { Build } from "./builds";
-import type { CheckParams } from "./params";
+import type { Mode, PlaygroundParams } from "./params";
 
 export type InvalidInput = { status: "invalid" };
 
@@ -85,18 +87,60 @@ export type DiagnosticsSnapshot =
       refutedAttacks?: RefutedAttackSnapshot[];
     };
 
+export type Keep = "all" | "named" | "match-range" | "match";
+
+// Only what the result card of the repair shows is recorded, as for `DiagnosticsSnapshot`.
+export type RxSnapshot =
+  | { status: "invalid" }
+  | { status: "safe" }
+  | {
+      status: "repaired";
+      repaired: string;
+      complexity: { type: string; summary: string };
+      kept: number[];
+      comparison:
+        | { kind: "equivalent" }
+        | { kind: "unknown" }
+        | {
+            kind: "different";
+            input: string | number[];
+            original: Match | null;
+            repaired: Match | null;
+          };
+      isTimeout: boolean;
+    }
+  | { status: "unknown"; error: { kind: string; message?: string } | null };
+
 /** A result and everything needed to reproduce it, as stored in a permalink. */
 export type Snapshot = {
   v: 1;
   build: Build;
   input: string;
-  params: CheckParams;
+  params: PlaygroundParams;
   result: DiagnosticsSnapshot;
   time: number;
   date: string;
 };
 
-const PREFIX = "r=";
+/** A repair and everything needed to reproduce it, as stored in a permalink of the repair page. */
+export type RepairSnapshot = {
+  v: 1;
+  build: Build;
+  input: string;
+  params: PlaygroundParams;
+  keep: Keep;
+  result: RxSnapshot;
+  time: number;
+  date: string;
+};
+
+/** The input that a page passes to another one, which does not run by itself. */
+export type InputSnapshot = {
+  v: 1;
+  build: Build;
+  input: string;
+  params: PlaygroundParams;
+};
 
 const makeSnapshotHotspot = (hotspot: Hotspot[]): HotspotSnapshot =>
   hotspot.map(({ start, end, temperature }) => ({
@@ -212,7 +256,7 @@ export const makeSnapshot = ({
 }: {
   build: Build;
   input: string;
-  params: CheckParams;
+  params: PlaygroundParams;
   result: Diagnostics | InvalidInput;
   time: number;
   date: string;
@@ -226,18 +270,56 @@ export const makeSnapshot = ({
   date,
 });
 
+const makeSnapshotRx = (result: Rx | InvalidInput): RxSnapshot => {
+  switch (result.status) {
+    case "invalid":
+    case "safe":
+      return { status: result.status };
+    case "repaired":
+      return {
+        status: "repaired",
+        repaired: result.repaired,
+        complexity: {
+          type: result.complexity.type,
+          summary: result.complexity.summary,
+        },
+        kept: result.kept,
+        comparison: result.comparison,
+        isTimeout: result.isTimeout,
+      };
+    case "unknown":
+      return {
+        status: "unknown",
+        error:
+          result.error === null
+            ? null
+            : "message" in result.error
+              ? { kind: result.error.kind, message: result.error.message }
+              : { kind: result.error.kind },
+      };
+  }
+};
+
+export const makeRepairSnapshot = ({
+  result,
+  ...request
+}: Omit<RepairSnapshot, "v" | "result"> & {
+  result: Rx | InvalidInput;
+}): RepairSnapshot => ({ v: 1, ...request, result: makeSnapshotRx(result) });
+
 /** Whether the snapshot was recorded for the given input and the parameters of the build.
  *
  * A parameter that the snapshot lacks, because its build was older, counts as recorded with the default of the build.
  */
 export const sameRequest = (
-  snapshot: Snapshot,
+  snapshot: { input: string; params: object },
   input: string,
-  params: CheckParams,
+  params: object,
   build: Build,
+  mode: Mode = "check",
 ): boolean => {
-  const recorded: Record<string, unknown> = snapshot.params;
-  const defaults: Record<string, unknown> = parseParams({}, build);
+  const recorded = snapshot.params as Record<string, unknown>;
+  const defaults: Record<string, unknown> = parseParams({}, build, mode);
   return (
     snapshot.input === input &&
     Object.keys(recorded).every((name) => name in params) &&
@@ -253,6 +335,52 @@ export const summarize = (result: DiagnosticsSnapshot): string =>
   result.status === "vulnerable"
     ? `${result.status} (${result.complexity.summary})`
     : result.status;
+
+type ComparisonSnapshot = Extract<
+  RxSnapshot,
+  { status: "repaired" }
+>["comparison"];
+
+const sameComparison = (
+  a: ComparisonSnapshot,
+  b: ComparisonSnapshot,
+): boolean => {
+  if (a.kind !== "different" || b.kind !== "different") {
+    return a.kind === b.kind;
+  }
+  return (["input", "original", "repaired"] as const).every(
+    (name) => JSON.stringify(a[name]) === JSON.stringify(b[name]),
+  );
+};
+
+/** Returns the names of the rows of the result card that differ between the repairs. */
+export const differencesOfRepairs = (
+  recorded: RxSnapshot,
+  current: RxSnapshot,
+): string[] => {
+  if (recorded.status === "repaired" && current.status === "repaired") {
+    return [
+      ...(recorded.isTimeout === current.isTimeout ? [] : ["Status"]),
+      ...(recorded.repaired === current.repaired ? [] : ["Repaired"]),
+      ...(recorded.kept.join() === current.kept.join() ? [] : ["Kept"]),
+      ...(recorded.complexity.summary === current.complexity.summary
+        ? []
+        : ["Complexity"]),
+      ...(sameComparison(recorded.comparison, current.comparison)
+        ? []
+        : ["Comparison"]),
+    ];
+  }
+  if (recorded.status === "unknown" && current.status === "unknown") {
+    return [
+      ...(recorded.error?.kind === current.error?.kind ? [] : ["Error Kind"]),
+      ...(recorded.error?.message === current.error?.message
+        ? []
+        : ["Error Message"]),
+    ];
+  }
+  return recorded.status === current.status ? [] : ["Status"];
+};
 
 const describeRuntimeAttackResult = (
   result: RuntimeAttackSnapshot["result"],
@@ -282,17 +410,37 @@ export const describeRuntimeAttack = (
   return `${isConfirmed(runtimeAttack) ? "confirmed" : "refuted"} (${describeRuntimeAttackResult(result)} on ${runtime}, timeout: ${limit})`;
 };
 
-export const encode = (snapshot: Snapshot): string =>
-  PREFIX + compressToEncodedURIComponent(JSON.stringify(snapshot));
+/** The snapshots that a hash stores, by the kinds. */
+export type Snapshots = {
+  check: Snapshot;
+  repair: RepairSnapshot;
+  input: InputSnapshot;
+};
 
-export const decode = (hash: string): Snapshot | null => {
+const PREFIXES: Record<keyof Snapshots, string> = {
+  check: "r=",
+  repair: "repair=",
+  input: "input=",
+};
+
+export const encode = <K extends keyof Snapshots = "check">(
+  snapshot: Snapshots[K],
+  kind: K = "check" as K,
+): string =>
+  PREFIXES[kind] + compressToEncodedURIComponent(JSON.stringify(snapshot));
+
+export const decode = <K extends keyof Snapshots = "check">(
+  hash: string,
+  kind: K = "check" as K,
+): Snapshots[K] | null => {
+  const prefix = PREFIXES[kind];
   const body = hash.replace(/^#/, "");
-  if (!body.startsWith(PREFIX)) return null;
+  if (!body.startsWith(prefix)) return null;
   try {
     const snapshot = JSON.parse(
-      decompressFromEncodedURIComponent(body.slice(PREFIX.length)) ?? "",
+      decompressFromEncodedURIComponent(body.slice(prefix.length)) ?? "",
     );
-    return snapshot?.v === 1 ? (snapshot as Snapshot) : null;
+    return snapshot?.v === 1 ? (snapshot as Snapshots[K]) : null;
   } catch {
     return null;
   }

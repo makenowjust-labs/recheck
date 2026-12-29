@@ -6,6 +6,7 @@ import scala.collection.mutable
 import codes.quine.labs.recheck.automaton.EpsNFA.*
 import codes.quine.labs.recheck.context.Context
 import codes.quine.labs.recheck.exception.UnsupportedException
+import codes.quine.labs.recheck.vm.HeldCaptureAnalyzer
 import codes.quine.labs.resyntax.charset.CharSet
 import codes.quine.labs.resyntax.ir.IRBackReferenceChoice
 import codes.quine.labs.resyntax.ir.IRBackReferenceFolding
@@ -41,9 +42,10 @@ object BackReferenceExpansion:
     * A back-reference is expanded if the referred groups match at most `maxBackReferenceStrings` strings together, and
     * neither look-arounds nor atomic groups hold them, which would carry the captures to where the states do not.
     * Neither does the pattern have a look-behind, nor `(*NOTEMPTY)`, and the dialect restores the captures on
-    * backtracking (not Perl), chooses the first set group of a name (not Ruby), and compares character by character
-    * (not the full case folding). Where whether an iteration is empty depends on the groups in it (python-regex and
-    * Ruby), which the states do not tell, no repetition that may match the empty string holds the groups.
+    * backtracking (not Perl, nor the ones that Java holds after an iteration), chooses the first set group of a name
+    * (not Ruby), and compares character by character (not the full case folding). Where whether an iteration is empty
+    * depends on the groups in it (python-regex and Ruby), which the states do not tell, no repetition that may match
+    * the empty string holds the groups.
     */
   def groups(ir: IRPattern, /* Parameters: */ maxBackReferenceStrings: Int): Option[Set[Int]] =
     val refs = ir.node.collect { case IRNodeData.BackReference(indices, eq, folding) => (indices, eq, folding) }
@@ -62,6 +64,7 @@ object BackReferenceExpansion:
     val groups = refs.flatMap(_._1).toSet
     val bodies = plainCaptures(ir.node)
     if !groups.forall(bodies.contains) || !arePlain(ir.node, groups) then return None
+    if HeldCaptureAnalyzer.onMatch(ir).exists(groups.contains) then return None
     val dependsOnCaptures =
       ir.emptyIteration.countsReferencedCaptures || ir.emptyIteration.approximatesCaptures
     if dependsOnCaptures && hasEmptyRepeatedGroup(ir.node, groups) then return None
@@ -165,7 +168,10 @@ object BackReferenceExpansion:
     * unbounded or has a node that the expansion does not handle in a group.
     */
   private def sizeOf(node: IRNode, eq: IRCaseEquivalence, max: Int): Option[Double] =
-    def power(x: Double, min: Int, max: Int): Double = (min to max).map(Math.pow(x, _)).sum
+    // The sum of the powers of `x` from `min` to `max`.
+    def power(x: Double, min: Int, max: Int): Double =
+      val count = max.toDouble - min + 1
+      if x == 1 then count else Math.pow(x, min) * (Math.pow(x, count) - 1) / (x - 1)
     node.data match
       case IRNodeData.Empty | IRNodeData.Assert(_) => Some(1)
       case IRNodeData.Chars(set)                   => Some(countChars(set, eq, max).toDouble)
@@ -235,13 +241,15 @@ object BackReferenceExpansion:
 
   /** Expands the ε-transitions of the states of `uses` in the ε-NFA into the transitions by what the groups captured.
     *
-    * The marks of the groups are folded into the states, which record the values of the `referred` groups. The
-    * `expiring` groups are unset where they open if they end before there. A reference to the groups none of which is
-    * set matches the empty string with `unsetMatchesEmpty`, or fails.
+    * The marks of `groups` are folded into the states, which record the values of the `referred` ones, and the marks of
+    * `marks` stay. The `expiring` groups are unset where they open if they end before there. A reference to the groups
+    * none of which is set matches the empty string with `unsetMatchesEmpty`, or fails.
     */
   def expand(
       nfa: EpsNFA[Int],
       uses: Map[Int, CaptureUse],
+      groups: Set[Int],
+      marks: Set[Int],
       referred: Set[Int],
       expiring: Set[Int],
       unsetMatchesEmpty: Boolean,
@@ -294,7 +302,10 @@ object BackReferenceExpansion:
                     tau(from) = Eps(pairs.map(i => visit(State(q, captures, -i - 1))))
                 case Some(Consume(chs, q1, loc)) => tau(from) = Consume(chs, same(captures.advance)(q1), loc)
                 case Some(MarkCapture(mark, q1)) =>
-                  tau(from) = Eps(Vector(same(captures.update(mark, referred, expiring))(q1)))
+                  val updated =
+                    if groups.contains(mark.index) then captures.update(mark, referred, expiring) else captures
+                  val next = same(updated)(q1)
+                  tau(from) = if marks.contains(mark.index) then MarkCapture(mark, next) else Eps(Vector(next))
                 // The inner expression of a look-behind uses no capture.
                 case Some(LookBehindAssert(negative, init, q1)) =>
                   tau(from) = LookBehindAssert(negative, withoutCaptures(init), same(captures)(q1))

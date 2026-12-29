@@ -92,11 +92,15 @@ object IRBuilder:
         IRNode(IRNodeData.Sequence(Seq(root, IRNode(IRNodeData.Assert(IRAssertKind.TextEnd)))))
       else root,
       table.count,
+      table.captureGroups,
+      semanticAnalyzer.referredCaptures,
       IRBackReferenceSemantics(featureSet.unsetBackReferenceMatchesEmpty, featureSet.backReferenceChoice),
       IRCaptureSemantics(
         resetsEachIteration = featureSet.resetsCapturesEachIteration,
         keptOnBacktracking = featureSet.keepsCapturesOnBacktracking,
         heldAfterAtomicMatch = featureSet.holdsCapturesAfterAtomicMatch,
+        heldAfterIteration = featureSet.holdsCapturesAfterIteration,
+        heldOverStarts = featureSet.holdsCapturesOverStarts,
         restoredByNegativeCondition = featureSet.restoresCapturesByNegativeCondition,
         open = featureSet.openCapture,
         approximatesUnclosedTest = featureSet.approximatesUnclosedCaptureTest,
@@ -562,10 +566,20 @@ private[build] class IRBuilder(
       case Quantifier.MaxBounded(0, _)                   => IRQuantifier.Exact(0)
       case Quantifier.MaxBounded(max, _)                 => IRQuantifier.Bounded(0, max, strategy)
       case Quantifier.Unbounded(min, _)                  => IRQuantifier.Unbounded(min, strategy)
-    val repeat = IRNodeData.Repeat(ir, q)
     // A possessive quantifier is an atomic group of the greedy one, even for an exact count (e.g. `(?:a|ab){1}+`).
-    if quantifier.strategy == BacktrackStrategy.Possessive then IRNodeData.Atomic(IRNode(repeat, node.loc))
-    else repeat
+    if quantifier.strategy == BacktrackStrategy.Possessive then
+      val isAtomicIteration = featureSet.hasAtomicPossessiveIteration && isRequiredTwice(q) && ir.exists:
+        case _: IRNodeData.Disjunction | _: IRNodeData.Repeat | _: IRNodeData.Capture => true
+        case _                                                                        => false
+      val iteration = if isAtomicIteration then IRNode(IRNodeData.Atomic(ir), ir.loc) else ir
+      IRNodeData.Atomic(IRNode(IRNodeData.Repeat(iteration, q), node.loc))
+    else IRNodeData.Repeat(ir, q)
+
+  /** Checks whether an iteration may fail after another one, where the quantifier needs both. */
+  def isRequiredTwice(quantifier: IRQuantifier): Boolean = quantifier match
+    case IRQuantifier.Exact(n)         => n >= 2
+    case IRQuantifier.Bounded(n, _, _) => n >= 2
+    case IRQuantifier.Unbounded(n, _)  => n >= 2
 
   def buildCommand(node: SyntaxNode, kind: CommandKind): Either[IRNodeData, IRNode] = kind match
     case CommandKind.InlineFlag(diff) =>
@@ -680,16 +694,9 @@ private[build] class IRBuilder(
 
   /** Builds a look-around condition, where .NET reads a bare group name as a capture test (e.g. `(?(x)a|b)`). */
   def buildLookAroundCondition(kind: Option[GroupKind.LookAround], body: SyntaxNode): IRCondition =
-    def dotNetName: Option[String] = body.data match
-      case NodeData.Literal(c)      => Some(String(Character.toChars(c)))
-      case NodeData.Sequence(nodes) =>
-        val cs = nodes.collect { case NodeData.Literal(c) => String(Character.toChars(c)) }
-        Option.when(cs.size == nodes.size)(cs.mkString)
-      case _ => None
-
     kind match
       case None =>
-        dotNetName.flatMap(table.names.get) match
+        table.testedBy(body) match
           case Some(indices) => IRCondition.Captured(indices)
           case None          => IRCondition.LookAhead(false, scoped(build(body)))
       case Some(_: GroupKind.PositiveLookAhead)  => IRCondition.LookAhead(false, scoped(build(body)))

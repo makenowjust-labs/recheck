@@ -6,7 +6,10 @@ import codes.quine.labs.recheck.diagnostics.Hotspot
 import codes.quine.labs.recheck.diagnostics.RepeatCount
 
 /** Complexity is a result of [[AutomatonChecker.check]] method. */
-sealed abstract class Complexity[+A] extends Serializable with Product
+sealed abstract class Complexity[+A]:
+
+  /** Converts this into the complexity of the diagnostics. */
+  def toAttackComplexity: AttackComplexity
 
 /** Complexity types. */
 object Complexity:
@@ -17,11 +20,14 @@ object Complexity:
     /** Converts this into the complexity of the diagnostics. */
     def toAttackComplexity: AttackComplexity.Safe
 
-  /** Vulnerable is a common class for vulnerable complexity. */
-  sealed abstract class Vulnerable[A] extends Complexity[A]:
+  /** Vulnerable is a common class for vulnerable complexity, which makes its witness and its hotspot when needed. */
+  sealed abstract class Vulnerable[+A](newWitness: => Witness[A], newHotspot: => Hotspot) extends Complexity[A]:
 
     /** A witness for this complexity. */
-    def witness: Witness[A]
+    lazy val witness: Witness[A] = newWitness
+
+    /** A hotspot for this. */
+    lazy val hotspot: Hotspot = newHotspot
 
     /** The best repetition count of the pumps of the witness to take `limit` steps in at most `maxSize` characters. */
     def bestRepeatCount( /* Parameters: */ limit: Int, maxSize: Int): Int =
@@ -29,9 +35,6 @@ object Complexity:
 
     /** Converts this into the complexity of the diagnostics. */
     def toAttackComplexity: AttackComplexity.Vulnerable
-
-    /** A hotspot for this. */
-    def hotspot: Hotspot
 
   /** Constant is the complexity of a RegExp that checks a match in constant time. */
   case object Constant extends Safe:
@@ -44,12 +47,13 @@ object Complexity:
     def toAttackComplexity: AttackComplexity.Safe = AttackComplexity.Linear
 
   /** Polynomial is the complexity of a RegExp that checks a match in polynomial time of the degree. */
-  final case class Polynomial[A](degree: Int, witness: Witness[A], hotspot: Hotspot = Hotspot.empty)
-      extends Vulnerable[A]:
+  final class Polynomial[+A](val degree: Int, newWitness: => Witness[A], newHotspot: => Hotspot = Hotspot.empty)
+      extends Vulnerable[A](newWitness, newHotspot):
 
     def toAttackComplexity: AttackComplexity.Vulnerable = AttackComplexity.Polynomial(degree, false)
 
   /** Exponential is the complexity of a RegExp that checks a match in exponential time. */
-  final case class Exponential[A](witness: Witness[A], hotspot: Hotspot = Hotspot.empty) extends Vulnerable[A]:
+  final class Exponential[+A](newWitness: => Witness[A], newHotspot: => Hotspot = Hotspot.empty)
+      extends Vulnerable[A](newWitness, newHotspot):
 
     def toAttackComplexity: AttackComplexity.Vulnerable = AttackComplexity.Exponential(false)

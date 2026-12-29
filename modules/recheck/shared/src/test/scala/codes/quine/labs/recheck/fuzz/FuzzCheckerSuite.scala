@@ -248,6 +248,10 @@ class FuzzCheckerSuite extends munit.FunSuite with RuntimeAttackerHelper:
     assert(cubic.forall(_.witness.suffix.nonEmpty))
     // One comes even without an initial generation, which tells the complexity of the bound.
     assertEquals(upperBound("^(a+)\\1*$", maxInitialGenerationSize = 0).get.size, 1)
+    // The loops that the longest chain does not go through have their chains too.
+    val quadratic = upperBound("^a*b*[^\\n]*!").get
+    assertEquals(quadratic.map(_.toAttackComplexity).distinct, Seq(AttackComplexity.Polynomial(2, false)))
+    assertEquals(quadratic.flatMap(_.witness.pumps.map(_._2)).toSet, Set(Seq[UChar]('a'), Seq[UChar]('b')))
     // A linear bound has none.
     assertEquals(upperBound("^([a-z]+)=\\1$"), Some(Seq.empty))
     // A non-atomic look-around makes no bound.

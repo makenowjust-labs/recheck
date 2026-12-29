@@ -1,6 +1,14 @@
 package codes.quine.labs.recheck
 package diagnostics
 
+import codes.quine.labs.recheck.exception.CancelException
+import codes.quine.labs.recheck.exception.InvalidKeepException
+import codes.quine.labs.recheck.exception.InvalidRegExpException
+import codes.quine.labs.recheck.exception.ReDoSException
+import codes.quine.labs.recheck.exception.RuntimeAttacksRefutedException
+import codes.quine.labs.recheck.exception.TimeoutException
+import codes.quine.labs.recheck.exception.UnexpectedException
+import codes.quine.labs.recheck.exception.UnsupportedException
 import codes.quine.labs.resyntax.charset.UnitMode
 import codes.quine.labs.resyntax.dialect.Dialect as DialectParameter
 import codes.quine.labs.resyntax.dialect.PerlSource
@@ -10,7 +18,10 @@ import codes.quine.labs.resyntax.dialect.UsageKind
 sealed abstract class Diagnostics extends Product with Serializable:
 
   /** Returns the text of the diagnostics, which highlights the hotspots by escape sequences if `color` is `true`. */
-  def format(color: Boolean): String
+  final def format(color: Boolean): String = LoneSurrogate.escape(show(color))
+
+  /** Returns the text of [[format]], whose source may have lone surrogates. */
+  protected def show(color: Boolean): String
 
   final override def toString: String = format(color = true)
 
@@ -30,13 +41,16 @@ object Diagnostics:
       upperBound: Option[UpperBound] = None
   ) extends Diagnostics:
 
-    def format(color: Boolean): String =
-      s"""|Input     : /$source/$flags
-          |Dialect   : ${show(dialect)}
-          |Usage     : ${usage.name}
-          |Status    : safe
-          |Complexity: $complexity
-          |Checker   : $checker""".stripMargin + showUpperBound(source, flags, upperBound, color) +
+    protected def show(color: Boolean): String =
+      val lines = Seq(
+        s"Input     : /$source/$flags",
+        s"Dialect   : ${showDialect(dialect)}",
+        s"Usage     : ${usage.name}",
+        "Status    : safe",
+        s"Complexity: $complexity",
+        s"Checker   : $checker"
+      )
+      lines.mkString("\n") + showUpperBound(source, flags, upperBound, color) +
         showRefutedAttacks(dialect, unitMode, refutedAttacks)
 
   /** Vulnerable is the type of the diagnostics with the attack string that the checking found. */
@@ -55,10 +69,10 @@ object Diagnostics:
       upperBound: Option[UpperBound] = None
   ) extends Diagnostics:
 
-    def format(color: Boolean): String =
+    protected def show(color: Boolean): String =
       val lines = Seq(
         s"Input         : /$source/$flags",
-        s"Dialect       : ${show(dialect)}",
+        s"Dialect       : ${showDialect(dialect)}",
         s"Usage         : ${usage.name}",
         "Status        : vulnerable",
         s"Complexity    : $complexity",
@@ -85,14 +99,16 @@ object Diagnostics:
 
     require(refutedAttacks.isEmpty || unitMode.isDefined, "refuted attacks without the unit mode")
 
-    def format(color: Boolean): String =
-      s"""|Input  : /$source/$flags
-          |Dialect: ${show(dialect)}
-          |Usage  : ${usage.map(_.name).getOrElse("(none)")}
-          |Status : unknown
-          |Error  : $error
-          |Checker: ${checker.map(_.toString).getOrElse("(none)")}""".stripMargin +
-        showUpperBound(source, flags, upperBound, color) +
+    protected def show(color: Boolean): String =
+      val lines = Seq(
+        s"Input  : /$source/$flags",
+        s"Dialect: ${showDialect(dialect)}",
+        s"Usage  : ${usage.map(_.name).getOrElse("(none)")}",
+        "Status : unknown",
+        s"Error  : $error",
+        s"Checker: ${checker.map(_.toString).getOrElse("(none)")}"
+      )
+      lines.mkString("\n") + showUpperBound(source, flags, upperBound, color) +
         unitMode.fold("")(showRefutedAttacks(dialect, _, refutedAttacks))
 
   private def showHotspot(source: String, flags: String, hotspot: Hotspot, color: Boolean): String =
@@ -117,14 +133,16 @@ object Diagnostics:
     if refutedAttacks.isEmpty then ""
     else
       val style = AttackPatternStyle.of(dialect, unitMode)
-      val items = refutedAttacks.map: r =>
-        s"""|- Complexity    : ${r.complexity}
-            |  Attack string : ${r.attack.toString(style)}
-            |  Runtime attack: ${r.runtimeAttack}""".stripMargin
-      items.mkString("\n\nRefuted attacks:\n", "\n", "")
+      val lines = refutedAttacks.flatMap: r =>
+        Seq(
+          s"- Complexity    : ${r.complexity}",
+          s"  Attack string : ${r.attack.toString(style)}",
+          s"  Runtime attack: ${r.runtimeAttack}"
+        )
+      lines.mkString("\n\nRefuted attacks:\n", "\n", "")
 
   /** Returns the dialect with its settings on one line (e.g. `python (type: str)`). */
-  private def show(dialect: Dialect): String =
+  private def showDialect(dialect: Dialect): String =
     val settings = dialect match
       case Dialect.Python(tpe)        => Seq(s"type: ${tpe.name}")
       case Dialect.PythonRegex(tpe)   => Seq(s"type: ${tpe.name}")
@@ -203,6 +221,16 @@ object Diagnostics:
   /** ErrorKind types. */
   object ErrorKind:
 
+    /** Returns the kind of the exception. */
+    def from(ex: ReDoSException): ErrorKind = ex match
+      case _: TimeoutException               => Timeout
+      case _: CancelException                => Cancel
+      case ex: UnsupportedException          => Unsupported(ex.getMessage)
+      case ex: InvalidRegExpException        => InvalidRegExp(ex.getMessage)
+      case ex: InvalidKeepException          => InvalidKeep(ex.getMessage)
+      case _: RuntimeAttacksRefutedException => RuntimeAttacksRefuted
+      case ex: UnexpectedException           => Unexpected(ex.getMessage)
+
     /** Timeout is a timeout on RegExp analyzing. */
     case object Timeout extends ErrorKind:
 
@@ -222,6 +250,11 @@ object Diagnostics:
     final case class InvalidRegExp(message: String) extends ErrorKind:
 
       override def toString: String = s"invalid RegExp ($message)"
+
+    /** InvalidKeep is an error that what a repair keeps refers to no capture of the RegExp. */
+    final case class InvalidKeep(message: String) extends ErrorKind:
+
+      override def toString: String = s"invalid keep ($message)"
 
     /** RuntimeAttacksRefuted is an error that the runtime refutes as many attacks as `maxRefutedAttacks`. */
     case object RuntimeAttacksRefuted extends ErrorKind:

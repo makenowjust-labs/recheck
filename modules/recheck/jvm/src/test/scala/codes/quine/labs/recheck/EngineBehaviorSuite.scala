@@ -603,6 +603,38 @@ class EngineBehaviorSuite extends munit.FunSuite with RuntimeHelper:
   /** The cases of back-references in an open capture in a look-behind, which JavaScript and .NET match backward. */
   val openCaptureLookBehindCases: Seq[(String, Seq[String])] = Seq("(?<=^(a|\\1b)+)$" -> Seq("aba", "abab"))
 
+  /** The cases of captures set before backtracking, which Boost.Regex and Java hold. */
+  val heldCaptureCases: Seq[(String, Seq[String])] = Seq(
+    "^(?:[ab]*[bc]*(?=(a|z))z|[abc]+)$" -> Seq("a", "ba", "bab"),
+    "^(?:[ab]*+[bc]*(?=(a|z))z|[abc]+)$" -> Seq("a", "ba", "bab"),
+    "^(?:[ab]*[bc]*(?>(a))(?!)|[abc]+)$" -> Seq("a", "ba", "aa"),
+    "^(?:[ab][bc]*(?>(a))(?!)|[abc]+)$" -> Seq("a", "ba", "aa"),
+    "^(?:(?!(a)b)c|[abc]+)$" -> Seq("a", "ab", "c"),
+    "^(?:(?<=(a))|a)b?$" -> Seq("a", "ab"),
+    "^(?:(a)++a|a+)$" -> Seq("aa"),
+    "(?=(a))ab|c" -> Seq("ac", "aab", "bc")
+  )
+
+  /** The cases of captures in a repetition, which Java holds if it has nothing to backtrack to in the iteration. */
+  val heldIterationCases: Seq[(String, Seq[String])] = Seq(
+    "^(?:(?:(a)b)*c|[ab]+)$" -> Seq("ab", "aba", "abc"),
+    "^(?:(?:(a)b)+?c|[ab]+)$" -> Seq("ab", "aba", "abc"),
+    "^(?:((a)b)*c|[ab]+)$" -> Seq("ab", "aba"),
+    "^(?:(a)*c|[ab]+)$" -> Seq("a", "aa"),
+    "^(?:(?:(a)(?>b|c))*d|[abc]+)$" -> Seq("ab", "abaa"),
+    "^(?:(?:(a)b*)*d|[abc]+)$" -> Seq("ab", "abaa"),
+    "^(?:(?:(a)\\R)*c|[a\\n]+)$" -> Seq("a\n", "a\na"),
+    "^(?:(?:(a)\\X)*c|[ab]+)$" -> Seq("ab", "aba")
+  )
+
+  /** The cases of a possessive quantifier that needs iterations, each of which is atomic in Java and Python. */
+  val possessiveCases: Seq[(String, Seq[String])] = Seq(
+    "^(?:a|ab){2}+$" -> Seq("aba", "aab", "aa"),
+    "^(?:a|ab){2,}+$" -> Seq("aba", "aa", "aaa"),
+    "^(?:a|ab){2,3}+$" -> Seq("aba", "aa"),
+    "^(?:(a){2}+|[ab]+)$" -> Seq("a", "ab", "aa")
+  )
+
   /** Returns recheck's spans of the match on each subject, as `0-3 1-3` (`-` for an unset capture), or `none`. */
   def openCaptureModel(patterns: Seq[(String, Seq[String])], dialect: Dialect): Seq[String] =
     for (source, subjects) <- patterns; subject <- subjects yield
@@ -631,7 +663,7 @@ class EngineBehaviorSuite extends munit.FunSuite with RuntimeHelper:
   // Checked with PHP and PCRE2.
   runtimeTest("PCRE: back-references in an open capture and capture tests", "php"):
     val style = AttackPatternStyle.PHP(bytes = false)
-    val all = openCaptureCases ++ openCaptureBacktrackCases ++ captureTestCases
+    val all = openCaptureCases ++ openCaptureBacktrackCases ++ captureTestCases ++ heldCaptureCases ++ possessiveCases
     val runs = all.map: (source, subjects) =>
       s"run(${literals(style, UnitMode.CodePoint, Seq(s"/$source/"))}, [${literals(style, UnitMode.CodePoint, subjects)}]);"
     val script =
@@ -665,37 +697,46 @@ class EngineBehaviorSuite extends munit.FunSuite with RuntimeHelper:
           |""".stripMargin
     assertEquals(cases(PerlExecutor, script), openCaptureModel(all, Dialect.Perl()))
 
+  /** Returns the program of Java that prints the spans of the match on each subject as [[openCaptureModel]] does. */
+  def javaSpansProgram(patterns: Seq[(String, Seq[String])]): String =
+    val style = AttackPatternStyle.Java
+    val runs = patterns.map: (source, subjects) =>
+      s"run(${literals(style, UnitMode.UTF16CodePoint, source +: subjects)});"
+    s"""|import java.util.regex.*;
+        |
+        |public class Main {
+        |    static void run(String p, String... ss) {
+        |        for (String s : ss) {
+        |            Matcher m = Pattern.compile(p).matcher(s);
+        |            if (!m.find()) {
+        |                System.out.println("case:none");
+        |                continue;
+        |            }
+        |            StringBuilder sb = new StringBuilder("case:");
+        |            for (int i = 0; i <= m.groupCount(); i++) {
+        |                sb.append(i == 0 ? "" : " ").append(m.start(i) < 0 ? "-" : m.start(i) + "-" + m.end(i));
+        |            }
+        |            System.out.println(sb);
+        |        }
+        |    }
+        |
+        |    public static void main(String[] args) {
+        |        ${runs.mkString("\n        ")}
+        |    }
+        |}
+        |""".stripMargin
+
   // Checked with Java.
   runtimeTest("Java: back-references in an open capture", "java"):
-    val style = AttackPatternStyle.Java
     val all = openCaptureCases ++ openCaptureBacktrackCases
-    val runs = all.map: (source, subjects) =>
-      s"run(${literals(style, UnitMode.UTF16CodePoint, source +: subjects)});"
-    val program =
-      s"""|import java.util.regex.*;
-          |
-          |public class Main {
-          |    static void run(String p, String... ss) {
-          |        for (String s : ss) {
-          |            Matcher m = Pattern.compile(p).matcher(s);
-          |            if (!m.find()) {
-          |                System.out.println("case:none");
-          |                continue;
-          |            }
-          |            StringBuilder sb = new StringBuilder("case:");
-          |            for (int i = 0; i <= m.groupCount(); i++) {
-          |                sb.append(i == 0 ? "" : " ").append(m.start(i) < 0 ? "-" : m.start(i) + "-" + m.end(i));
-          |            }
-          |            System.out.println(sb);
-          |        }
-          |    }
-          |
-          |    public static void main(String[] args) {
-          |        ${runs.mkString("\n        ")}
-          |    }
-          |}
-          |""".stripMargin
-    assertEquals(cases(JavaExecutor(SourceFile("Main.java", program))), openCaptureModel(all, Dialect.Java()))
+    val executor = JavaExecutor(SourceFile("Main.java", javaSpansProgram(all)))
+    assertEquals(cases(executor), openCaptureModel(all, Dialect.Java()))
+
+  // Checked with Java.
+  runtimeTest("Java: captures held over backtracking", "java"):
+    val all = heldCaptureCases ++ heldIterationCases ++ possessiveCases
+    val executor = JavaExecutor(SourceFile("Main.java", javaSpansProgram(all)))
+    assertEquals(cases(executor), openCaptureModel(all, Dialect.Java()))
 
   // Checked with .NET.
   runtimeTest(".NET: back-references in an open capture and capture tests", "dotnet"):
@@ -904,7 +945,8 @@ class EngineBehaviorSuite extends munit.FunSuite with RuntimeHelper:
   // Checked with Python.
   runtimeTest("Python: capture tests", "python3"):
     val style = AttackPatternStyle.Python(bytes = false)
-    val runs = captureTestCases.map: (source, subjects) =>
+    val all = captureTestCases ++ heldCaptureCases ++ possessiveCases
+    val runs = all.map: (source, subjects) =>
       s"run(${literals(style, UnitMode.CodePoint, Seq(source))}, [${literals(style, UnitMode.CodePoint, subjects)}])"
     val script =
       s"""|import re
@@ -914,7 +956,7 @@ class EngineBehaviorSuite extends munit.FunSuite with RuntimeHelper:
           |        print('case:' + ('none' if m is None else ' '.join('-' if b < 0 else f'{b}-{e}' for b, e in m.regs)))
           |${runs.mkString("\n")}
           |""".stripMargin
-    assertEquals(cases(PythonExecutor, script), openCaptureModel(captureTestCases, Dialect.Python()))
+    assertEquals(cases(PythonExecutor, script), openCaptureModel(all, Dialect.Python()))
 
   /** The cases of python-regex: a pattern, its flags and a subject, which the first match in it tells. */
   val pythonRegexCases: Seq[(String, String, String)] = Seq(
@@ -2187,12 +2229,16 @@ class EngineBehaviorSuite extends munit.FunSuite with RuntimeHelper:
            |  }
            |}
            |""".stripMargin
-    val input = boostRegexCases
+    val held =
+      for (source, subjects) <- heldCaptureCases ++ possessiveCases; subject <- subjects
+      yield ("char", "", source, subject)
+    val all = boostRegexCases ++ held
+    val input = all
       .map: (tpe, flags, source, subject) =>
         s"$tpe\n$flags\n${boostRegexHex(boostRegexUnits(tpe, source))}\n${boostRegexHex(boostRegexUnits(tpe, subject))}\n"
       .mkString
     val executor = BoostRegexExecutor(SourceFile("Cases.cpp", program), hasICU = true)
-    assertEquals(cases(executor, input, boostRegexCommand), boostRegexModel(boostRegexCases))
+    assertEquals(cases(executor, input, boostRegexCommand), boostRegexModel(all))
 
   // Checked with Boost.Regex and ICU.
   runtimeTest("Boost.Regex: the characters of the classes and the properties", "boost-regex"):

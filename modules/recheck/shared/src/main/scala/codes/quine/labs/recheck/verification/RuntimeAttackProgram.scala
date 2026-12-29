@@ -814,13 +814,14 @@ object RuntimeAttackProgram:
         // $COVERAGE-OFF$
         case UsageKind.PrefixMatch | UsageKind.FullMatch | UsageKind.ContiguousMatchLoop => sys.error("unreachable")
         // $COVERAGE-ON$
+      // `stripMargin` does not take the regex literal, whose lines may start with `|`.
       val script =
         s"""|${pragma}use POSIX ();
             |use Time::HiRes ();
             |$$| = 1;
             |POSIX::setlocale(POSIX::LC_ALL(), "C");
             |print "$RuntimeLine perl " . sprintf("%vd", $$^V) . "\\n";
-            |my $$regex = $regex;
+            |my $$regex = """.stripMargin + regex + s""";
             |my $$input = $input;
             |${flag("input")};
             |print "$StartLine\\n";

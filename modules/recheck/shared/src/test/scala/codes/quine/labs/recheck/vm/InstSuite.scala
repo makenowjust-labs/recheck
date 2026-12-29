@@ -85,6 +85,7 @@ class InstSuite extends munit.FunSuite:
     )
     assertEquals(Inst.Leave.toString, "leave")
     assertEquals(Inst.IfCap(Seq(1, 2), Label("x", 0), Label("y", 1)).toString, "if_cap 1,2 #x@0 #y@1")
+    assertEquals(Inst.Mark("x").toString, "mark x")
     assertEquals(Inst.Verb(Inst.VerbKind.Commit).toString, "verb commit")
     assertEquals(Inst.Verb(Inst.VerbKind.Prune).toString, "verb prune")
     assertEquals(Inst.Verb(Inst.VerbKind.Skip(None)).toString, "verb skip")

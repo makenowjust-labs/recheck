@@ -41,6 +41,10 @@ class GrowthSuite extends munit.FunSuite:
     assertEquals(strided.stepsOn(2), BigInt(4))
     assertEquals(strided.stepsOn(302), BigInt(302 * 302))
 
+  test("Growth#degree"):
+    assertEquals(Growth.Polynomial(1, 1, Vector(1, 3, 2)).degree, 2)
+    assertEquals(Growth.Exponential.degree, Int.MaxValue)
+
   test("Growth#isSuperLinear"):
     assert(!Growth.Polynomial(1, 1, Vector(5)).isSuperLinear)
     assert(!Growth.Polynomial(1, 1, Vector(4, 3)).isSuperLinear)

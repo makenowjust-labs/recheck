@@ -163,6 +163,7 @@ class InterpreterSuite extends munit.FunSuite:
       Result(
         Status.Ok,
         Some(Seq(0, 4, 0, 2, 2, 4)),
+        Set.empty,
         Seq((0, 4)),
         14,
         Seq((0, 4), (1, 2), (2, 3), (3, 4)),
@@ -432,6 +433,25 @@ class InterpreterSuite extends munit.FunSuite:
     accepts("^(?:a|ab)c$", Java(), "abc")
     // An atomic group keeps the captures in it.
     accepts("^(?>(a))\\1$", Java(), "aa")
+    // Java and Python match each iteration of a possessive repeat as an atomic group.
+    for source <- Seq("^(?:a|ab){2}+$", "^(?:a|ab){2,}+$") do
+      for dialect <- Seq(Java(), Python()) do refutes(source, dialect, "aba")
+      for dialect <- Seq(PCRE(), Perl()) do accepts(source, dialect, "aba")
+
+  test("Interpreter.run: captures held over backtracking"):
+    for source <- Seq("^(?:(?=(a))b|a)$", "^(?:(?>(a))b|a)$", "^(?:(?!(a))b|a)$", "^(?:(a)++b|a)$") do
+      check(source, "a", Java(), BoostRegex())(Seq(g(0, 1), g(0, 1)))
+      check(source, "a", PCRE(), Python(), ICU())(Seq(g(0, 1)))
+    // Java holds the captures in an iteration, but not the one of the repeated group.
+    check("^(?:(?:(a)b)+c|[ab]+)$", "ab", Java())(Seq(g(0, 2), g(0, 1)))
+    check("^(?:(?:(a)b)+c|[ab]+)$", "ab", BoostRegex(), PCRE())(Seq(g(0, 2)))
+    check("^(?:(a){2}+|a)$", "a", Java())(Seq(g(0, 1), g(0, 1)))
+    check("^(?:(a){2}+|a)$", "a", BoostRegex(), PCRE())(Seq(g(0, 1)))
+    check("^(?:(ab)+c|[ab]+)$", "ab", Java())(Seq(g(0, 2)))
+    check("^(?:(?:(a)(?:b|c))+d|[abc]+)$", "ab", Java())(Seq(g(0, 2)))
+    // Java holds them in the matching at the later positions too.
+    check("(?=(a))ab|c", "ac", Java())(Seq(g(1, 2), g(0, 1)))
+    check("(?=(a))ab|c", "ac", BoostRegex())(Seq(g(1, 2)))
 
   test("Interpreter.run: counted repetitions of a read"):
     // A repetition of a read runs without a counter, and a repetition of a capture with it, in the same steps.
@@ -944,6 +964,24 @@ class InterpreterSuite extends munit.FunSuite:
     check("(?(?=(a))a(*PRUNE)x|y)|(ab)\\2", "abab", Perl())(NoMatch)
     check("^(?:(a)|b)(?(1)(*ACCEPT)|c)x", "abab", Perl())(Seq(g(0, 1), g(0, 1)))
 
+  test("Interpreter.run: marks"):
+    def marks(source: String, input: String, dialect: Dialect, recordsMarks: Boolean = true): Set[String] =
+      val ir = ReDoS.parse(source, "", dialect).ir
+      val program = ProgramBuilder.build(ir, false, recordsMarks)
+      val results = Seq(Acceleration.Off, Acceleration.On).map: acceleration =>
+        Interpreter.run(program, ir.unitMode.decode(input), defaultOptions.copy(acceleration = acceleration)).marks
+      assertEquals(results(0), results(1))
+      results(0)
+    assertEquals(marks("a(*MARK:X)b", "ab", PCRE()), Set("X"))
+    assertEquals(marks("a(*MARK:X)b", "ab", PCRE(), recordsMarks = false), Set.empty)
+    assertEquals(marks("a(*MARK:X)b", "ac", PCRE()), Set.empty)
+    // Every iteration and a look-ahead leave the marks, and backtracking restores them.
+    assertEquals(marks("^(?:a(*MARK:A)|b(*MARK:B))+$", "ab", PCRE()), Set("A", "B"))
+    assertEquals(marks("^(?=a(*MARK:A))(?!b(*MARK:B))a", "a", PCRE()), Set("A"))
+    assertEquals(marks("^(?:a(*MARK:A)c|a(*MARK:B)b)$", "ab", PCRE()), Set("B"))
+    // Perl does not restore the captures there.
+    assertEquals(marks("^(?:(a)(*MARK:A)c|(a)(*MARK:B)b)\\2$", "aba", Perl()), Set("B"))
+
   test("Interpreter.run: non-atomic look-arounds"):
     check("^(?*(a+))\\1ab", "aaab", PCRE())(Seq(g(0, 4), g(0, 2)))
     check("^(*napla:(a+))\\1ab", "aaab", PCRE())(Seq(g(0, 4), g(0, 2)))
@@ -975,12 +1013,14 @@ class InterpreterSuite extends munit.FunSuite:
 
   test("Interpreter.run: Java's captures"):
     // Java does not restore the captures in an atomic group or a look-around once it matches, even at a later starting
-    // position, but a repetition restores them as in the other dialects.
-    check("^(?:(.)b)*cb\\1$", "abcba", Java(), PCRE(), Perl(), Python(), Ruby(), DotNet(), JavaScript())(
+    // position, nor in an iteration that has nothing to backtrack to.
+    check("^(?:(.)b)*cb\\1$", "abcba", PCRE(), Perl(), Python(), Ruby(), DotNet(), JavaScript())(
       Seq(g(0, 5), g(0, 1))
     )
+    check("^(?:(.)b)*cb\\1$", "abcba", Java())(NoMatch)
     check("^(?:(.)b)*?cb\\1$", "abcba", Java())(Seq(g(0, 5), g(0, 1)))
-    check("(?:(a)b)+x|b\\1", "aba", Java(), PCRE(), Perl(), Python(), Ruby(), DotNet())(NoMatch)
+    check("(?:(a)b)+x|b\\1", "aba", PCRE(), Perl(), Python(), Ruby(), DotNet())(NoMatch)
+    check("(?:(a)b)+x|b\\1", "aba", Java())(Seq(g(1, 3), g(0, 1)))
     check("(?>(a))x|.\\1", "aa", Java())(Seq(g(0, 2), g(0, 1)))
     check("(?=(a))x|.\\1", "aa", Java())(Seq(g(0, 2), g(0, 1)))
     check("(?!(a))|.\\1", "aa", Java())(Seq(g(0, 2), g(0, 1)))
@@ -991,7 +1031,7 @@ class InterpreterSuite extends munit.FunSuite:
     check("(?:(a)|b)*+x|.\\1", "aa", Java())(Seq(g(0, 2), g(1, 2)))
     check("(a)*x|.\\1", "aa", Java())(NoMatch)
     check("(?:(a)|b)*x|.\\1", "aa", Java())(NoMatch)
-    check("^(?:(a)(b))*(?:\\1\\2)$", "abab", Java())(Seq(g(0, 4), g(0, 1), g(1, 2)))
+    check("^(?:(a)(b))*(?:\\1\\2)$", "abab", Java())(Seq(g(0, 4), g(2, 3), g(3, 4)))
     // Java's `\R` backtracks from `\r\n` to `\r`, also under a quantifier.
     check("^\\R\n$", "\r\n", Java())(Seq(g(0, 2)))
     check("^\\R*\n$", "\r\n", Java())(Seq(g(0, 2)))
@@ -1203,9 +1243,14 @@ class InterpreterSuite extends munit.FunSuite:
     check("(?<=(a|aa))b", "aab", JavaScript(), DotNet())(Seq(g(2, 3), g(1, 2)))
     check("(?<=(a|aa))b", "aab", Java(), PCRE(), Perl())(Seq(g(2, 3), g(0, 2)))
     check("(?<=(a)|(aa))b", "aab", JavaScript(), DotNet(), PCRE(), Ruby())(Seq(g(2, 3), g(1, 2)))
-    check("(?<=(a)|(aa))b", "aab", Java(), Perl())(Seq(g(2, 3), unset, g(0, 2)))
-    check("(?<=(aa)|(a))b", "aab", JavaScript(), DotNet(), Java(), PCRE(), Perl(), Ruby())(Seq(g(2, 3), g(0, 2)))
-    check("(?<=(a{2})|(a))b", "aaab", JavaScript(), DotNet(), Java(), PCRE(), Perl(), Ruby())(Seq(g(3, 4), g(1, 3)))
+    check("(?<=(a)|(aa))b", "aab", Perl())(Seq(g(2, 3), unset, g(0, 2)))
+    // Java tries the shortest start first and matches the first group at the end, which is not reproduced, and it holds
+    // the group from the matching at the earlier position.
+    check("(?<=(a)|(aa))b", "aab", Java())(Seq(g(2, 3), g(0, 1), g(0, 2)))
+    check("(?<=(aa)|(a))b", "aab", Java())(Seq(g(2, 3), g(0, 2), g(0, 1)))
+    check("(?<=(a{2})|(a))b", "aaab", Java())(Seq(g(3, 4), g(1, 3), g(0, 1)))
+    check("(?<=(aa)|(a))b", "aab", JavaScript(), DotNet(), PCRE(), Perl(), Ruby())(Seq(g(2, 3), g(0, 2)))
+    check("(?<=(a{2})|(a))b", "aaab", JavaScript(), DotNet(), PCRE(), Perl(), Ruby())(Seq(g(3, 4), g(1, 3)))
     check("(?<=(a{1,3}?))b", "aaab", Java(), PCRE(), Perl())(Seq(g(3, 4), g(0, 3)))
     check("(?<=(b)c|(a)bc)d", "abcd", PCRE(), Ruby())(Seq(g(3, 4), g(1, 2)))
     check("(?<=(b)c|(a)bc)d", "abcd", Java(), Perl())(Seq(g(3, 4), unset, g(0, 1)))

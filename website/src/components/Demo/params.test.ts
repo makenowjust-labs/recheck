@@ -12,6 +12,7 @@ import {
 } from "./params";
 
 import type { Build } from "./builds";
+import type { Mode } from "./params";
 
 const dev: Build = { type: "dev" };
 
@@ -134,12 +135,38 @@ describe("paramsOf", () => {
       "dialect",
     );
     const perl = params.filter(
-      ({ dialects }) => dialects === null || dialects.includes("perl"),
+      ({ name, dialects }) =>
+        !["repairAttackTimeout", "repairTimeout"].includes(name) &&
+        (dialects === null || dialects.includes("perl")),
     );
     expect(paramsOf({ type: "release", version: "5.0.0" }, "perl")).toEqual(
       perl,
     );
     expect(paramsOf(dev, "perl")).toEqual(perl);
+  });
+
+  test("hides the parameters without an effect in the mode", () => {
+    const names = (mode: Mode) =>
+      paramsOf(dev, "javascript", mode).map(({ name }) => name);
+    const check = names("check");
+    const repair = names("repair");
+    expect(repair.filter((name) => !check.includes(name))).toEqual([
+      "repairAttackTimeout",
+      "repairTimeout",
+    ]);
+    expect(check.filter((name) => !repair.includes(name))).toEqual([
+      "timeout",
+      "maxRefutedAttackPartSize",
+      "maxRefutedAttacks",
+      "maxRuntimeAttackStringSize",
+      "runtimeAttack",
+      "runtimeAttackCompileTimeout",
+      "runtimeAttackLimit",
+      "runtimeAttackTimeout",
+    ]);
+    const parsed = parseParams({ repairTimeout: "500" }, dev, "repair");
+    expect(parsed.repairTimeout).toBe(500);
+    expect(parsed).not.toHaveProperty("timeout");
   });
 
   test("hides the dialects newer than the release", () => {
