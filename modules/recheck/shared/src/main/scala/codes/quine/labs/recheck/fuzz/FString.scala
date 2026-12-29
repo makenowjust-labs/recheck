@@ -273,6 +273,13 @@ object FString:
   /** Builds an FString from a string. */
   def apply(input: UString): FString = FString(1, input.iterator.map(Wrap(_)).toIndexedSeq)
 
+  /** Builds an FString from an attack pattern. */
+  def from(attack: AttackPattern): FString =
+    def wraps(s: UString): IndexedSeq[FChar] = s.iterator.map(Wrap(_)).toIndexedSeq
+
+    val pumps = attack.pumps.flatMap((s, t, m) => wraps(s) ++ (Repeat(m, t.length) +: wraps(t)))
+    FString(attack.n, pumps.toIndexedSeq ++ wraps(attack.suffix))
+
   /** Builds an FString from a string with a loop analysis information. */
   def build(input: UString, loops: Seq[(Int, Int)]): FString =
     val repeats = loops.iterator.collect { case (start, end) if start != end => (start, end - start) }.toMap

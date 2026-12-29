@@ -277,6 +277,51 @@ class AttackerSuite extends munit.FunSuite with RuntimeAttackerHelper:
     val quadratic = Measurement(Growth.Polynomial(1, 1, Vector(1, 3, 2)), 1, 10, false)
     assertEquals(attacker.extend(Candidate(repeatOf('a', 1), quadratic)), None)
 
+  /** Runs the attack on the pattern `from` again on the pattern `to`, and returns the complexity. */
+  def attackAgain(from: String, to: String, str: FString): Option[AttackComplexity] =
+    val before = attackerOf(ReDoS.parse(from, "", Dialect.JavaScript()).ir)
+    val attack = before.attack(candidatesOf(before, str).iterator).next()
+    val after = attackerOf(ReDoS.parse(to, "", Dialect.JavaScript()).ir)
+    Attacker
+      .attackAgain(
+        after.ir,
+        after.fuzz,
+        after.runtimeAttacker,
+        attack.complexity,
+        attack.attack,
+        accelerationHitRatio = after.accelerationHitRatio,
+        accelerationMode = after.accelerationMode,
+        alphabetRepresentative = after.alphabetRepresentative,
+        attackLimit = after.attackLimit,
+        attackTimeout = after.attackTimeout,
+        boundedWidthRatio = after.boundedWidthRatio,
+        exponentialAttackLimit = after.exponentialAttackLimit,
+        incubationLimit = after.incubationLimit,
+        incubationTimeout = after.incubationTimeout,
+        maxAttackStringSize = after.maxAttackStringSize,
+        maxBoostIteration = after.maxBoostIteration,
+        maxDegree = after.maxDegree,
+        maxExtraDegree = after.maxExtraDegree,
+        maxGeneStringSize = after.maxGeneStringSize,
+        maxIncubationBoundedWidth = after.maxIncubationBoundedWidth
+      )
+      .map(_.complexity)
+
+  test("Attacker.attackAgain: the same polynomial complexity"):
+    assertEquals(attackAgain("^b*b*$", "^b+b*$", repeatOf('b', 1)), Some(AttackComplexity.Polynomial(2, true)))
+
+  test("Attacker.attackAgain: the same exponential complexity"):
+    assertEquals(attackAgain("^(?:c|c)*$", "^(?:c|c)+$", repeatOf('c', 1)), Some(AttackComplexity.Exponential(true)))
+
+  test("Attacker.attackAgain: a worse complexity"):
+    assertEquals(attackAgain("^b*b*$", "^b*b*b*$", repeatOf('b', 1)), None)
+
+  test("Attacker.attackAgain: a better complexity"):
+    assertEquals(attackAgain("^b*b*b*$", "^b*b*$", repeatOf('b', 1)), None)
+
+  test("Attacker.attackAgain: a linear pattern"):
+    assertEquals(attackAgain("^b*b*$", "^b*$", repeatOf('b', 1)), None)
+
   test("Attacker#attack: the degree is exact"):
     // The steps of the lower degrees are many, which a slope of the steps takes for the cubic growth.
     val ir = ReDoS.parse("^(?:a|b)*[ab]*[ab]*[ab]*$", "", Dialect.JavaScript()).ir

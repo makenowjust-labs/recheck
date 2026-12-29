@@ -70,6 +70,60 @@ object Attacker:
 
     width(node).toInt
 
+  /** Runs the attack on a similar pattern again on this pattern, and returns its diagnostics if the complexity is the
+    * same. It checks no upper bound of the pattern.
+    */
+  def attackAgain(
+      ir: IRPattern,
+      fuzz: FuzzProgram,
+      runtimeAttacker: RuntimeAttacker,
+      complexity: AttackComplexity.Vulnerable,
+      attack: AttackPattern,
+      // Parameters:
+      accelerationHitRatio: Double,
+      accelerationMode: AccelerationMode,
+      alphabetRepresentative: AlphabetRepresentative,
+      attackLimit: Int,
+      attackTimeout: Duration,
+      boundedWidthRatio: Double,
+      exponentialAttackLimit: Int,
+      incubationLimit: Int,
+      incubationTimeout: Duration,
+      maxAttackStringSize: Int,
+      maxBoostIteration: Int,
+      maxDegree: Int,
+      maxExtraDegree: Int,
+      maxGeneStringSize: Int,
+      maxIncubationBoundedWidth: Int
+  )(using ctx: Context): Option[Diagnostics.Vulnerable] =
+    val attacker = new Attacker(
+      ir,
+      fuzz,
+      runtimeAttacker,
+      None,
+      accelerationHitRatio = accelerationHitRatio,
+      accelerationMode = accelerationMode,
+      alphabetRepresentative = alphabetRepresentative,
+      attackLimit = attackLimit,
+      attackTimeout = attackTimeout,
+      boundedWidthRatio = boundedWidthRatio,
+      exponentialAttackLimit = exponentialAttackLimit,
+      incubationLimit = incubationLimit,
+      incubationTimeout = incubationTimeout,
+      maxAttackStringSize = maxAttackStringSize,
+      maxBoostIteration = maxBoostIteration,
+      maxDegree = maxDegree,
+      maxExtraDegree = maxExtraDegree,
+      maxGeneStringSize = maxGeneStringSize,
+      maxIncubationBoundedWidth = maxIncubationBoundedWidth
+    )
+    val str = FString.from(attack)
+    attacker
+      .candidateOf(str, str.isConstant)
+      .flatMap(attacker.remeasure)
+      .flatMap(attacker.tryAttack)
+      .filter(_.complexity == complexity)
+
 /** Attacker measures how the steps of the fuzzed strings grow, and runs the attacks from the ones growing more than
   * linearly.
   */
