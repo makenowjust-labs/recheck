@@ -220,3 +220,15 @@ fn initialize() {
         assert_eq!(status, 0, "the runtime of recheck is not initialized");
     });
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn read_without_memory() {
+        // SAFETY: The response is null.
+        let result = unsafe { read::<String>(ptr::null_mut()) };
+        assert!(matches!(result, Err(Error::OutOfMemory)));
+    }
+}

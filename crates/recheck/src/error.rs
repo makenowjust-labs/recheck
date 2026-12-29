@@ -35,3 +35,36 @@ impl std::error::Error for Error {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::error::Error as _;
+
+    use super::*;
+
+    #[test]
+    fn message_and_source() {
+        let json = serde_json::from_str::<()>("{").unwrap_err();
+        let json_message = json.to_string();
+        for (error, message, source) in [
+            (
+                Error::Thread(io::Error::other("foo")),
+                "the thread of the check does not start: foo",
+                Some("foo"),
+            ),
+            (Error::OutOfMemory, "no memory for the response", None),
+            (Error::Library("foo".to_owned()), "foo", None),
+            (
+                Error::Json(json),
+                &format!("unexpected JSON: {json_message}"),
+                Some(json_message.as_str()),
+            ),
+        ] {
+            assert_eq!(error.to_string(), message);
+            assert_eq!(
+                error.source().map(|source| source.to_string()).as_deref(),
+                source
+            );
+        }
+    }
+}

@@ -248,7 +248,7 @@ fn cancel() {
         ..Default::default()
     };
     let source = "(?:a|b)*".repeat(500);
-    let token = CancellationToken::new();
+    let token = CancellationToken::default();
     let json = thread::scope(|scope| {
         let running = scope.spawn(|| CheckBuilder::new(&params).token(&token).check(&source, ""));
         thread::sleep(Duration::from_millis(100));
