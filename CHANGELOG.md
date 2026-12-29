@@ -25,6 +25,7 @@ New Features:
 - [#2127](https://github.com/makenowjust-labs/recheck/pull/2127) Run the runtime attacks in the browser ([@makenowjust](https://github.com/makenowjust))
 - [#2138](https://github.com/makenowjust-labs/recheck/pull/2138) Handle the conditionals on groups in the automaton checker ([@makenowjust](https://github.com/makenowjust))
 - [#2144](https://github.com/makenowjust-labs/recheck/pull/2144) Build recheck with Scala Native ([@makenowjust](https://github.com/makenowjust))
+- [#2157](https://github.com/makenowjust-labs/recheck/pull/2157) Add the Rust library ([@makenowjust](https://github.com/makenowjust))
 
 Changes:
 
