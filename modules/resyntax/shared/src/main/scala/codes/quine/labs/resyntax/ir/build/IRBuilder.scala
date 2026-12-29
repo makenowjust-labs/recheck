@@ -562,10 +562,20 @@ private[build] class IRBuilder(
       case Quantifier.MaxBounded(0, _)                   => IRQuantifier.Exact(0)
       case Quantifier.MaxBounded(max, _)                 => IRQuantifier.Bounded(0, max, strategy)
       case Quantifier.Unbounded(min, _)                  => IRQuantifier.Unbounded(min, strategy)
-    val repeat = IRNodeData.Repeat(ir, q)
     // A possessive quantifier is an atomic group of the greedy one, even for an exact count (e.g. `(?:a|ab){1}+`).
-    if quantifier.strategy == BacktrackStrategy.Possessive then IRNodeData.Atomic(IRNode(repeat, node.loc))
-    else repeat
+    if quantifier.strategy == BacktrackStrategy.Possessive then
+      val isAtomicIteration = featureSet.hasAtomicPossessiveIteration && isRequiredTwice(q) && ir.exists:
+        case _: IRNodeData.Disjunction | _: IRNodeData.Repeat | _: IRNodeData.Capture => true
+        case _                                                                        => false
+      val iteration = if isAtomicIteration then IRNode(IRNodeData.Atomic(ir), ir.loc) else ir
+      IRNodeData.Atomic(IRNode(IRNodeData.Repeat(iteration, q), node.loc))
+    else IRNodeData.Repeat(ir, q)
+
+  /** Checks whether an iteration may fail after another one, where the quantifier needs both. */
+  def isRequiredTwice(quantifier: IRQuantifier): Boolean = quantifier match
+    case IRQuantifier.Exact(n)         => n >= 2
+    case IRQuantifier.Bounded(n, _, _) => n >= 2
+    case IRQuantifier.Unbounded(n, _)  => n >= 2
 
   def buildCommand(node: SyntaxNode, kind: CommandKind): Either[IRNodeData, IRNode] = kind match
     case CommandKind.InlineFlag(diff) =>

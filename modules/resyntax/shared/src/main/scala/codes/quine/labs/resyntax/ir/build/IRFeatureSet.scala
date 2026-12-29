@@ -128,6 +128,8 @@ final case class IRFeatureSet(
     unboundedEmptyIteration: IREmptyIteration,
     // JavaScript: Reject, Boost.Regex, Java, python-regex: ExitAll, ICU, PCRE: Ignore, Python, Ruby: ExitOptional, .NET, Perl: ExitFromMin
     boundedEmptyIteration: IREmptyIteration,
+    // Java, Python
+    hasAtomicPossessiveIteration: Boolean,
     // python-regex
     countsReferencedCaptures: Boolean,
     // Ruby
@@ -617,6 +619,7 @@ object IRFeatureSet:
         else if isBoostRegex || isJava || isPythonRegex then IREmptyIteration.ExitAll
         else if isPython || isRuby then IREmptyIteration.ExitOptional
         else IREmptyIteration.ExitFromMin,
+      hasAtomicPossessiveIteration = isJava || isPython,
       boundedEmptyIteration =
         if isJavaScript then IREmptyIteration.Reject
         else if isBoostRegex || isJava || isPythonRegex then IREmptyIteration.ExitAll
