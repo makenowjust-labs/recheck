@@ -8,6 +8,13 @@ sealed abstract class AttackComplexity extends Product with Serializable:
   /** Whether this complexity comes from fuzzing, which may be wrong, instead of a precise analysis. */
   def isFuzz: Boolean
 
+  /** The number that orders the complexities from the worst, which is the smallest. */
+  def rank: Int = this match
+    case _: AttackComplexity.Exponential        => Int.MinValue
+    case AttackComplexity.Polynomial(degree, _) => -degree
+    case AttackComplexity.Linear                => -1
+    case _: AttackComplexity.Safe               => 0
+
 /** AttackComplexity types. */
 object AttackComplexity:
 

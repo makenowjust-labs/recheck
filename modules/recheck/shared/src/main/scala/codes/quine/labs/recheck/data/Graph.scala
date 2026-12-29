@@ -109,18 +109,21 @@ final case class Graph[V, L] private (neighbors: Map[V, IndexedSeq[(L, V)]]):
 
   /** Computes a path from the sources to the targets. */
   def path(sources: Set[V], targets: Set[V])(using ctx: Context): Option[(Seq[(V, L)], V)] = ctx.interrupt:
-    val queue = mutable.Queue.empty[(V, Seq[(V, L)])]
-    val visited = mutable.Set.empty[V]
+    val queue = mutable.Queue.empty[V]
+    // The edges to the visited vertices on their paths, where a source has none.
+    val previous = mutable.Map.empty[V, Option[(V, L)]]
 
-    queue.enqueueAll(sources.map((_, Vector.empty)))
-    visited.addAll(sources)
+    queue.enqueueAll(sources)
+    previous.addAll(sources.map((_, None)))
 
     while queue.nonEmpty do
-      val (v1, path) = queue.dequeue()
-      if targets.contains(v1) then return Some((path, v1))
-      for (l, v2) <- neighbors(v1); if !visited.contains(v2) do
-        queue.enqueue((v2, path :+ (v1, l)))
-        visited.add(v2)
+      val v1 = queue.dequeue()
+      if targets.contains(v1) then
+        val path = Iterator.iterate(previous(v1))(_.flatMap((v, _) => previous(v))).takeWhile(_.nonEmpty).flatten
+        return Some((path.toVector.reverse, v1))
+      for (l, v2) <- neighbors(v1); if !previous.contains(v2) do
+        queue.enqueue(v2)
+        previous(v2) = Some((v1, l))
 
     None
 
