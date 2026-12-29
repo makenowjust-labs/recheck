@@ -146,7 +146,12 @@ struct LogData<'a, 'b> {
 pub(crate) fn format(json: &CStr, color: bool) -> Result<String, Error> {
     initialize();
     // SAFETY: The runtime is initialized.
-    unsafe { read(recheck_sys::recheck_format(json.as_ptr(), color.into())) }
+    unsafe {
+        read(recheck_sys::recheck_diagnostics_format(
+            json.as_ptr(),
+            color.into(),
+        ))
+    }
 }
 
 /// Reads the response, and frees it.
