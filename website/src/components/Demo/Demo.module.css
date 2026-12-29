@@ -125,3 +125,19 @@
   color: var(--ifm-color-emphasis-600);
   text-align: right;
 }
+
+.keep {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+
+.keepSelect {
+  flex: none;
+}
+
+.repairActions {
+  display: flex;
+  gap: 0.5rem;
+}

@@ -7,7 +7,10 @@ import { encode } from "../src/components/Demo/permalink";
 
 import type { Page } from "@playwright/test";
 import type { Build } from "../src/components/Demo/builds";
-import type { Snapshot } from "../src/components/Demo/permalink";
+import type {
+  RepairSnapshot,
+  Snapshot,
+} from "../src/components/Demo/permalink";
 
 const CDN_MODULE = "https://cdn.jsdelivr.net/npm/recheck@*/lib/browser.mjs";
 const LOCAL_MODULE = path.join(
@@ -68,10 +71,31 @@ const open = async (page: Page, hash = ""): Promise<void> => {
 
 const input = (page: Page) => page.locator('textarea[name="input"]');
 const check = (page: Page) =>
-  page.getByRole("button", { name: "Check" }).click();
+  page.getByRole("button", { name: "Check", exact: true }).click();
+const repair = (page: Page) =>
+  page.getByRole("button", { name: "Repair", exact: true }).click();
 const resultTitles = (page: Page) =>
   page.locator(".card__header h3", { hasText: "Result" });
 const footers = (page: Page) => page.locator(".card__footer");
+const permalinks = (page: Page, prefix: string) =>
+  page.locator(`.card__body a[href*="#${prefix}="]`);
+
+/** Expects the permalink of the new result and that of the recorded one, also after the latter is opened. */
+const expectOwnPermalinks = async (
+  page: Page,
+  prefix: string,
+  recordedUrl: string,
+): Promise<void> => {
+  const links = permalinks(page, prefix);
+  const currentUrl = page.url();
+  expect(currentUrl).not.toBe(recordedUrl);
+  await expect(links).toHaveCount(2);
+  await expect(links.nth(0)).toHaveAttribute("href", currentUrl);
+  await expect(links.nth(1)).toHaveAttribute("href", recordedUrl);
+  await links.nth(1).click();
+  await expect(page).toHaveURL(recordedUrl);
+  await expect(links.nth(0)).toHaveAttribute("href", currentUrl);
+};
 
 test("runs the input with the chosen build and records a permalink", async ({
   page,
@@ -119,11 +143,13 @@ test("restores a permalink and compares a new run against it", async ({
     "recorded with recheck v4.5.9",
   );
 
+  const recordedUrl = page.url();
   await check(page);
   await expect(page.locator(".alert--success")).toHaveText(
     "The result matches the recorded one.",
   );
   await expect(resultTitles(page)).toHaveCount(2);
+  await expectOwnPermalinks(page, "r", recordedUrl);
 
   await input(page).fill("/b/");
   await check(page);
@@ -335,4 +361,199 @@ test("shows the parameters of the selected dialect", async ({ page }) => {
   await expect(select("dialect")).toHaveValue("perl");
   await expect(select("dialectUtf8")).toHaveValue("false");
   await expect(select("dialectSource")).toHaveValue("literal");
+});
+
+test("repairs a regular expression and records a permalink", async ({
+  page,
+}) => {
+  const waitForHydration = () =>
+    page.waitForFunction(
+      () => document.documentElement.dataset["hasHydrated"] === "true",
+    );
+  await page.goto("playground/repair/");
+  await waitForHydration();
+  await page.getByText("Parameters", { exact: true }).click();
+  await expect(page.locator('input[name="repairTimeout"]')).toBeVisible();
+  await expect(page.locator('input[name="timeout"]')).toHaveCount(0);
+
+  await input(page).fill("/^(a|a)*$/i");
+  await page.getByLabel("Keep").selectOption("match-range");
+  await repair(page);
+  await expect(page.locator(".badge", { hasText: "repaired" })).toBeVisible();
+  await expect(page.locator(".badge", { hasText: "equivalent" })).toBeVisible();
+  expect(new URL(page.url()).hash).toMatch(/^#repair=/);
+
+  // The permalink restores the repair.
+  await page.reload();
+  await waitForHydration();
+  await expect(page.locator(".card__header .badge")).toHaveText("recorded");
+  await expect(input(page)).toHaveValue("/^(a|a)*$/i");
+  await expect(page.getByLabel("Keep")).toHaveValue("match-range");
+  await expect(page.locator(".badge", { hasText: "repaired" })).toBeVisible();
+
+  const recordedUrl = page.url();
+  await repair(page);
+  await expect(page.locator(".alert--success")).toHaveText(
+    "The result matches the recorded one.",
+  );
+  await expect(resultTitles(page)).toHaveCount(2);
+  await expectOwnPermalinks(page, "repair", recordedUrl);
+
+  await page.getByLabel("Keep").selectOption("match");
+  await repair(page);
+  await expect(resultTitles(page)).toHaveCount(1);
+  await expect(page.locator(".badge", { hasText: "repaired" })).toBeVisible();
+});
+
+test("shows the log of the repair", async ({ page }) => {
+  await page.goto("playground/repair/");
+  await page.waitForFunction(
+    () => document.documentElement.dataset["hasHydrated"] === "true",
+  );
+  const log = page.locator(".card__body pre", { hasText: "repair: round 0" });
+  await input(page).fill("/^(a|a)*$/");
+  await repair(page);
+  await expect(page.locator(".badge", { hasText: "repaired" })).toBeVisible();
+  await expect(log).toHaveCount(0);
+
+  await page.getByText("Parameters", { exact: true }).click();
+  await page.locator('select[name="logger"]').selectOption("on");
+  await repair(page);
+  await expect(page.locator(".badge", { hasText: "repaired" })).toBeVisible();
+  await expect(log).toBeVisible();
+});
+
+test("shows only whether it matches when the match is not kept", async ({
+  page,
+}) => {
+  const build: Build = { type: "dev" };
+  const recorded: RepairSnapshot = {
+    v: 1,
+    build,
+    input: "/^\\{\\s*([^;]+?)\\s*\\}$/",
+    params: parseParams({}, build, "repair"),
+    keep: "match",
+    result: {
+      status: "repaired",
+      repaired: "^\\{\\s*([^;\\s][^;]*)\\}$",
+      complexity: { type: "linear", summary: "linear" },
+      kept: [],
+      comparison: {
+        kind: "different",
+        input: "{\t}",
+        original: [],
+        repaired: null,
+      },
+      isTimeout: false,
+    },
+    time: 1,
+    date: "2026-10-25T00:00:00.000Z",
+  };
+  await page.goto(`playground/repair/#${encode(recorded, "repair")}`);
+  await expect(page.locator(".card__body table td")).toHaveText([
+    "Match",
+    "match",
+    "no match",
+  ]);
+});
+
+test("tells that the time ran out before the repair finished", async ({
+  page,
+}) => {
+  const build: Build = { type: "dev" };
+  const recorded: RepairSnapshot = {
+    v: 1,
+    build,
+    input: "/^(a+)+(b+)+$/",
+    params: parseParams({}, build, "repair"),
+    keep: "all",
+    result: {
+      status: "repaired",
+      repaired: "^(a+)(b+)+$",
+      complexity: { type: "exponential", summary: "exponential" },
+      kept: [0, 1, 2],
+      comparison: { kind: "unknown" },
+      isTimeout: true,
+    },
+    time: 30000,
+    date: "2026-10-25T00:00:00.000Z",
+  };
+  await page.goto(`playground/repair/#${encode(recorded, "repair")}`);
+  await expect(page.locator(".card__body .alert--warning")).toContainText(
+    "The time ran out before the repair finished",
+  );
+});
+
+test("passes the input between the check and the repair", async ({ page }) => {
+  await open(page);
+  const version = page.getByLabel("recheck version");
+  const bundled = (await version.locator("option").allTextContents()).at(-1)!;
+  await version.selectOption(bundled);
+  await page.locator('select[name="dialect"]').selectOption("java");
+  await input(page).fill("/^(a|a)*$/");
+  await check(page);
+  await page.getByRole("link", { name: "Repair it" }).click();
+
+  await page.waitForURL(/\/playground\/repair\/#input=/);
+  await expect(input(page)).toHaveValue("/^(a|a)*$/");
+  await expect(page.locator('select[name="dialect"]')).toHaveValue("java");
+  await expect(resultTitles(page)).toHaveCount(0);
+  await repair(page);
+  await page.getByRole("link", { name: "Check it" }).click();
+
+  await page.waitForURL(/\/playground\/#input=/);
+  await expect(input(page)).not.toHaveValue("/^(a|a)*$/");
+  await expect(page.locator('select[name="dialect"]')).toHaveValue("java");
+  await check(page);
+  await expect(page.locator(".badge", { hasText: "safe" })).toBeVisible();
+});
+
+test("cancels the check while the release is loaded", async ({ page, cdn }) => {
+  let release = () => {};
+  const released = new Promise<void>((resolve) => (release = resolve));
+  await page.route(CDN_MODULE, async (route) => {
+    await released;
+    await route.fallback();
+  });
+  await open(page);
+  await check(page);
+  await expect(page.getByRole("status")).toBeVisible();
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.getByRole("status")).toHaveCount(0);
+
+  // The canceled check does not start when the release is loaded.
+  const loaded = page.waitForEvent("requestfinished", (request) =>
+    request.url().includes("cdn.jsdelivr.net/npm/recheck@"),
+  );
+  release();
+  await loaded;
+  await page.waitForTimeout(500);
+  await expect(resultTitles(page)).toHaveCount(0);
+  expect(new URL(page.url()).hash).toBe("");
+
+  await check(page);
+  await expect(page.locator(".badge", { hasText: "vulnerable" })).toBeVisible();
+  expect(cdn).toHaveLength(1);
+});
+
+test("cancels the check when the user leaves the page", async ({ page }) => {
+  await open(page);
+  const version = page.getByLabel("recheck version");
+  const bundled = (await version.locator("option").allTextContents()).at(-1)!;
+  await version.selectOption(bundled);
+  await page.getByText("Parameters", { exact: true }).click();
+  await page.locator('select[name="runtimeAttack"]').selectOption("true");
+  await page.locator('input[name="runtimeAttackTimeout"]').fill("9000");
+  await check(page);
+  await expect(page.getByRole("status")).toBeVisible();
+
+  // The repair does not wait for the check, which does not record its result in the URL of the repair.
+  await page
+    .getByRole("navigation", { name: "Playground pages" })
+    .getByRole("link", { name: "Repair" })
+    .click();
+  await page.waitForURL(/\/playground\/repair\/$/);
+  await repair(page);
+  await expect(page.locator(".badge", { hasText: "repaired" })).toBeVisible();
+  expect(new URL(page.url()).hash).toMatch(/^#repair=/);
 });

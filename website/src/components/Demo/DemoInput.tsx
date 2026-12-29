@@ -10,7 +10,7 @@ import styles from './Demo.module.css';
 import { DEFAULT_DIALECT, DIALECT_TITLES, dialectOf, dialectsOf, paramsOf, selectValues, titleOf } from './params';
 
 import type { Build } from './builds';
-import type { Param } from './params';
+import type { Mode, Param } from './params';
 
 const ParamInput: React.FC<{ param: Param; dialect: string }> = ({ param, dialect }) => {
   const { name, defaultValue, type } = param;
@@ -37,7 +37,7 @@ const ParamInput: React.FC<{ param: Param; dialect: string }> = ({ param, dialec
   return <Select name={name} values={values} defaultValue={byDialect ? values[0]! : String(defaultValue)} />;
 };
 
-const DemoParams: React.FC<{ build: Build }> = ({ build }) => {
+const DemoParams: React.FC<{ build: Build; mode: Mode }> = ({ build, mode }) => {
   const { watch } = useFormContext();
   const dialect = dialectOf({ dialect: watch('dialect') }, build);
   return (
@@ -45,7 +45,7 @@ const DemoParams: React.FC<{ build: Build }> = ({ build }) => {
       <summary>Parameters</summary>
 
       <div className="container">
-        {paramsOf(build, dialect)
+        {paramsOf(build, dialect, mode)
           .filter(({ name }) => name !== 'dialect')
           .map((param) => (
             <div className="row margin-vert--sm" key={param.name}>
@@ -135,15 +135,30 @@ const LocalNote: React.FC = () => {
 };
 
 type Props = {
-  check: () => void;
+  mode: Mode;
+  /** The label of the button to run. */
+  action: string;
+  run: () => void;
   cancel: () => void;
   running: boolean;
   builds: Build[];
   build: Build;
   defaultBuild: Build;
+  /** The inputs shown under the dialect. */
+  children?: React.ReactNode;
 };
 
-const DemoInput: React.FC<Props> = ({ check, cancel, running, builds, build, defaultBuild }) => (
+const DemoInput: React.FC<Props> = ({
+  mode,
+  action,
+  run,
+  cancel,
+  running,
+  builds,
+  build,
+  defaultBuild,
+  children,
+}) => (
   <div className="card margin-vert--lg">
     <div className="card__header">
       <h3>RegExp</h3>
@@ -157,6 +172,7 @@ const DemoInput: React.FC<Props> = ({ check, cancel, running, builds, build, def
         </div>
 
         <DemoDialect build={build} disabled={running} />
+        {children}
 
         <div className={`margin-top--sm ${styles.actions}`}>
           <LocalNote />
@@ -175,15 +191,15 @@ const DemoInput: React.FC<Props> = ({ check, cancel, running, builds, build, def
                 Cancel
               </button>
             ) : null}
-            <button className="button button--primary" onClick={() => check()} disabled={running}>
-              Check
+            <button className="button button--primary" onClick={() => run()} disabled={running}>
+              {action}
             </button>
           </div>
         </div>
 
         <div className="row margin-top--sm row--no-gutters">
           <div className="col col--12">
-            <DemoParams build={build} />
+            <DemoParams build={build} mode={mode} />
           </div>
         </div>
       </div>

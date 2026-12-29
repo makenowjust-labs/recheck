@@ -201,14 +201,25 @@ const restrictValues = (param: Param, build: Build, dialect: string): Param => {
   return { ...param, type: { selectByDialect: { [dialect]: values } } };
 };
 
-/** The parameters that the build has for the dialect, with the values that it has. */
+/** What a page of the Playground does. */
+export type Mode = "check" | "repair";
+
+/** The names of the parameters that have no effect in each mode. */
+const UNUSED: Record<Mode, RegExp> = {
+  check: /^repair/,
+  repair: /^(?:timeout$|runtimeAttack|maxRuntimeAttack|maxRefuted)/,
+};
+
+/** The parameters that the build has for the dialect and the mode has a use for, with the values that the build has. */
 export const paramsOf = (
   build: Build,
   dialect: string = DEFAULT_DIALECT,
+  mode: Mode = "check",
 ): Param[] =>
   params
     .filter(
       (param) =>
+        !UNUSED[mode].test(param.name) &&
         hasRelease(build, param.since) &&
         hasRelease(build, settingOf(param, dialect)?.["x-since"]) &&
         (param.dialects === null || param.dialects.includes(dialect)),
@@ -246,17 +257,20 @@ export const dialectOf = (
 };
 
 // `logger` is a Playground option rather than a `recheck` parameter.
-export type CheckParams = Parameters & { logger: "on" | "off" };
+export type PlaygroundParams = Omit<Parameters, "logger"> & {
+  logger: "on" | "off";
+};
 
 /** Converts the form values, where numbers are strings, to the parameters. */
 export const parseParams = (
   values: Record<string, unknown>,
   build: Build,
-): CheckParams => {
+  mode: Mode = "check",
+): PlaygroundParams => {
   const parsed: Record<string, unknown> = {};
   const settings: Record<string, unknown> = {};
   const dialect = dialectOf(values, build);
-  for (const param of paramsOf(build, dialect)) {
+  for (const param of paramsOf(build, dialect, mode)) {
     const { name, defaultValue, setting } = param;
     const value = values[name] ?? defaultValue;
     if (setting !== null) {
@@ -266,7 +280,7 @@ export const parseParams = (
     parsed[name] = parseValue(param, value, dialect);
   }
   if ("dialect" in parsed) parsed["dialect"] = { name: dialect, ...settings };
-  return parsed as CheckParams;
+  return parsed as PlaygroundParams;
 };
 
 const parseValue = (param: Param, value: unknown, dialect: string): unknown => {

@@ -4,16 +4,24 @@ import { parseParams } from "./params";
 import {
   decode,
   describeRuntimeAttack,
+  differencesOfRepairs,
   encode,
   hotspotOf,
+  makeRepairSnapshot,
   makeSnapshot,
   sameRequest,
   summarize,
 } from "./permalink";
 
-import type { Diagnostics } from "recheck";
+import type { Diagnostics, Rx } from "recheck";
 import type { Build } from "./builds";
-import type { Snapshot } from "./permalink";
+import type {
+  InputSnapshot,
+  InvalidInput,
+  RepairSnapshot,
+  RxSnapshot,
+  Snapshot,
+} from "./permalink";
 
 const build: Build = { type: "release", version: "4.6.1" };
 const params = parseParams({}, build);
@@ -44,6 +52,24 @@ const vulnerable: Snapshot = {
       { start: 4, end: 5, temperature: "normal" },
     ],
   },
+};
+
+const repaired: RepairSnapshot = {
+  v: 1,
+  build: { type: "dev" },
+  input: "/^(a|a)*$/",
+  params: parseParams({}, { type: "dev" }, "repair"),
+  keep: "match-range",
+  result: {
+    status: "repaired",
+    repaired: "^(a)*$",
+    complexity: { type: "linear", summary: "linear" },
+    kept: [0],
+    comparison: { kind: "equivalent" },
+    isTimeout: false,
+  },
+  time: 34,
+  date,
 };
 
 describe("makeSnapshot", () => {
@@ -309,6 +335,83 @@ describe("makeSnapshot", () => {
   });
 });
 
+describe("makeRepairSnapshot", () => {
+  const rx = {
+    source: "^(a|a)*$",
+    flags: "",
+    dialect: { name: "javascript" },
+  } as const;
+
+  const request = {
+    build: { type: "dev" },
+    input: "/^(a|a)*$/",
+    params: { logger: "off", repairTimeout: 1000 },
+    keep: "all",
+    time: 34,
+    date,
+  } as const;
+
+  test("records only what the result card shows", () => {
+    const repaired: Rx = {
+      ...rx,
+      unitMode: "utf16",
+      usage: "match",
+      status: "repaired",
+      repaired: "^(a)*$",
+      complexity: { type: "linear", summary: "linear", isFuzz: false },
+      kept: [0, 1],
+      comparison: {
+        kind: "different",
+        input: "aa",
+        original: [
+          [0, 2],
+          [1, 2],
+        ],
+        repaired: null,
+      },
+      isTimeout: true,
+    };
+    expect(makeRepairSnapshot({ ...request, result: repaired })).toEqual({
+      v: 1,
+      ...request,
+      result: {
+        status: "repaired",
+        repaired: "^(a)*$",
+        complexity: { type: "linear", summary: "linear" },
+        kept: [0, 1],
+        comparison: {
+          kind: "different",
+          input: "aa",
+          original: [
+            [0, 2],
+            [1, 2],
+          ],
+          repaired: null,
+        },
+        isTimeout: true,
+      },
+    });
+  });
+
+  test("keeps the error only when there is one", () => {
+    const resultOf = (result: Rx | InvalidInput) =>
+      makeRepairSnapshot({ ...request, result }).result;
+    const unknown = (error: Extract<Rx, { status: "unknown" }>["error"]) =>
+      resultOf({ ...rx, status: "unknown", error });
+    expect(unknown(null)).toEqual({ status: "unknown", error: null });
+    expect(unknown({ kind: "timeout" })).toEqual({
+      status: "unknown",
+      error: { kind: "timeout" },
+    });
+    expect(unknown({ kind: "unsupported", message: "recursion" })).toEqual({
+      status: "unknown",
+      error: { kind: "unsupported", message: "recursion" },
+    });
+    expect(resultOf({ ...rx, status: "safe" })).toEqual({ status: "safe" });
+    expect(resultOf({ status: "invalid" })).toEqual({ status: "invalid" });
+  });
+});
+
 describe("encode and decode", () => {
   test("round-trips a snapshot through the hash", () => {
     for (const snapshot of [safe, vulnerable]) {
@@ -317,6 +420,18 @@ describe("encode and decode", () => {
       expect(decode(hash)).toEqual(snapshot);
       expect(decode(`#${hash}`)).toEqual(snapshot);
     }
+  });
+
+  test("tells the kinds of the snapshots apart", () => {
+    const hash = encode(repaired, "repair");
+    expect(hash).toMatch(/^repair=[A-Za-z0-9+\-$]+$/);
+    expect(decode(`#${hash}`, "repair")).toEqual(repaired);
+    expect(decode(`#${hash}`)).toBeNull();
+    expect(decode(`#${hash}`, "input")).toBeNull();
+    expect(decode(encode(safe), "repair")).toBeNull();
+
+    const input: InputSnapshot = { v: 1, build, input: "/a/", params };
+    expect(decode(encode(input, "input"), "input")).toEqual(input);
   });
 
   test("returns null for anything that is not a snapshot", () => {
@@ -343,6 +458,20 @@ describe("sameRequest", () => {
         build,
       ),
     ).toBe(false);
+  });
+
+  test("compares the parameters of the repair", () => {
+    const { input, build } = repaired;
+    const same = (values: Record<string, unknown>) =>
+      sameRequest(
+        repaired,
+        input,
+        parseParams(values, build, "repair"),
+        build,
+        "repair",
+      );
+    expect(same({})).toBe(true);
+    expect(same({ repairTimeout: "500" })).toBe(false);
   });
 
   test("counts a parameter of a newer build as recorded with its default", () => {
@@ -403,6 +532,83 @@ describe("summarize", () => {
     expect(summarize(safe.result)).toBe("safe");
     expect(summarize(vulnerable.result)).toBe("vulnerable (exponential)");
     expect(summarize({ status: "invalid", input: "a" })).toBe("invalid");
+  });
+});
+
+describe("differencesOfRepairs", () => {
+  const recorded = {
+    status: "repaired",
+    repaired: "^(a)*$",
+    complexity: { type: "linear", summary: "linear" },
+    kept: [0, 1],
+    comparison: { kind: "equivalent" },
+    isTimeout: false,
+  } as const satisfies RxSnapshot;
+
+  test("names the rows that differ between repaired results", () => {
+    const differences = (changes: object) =>
+      differencesOfRepairs(recorded, { ...recorded, ...changes });
+    expect(differences({})).toEqual([]);
+    expect(differences({ isTimeout: true })).toEqual(["Status"]);
+    expect(differences({ repaired: "^a*$" })).toEqual(["Repaired"]);
+    expect(differences({ kept: [0] })).toEqual(["Kept"]);
+    expect(
+      differences({
+        complexity: { type: "polynomial", summary: "2nd degree polynomial" },
+        comparison: { kind: "unknown" },
+      }),
+    ).toEqual(["Complexity", "Comparison"]);
+  });
+
+  test("compares the inputs and the matches of the comparisons", () => {
+    const different = (changes: object): RxSnapshot => ({
+      ...recorded,
+      kept: [0],
+      comparison: {
+        kind: "different",
+        input: "ab",
+        original: [[0, 2]],
+        repaired: [[0, 1]],
+        ...changes,
+      },
+    });
+    const differences = (changes: object) =>
+      differencesOfRepairs(different({}), different(changes));
+    expect(differences({ original: [[0, 2]] })).toEqual([]);
+    expect(differences({ input: "abc" })).toEqual(["Comparison"]);
+    expect(differences({ original: [[1, 2]] })).toEqual(["Comparison"]);
+    expect(differences({ repaired: null })).toEqual(["Comparison"]);
+  });
+
+  const unknown = (
+    error: Extract<RxSnapshot, { status: "unknown" }>["error"],
+  ): RxSnapshot => ({ status: "unknown", error });
+
+  test("compares the messages of the errors", () => {
+    expect(
+      differencesOfRepairs(
+        unknown({ kind: "unsupported", message: "a" }),
+        unknown({ kind: "unsupported", message: "b" }),
+      ),
+    ).toEqual(["Error Message"]);
+  });
+
+  test("compares the kinds of the errors", () => {
+    const timeout = unknown({ kind: "timeout" });
+    expect(differencesOfRepairs(timeout, timeout)).toEqual([]);
+    expect(differencesOfRepairs(unknown(null), unknown(null))).toEqual([]);
+    expect(differencesOfRepairs(unknown(null), timeout)).toEqual([
+      "Error Kind",
+    ]);
+  });
+
+  test("compares only the statuses of the other results", () => {
+    expect(differencesOfRepairs(recorded, { status: "safe" })).toEqual([
+      "Status",
+    ]);
+    expect(
+      differencesOfRepairs({ status: "safe" }, { status: "safe" }),
+    ).toEqual([]);
   });
 });
 
