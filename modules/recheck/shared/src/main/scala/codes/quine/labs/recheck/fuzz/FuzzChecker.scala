@@ -377,6 +377,7 @@ private[fuzz] final class FuzzChecker(
   /** Computes the seeds of the witnesses of the upper bound (see [[WitnessSeeder]]). */
   def witnessSeed(): Seq[FString] =
     WitnessSeeder.seed(
+      ir,
       fuzz,
       upperBound.toSeq.flatten,
       limit = incubationLimit,
@@ -384,6 +385,7 @@ private[fuzz] final class FuzzChecker(
       maxSize = maxGeneStringSize,
       accelerationHitRatio = accelerationHitRatio,
       accelerationMode = accelerationMode,
+      alphabetRepresentative = alphabetRepresentative,
       maxDegree = maxDegree,
       maxInitialGenerationSize = maxInitialGenerationSize
     )

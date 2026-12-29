@@ -6,6 +6,7 @@ import codes.quine.labs.recheck.automaton.Witness
 import codes.quine.labs.recheck.context.Context
 import codes.quine.labs.recheck.fuzz.FString.Repeat
 import codes.quine.labs.recheck.fuzz.FString.Wrap
+import codes.quine.labs.recheck.parameters.AlphabetRepresentative
 import codes.quine.labs.recheck.parameters.Parameters
 import codes.quine.labs.resyntax.charset.UChar
 import codes.quine.labs.resyntax.dialect.Dialect
@@ -18,14 +19,17 @@ class WitnessSeederSuite extends munit.FunSuite:
   /** Computes the seeds of the complexities for the pattern with the default parameters. */
   def seed(source: String, complexities: Seq[Complexity.Vulnerable[UChar]]): Seq[FString] =
     import Parameters.*
+    val ir = ReDoS.parse(source, "", Dialect.JavaScript()).ir
     WitnessSeeder.seed(
-      FuzzProgram.from(ReDoS.parse(source, "", Dialect.JavaScript()).ir),
+      ir,
+      FuzzProgram.from(ir),
       complexities,
       limit = DefaultIncubationLimit,
       timeout = DefaultIncubationTimeout,
       maxSize = DefaultMaxGeneStringSize,
       accelerationHitRatio = DefaultAccelerationHitRatio,
       accelerationMode = DefaultAccelerationMode,
+      alphabetRepresentative = DefaultAlphabetRepresentative,
       maxDegree = DefaultMaxDegree,
       maxInitialGenerationSize = DefaultMaxInitialGenerationSize
     )
@@ -81,6 +85,37 @@ class WitnessSeederSuite extends munit.FunSuite:
       WitnessSeeder.buildSeeds(Complexity.Exponential(witness), 1000, 100, 3).take(3),
       Seq(FString(8, seq), FString(12, seq), FString(23, seq))
     )
+
+  test("WitnessSeeder.separatedSeed"):
+    val quadratic = Complexity.Polynomial(2, Witness[UChar](Seq((Seq('x'), Seq('a'))), Seq('!')))
+    def parts(source: String, complexity: Complexity.Vulnerable[UChar] = quadratic): Seq[String] =
+      val ir = ReDoS.parse(source, "", Dialect.JavaScript()).ir
+      val seeds = WitnessSeeder.separatedSeed(
+        ir,
+        FuzzProgram.from(ir),
+        Seq(complexity, complexity),
+        limit = Parameters.DefaultIncubationLimit,
+        maxSize = Parameters.DefaultMaxGeneStringSize,
+        alphabetRepresentative = AlphabetRepresentative.Smallest
+      )
+      assert(seeds.forall(_.n > 1))
+      seeds.map: seed =>
+        // The suffix is a character.
+        assertEquals(seed.seq.head, Repeat(0, seed.seq.size - 2))
+        seed.seq.tail.collect { case Wrap(c) => c.toChar }.mkString
+    assertEquals(parts("(?<=,)[a,]*b"), Seq("a,!"))
+    assertEquals(parts("(?<![^,])[a,]*b"), Seq("a,!"))
+    // The line terminators are the same to the pattern.
+    assertEquals(parts("(?<!.)[a\\s]*b"), Seq("a\n!"))
+    // The string before the next pump has a separator, which comes first.
+    val cubic = Complexity.Polynomial(
+      3,
+      Witness[UChar](Seq((Seq('x'), Seq('a')), (Seq(',', ' '), Seq('c')), (Seq(' '), Seq('d'))), Seq('!'))
+    )
+    assertEquals(parts("(?<![^,])[a, ]*b", cubic), Seq("a, !", "a,!", "c,!", "d,!"))
+    // Without a look-behind of a character, the witnesses tell all.
+    assertEquals(parts("[a,]*b"), Seq.empty)
+    assertEquals(parts("(?<!ab)[a,]*b"), Seq.empty)
 
   test("WitnessSeeder.suffixedSeed"):
     import Parameters.*
