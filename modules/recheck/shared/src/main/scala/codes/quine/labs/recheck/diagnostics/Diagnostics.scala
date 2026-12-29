@@ -34,12 +34,15 @@ object Diagnostics:
   ) extends Diagnostics:
 
     protected def show(color: Boolean): String =
-      s"""|Input     : /$source/$flags
-          |Dialect   : ${showDialect(dialect)}
-          |Usage     : ${usage.name}
-          |Status    : safe
-          |Complexity: $complexity
-          |Checker   : $checker""".stripMargin + showUpperBound(source, flags, upperBound, color) +
+      val lines = Seq(
+        s"Input     : /$source/$flags",
+        s"Dialect   : ${showDialect(dialect)}",
+        s"Usage     : ${usage.name}",
+        "Status    : safe",
+        s"Complexity: $complexity",
+        s"Checker   : $checker"
+      )
+      lines.mkString("\n") + showUpperBound(source, flags, upperBound, color) +
         showRefutedAttacks(dialect, unitMode, refutedAttacks)
 
   /** Vulnerable is the type of the diagnostics with the attack string that the checking found. */
@@ -89,13 +92,15 @@ object Diagnostics:
     require(refutedAttacks.isEmpty || unitMode.isDefined, "refuted attacks without the unit mode")
 
     protected def show(color: Boolean): String =
-      s"""|Input  : /$source/$flags
-          |Dialect: ${showDialect(dialect)}
-          |Usage  : ${usage.map(_.name).getOrElse("(none)")}
-          |Status : unknown
-          |Error  : $error
-          |Checker: ${checker.map(_.toString).getOrElse("(none)")}""".stripMargin +
-        showUpperBound(source, flags, upperBound, color) +
+      val lines = Seq(
+        s"Input  : /$source/$flags",
+        s"Dialect: ${showDialect(dialect)}",
+        s"Usage  : ${usage.map(_.name).getOrElse("(none)")}",
+        "Status : unknown",
+        s"Error  : $error",
+        s"Checker: ${checker.map(_.toString).getOrElse("(none)")}"
+      )
+      lines.mkString("\n") + showUpperBound(source, flags, upperBound, color) +
         unitMode.fold("")(showRefutedAttacks(dialect, _, refutedAttacks))
 
   private def showHotspot(source: String, flags: String, hotspot: Hotspot, color: Boolean): String =
@@ -120,11 +125,13 @@ object Diagnostics:
     if refutedAttacks.isEmpty then ""
     else
       val style = AttackPatternStyle.of(dialect, unitMode)
-      val items = refutedAttacks.map: r =>
-        s"""|- Complexity    : ${r.complexity}
-            |  Attack string : ${r.attack.toString(style)}
-            |  Runtime attack: ${r.runtimeAttack}""".stripMargin
-      items.mkString("\n\nRefuted attacks:\n", "\n", "")
+      val lines = refutedAttacks.flatMap: r =>
+        Seq(
+          s"- Complexity    : ${r.complexity}",
+          s"  Attack string : ${r.attack.toString(style)}",
+          s"  Runtime attack: ${r.runtimeAttack}"
+        )
+      lines.mkString("\n\nRefuted attacks:\n", "\n", "")
 
   /** Returns the dialect with its settings on one line (e.g. `python (type: str)`). */
   private def showDialect(dialect: Dialect): String =

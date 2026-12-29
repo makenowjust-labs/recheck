@@ -345,6 +345,37 @@ class DiagnosticsSuite extends munit.FunSuite:
           |  Hotspot   : /(a|aa)+$$/i""".stripMargin
     )
 
+  test("Diagnostics#format: a line starting with `|`"):
+    val source = "^a$\n|b"
+    val message = "a\n|b"
+    val refuted = refutedAttack.copy(runtimeAttack =
+      refutedAttack.runtimeAttack.copy(result = RuntimeAttackResult.EngineError(message))
+    )
+    val safe = Diagnostics.Safe(
+      source,
+      "",
+      Diagnostics.Dialect.JavaScript,
+      UnitMode.UTF16,
+      UsageKind.Match,
+      AttackComplexity.Linear,
+      Seq(refuted),
+      Diagnostics.Checker.Automaton
+    )
+    val unknown = Diagnostics.Unknown(
+      source,
+      "",
+      Diagnostics.Dialect.JavaScript,
+      None,
+      None,
+      Diagnostics.ErrorKind.Unexpected(message),
+      Seq.empty,
+      None
+    )
+    assert(clue(safe.format(color = false)).startsWith("Input     : /^a$\n|b/\n"))
+    assert(clue(safe.format(color = false)).contains(s"engine error: $message"))
+    assert(clue(unknown.format(color = false)).startsWith("Input  : /^a$\n|b/\n"))
+    assert(clue(unknown.format(color = false)).contains(s"Error  : unexpected ($message)\nChecker: (none)"))
+
   test("Diagnostics#format: lone surrogates"):
     val text = Diagnostics
       .Vulnerable(
