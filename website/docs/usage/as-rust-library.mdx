@@ -156,6 +156,12 @@ let json = CheckBuilder::new(&params)
     .check("^(a|a)*$", "")?;
 ```
 
+### Repair
+
+`repair` suggests a better regular expression for a vulnerable one (see [Repair](repair.mdx)).
+Its result is `RxJson`, which has the same methods as `DiagnosticsJson`, but `format` takes no argument since the text has nothing to highlight.
+`RepairBuilder` takes a `CancellationToken` and a logger as `CheckBuilder` does.
+
 ## Manual Build
 
 You can also build the static library and the Rust library from the repository.
