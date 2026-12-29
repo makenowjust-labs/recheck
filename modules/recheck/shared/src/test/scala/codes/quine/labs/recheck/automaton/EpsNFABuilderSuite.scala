@@ -553,6 +553,16 @@ class EpsNFABuilderSuite extends munit.FunSuite:
     val p = units.reverse.foldLeft(dfa.init)((p, c) => dfa.delta((p, nfa.alphabet.find(_.contains(c)).get)))
     nfa.inits.exists(p.contains)
 
+  /** Tests the end assertions in an atomic group, which decide the path that the group takes. */
+  def testEndInAtomic(source: String, input: String, expected: Boolean)(using loc: munit.Location): Unit =
+    test(s"EpsNFABuilder.build: end in Atomic: $source on ${input.replace("\n", "\\n")}"):
+      assertEquals(matches(source, "", Dialect.Java(), input), expected)
+
+  testEndInAtomic("(?>(?:a|ab)\\z)", "ab", true)
+  testEndInAtomic("(?>(?:a|ab)\\z)", "abc", false)
+  testEndInAtomic("(?>a$)", "a\n", true)
+  testEndInAtomic("(?>a$)", "a\n\n", false)
+
   test("EpsNFABuilder.build: LookBehind with assertions"):
     // The inner expression of a look-behind reads the input backward, so its assertions see the characters the other way around.
     val js = Dialect.JavaScript()

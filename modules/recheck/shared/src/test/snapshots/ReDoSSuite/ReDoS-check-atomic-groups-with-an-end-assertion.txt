@@ -1,0 +1,17 @@
+Input         : /^(?>a*a*$)/
+Dialect       : python (type: str)
+Usage         : match
+Status        : vulnerable
+Complexity    : 2nd degree polynomial
+Attack string : 'a' + 'a' * 54773 + 'あ'
+Hotspot       : /^(?><hot>a</>*<hot>a</>*$)/
+Checker       : automaton
+---
+Input         : /^(?>(?:a|a)*$)/
+Dialect       : python (type: str)
+Usage         : match
+Status        : vulnerable
+Complexity    : exponential
+Attack string : 'a' + 'a' * 31 + 'あ'
+Hotspot       : /^(?>(?:<hot>a</>|<hot>a</>)*$)/
+Checker       : automaton

@@ -205,7 +205,11 @@ final case class IRPattern(
       case Assert(kind) => kind.isBegin || kind.isEnd
       case _            => false
 
-  /** Checks whether a begin assertion (resp. an end assertion) is placed not at a begin point (resp. an end point). */
+  /** Checks whether a begin assertion (resp. an end assertion) is placed not at a begin point (resp. an end point).
+    *
+    * The end of an atomic group is not an end point, since the group takes its first path that succeeds, and an end
+    * assertion in it decides which path that is.
+    */
   def existsLineAssertionInMiddle: Boolean =
     def loop(isBegin: Boolean, isEnd: Boolean, node: IRNode): Boolean =
       node.data match
@@ -213,7 +217,7 @@ final case class IRPattern(
         case Sequence(ns)    =>
           ns.indices.exists(i => loop(isBegin && i == 0, isEnd && i == ns.size - 1, ns(i)))
         case Capture(_, _, n)       => loop(isBegin, isEnd, n)
-        case Atomic(n)              => loop(isBegin, isEnd, n)
+        case Atomic(n)              => loop(isBegin, false, n)
         case Repeat(n, _)           => loop(false, false, n)
         case Assert(k) if k.isBegin => !isBegin
         case Assert(k) if k.isEnd   => !isEnd
@@ -250,14 +254,13 @@ final case class IRPattern(
 
   /** Checks whether an assertion satisfying `p` is placed at every end point.
     *
-    * A node other than an assertion is regarded as `otherwise`.
+    * A node other than an assertion, which an atomic group is too, is regarded as `otherwise`.
     */
   def everyEndPointIs(p: IRAssertKind => Boolean, otherwise: Boolean = false): Boolean =
     def loop(node: IRNode): Boolean = node.data match
       case Disjunction(ns)  => ns.forall(loop)
       case Sequence(ns)     => ns.lastOption.exists(loop)
       case Capture(_, _, n) => loop(n)
-      case Atomic(n)        => loop(n)
       case Assert(k)        => p(k)
       case _                => otherwise
 
@@ -274,7 +277,8 @@ final case class IRPattern(
 
   /** Returns the text end assertions before a final line terminator (e.g. Python's `$`) not at an end point.
     *
-    * No end point of a repeated search is at the end of the matching.
+    * No end point of a repeated search is at the end of the matching, and the end of an atomic group is not an end
+    * point (see [[existsLineAssertionInMiddle]]).
     */
   def chompTextEndsInMiddle: Seq[IRNode] =
     def loop(isEnd: Boolean, node: IRNode): Seq[IRNode] =
@@ -284,7 +288,6 @@ final case class IRPattern(
           val last = ns.size - 1
           ns.zipWithIndex.flatMap((n, i) => loop(isEnd && i == last, n))
         case Capture(_, _, n)                     => loop(isEnd, n)
-        case Atomic(n)                            => loop(isEnd, n)
         case Assert(_: IRAssertKind.ChompTextEnd) => if isEnd then Seq.empty else Seq(node)
         case _                                    => node.children.flatMap(loop(false, _))
 

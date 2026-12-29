@@ -199,6 +199,10 @@ class ReDoSSuite extends munit.FunSuite with SnapshotHelper:
       check("^(?:(?>a|a)|a)*$", Java())
     )
 
+  testDiagnostics("ReDoS.check: atomic groups with an end assertion"):
+    // The group backtracks until its `$` holds (e.g. `'a'.repeat(n) + '!'` takes quadratic time on the first in Python).
+    Seq(check("^(?>a*a*$)", Python()), check("^(?>(?:a|a)*$)", Python()))
+
   // The following PCRE behaviors are of PHP (PCRE2) without JIT, with a large `pcre.backtrack_limit`, and with
   // `(*NO_START_OPT)` where the start optimizations skip the attempts, on `'a'.repeat(n) + '!'`.
 
