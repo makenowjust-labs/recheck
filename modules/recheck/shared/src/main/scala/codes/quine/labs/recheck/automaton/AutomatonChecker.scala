@@ -95,26 +95,20 @@ object AutomatonChecker:
     * from the worst, where `xs` comes first on a tie.
     */
   private def merge[A](xs: Iterator[Complexity[A]], ys: Iterator[Complexity[A]]): Iterator[Complexity[A]] =
+    def degreeOf(c: Complexity[A]): Int = c.toAttackComplexity.degree
     val bx = xs.buffered
     val by = ys.buffered
     Iterator
       .continually(())
       .takeWhile(_ => bx.hasNext || by.hasNext)
       .map: _ =>
-        if !by.hasNext || bx.hasNext && complexityOrder(bx.head) <= complexityOrder(by.head) then bx.next()
+        if !by.hasNext || bx.hasNext && degreeOf(bx.head) >= degreeOf(by.head) then bx.next()
         else by.next()
 
   /** Tests whether the NFA has a cycle of transitions. */
   private def hasCycle[A](nfa: OrderedNFA[A, Int])(using ctx: Context): Boolean =
     val graph = Graph.from(nfa.delta.toIndexedSeq.flatMap { case ((s1, a), b) => b.allLeaves.map((s1, a, _)) })
     graph.scc.exists(sc => sc.size > 1 || graph.neighbors(sc.head).exists(_._2 == sc.head))
-
-  /** Orders complexities from the worst. */
-  private def complexityOrder(c: Complexity[?]): Int = c match
-    case _: Exponential[?]   => Int.MinValue
-    case p: Polynomial[?]    => -p.degree
-    case Complexity.Linear   => -1
-    case Complexity.Constant => 0
 
   /** Drops the end-of-input markers from the witness of the complexity. */
   private def dropInputEnds[A](c: Complexity[Option[A]]): Complexity[A] =

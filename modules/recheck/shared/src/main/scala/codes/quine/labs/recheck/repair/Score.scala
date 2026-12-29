@@ -25,13 +25,8 @@ private[repair] final case class Score(
 
   def isSafe: Boolean = count == 0
 
-  /** The degree of the complexity, which is `1` for every safe one, as it is linear at most, or the maximum integer for
-    * the exponential one, which is above every polynomial.
-    */
-  def degree: Int = complexity match
-    case _: AttackComplexity.Safe               => 1
-    case AttackComplexity.Polynomial(degree, _) => degree
-    case _: AttackComplexity.Exponential        => Int.MaxValue
+  /** The degree of the complexity, where a constant one is not better than a linear one, as both are safe. */
+  def degree: Int = complexity.degree.max(1)
 
   /** Tests whether this is better, where the count of the fuzz checker, which finds one in a run, compares with none.
     */
