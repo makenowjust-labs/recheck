@@ -48,7 +48,7 @@ val generateVersion = taskKey[Seq[File]]("Generate the Scala source of the versi
 
 val updateSnapshots = taskKey[Unit]("Replace the snapshots of the tests with the ones that the tests wrote")
 
-/** The target of zig to build the native CLI for, or none to build it for this machine by clang. */
+/** The target of zig to build the native CLI and the C library for, or none to build them for this machine by clang. */
 val nativeTarget = sys.env.get("RECHECK_NATIVE_TARGET")
 
 def parametersGenerator(targets: ParametersGen.Target*): Seq[Def.Setting[?]] = Seq(
@@ -59,6 +59,20 @@ def parametersGenerator(targets: ParametersGen.Target*): Seq[Def.Setting[?]] = S
     targets.map(ParametersGen.generate(_, root, dir))
   },
   coverageExcludedFiles := ".*[/\\\\]src_managed[/\\\\].*"
+)
+
+/** The settings to build for `nativeTarget`. */
+val nativeTargetSettings: Seq[Def.Setting[?]] = Seq(
+  Compile / nativeConfig := Def.uncached {
+    val config = (Compile / nativeConfig).value
+    val zig = (ThisBuild / baseDirectory).value.toPath.resolve("project/zig")
+    nativeTarget.fold(config): target =>
+      config
+        .withClang(zig.resolve("clang"))
+        .withClangPP(zig.resolve("clang++"))
+        .withCompileOptions(Seq(s"--target=$target"))
+        .withLinkingOptions(Seq(s"--target=$target", "-s"))
+  }
 )
 
 /** The initial commands of the console of resyntax, which the one of recheck starts with too. */
@@ -310,6 +324,7 @@ lazy val c = project
     nativeConfig ~= (_.withMultithreading(true)),
     Compile / nativeConfig ~= (_.withBuildTarget(BuildTarget.libraryStatic).withMode(Mode.releaseFull)),
     Test / nativeConfig ~= (_.withBuildTarget(BuildTarget.application).withMode(Mode.debug)),
+    nativeTargetSettings,
     // Output `librecheck-c.a` to a path independent of the Scala version.
     Compile / crossTarget := (ThisBuild / baseDirectory).value / "target" / "recheck-c"
   )
@@ -347,16 +362,8 @@ lazy val cli = crossProject(JVMPlatform, NativePlatform)
   .nativeSettings(
     coverageEnabled := false,
     nativeConfig ~= (_.withMultithreading(true).withBaseName("recheck")),
-    Compile / nativeConfig := Def.uncached {
-      val config = (Compile / nativeConfig).value.withMode(Mode.releaseFull)
-      val zig = (ThisBuild / baseDirectory).value.toPath.resolve("project/zig")
-      nativeTarget.fold(config): target =>
-        config
-          .withClang(zig.resolve("clang"))
-          .withClangPP(zig.resolve("clang++"))
-          .withCompileOptions(Seq(s"--target=$target"))
-          .withLinkingOptions(Seq(s"--target=$target", "-s"))
-    },
+    Compile / nativeConfig ~= (_.withMode(Mode.releaseFull)),
+    nativeTargetSettings,
     // Output `recheck` to a path independent of the Scala version.
     Compile / crossTarget := (ThisBuild / baseDirectory).value / "target" / "recheck-native"
   )

@@ -219,7 +219,9 @@ jobs:
         id: restore-binary
         uses: actions/cache/restore@v6
         with:
-          path: ${{ steps.binary.outputs.path }}
+          path: |
+            ${{ steps.binary.outputs.path }}
+            target/recheck-c/librecheck-c.a
           key: native-${{ steps.binary.outputs.target }}-${{ hashFiles('modules/**/src/main/**', 'schema/**', 'build.sbt', 'mise.toml', 'project/*.sbt', 'project/*.scala', 'project/build.properties', 'project/zig/*') }}
       - if: steps.restore-binary.outputs.cache-hit != 'true'
         uses: ./.github/actions/mise
@@ -229,19 +231,28 @@ jobs:
         uses: ./.github/actions/sbt-cache
         with:
           build: true
+      # The Rust crates do not support Windows yet, so it has no C library.
       - if: steps.restore-binary.outputs.cache-hit != 'true'
-        run: sbt --server cliNative/nativeLink
+        run: sbt --server "cliNative/nativeLink${{ matrix.platform != 'win32-x64' && '; c/nativeLink' || '' }}"
         env:
+          LLVM_BIN: ${{ github.workspace }}/project/zig
           RECHECK_NATIVE_TARGET: ${{ steps.binary.outputs.target }}
       - if: steps.restore-binary.outcome == 'success' && steps.restore-binary.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with:
-          path: ${{ steps.binary.outputs.path }}
+          path: |
+            ${{ steps.binary.outputs.path }}
+            target/recheck-c/librecheck-c.a
           key: ${{ steps.restore-binary.outputs.cache-primary-key }}
       - uses: actions/upload-artifact@v7
         with:
           path: ${{ steps.binary.outputs.path }}
           name: ${{ steps.binary.outputs.artifact }}
+      - if: matrix.platform != 'win32-x64'
+        uses: actions/upload-artifact@v7
+        with:
+          path: target/recheck-c/librecheck-c.a
+          name: librecheck-${{ matrix.platform }}.a
 
   native-test:
     needs: [build]
@@ -264,9 +275,38 @@ jobs:
       - if: needs.build.outputs.all-platforms == 'true'
         name: Test
         run: sbt --server native/test
-      - if: needs.build.outputs.all-platforms == 'true'
-        name: Build the C library
-        run: sbt --server c/nativeLink
+
+  rust-lint:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    name: Rust Lint
+    steps:
+      - uses: actions/checkout@v7
+      - name: Lint
+        run: |
+          cargo fmt --all --check
+          cargo clippy --workspace --all-targets --locked -- -D warnings
+        env:
+          # The build script needs no C library for the documents, nor does the lint.
+          DOCS_RS: 1
+
+  rust-test:
+    needs: [build, rust-lint, native-build]
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.build.outputs.all-platforms == 'true' && '[{"os":"macos-26-intel","platform":"darwin-x64"},{"os":"macos-26","platform":"darwin-arm64"},{"os":"ubuntu-26.04","platform":"linux-x64"},{"os":"ubuntu-26.04-arm","platform":"linux-arm64"}]' || '[{"os":"ubuntu-26.04","platform":"linux-x64"}]') }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    name: Rust Test (${{ matrix.platform }})
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: librecheck-${{ matrix.platform }}.a
+          path: target/recheck-c/
+      - name: Test
+        run: cargo test --workspace --locked
 
   node-test-e2e-native:
     needs: [build, node-lint, native-build]
