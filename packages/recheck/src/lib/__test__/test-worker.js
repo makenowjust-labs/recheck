@@ -1,22 +1,9 @@
-const { Worker: WorkerThread } = require("worker_threads");
+const { readFileSync } = require("fs");
+
+const { Worker } = require("../../inject/main");
+
+const script = readFileSync(`${__dirname}/test-worker-script.js`, "utf-8");
 
 module.exports = function createWorker() {
-  const thread = new WorkerThread(`${__dirname}/test-worker-script.js`);
-  return {
-    addEventListener(name, callback) {
-      thread.on("message", (data) => callback({ data }));
-    },
-    postMessage(message) {
-      thread.postMessage(message);
-    },
-    terminate() {
-      thread.terminate();
-    },
-    ref() {
-      thread.ref();
-    },
-    unref() {
-      thread.unref();
-    },
-  };
+  return new Worker(script);
 };

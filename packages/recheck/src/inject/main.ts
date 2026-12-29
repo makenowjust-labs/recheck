@@ -29,8 +29,23 @@ export function Worker(data: string): Worker {
   const thread = new WorkerThread(data, { eval: true });
 
   return {
-    addEventListener(name: "message", callback: (data: any) => void): void {
-      thread.on("message", (data) => callback({ data }));
+    addEventListener(
+      name: "message" | "error",
+      callback: (event: any) => void,
+    ): void {
+      if (name === "message") {
+        thread.on("message", (data) => callback({ data }));
+      } else {
+        thread.on("error", (error: any) =>
+          callback({ message: error?.message }),
+        );
+        // Unlike a Web Worker, a thread may end without an error (e.g. by `process.exit`).
+        thread.on("exit", (code) =>
+          callback({
+            message: `recheck worker is closed (exit code: ${code})`,
+          }),
+        );
+      }
     },
     postMessage(message: string): void {
       thread.postMessage(message);
