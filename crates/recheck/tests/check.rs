@@ -355,7 +355,7 @@ fn deep_recursion() {
     let params = Parameters {
         checker: Checker::Automaton,
         max_pattern_size: 1_000_000,
-        timeout: None,
+        timeout: Some(Duration::from_secs(30)),
         ..Default::default()
     };
     let json = check(&source, "", &params).unwrap();
