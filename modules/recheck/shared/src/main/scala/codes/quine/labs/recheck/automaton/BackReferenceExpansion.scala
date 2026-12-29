@@ -6,6 +6,7 @@ import scala.collection.mutable
 import codes.quine.labs.recheck.automaton.EpsNFA.*
 import codes.quine.labs.recheck.context.Context
 import codes.quine.labs.recheck.exception.UnsupportedException
+import codes.quine.labs.recheck.vm.HeldCaptures
 import codes.quine.labs.resyntax.charset.CharSet
 import codes.quine.labs.resyntax.ir.IRBackReferenceChoice
 import codes.quine.labs.resyntax.ir.IRBackReferenceFolding
@@ -41,9 +42,10 @@ object BackReferenceExpansion:
     * A back-reference is expanded if the referred groups match at most `maxBackReferenceStrings` strings together, and
     * neither look-arounds nor atomic groups hold them, which would carry the captures to where the states do not.
     * Neither does the pattern have a look-behind, nor `(*NOTEMPTY)`, and the dialect restores the captures on
-    * backtracking (not Perl), chooses the first set group of a name (not Ruby), and compares character by character
-    * (not the full case folding). Where whether an iteration is empty depends on the groups in it (python-regex and
-    * Ruby), which the states do not tell, no repetition that may match the empty string holds the groups.
+    * backtracking (not Perl, nor the ones that Java holds after an iteration), chooses the first set group of a name
+    * (not Ruby), and compares character by character (not the full case folding). Where whether an iteration is empty
+    * depends on the groups in it (python-regex and Ruby), which the states do not tell, no repetition that may match
+    * the empty string holds the groups.
     */
   def groups(ir: IRPattern, /* Parameters: */ maxBackReferenceStrings: Int): Option[Set[Int]] =
     val refs = ir.node.collect { case IRNodeData.BackReference(indices, eq, folding) => (indices, eq, folding) }
@@ -62,6 +64,7 @@ object BackReferenceExpansion:
     val groups = refs.flatMap(_._1).toSet
     val bodies = plainCaptures(ir.node)
     if !groups.forall(bodies.contains) || !arePlain(ir.node, groups) then return None
+    if HeldCaptures.onMatch(ir).exists(groups.contains) then return None
     val dependsOnCaptures =
       ir.emptyIteration.countsReferencedCaptures || ir.emptyIteration.approximatesCaptures
     if dependsOnCaptures && hasEmptyRepeatedGroup(ir.node, groups) then return None

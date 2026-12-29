@@ -97,6 +97,8 @@ object IRBuilder:
         resetsEachIteration = featureSet.resetsCapturesEachIteration,
         keptOnBacktracking = featureSet.keepsCapturesOnBacktracking,
         heldAfterAtomicMatch = featureSet.holdsCapturesAfterAtomicMatch,
+        heldAfterIteration = featureSet.holdsCapturesAfterIteration,
+        heldOverStarts = featureSet.holdsCapturesOverStarts,
         restoredByNegativeCondition = featureSet.restoresCapturesByNegativeCondition,
         open = featureSet.openCapture,
         approximatesUnclosedTest = featureSet.approximatesUnclosedCaptureTest,

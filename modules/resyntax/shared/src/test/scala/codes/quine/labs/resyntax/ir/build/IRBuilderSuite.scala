@@ -668,7 +668,11 @@ class IRBuilderSuite extends munit.FunSuite with IRHelper:
 
     assert(irOf(JavaScript()).captures.resetsEachIteration)
     assert(irOf(Perl()).captures.keptOnBacktracking)
-    assert(irOf(Java()).captures.heldAfterAtomicMatch)
+    for dialect <- Seq(BoostRegex(), Java()) do assert(irOf(dialect).captures.heldAfterAtomicMatch, dialect)
+    assert(irOf(Java()).captures.heldAfterIteration)
+    assert(!irOf(BoostRegex()).captures.heldAfterIteration)
+    assert(irOf(Java()).captures.heldOverStarts)
+    assert(!irOf(BoostRegex()).captures.heldOverStarts)
     assert(irOf(DotNet()).captures.restoredByNegativeCondition)
     assertEquals(irOf(PCRE()).captures.open, IROpenCapture.Previous)
     assertEquals(irOf(Python()).captures.open, IROpenCapture.PreviousNotBefore)

@@ -130,7 +130,7 @@ object Program:
 
   /** Meta is a meta information of a program for matching and analysis. */
   final case class Meta(
-      /** Whether the program reads the captures (back-references, capture tests and `reject_empty`). */
+      /** Whether the program reads the captures (back-references, capture tests, `reject_empty` and `cap_hold`). */
       hasRef: Boolean,
       /** Whether the program has `verb` instructions, which skip backtracking points. */
       hasVerb: Boolean,

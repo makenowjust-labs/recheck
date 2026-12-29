@@ -144,7 +144,7 @@ The following constructs are not supported, and they are reported as `unsupporte
   The stack overflows even on a linear matching (e.g. `^(a)*$` on `"a"` repeated 100,000 times).
 - `recheck` does not reproduce the following behaviors of Boost.Regex.
   - A back-reference inside its own group matches the empty string, since Boost.Regex sets only the start of the capture on entering the group (e.g. `^(a\1?){4}$` does not match `"aaaaaaaaaa"`); `recheck` matches the capture of the previous iteration.
-  - The captures in an atomic group or a look-ahead are not restored on backtracking (e.g. `(?>(a))b|\1` matches `"ac"`); `recheck` restores them.
+  - A repetition of only `$` with one iteration or more fails at the end of the input (e.g. `a(?:$)+` does not match `"a"`); `recheck` matches it.
   - `regex_match` fails when `\K` moves the start of the match from the start of the input, without trying another match (e.g. `a\Kb|ab` does not match `"ab"`); `recheck` takes it as a match, which takes the same time.
   - In `u32regex`, the line terminators and `\v` are compared by the low 16 bits of a code point (e.g. U+12028 is a line terminator); `recheck` compares the code points.
   - In `u32regex`, `[[:print:]]` matches `\t`, `\n` and the other spaces of ICU's `u_isspace` too; `recheck` matches the characters out of the general category `C`.

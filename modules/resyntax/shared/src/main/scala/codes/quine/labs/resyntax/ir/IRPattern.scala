@@ -492,14 +492,16 @@ final case class IRBackReferenceSemantics(unsetMatchesEmpty: Boolean, choice: IR
 final case class IRCaptureSemantics(
     /** Whether each iteration of a repetition resets the captures in it (JavaScript). */
     resetsEachIteration: Boolean,
-    /** Whether backtracking keeps the captures of the failed matching instead of restoring them, which back-references
-      * and capture tests see (Perl).
-      */
+    /** Whether backtracking keeps the captures of the failed matching instead of restoring them (Perl). */
     keptOnBacktracking: Boolean,
-    /** Whether the captures in an atomic group or a look-around keep their values over backtracking once it matches,
-      * which back-references see (Java).
+    /** Whether the captures in an atomic group or a look-around keep their values over backtracking once it matches
+      * (Boost.Regex and Java).
       */
     heldAfterAtomicMatch: Boolean,
+    /** Whether the captures in an iteration that has nothing to backtrack to also do so (Java). */
+    heldAfterIteration: Boolean,
+    /** Whether the captures that keep their values also do so in the matching at the later start positions (Java). */
+    heldOverStarts: Boolean,
     /** Whether a negative look-around condition restores the captures in it, as a negative look-around does (.NET). */
     restoredByNegativeCondition: Boolean,
     /** The value of a capture from where it opens until it closes, which back-references and capture tests in it see.
