@@ -20,6 +20,7 @@ process.stdin.on("data", (data) => {
 
         // Tests to ignore unexpected inputs.
         console.log();
+        console.log("# A fatal error has been detected");
         console.log(
           JSON.stringify({ jsonrpc: "2.0", id: json.id - 1, result: {} }),
         );
@@ -55,8 +56,11 @@ process.stdin.on("data", (data) => {
         );
         checks[json.id] = setTimeout(() => {
           switch (json.params.source) {
+            case "test-exit":
+              process.exit(3);
             case "test-large":
-              const string = "a".repeat(300_000);
+              // The chunks of the output split some of the characters.
+              const string = "あ".repeat(100_000);
               console.log(
                 JSON.stringify({
                   jsonrpc: "2.0",

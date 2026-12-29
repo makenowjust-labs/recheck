@@ -8,7 +8,6 @@ import java.util.concurrent.TimeUnit
 import scala.annotation.nowarn
 import scala.collection.mutable
 import scala.concurrent.duration.*
-import scala.util.control.NonFatal
 
 import io.circe.Decoder
 import io.circe.Encoder
@@ -94,25 +93,25 @@ class AgentCommand(threadSize: Int, io: RPC.IO = RPC.IO.stdio, gcDelay: FiniteDu
   private var gcTask = Option.empty[ScheduledFuture[?]]
 
   /** `"check"` method implementation. */
+  @nowarn("msg=Catching Throwable")
   def handleCheck(id: RPC.ID, check: CheckParams, notify: RPC.Notify, send: RPC.Send[Diagnostics]): Unit =
-    val token = synchronized:
-      val source = new CancellationTokenSource
+    val token = Token(check.source, check.flags, check.params.dialect, send, new CancellationTokenSource)
+    synchronized:
       tokens.remove(id).foreach(doCancel)
-      tokens.update(id, Token(check.source, check.flags, check.params.dialect, send, source))
-      source.token
+      tokens.update(id, token)
     executor.execute: () =>
       val params =
         if check.params.logger.isDefined then
           check.params.copy(logger = Some(message => notify("log", LogParams(id, message).asJson)))
         else check.params
-      // A stack overflow is fatal for `NonFatal`, but it ends only this check.
       val result =
-        try Right(ReDoS.check(check.source, check.flags, params, Some(token)))
-        catch
-          case ex @ (NonFatal(_) | _: StackOverflowError) => Left(RPC.Error(RPC.Error.InternalErrorCode, ex.toString))
+        try Right(ReDoS.check(check.source, check.flags, params, Some(token.cancellation.token)))
+        // The client waits for the response of every check, even one ended by a fatal error (e.g. a stack overflow).
+        catch case ex: Throwable => Left(RPC.Error(RPC.Error.InternalErrorCode, ex.toString))
       synchronized:
         send(result)
-        tokens.remove(id)
+        // Another execution may have the ID after this one is cancelled.
+        if tokens.get(id).exists(_ eq token) then tokens.remove(id)
         if tokens.isEmpty then scheduleGC()
 
   /** `"cancel"` method implementation. */

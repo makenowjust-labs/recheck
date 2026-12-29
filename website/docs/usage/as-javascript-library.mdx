@@ -199,6 +199,8 @@ The `java` and `native` backends are the external CLI command backend. They have
 - Checks in true asynchronous. Although we can use the `pure` as a backend of the asynchronous API, it blocks the process, unfortunately. However, `worker` does not.
 - Works with multiple threads. On the external CLI command backend, it can check multiple regular expressions at once.
 
+When the process of the command ends unexpectedly (e.g. it is killed), the promises of its running checks are rejected, and the next call starts another process.
+
 ### `RECHECK_SYNC_BACKEND`
 
 Similarly, `RECHECK_SYNC_BACKEND` specifies the backend of synchronous API `checkSync`.

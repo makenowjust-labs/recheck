@@ -8,6 +8,9 @@ const RECHECK_JAR = fileURLToPath(
 const RECHECK_BIN = fileURLToPath(
   new URL("../../../target/recheck-native/recheck", import.meta.url),
 );
+const TEST_AGENT = fileURLToPath(
+  new URL("lib/__test__/test-agent.js", import.meta.url),
+);
 
 jest.setTimeout(30 * 1000);
 
@@ -96,6 +99,28 @@ test("check: java (2)", async () => {
   await expect(main.check("^(a|a)+$", "")).rejects.toThrow(
     "there is no available implementation",
   );
+});
+
+test("check: the first calls at once share an agent", async () => {
+  backend.mockReturnValueOnce("java").mockReturnValueOnce("java");
+  javaEnsure.mockClear();
+  javaEnsure.mockImplementationOnce(() => agent.start("node", [TEST_AGENT]));
+
+  await Promise.all([main.check("a", ""), main.check("a", "")]);
+  expect(javaEnsure).toHaveBeenCalledTimes(1);
+});
+
+test("check: another agent starts after the end of an agent", async () => {
+  backend.mockReturnValueOnce("java").mockReturnValueOnce("java");
+  javaEnsure.mockClear();
+  javaEnsure.mockImplementation(() => agent.start("node", [TEST_AGENT]));
+
+  await expect(main.check("test-exit", "")).rejects.toThrow(
+    "recheck agent is closed (exit code: 3)",
+  );
+  await expect(main.check("a", "")).resolves.toEqual({ status: "safe" });
+  expect(javaEnsure).toHaveBeenCalledTimes(2);
+  javaEnsure.mockReset();
 });
 
 // This test is skipped because the native binary is not available on CI environment.

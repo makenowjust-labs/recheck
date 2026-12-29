@@ -1,5 +1,6 @@
 import { spawn } from "child_process";
 
+import { cancelledResult } from "./cancelled";
 import { decodeDiagnostics, decodeString } from "./codec";
 
 import type { ChildProcess, StdioNull, StdioPipe } from "child_process";
@@ -27,11 +28,21 @@ export class Agent {
   /** A mapping from request ID to corresponding promise reference. */
   private readonly refs: Map<number, Ref>;
 
+  /** The error that every request is rejected with after the end of the process, or `null` while it runs. */
+  private closeError: Error | null;
+
   constructor(child: ChildProcess) {
     this.child = child;
     this.nextID = 0;
     this.refs = new Map();
+    this.closeError = null;
+    this.handleClose();
     this.handle();
+  }
+
+  /** Whether the process has ended, so that this answers no more requests. */
+  public get isClosed(): boolean {
+    return this.closeError !== null;
   }
 
   /** Sends a request to `recheck agent` process. */
@@ -42,6 +53,11 @@ export class Agent {
   ): { id: number; promise: Promise<any> } {
     const id = this.nextID++;
     const promise = new Promise((resolve, reject) => {
+      if (this.closeError !== null) {
+        reject(this.closeError);
+        return;
+      }
+
       const object = {
         jsonrpc: "2.0",
         id,
@@ -64,9 +80,43 @@ export class Agent {
         params,
       };
       const text = JSON.stringify(object) + "\n";
-      this.child.stdin!.write(text);
+      if (!this.isClosed) {
+        this.child.stdin!.write(text);
+      }
       resolve();
     });
+  }
+
+  /** Sets up handlers to the end of `recheck agent` process. */
+  private handleClose(): void {
+    this.child.on("error", (error) => this.close(error));
+    this.child.on("exit", () => {
+      // Node must not end before the `close` event, which comes after the rest of the output.
+      if (this.refs.size > 0) {
+        (this.child.stdout as any).ref?.();
+      }
+    });
+    this.child.on("close", (code, signal) => {
+      const reason = signal === null ? `exit code: ${code}` : signal;
+      this.close(new Error(`recheck agent is closed (${reason})`));
+    });
+    // A write to an ended process fails before the `close` event.
+    this.child.stdin!.on("error", (error) => this.close(error));
+  }
+
+  /** Ends the process, and rejects the requests with the error. */
+  private close(error: Error): void {
+    if (this.isClosed) {
+      return;
+    }
+
+    this.closeError = error;
+    this.child.unref();
+    this.child.kill();
+    for (const ref of this.refs.values()) {
+      ref.reject(error);
+    }
+    this.refs.clear();
   }
 
   /** Sets up response handlers to `recheck agent` process. */
@@ -75,11 +125,15 @@ export class Agent {
     let remainingLastLine = "";
 
     const handleLine = (line: string) => {
-      if (line === "") {
+      let message;
+      try {
+        message = JSON.parse(line);
+      } catch {
+        // The JVM writes its warnings and the report of its crash to the standard output.
         return;
       }
 
-      const { id, method, params, result, error } = JSON.parse(line);
+      const { id, method, params, result, error } = message;
       if (method === "log") {
         this.refs.get(params.id)?.subscribe?.(decodeString(params.message));
         return;
@@ -102,8 +156,9 @@ export class Agent {
       }
     };
 
-    this.child.stdout!.on("data", (data: Buffer) => {
-      const text = data.toString("utf-8");
+    // Decodes a character split between chunks too.
+    this.child.stdout!.setEncoding("utf-8");
+    this.child.stdout!.on("data", (text: string) => {
       const lines = text.split("\n");
       const hasNewline = lines.length > 1;
 
@@ -144,8 +199,7 @@ export class Agent {
 
   /** Kills the `agent` process. */
   public kill(): void {
-    this.child.unref();
-    this.child.kill();
+    this.close(new Error("recheck agent is killed"));
   }
 }
 
@@ -155,46 +209,36 @@ export async function start(
   args: string[] = [],
   stdio: (StdioPipe | StdioNull)[] = ["pipe", "pipe", "inherit"],
 ): Promise<Agent> {
-  return await new Promise((resolve, reject) => {
-    const child = spawn(command, args, {
-      windowsHide: true,
-      stdio,
-    });
-
-    const onClose = () => reject(new Error("process is closed"));
-    child.on("error", reject);
-    child.on("close", onClose);
-
-    // Remove references from the child process.
-    child.unref();
-    /* c8 ignore next 9 */
-    if ((child.stdin as any)?.unref) {
-      (child.stdin as any).unref();
-    }
-    if ((child.stdout as any)?.unref) {
-      (child.stdout as any).unref();
-    }
-    if ((child.stderr as any)?.unref) {
-      (child.stderr as any).unref();
-    }
-
-    // Waits `ping` method response.
-    const agent = new Agent(child);
-    agent
-      .request("ping", {})
-      .promise.then(() => {
-        child.off("error", reject);
-        child.off("close", onClose);
-        resolve(agent);
-      })
-      .catch((err) => {
-        agent.kill();
-        reject(err);
-      });
+  const child = spawn(command, args, {
+    windowsHide: true,
+    stdio,
   });
+
+  // Remove references from the child process.
+  child.unref();
+  /* c8 ignore next 9 */
+  if ((child.stdin as any)?.unref) {
+    (child.stdin as any).unref();
+  }
+  if ((child.stdout as any)?.unref) {
+    (child.stdout as any).unref();
+  }
+  if ((child.stderr as any)?.unref) {
+    (child.stderr as any).unref();
+  }
+
+  // Waits `ping` method response.
+  const agent = new Agent(child);
+  try {
+    await agent.request("ping", {}).promise;
+  } catch (err) {
+    agent.kill();
+    throw err;
+  }
+  return agent;
 }
 
-/** Checks a given regular expression on the `agent`. */
+/** Checks a given regular expression on the `agent`, unless it is aborted already. */
 export async function check(
   agent: Agent,
   source: string,
@@ -207,6 +251,11 @@ export async function check(
   const signal = newParams.signal ?? null;
   if (signal) {
     delete newParams.signal;
+  }
+
+  // The agent may answer a request before it reads the cancel.
+  if (signal?.aborted) {
+    return cancelledResult(source, flags, newParams);
   }
 
   // Drops `logger` parameter from `newParams`.
@@ -222,15 +271,15 @@ export async function check(
     logger,
   );
 
-  if (signal?.aborted) {
-    // Sends `'cancel'` when the signal is already aborted.
+  const onabort = () => {
     agent.notify("cancel", { id });
-  } else {
-    // Adds `'abort'` signal handler.
-    signal?.addEventListener("abort", () => {
-      agent.notify("cancel", { id });
-    });
-  }
+  };
+  signal?.addEventListener("abort", onabort);
 
-  return decodeDiagnostics(await promise);
+  try {
+    return decodeDiagnostics(await promise);
+  } finally {
+    // The signal may live longer than the request.
+    signal?.removeEventListener("abort", onabort);
+  }
 }

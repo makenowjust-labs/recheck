@@ -84,6 +84,62 @@ class AgentCommandSuite extends munit.FunSuite:
       )
     )
 
+  test("AgentCommand#handleCancel: an ID used again before the cancelled execution ends"):
+    val out = Seq.newBuilder[String]
+    val started = new Semaphore(0)
+    val answered = new Semaphore(0)
+    val first = new Semaphore(0)
+    val second = new Semaphore(0)
+    var cancelled = Seq.empty[String]
+
+    def await(semaphore: Semaphore): Unit = semaphore.tryAcquire(10, TimeUnit.SECONDS)
+
+    def check(id: Int, source: String, params: String): String =
+      s"""{"jsonrpc":"2.0","id":$id,"method":"check","params":{"source":"$source","flags":"","params":$params}}"""
+
+    val cancel = """{"jsonrpc":"2.0","method":"cancel","params":{"id":1}}"""
+    val io = new RPC.IO:
+      def read(): Iterator[String] =
+        Iterator(
+          () => check(1, "a", """{"logger":[]}"""),
+          () =>
+            await(started)
+            cancel
+          ,
+          () =>
+            await(answered)
+            check(1, "b", """{"logger":[]}""")
+          ,
+          // The two threads are busy, so the third check runs after the first one ends.
+          () =>
+            await(started)
+            first.release()
+            check(2, "c", "{}")
+          ,
+          () =>
+            await(answered)
+            cancel
+          ,
+          () =>
+            cancelled = out.result().filter(_.contains("\"kind\":\"cancel\""))
+            second.release()
+            """{"jsonrpc":"2.0","id":3,"method":"ping","params":{}}"""
+        ).map(_())
+
+      // The checks with the logger wait at their first message.
+      def write(line: String): Unit =
+        if line.contains("\"method\":\"log\"") then
+          if line.contains("parse: start") then
+            val gate = if out.result().isEmpty then first else second
+            started.release()
+            await(gate)
+        else
+          out.addOne(line)
+          answered.release()
+
+    new AgentCommand(2, io).run()
+    assertEquals(cancelled.map(_.contains("\"source\":\"b\"")), Seq(false, true))
+
   test("AgentCommand#handleCheck: lone surrogate"):
     val out = Seq.newBuilder[String]
     val answered = new Semaphore(0)
@@ -134,6 +190,10 @@ class AgentCommandSuite extends munit.FunSuite:
     assertEquals(
       answer(new StackOverflowError),
       Seq("""{"jsonrpc":"2.0","id":0,"error":{"code":-32603,"message":"java.lang.StackOverflowError"}}""")
+    )
+    assertEquals(
+      answer(new OutOfMemoryError("heap")),
+      Seq("""{"jsonrpc":"2.0","id":0,"error":{"code":-32603,"message":"java.lang.OutOfMemoryError: heap"}}""")
     )
     assertEquals(
       answer(new IllegalStateException("bug")),

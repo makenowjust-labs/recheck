@@ -50,40 +50,54 @@ const ensurePoolBackend = (): Backend => {
   return { type: "pool", pool: __mock__.pool };
 };
 
-/** Returns the backend of `RECHECK_BACKEND`, starting the agent on the first call. */
+/** Starts the agent of the backend, or returns `null` if it is not available. */
+async function startAgent(
+  name: "auto" | "java" | "native",
+): Promise<Agent | null> {
+  switch (name) {
+    case "java":
+      return java.ensure();
+    case "native":
+      return native.ensure();
+    case "auto":
+      for (const { ensure } of [native, java]) {
+        try {
+          const agent = await ensure();
+          if (agent) return agent;
+        } catch {
+          // The next one may start.
+        }
+      }
+      return null;
+  }
+}
+
+/** The agent being started, which the calls until it starts share. */
+let startingAgent: Promise<Agent | null> | null = null;
+
+/** Returns the running agent, which is started on the first call and on the next call after it ends. */
+async function ensureAgent(
+  name: "auto" | "java" | "native",
+): Promise<Agent | null> {
+  if (__mock__.agent !== undefined && !__mock__.agent?.isClosed) {
+    return __mock__.agent;
+  }
+
+  startingAgent ??= startAgent(name).finally(() => {
+    startingAgent = null;
+  });
+  const agent = await startingAgent;
+  __mock__.agent = agent;
+  return agent;
+}
+
+/** Returns the backend of `RECHECK_BACKEND`. */
 async function selectBackend(): Promise<Backend> {
   const name = env.RECHECK_BACKEND();
   switch (name) {
     case "auto":
-      if (__mock__.agent === undefined) {
-        try {
-          /* c8 ignore next */
-          __mock__.agent = (await native.ensure()) ?? undefined;
-        } catch {
-          __mock__.agent = undefined;
-        }
-      }
-      if (__mock__.agent === undefined) {
-        try {
-          /* c8 ignore next */
-          __mock__.agent = (await java.ensure()) ?? undefined;
-        } catch {
-          __mock__.agent = undefined;
-        }
-      }
-      if (__mock__.agent === undefined) {
-        __mock__.agent = null;
-      }
-      break;
     case "java":
-      if (__mock__.agent === undefined) {
-        __mock__.agent = await java.ensure();
-      }
-      break;
     case "native":
-      if (__mock__.agent === undefined) {
-        __mock__.agent = await native.ensure();
-      }
       break;
     case "worker":
       return ensurePoolBackend();
@@ -93,7 +107,7 @@ async function selectBackend(): Promise<Backend> {
       throw new Error(`invalid backend: ${name}`);
   }
 
-  const agent = __mock__.agent;
+  const agent = await ensureAgent(name);
   if (agent === null) {
     if (name !== "auto") {
       throw new Error("there is no available implementation");
