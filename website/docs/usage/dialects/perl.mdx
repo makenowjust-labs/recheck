@@ -66,6 +66,29 @@ ReDoS.check("a*b|a", "", Parameters(dialect = Dialect.Perl(usage = Dialect.Perl.
 ```
 
 </TabItem>
+<TabItem value="rust" label="Rust">
+
+```rust
+use recheck::{DialectSettings, Parameters, PerlSettings, PerlSource, PerlUsage, check};
+
+let dialect = DialectSettings::Perl(PerlSettings::default());
+check("^(a|a)*$", "", &Parameters { dialect, ..Default::default() })?;
+
+let dialect = DialectSettings::Perl(PerlSettings {
+    utf8: false,
+    source: PerlSource::String,
+    ..Default::default()
+});
+check("^(a|a)*$", "", &Parameters { dialect, ..Default::default() })?;
+
+let dialect = DialectSettings::Perl(PerlSettings {
+    usage: PerlUsage::MatchLoop,
+    ..Default::default()
+});
+check("a*b|a", "", &Parameters { dialect, ..Default::default() })?;
+```
+
+</TabItem>
 </Tabs>
 
 ## Flags and Units

@@ -55,6 +55,21 @@ ReDoS.check("(a|a)*", "", Parameters(dialect = Dialect.ICU(Dialect.ICU.Usage.Ful
 ```
 
 </TabItem>
+<TabItem value="rust" label="Rust">
+
+```rust
+use recheck::{DialectSettings, IcuSettings, IcuUsage, Parameters, check};
+
+let dialect = DialectSettings::Icu(IcuSettings::default());
+check("^(a|a)*$", "", &Parameters { dialect, ..Default::default() })?;
+
+let dialect = DialectSettings::Icu(IcuSettings {
+    usage: IcuUsage::FullMatch,
+});
+check("(a|a)*", "", &Parameters { dialect, ..Default::default() })?;
+```
+
+</TabItem>
 </Tabs>
 
 ## Flags and Units

@@ -258,6 +258,57 @@ class CodecSuite extends munit.FunSuite:
       )
     do assertEquals(encodeDiagnostics(d).hcursor.get[Json]("source"), Right(Json.arr(Json.fromInt(0xd800))))
 
+  test("codec.decodeDiagnostics"):
+    val python = Diagnostics.Dialect.Python(Dialect.Python.Type.Str)
+    val upperBound = UpperBound(AttackComplexity.Polynomial(2, false), Hotspot(Seq(Hotspot.Spot(0, 1, Hotspot.Warm))))
+    for d <- Seq(
+        Diagnostics.Safe(
+          "a*a*!",
+          "i",
+          python,
+          UnitMode.CodePoint,
+          UsageKind.Match,
+          AttackComplexity.Safe(true),
+          Seq(refutedAttack),
+          Diagnostics.Checker.Fuzz,
+          Some(upperBound)
+        ),
+        Diagnostics.Vulnerable(
+          "\ud800(a|a)*$",
+          "",
+          python,
+          UnitMode.CodePoint,
+          UsageKind.FullMatch,
+          AttackComplexity.Exponential(false),
+          refutedAttack.attack,
+          Hotspot(Seq(Hotspot.Spot(2, 3, Hotspot.Hot), Hotspot.Spot(4, 5, Hotspot.Cold))),
+          Some(RuntimeAttack("python 3.15.0", Duration.Inf, RuntimeAttackResult.Timeout)),
+          Seq(refutedAttack),
+          Diagnostics.Checker.Automaton,
+          Some(UpperBound(AttackComplexity.Linear, Hotspot.empty))
+        ),
+        Diagnostics.Unknown(
+          "a*a*!",
+          "",
+          python,
+          Some(UnitMode.CodePoint),
+          Some(UsageKind.Match),
+          ErrorKind.RuntimeAttacksRefuted,
+          Seq(refutedAttack),
+          Some(Diagnostics.Checker.Fuzz),
+          Some(upperBound)
+        ),
+        Diagnostics.Unknown("(", "", python, None, None, ErrorKind.InvalidRegExp("foo"), Seq.empty, None)
+      )
+    do
+      val decoded = decodeDiagnostics.decodeJson(encodeDiagnostics(d))
+      assertEquals(decoded, Right(d))
+      for color <- Seq(false, true) do assertEquals(decoded.map(_.format(color)), Right(d.format(color)))
+    assertEquals(
+      decodeDiagnostics.decodeJson(Json.obj("status" := "foo")).left.map(_.message),
+      Left("Unknown status: foo")
+    )
+
   test("codec.encodeRefutedAttack"):
     assertEquals(
       encodeRefutedAttack(Diagnostics.Dialect.Python(Dialect.Python.Type.Str), UnitMode.CodePoint)(refutedAttack),
@@ -301,6 +352,11 @@ class CodecSuite extends munit.FunSuite:
     assertEquals(encodeChecker(Diagnostics.Checker.Fuzz), "fuzz".asJson)
     assertEquals(encodeChecker(Diagnostics.Checker.Automaton), "automaton".asJson)
 
+  test("codec.decodeDiagnosticsChecker"):
+    for checker <- Diagnostics.Checker.values do
+      assertEquals(decodeDiagnosticsChecker.decodeJson(encodeChecker(checker)), Right(checker))
+    assertEquals(decodeDiagnosticsChecker.decodeJson("auto".asJson).left.map(_.message), Left("Unknown checker: auto"))
+
   test("codec.encodeAttackComplexity"):
     assertEquals(
       encodeAttackComplexity(AttackComplexity.Constant),
@@ -321,6 +377,18 @@ class CodecSuite extends munit.FunSuite:
     assertEquals(
       encodeAttackComplexity(AttackComplexity.Exponential(false)),
       Json.obj("type" := "exponential", "summary" := "exponential", "isFuzz" := false)
+    )
+
+  test("codec.decodeAttackComplexity"):
+    val safe = Seq(AttackComplexity.Constant, AttackComplexity.Linear, AttackComplexity.Safe(true))
+    val vulnerable = Seq(AttackComplexity.Polynomial(2, true), AttackComplexity.Exponential(false))
+    for complexity <- safe ++ vulnerable do
+      assertEquals(decodeAttackComplexity.decodeJson(encodeAttackComplexity(complexity)), Right(complexity))
+    for complexity <- safe do assert(decodeVulnerableComplexity.decodeJson(encodeAttackComplexity(complexity)).isLeft)
+    for complexity <- vulnerable do assert(decodeSafeComplexity.decodeJson(encodeAttackComplexity(complexity)).isLeft)
+    assertEquals(
+      decodeAttackComplexity.decodeJson(Json.obj("type" := "foo")).left.map(_.message),
+      Left("Unknown complexity: foo")
     )
 
   test("codec.encodeAttackPattern"):
@@ -363,6 +431,23 @@ class CodecSuite extends munit.FunSuite:
       Json.arr(Json.obj("start" := 1, "end" := 2, "temperature" := "hot"))
     )
 
+  test("codec.decodeHotspot"):
+    def decode(start: Int, end: Int, temperature: String): Either[String, Hotspot] =
+      decodeHotspot("ab")
+        .decodeJson(Json.arr(Json.obj("start" := start, "end" := end, "temperature" := temperature)))
+        .left
+        .map(_.message)
+
+    assertEquals(decode(0, 2, "hot"), Right(Hotspot(Seq(Hotspot.Spot(0, 2, Hotspot.Hot)))))
+    assertEquals(decode(1, 2, "foo"), Left("Unknown temperature: foo"))
+    for (start, end) <- Seq((-1, 1), (2, 1), (1, 3)) do
+      assertEquals(decode(start, end, "hot"), Left(s"Hotspot out of the source: $start-$end"))
+    val overlapping = Hotspot(Seq(Hotspot.Spot(0, 3, Hotspot.Cold), Hotspot.Spot(1, 2, Hotspot.Hot)))
+    assertEquals(
+      decodeHotspot("abcd").decodeJson(encodeHotspot(overlapping)).left.map(_.message),
+      Left("Overlapping hotspots")
+    )
+
   test("codec.encodeRuntimeAttack"):
     assertEquals(
       encodeRuntimeAttack(RuntimeAttack("node v26.11.1", Duration(1000, MILLISECONDS), RuntimeAttackResult.Timeout)),
@@ -393,6 +478,19 @@ class CodecSuite extends munit.FunSuite:
       Json.obj("kind" := "engine-error", "message" := "StackOverflowError")
     )
 
+  test("codec.decodeRuntimeAttackResult"):
+    for result <- Seq(
+        RuntimeAttackResult.Finish(Duration(3, MILLISECONDS)),
+        RuntimeAttackResult.Timeout,
+        RuntimeAttackResult.EngineLimit("foo"),
+        RuntimeAttackResult.EngineError("foo")
+      )
+    do assertEquals(decodeRuntimeAttackResult.decodeJson(encodeRuntimeAttackResult(result)), Right(result))
+    assertEquals(
+      decodeRuntimeAttackResult.decodeJson(Json.obj("kind" := "foo")).left.map(_.message),
+      Left("Unknown result of a runtime attack: foo")
+    )
+
   test("codec.encodeErrorKind"):
     assertEquals(encodeErrorKind(ErrorKind.Timeout), Json.obj("kind" := "timeout"))
     assertEquals(encodeErrorKind(ErrorKind.Cancel), Json.obj("kind" := "cancel"))
@@ -402,6 +500,18 @@ class CodecSuite extends munit.FunSuite:
     assertEquals(encodeErrorKind(ErrorKind.Unexpected("foo")), Json.obj("kind" := "unexpected", "message" := "foo"))
     for error <- Seq(ErrorKind.Unsupported("\ud800"), ErrorKind.InvalidRegExp("\ud800"), ErrorKind.Unexpected("\ud800"))
     do assertEquals(encodeErrorKind(error).hcursor.get[Json]("message"), Right(Json.arr(Json.fromInt(0xd800))))
+
+  test("codec.decodeErrorKind"):
+    for error <- Seq(
+        ErrorKind.Timeout,
+        ErrorKind.Cancel,
+        ErrorKind.Unsupported("foo"),
+        ErrorKind.InvalidRegExp("\ud800"),
+        ErrorKind.RuntimeAttacksRefuted,
+        ErrorKind.Unexpected("foo")
+      )
+    do assertEquals(decodeErrorKind.decodeJson(encodeErrorKind(error)), Right(error))
+    assertEquals(decodeErrorKind.decodeJson(Json.obj("kind" := "foo")).left.map(_.message), Left("Unknown error: foo"))
 
   test("codec.encodeString"):
     assertEquals(encodeString("a😀"), Json.fromString("a😀"))
@@ -826,3 +936,7 @@ class CodecSuite extends munit.FunSuite:
   test("codec.encodeUsageKind"):
     assertEquals(encodeUsageKind(UsageKind.Match), "match".asJson)
     assertEquals(encodeUsageKind(UsageKind.MatchLoop), "match-loop".asJson)
+
+  test("codec.decodeUsageKind"):
+    for usage <- UsageKind.values do assertEquals(decodeUsageKind.decodeJson(encodeUsageKind(usage)), Right(usage))
+    assertEquals(decodeUsageKind.decodeJson("auto".asJson).left.map(_.message), Left("Unknown usage: auto"))

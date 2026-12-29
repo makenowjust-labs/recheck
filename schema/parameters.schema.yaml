@@ -1,5 +1,5 @@
 # This file is the JSON Schema of recheck's parameters, but it is written in YAML for readability.
-# This file is used to generate the Scala, JavaScript and TypeScript code of the parameters.
+# This file is used to generate the Scala, JavaScript, TypeScript and Rust code of the parameters.
 #
 # Annotations:
 #
@@ -11,7 +11,7 @@
 # - `x-unit`: `milliseconds` for a duration, which is a number of milliseconds in JSON and a `Duration` in Scala.
 #   `null` means infinite.
 # - `x-cli`: the long option name of the CLI, and `x-cli-metavar` its metavar when it differs from the title.
-# - `x-exclude`: the targets not exposing the parameter (`cli`, `eslint-plugin`, `playground`).
+# - `x-exclude`: the targets not exposing the parameter (`cli`, `eslint-plugin`, `playground`, `rust`).
 # - `x-since`: the first release having the parameter, so that the Playground hides it on older releases.
 #   A release (e.g. `5.0.0`) includes its prereleases, and a prerelease (e.g. `5.0.0-beta.2`) does not include the earlier
 #   ones.
@@ -459,11 +459,12 @@ properties:
       The logger function to record execution traces.
 
       `null` in TypeScript or `None` in Scala disables the logging.
+      In Rust, `CheckBuilder` takes the logger instead of the parameters.
       The CLI enables it with `--enable-log`.
     default: null
     x-scala-type: "Option[Context.Logger]"
     x-typescript-type: "(message: string) => void"
-    x-exclude: ["cli", "eslint-plugin", "playground"]
+    x-exclude: ["cli", "eslint-plugin", "playground", "rust"]
     x-since: "4.2.0"
 
   maxAttackCandidates:
@@ -733,7 +734,7 @@ properties:
       In the browser, `recheck` downloads and compiles the [WASI build](/docs/usage/runtime-attack-verification#browser) of the runtime instead.
       This time limits them, which do not count toward `timeout`.
       Exceeding this time makes the result `unknown` with the `unexpected` error.
-      It has no limit if it is infinite in Scala or `null` in TypeScript.
+      It has no limit if it is infinite in Scala, `null` in TypeScript or `None` in Rust.
     type: [integer, "null"]
     default: 60000
     x-unit: "milliseconds"
@@ -763,7 +764,7 @@ properties:
       With a time that is too long, an effective attack finishes within it and is refuted.
       With one that is too short, an attack that the engine handles fast is confirmed.
       The time is also bounded by the time left of `timeout`.
-      It has no limit of its own if it is infinite in Scala or `null` in TypeScript.
+      It has no limit of its own if it is infinite in Scala, `null` in TypeScript or `None` in Rust.
     type: [integer, "null"]
     default: 1000
     x-unit: "milliseconds"
@@ -811,7 +812,7 @@ properties:
       The upper limit of checking time.
 
       When it is exceeded, the result is `unknown` with the `timeout` error.
-      It has no limit if it is infinite in Scala or `null` in TypeScript.
+      It has no limit if it is infinite in Scala, `null` in TypeScript or `None` in Rust.
       The time starts when the check starts, not while the check waits in a queue.
       The compilation of the program of a runtime attack does not count, and `runtimeAttackCompileTimeout` limits it instead (see [Runtime-Attack Verification](/docs/usage/runtime-attack-verification#runtime-command)).
       In TypeScript, it is in milliseconds.

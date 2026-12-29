@@ -12,7 +12,7 @@ Whether a finding matters depends on how the regular expression is used, e.g. ho
 `recheck` cannot know them, so it gives you the evidence to decide for your use, and this page describes how to read it.
 A tool using `recheck` can also make the decision for you, as the [ESLint plugin](as-eslint-plugin.mdx) does by its options.
 
-In Scala, `Diagnostics` is a `sealed class`, and in TypeScript, it is a serialized object.
+In Scala, `Diagnostics` is a `sealed class`, in Rust, it is an `enum`, and in TypeScript, it is a serialized object.
 They have the same information, which this page describes.
 
 ## Common Fields
@@ -133,6 +133,7 @@ It shows where the matching time explodes, so it is where to look at when fixing
 It is a list of spots, and each spot has the following fields.
 
 - `start` and `end` are the range of the spot in `source`, counted in UTF-16 code units, where `end` is exclusive.
+  In Rust, they are `range` in bytes instead.
 - `temperature` is `hot`, `warm` or `cold`.
   A `hot` spot is a part in a loop that the matching repeats on the repeated parts of the attack string, which causes the explosion.
   A `warm` spot is a part between two such loops on the same repeated part, which the matching runs each time it goes from one loop to the other.

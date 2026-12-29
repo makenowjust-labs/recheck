@@ -14,8 +14,9 @@ It has many parameters.
 But, few parameters are useful to users, and the others are not needed to be set manually.
 
 The parameters are defined in [a JSON Schema written in YAML](https://github.com/makenowjust-labs/recheck/blob/main/schema/parameters.schema.yaml).
-The TypeScript type, the Scala class, the CLI options and the list below are generated from it.
+The TypeScript type, the Scala class, the Rust struct, the CLI options and the list below are generated from it.
 In TypeScript and JSON (e.g. the agent mode of the CLI), a duration is a number of milliseconds, and `null` means infinite.
+In Rust, the names are in snake case (e.g. `max_nfa_size`), a duration is `Option<Duration>`, and `None` means infinite.
 The CLI takes a duration with a unit, e.g. `--timeout=10s`.
 
 <Parameters />

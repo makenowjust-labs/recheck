@@ -7,7 +7,12 @@ import codes.quine.labs.resyntax.dialect.PerlSource
 import codes.quine.labs.resyntax.dialect.UsageKind
 
 /** Diagnostics is what `ReDoS.check` reports: the evidence for judging the ReDoS risk of a RegExp, not a verdict. */
-sealed abstract class Diagnostics extends Product with Serializable
+sealed abstract class Diagnostics extends Product with Serializable:
+
+  /** Returns the text of the diagnostics, which highlights the hotspots by escape sequences if `color` is `true`. */
+  def format(color: Boolean): String
+
+  final override def toString: String = format(color = true)
 
 /** Diagnostics types. */
 object Diagnostics:
@@ -25,13 +30,13 @@ object Diagnostics:
       upperBound: Option[UpperBound] = None
   ) extends Diagnostics:
 
-    override def toString: String =
+    def format(color: Boolean): String =
       s"""|Input     : /$source/$flags
           |Dialect   : ${show(dialect)}
           |Usage     : ${usage.name}
           |Status    : safe
           |Complexity: $complexity
-          |Checker   : $checker""".stripMargin + showUpperBound(source, flags, upperBound) +
+          |Checker   : $checker""".stripMargin + showUpperBound(source, flags, upperBound, color) +
         showRefutedAttacks(dialect, unitMode, refutedAttacks)
 
   /** Vulnerable is the type of the diagnostics with the attack string that the checking found. */
@@ -50,7 +55,7 @@ object Diagnostics:
       upperBound: Option[UpperBound] = None
   ) extends Diagnostics:
 
-    override def toString: String =
+    def format(color: Boolean): String =
       val lines = Seq(
         s"Input         : /$source/$flags",
         s"Dialect       : ${show(dialect)}",
@@ -58,9 +63,9 @@ object Diagnostics:
         "Status        : vulnerable",
         s"Complexity    : $complexity",
         s"Attack string : ${attack.toString(AttackPatternStyle.of(dialect, unitMode))}",
-        s"Hotspot       : /${hotspot.highlight(source)}/$flags"
+        s"Hotspot       : ${showHotspot(source, flags, hotspot, color)}"
       ) ++ runtimeAttack.map(r => s"Runtime attack: $r") :+ s"Checker       : $checker"
-      lines.mkString("\n") + showUpperBound(source, flags, upperBound) +
+      lines.mkString("\n") + showUpperBound(source, flags, upperBound, color) +
         showRefutedAttacks(dialect, unitMode, refutedAttacks)
 
   /** Unknown is the type of the diagnostics of a checking that could not finish because of an error. */
@@ -80,14 +85,18 @@ object Diagnostics:
 
     require(refutedAttacks.isEmpty || unitMode.isDefined, "refuted attacks without the unit mode")
 
-    override def toString: String =
+    def format(color: Boolean): String =
       s"""|Input  : /$source/$flags
           |Dialect: ${show(dialect)}
           |Usage  : ${usage.map(_.name).getOrElse("(none)")}
           |Status : unknown
           |Error  : $error
           |Checker: ${checker.map(_.toString).getOrElse("(none)")}""".stripMargin +
-        showUpperBound(source, flags, upperBound) + unitMode.fold("")(showRefutedAttacks(dialect, _, refutedAttacks))
+        showUpperBound(source, flags, upperBound, color) +
+        unitMode.fold("")(showRefutedAttacks(dialect, _, refutedAttacks))
+
+  private def showHotspot(source: String, flags: String, hotspot: Hotspot, color: Boolean): String =
+    s"/${if color then hotspot.highlight(source) else source}/$flags"
 
   /** Returns the section of the upper bound after a blank line, or an empty string if there is none.
     *
@@ -97,9 +106,10 @@ object Diagnostics:
     *   Hotspot   : /^(a|aa)\1*$/
     * }}}
     */
-  private def showUpperBound(source: String, flags: String, upperBound: Option[UpperBound]): String =
+  private def showUpperBound(source: String, flags: String, upperBound: Option[UpperBound], color: Boolean): String =
     upperBound.fold(""): b =>
-      val hotspot = Option.when(b.hotspot.spots.nonEmpty)(s"\n  Hotspot   : /${b.hotspot.highlight(source)}/$flags")
+      val hotspot =
+        Option.when(b.hotspot.spots.nonEmpty)(s"\n  Hotspot   : ${showHotspot(source, flags, b.hotspot, color)}")
       s"\n\nUpper bound:\n- Complexity: ${b.complexity}${hotspot.getOrElse("")}"
 
   /** Returns the section listing the refuted attacks after a blank line, or an empty string if there is none. */

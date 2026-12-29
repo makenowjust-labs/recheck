@@ -52,6 +52,21 @@ ReDoS.check("a*b|a", "", Parameters(dialect = Dialect.PCRE(Dialect.PCRE.Usage.Ma
 ```
 
 </TabItem>
+<TabItem value="rust" label="Rust">
+
+```rust
+use recheck::{DialectSettings, Parameters, PcreSettings, PcreUsage, check};
+
+let dialect = DialectSettings::Pcre(PcreSettings::default());
+check("^(a|a)*$", "", &Parameters { dialect, ..Default::default() })?;
+
+let dialect = DialectSettings::Pcre(PcreSettings {
+    usage: PcreUsage::MatchLoop,
+});
+check("a*b|a", "", &Parameters { dialect, ..Default::default() })?;
+```
+
+</TabItem>
 </Tabs>
 
 ## Flags and Units

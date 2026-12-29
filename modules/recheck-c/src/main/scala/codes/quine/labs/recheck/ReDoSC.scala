@@ -21,6 +21,7 @@ import codes.quine.labs.recheck.codec.given
 import codes.quine.labs.recheck.context.CancellationToken
 import codes.quine.labs.recheck.context.CancellationTokenSource
 import codes.quine.labs.recheck.context.Context
+import codes.quine.labs.recheck.diagnostics.Diagnostics
 import codes.quine.labs.recheck.parameters.Parameters
 
 /** ReDoSC is a C interface of this library, which `include/recheck.h` declares. */
@@ -46,7 +47,7 @@ object ReDoSC:
 
   private val tokens = new ConcurrentHashMap[Long, CancellationTokenSource]
 
-  private lazy val versionCString: CString = allocate(Version.value)
+  private lazy val versionCString: CString = allocate(Version.value.getBytes(StandardCharsets.UTF_8))
 
   @exported("recheck_version")
   def version(): CString = versionCString
@@ -67,26 +68,43 @@ object ReDoSC:
     tokens.remove(token)
     ()
 
-  /** Checks the pattern of the request, and returns the response, which [[free]] frees. */
+  /** Checks the pattern of the request with the logger, which may be `null`, and returns the response, which [[free]]
+    * frees.
+    */
   @exported("recheck_check")
-  @nowarn("msg=Catching Throwable")
-  def check(request: CString, token: Long): CString =
-    val response =
-      try respond(fromCString(request, StandardCharsets.UTF_8), token).noSpaces
-      // No exception must go through the frames of C, even a fatal one.
-      catch case ex: Throwable => error(ex).noSpaces
-    allocate(response)
+  def check(request: CString, token: Long, logger: CVoidPtr, data: CVoidPtr): CString =
+    respond:
+      decode[Request](fromCString(request, StandardCharsets.UTF_8)).map:
+        case Request(source, flags, params) =>
+          val newParams = params.copy(logger = contextLogger(logger, data))
+          ReDoS.check(source, flags, newParams, cancellationToken(token)).asJson
+
+  /** Formats the diagnostics in JSON as the CLI shows them, and returns the response, which [[free]] frees. */
+  @exported("recheck_format")
+  def format(diagnostics: CString, color: CInt): CString =
+    respond:
+      decode[Diagnostics](fromCString(diagnostics, StandardCharsets.UTF_8)).map(_.format(color != 0).asJson)
 
   @exported("recheck_free")
   def free(response: CString): Unit = stdlib.free(response)
 
-  /** Checks the pattern of the request in JSON, and returns the response in JSON. */
-  private def respond(request: String, token: Long): Json =
-    decode[Request](request) match
-      case Right(Request(source, flags, params)) =>
-        val diagnostics = ReDoS.check(source, flags, params.copy(logger = None), cancellationToken(token))
-        Json.obj("result" -> diagnostics.asJson)
-      case Left(ex) => error(ex)
+  /** Returns the response of the result, or of the error if it fails. */
+  @nowarn("msg=Catching Throwable")
+  private def respond(result: => Either[Throwable, Json]): CString =
+    val response =
+      try result.fold(error, json => Json.obj("result" -> json)).noSpaces
+      // No exception must go through the frames of C, even a fatal one.
+      catch case ex: Throwable => error(ex).noSpaces
+    allocate(response.getBytes(StandardCharsets.UTF_8))
+
+  /** Returns a logger calling the logger of C with the data. */
+  private def contextLogger(logger: CVoidPtr, data: CVoidPtr): Option[Context.Logger] =
+    Option.when[Context.Logger](logger ne null): message =>
+      val bytes = message.getBytes(StandardCharsets.UTF_8)
+      val string = allocate(bytes)
+      if string ne null then
+        LoggerCall.recheck_call_logger(logger, string, bytes.length.toCSize, data)
+        stdlib.free(string)
 
   private def cancellationToken(token: Long): Option[CancellationToken] =
     Option.when(token != 0):
@@ -97,9 +115,8 @@ object ReDoSC:
   private def error(ex: Throwable): Json =
     Json.obj("error" -> Json.obj("message" -> encodeString(ex.toString)))
 
-  /** Returns the string in UTF-8 in the memory of C, or `null` without memory. */
-  private def allocate(string: String): CString =
-    val bytes = string.getBytes(StandardCharsets.UTF_8)
+  /** Returns the string of the bytes in the memory of C, or `null` without memory. */
+  private def allocate(bytes: Array[Byte]): CString =
     val result = stdlib.malloc((bytes.length + 1).toCSize)
     if result ne null then
       memcpy(result, bytes.at(0), bytes.length.toCSize)

@@ -55,6 +55,21 @@ ReDoS.check("(a|a)*", "", Parameters(dialect = Dialect.Java(Dialect.Java.Usage.F
 ```
 
 </TabItem>
+<TabItem value="rust" label="Rust">
+
+```rust
+use recheck::{DialectSettings, JavaSettings, JavaUsage, Parameters, check};
+
+let dialect = DialectSettings::Java(JavaSettings::default());
+check("^(a|a)*$", "", &Parameters { dialect, ..Default::default() })?;
+
+let dialect = DialectSettings::Java(JavaSettings {
+    usage: JavaUsage::FullMatch,
+});
+check("(a|a)*", "", &Parameters { dialect, ..Default::default() })?;
+```
+
+</TabItem>
 </Tabs>
 
 ## Flags and Units

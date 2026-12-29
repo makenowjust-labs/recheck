@@ -1,0 +1,4 @@
+#!/bin/sh
+# Runs zig as llvm-ar, which Scala Native finds by `LLVM_BIN`.
+
+exec zig ar "$@"

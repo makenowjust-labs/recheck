@@ -91,6 +91,75 @@ given encodeDiagnostics: Encoder[Diagnostics] with
         "checker" := checker
       )
 
+/** A `Decoder` for `Diagnostics`, which is the inverse of [[encodeDiagnostics]]. */
+given decodeDiagnostics: Decoder[Diagnostics] with
+  def apply(c: HCursor): Decoder.Result[Diagnostics] =
+    def refutedAttacks(source: String, unitMode: UnitMode): Decoder.Result[Seq[RefutedAttack]] =
+      c.get("refutedAttacks")(using Decoder.decodeSeq(using decodeRefutedAttack(source, unitMode)))
+
+    def upperBound(source: String): Decoder.Result[Option[UpperBound]] =
+      c.get("upperBound")(using Decoder.decodeOption(using decodeUpperBound(source)))
+
+    c.get[String]("status")
+      .flatMap:
+        case "safe" =>
+          for
+            source <- c.get("source")(using decodeString)
+            flags <- c.get[String]("flags")
+            dialect <- c.get[Diagnostics.Dialect]("dialect")
+            unitMode <- c.get[UnitMode]("unitMode")
+            usage <- c.get[UsageKind]("usage")
+            complexity <- c.get[AttackComplexity.Safe]("complexity")
+            refutedAttacks <- refutedAttacks(source, unitMode)
+            checker <- c.get[Diagnostics.Checker]("checker")
+            upperBound <- upperBound(source)
+          yield Diagnostics
+            .Safe(source, flags, dialect, unitMode, usage, complexity, refutedAttacks, checker, upperBound)
+        case "vulnerable" =>
+          for
+            source <- c.get("source")(using decodeString)
+            flags <- c.get[String]("flags")
+            dialect <- c.get[Diagnostics.Dialect]("dialect")
+            unitMode <- c.get[UnitMode]("unitMode")
+            usage <- c.get[UsageKind]("usage")
+            complexity <- c.get[AttackComplexity.Vulnerable]("complexity")
+            attack <- c.get("attack")(using decodeAttackPattern(unitMode))
+            hotspot <- c.get("hotspot")(using decodeHotspot(source))
+            runtimeAttack <- c.get[Option[RuntimeAttack]]("runtimeAttack")
+            refutedAttacks <- refutedAttacks(source, unitMode)
+            checker <- c.get[Diagnostics.Checker]("checker")
+            upperBound <- upperBound(source)
+          yield Diagnostics.Vulnerable(
+            source,
+            flags,
+            dialect,
+            unitMode,
+            usage,
+            complexity,
+            attack,
+            hotspot,
+            runtimeAttack,
+            refutedAttacks,
+            checker,
+            upperBound
+          )
+        case "unknown" =>
+          for
+            source <- c.get("source")(using decodeString)
+            flags <- c.get[String]("flags")
+            dialect <- c.get[Diagnostics.Dialect]("dialect")
+            unitMode <- c.get[Option[UnitMode]]("unitMode")
+            usage <- c.get[Option[UsageKind]]("usage")
+            error <- c.get[ErrorKind]("error")
+            // There are no refuted attacks without the unit mode.
+            refutedAttacks <- unitMode match
+              case Some(unitMode) => refutedAttacks(source, unitMode)
+              case None           => Right(Seq.empty)
+            checker <- c.get[Option[Diagnostics.Checker]]("checker")
+            upperBound <- upperBound(source)
+          yield Diagnostics.Unknown(source, flags, dialect, unitMode, usage, error, refutedAttacks, checker, upperBound)
+        case status => Left(DecodingFailure(s"Unknown status: $status", c.history))
+
 /** An `Encoder` for `Diagnostics.Dialect`, an object of the name and the settings. */
 given encodeDialect: Encoder[Diagnostics.Dialect] with
   def apply(d: Diagnostics.Dialect): Json =
@@ -104,9 +173,16 @@ given encodeDialect: Encoder[Diagnostics.Dialect] with
       case JavaScript | Java | DotNet | PCRE | ICU => Seq.empty
     Json.obj(("name" := d.name) +: settings*)
 
+/** A `Decoder` for `Diagnostics.Dialect`, which is the inverse of [[encodeDialect]]. */
+given decodeDiagnosticsDialect: Decoder[Diagnostics.Dialect] = decodeDialect.map(Diagnostics.Dialect.from)
+
 /** An `Encoder` for `UsageKind`. */
 given encodeUsageKind: Encoder[UsageKind] with
   def apply(usage: UsageKind): Json = usage.name.asJson
+
+/** A `Decoder` for `UsageKind`, which is the inverse of [[encodeUsageKind]]. */
+given decodeUsageKind: Decoder[UsageKind] = Decoder[String].emap: name =>
+  UsageKind.values.find(_.name == name).toRight(s"Unknown usage: $name")
 
 /** A `Decoder` for `Dialect`, which is the name of the language, or an object of the name and the settings.
   *
@@ -203,6 +279,10 @@ given encodeChecker: Encoder[Diagnostics.Checker] with
     case Diagnostics.Checker.Automaton => "automaton".asJson
     case Diagnostics.Checker.Fuzz      => "fuzz".asJson
 
+/** A `Decoder` for `Diagnostics.Checker`, which is the inverse of [[encodeChecker]]. */
+given decodeDiagnosticsChecker: Decoder[Diagnostics.Checker] = Decoder[String].emap: name =>
+  Diagnostics.Checker.values.find(_.toString == name).toRight(s"Unknown checker: $name")
+
 /** An `Encoder` for `AttackComplexity`. */
 given encodeAttackComplexity: Encoder[AttackComplexity] with
   def apply(c: AttackComplexity): Json = c match
@@ -216,6 +296,32 @@ given encodeAttackComplexity: Encoder[AttackComplexity] with
       Json.obj("type" := "polynomial", "degree" := c.degree, "summary" := c.toString, "isFuzz" := c.isFuzz)
     case c: AttackComplexity.Exponential =>
       Json.obj("type" := "exponential", "summary" := c.toString, "isFuzz" := c.isFuzz)
+
+/** A `Decoder` for `AttackComplexity`, which is the inverse of [[encodeAttackComplexity]]. */
+given decodeAttackComplexity: Decoder[AttackComplexity] with
+  def apply(c: HCursor): Decoder.Result[AttackComplexity] =
+    c.get[String]("type")
+      .flatMap:
+        case "constant"   => Right(AttackComplexity.Constant)
+        case "linear"     => Right(AttackComplexity.Linear)
+        case "safe"       => c.get[Boolean]("isFuzz").map(AttackComplexity.Safe(_))
+        case "polynomial" =>
+          for
+            degree <- c.get[Int]("degree")
+            isFuzz <- c.get[Boolean]("isFuzz")
+          yield AttackComplexity.Polynomial(degree, isFuzz)
+        case "exponential" => c.get[Boolean]("isFuzz").map(AttackComplexity.Exponential(_))
+        case tpe           => Left(DecodingFailure(s"Unknown complexity: $tpe", c.history))
+
+/** A `Decoder` for `AttackComplexity.Safe`. */
+given decodeSafeComplexity: Decoder[AttackComplexity.Safe] = decodeAttackComplexity.emap:
+  case complexity: AttackComplexity.Safe => Right(complexity)
+  case complexity                        => Left(s"Not a safe complexity: $complexity")
+
+/** A `Decoder` for `AttackComplexity.Vulnerable`. */
+given decodeVulnerableComplexity: Decoder[AttackComplexity.Vulnerable] = decodeAttackComplexity.emap:
+  case complexity: AttackComplexity.Vulnerable => Right(complexity)
+  case complexity                              => Left(s"Not a vulnerable complexity: $complexity")
 
 /** Returns an `Encoder` for `AttackPattern` of the unit mode, whose `pattern` is in the style of the dialect. */
 def encodeAttackPattern(dialect: Diagnostics.Dialect, unitMode: UnitMode): Encoder[AttackPattern] =
@@ -243,9 +349,27 @@ def encodeRefutedAttack(dialect: Diagnostics.Dialect, unitMode: UnitMode): Encod
       "runtimeAttack" := r.runtimeAttack
     )
 
+/** Returns a `Decoder` for `RefutedAttack` on the source of the unit mode, which is the inverse of
+  * [[encodeRefutedAttack]].
+  */
+def decodeRefutedAttack(source: String, unitMode: UnitMode): Decoder[RefutedAttack] = (c: HCursor) =>
+  for
+    complexity <- c.get[AttackComplexity.Vulnerable]("complexity")
+    attack <- c.get("attack")(using decodeAttackPattern(unitMode))
+    hotspot <- c.get("hotspot")(using decodeHotspot(source))
+    runtimeAttack <- c.get[RuntimeAttack]("runtimeAttack")
+  yield RefutedAttack(complexity, attack, hotspot, runtimeAttack)
+
 /** An `Encoder` for `UpperBound`. */
 given encodeUpperBound: Encoder[UpperBound] with
   def apply(b: UpperBound): Json = Json.obj("complexity" := b.complexity, "hotspot" := b.hotspot)
+
+/** Returns a `Decoder` for `UpperBound` on the source, which is the inverse of [[encodeUpperBound]]. */
+def decodeUpperBound(source: String): Decoder[UpperBound] = (c: HCursor) =>
+  for
+    complexity <- c.get[AttackComplexity]("complexity")
+    hotspot <- c.get("hotspot")(using decodeHotspot(source))
+  yield UpperBound(complexity, hotspot)
 
 /** An `Encoder` for `Hotspot`. */
 given encodeHotspot: Encoder[Hotspot] with
@@ -253,6 +377,27 @@ given encodeHotspot: Encoder[Hotspot] with
     val spots = h.spots.map:
       case Hotspot.Spot(s, e, t) => Json.obj("start" := s, "end" := e, "temperature" := t.toString)
     Json.arr(spots*)
+
+/** Returns a `Decoder` for `Hotspot` on the source, which is the inverse of [[encodeHotspot]].
+  *
+  * It rejects a spot out of the source, and overlapping spots.
+  */
+def decodeHotspot(source: String): Decoder[Hotspot] =
+  given Decoder[Hotspot.Temperature] = Decoder[String].emap: name =>
+    Seq(Hotspot.Hot, Hotspot.Warm, Hotspot.Cold).find(_.toString == name).toRight(s"Unknown temperature: $name")
+  val decodeSpot: Decoder[Hotspot.Spot] = (c: HCursor) =>
+    for
+      start <- c.get[Int]("start")
+      end <- c.get[Int]("end")
+      temperature <- c.get[Hotspot.Temperature]("temperature")
+    yield Hotspot.Spot(start, end, temperature)
+  val decodeValidSpot = decodeSpot.emap: spot =>
+    val isValid = 0 <= spot.start && spot.start <= spot.end && spot.end <= source.length
+    Either.cond(isValid, spot, s"Hotspot out of the source: ${spot.start}-${spot.end}")
+  Decoder
+    .decodeSeq(using decodeValidSpot)
+    .map(Hotspot(_))
+    .ensure(h => h.spots.zip(h.spots.drop(1)).forall((s1, s2) => s1.end <= s2.start), "Overlapping hotspots")
 
 /** An `Encoder` for `RuntimeAttack`. */
 given encodeRuntimeAttack: Encoder[RuntimeAttack] with
@@ -267,6 +412,15 @@ given encodeRuntimeAttack: Encoder[RuntimeAttack] with
       "isConfirmed" := r.isConfirmed
     )
 
+/** A `Decoder` for `RuntimeAttack`, which is the inverse of [[encodeRuntimeAttack]]. */
+given decodeRuntimeAttack: Decoder[RuntimeAttack] with
+  def apply(c: HCursor): Decoder.Result[RuntimeAttack] =
+    for
+      runtime <- c.get[String]("runtime")
+      timeout <- c.get[Duration]("timeout")
+      result <- c.get[RuntimeAttackResult]("result")
+    yield RuntimeAttack(runtime, timeout, result)
+
 /** An `Encoder` for `RuntimeAttackResult`. */
 given encodeRuntimeAttackResult: Encoder[RuntimeAttackResult] with
   def apply(r: RuntimeAttackResult): Json = r match
@@ -274,6 +428,16 @@ given encodeRuntimeAttackResult: Encoder[RuntimeAttackResult] with
     case RuntimeAttackResult.Timeout              => Json.obj("kind" := "timeout")
     case RuntimeAttackResult.EngineLimit(message) => Json.obj("kind" := "engine-limit", "message" := message)
     case RuntimeAttackResult.EngineError(message) => Json.obj("kind" := "engine-error", "message" := message)
+
+/** A `Decoder` for `RuntimeAttackResult`, which is the inverse of [[encodeRuntimeAttackResult]]. */
+given decodeRuntimeAttackResult: Decoder[RuntimeAttackResult] = (c: HCursor) =>
+  c.get[String]("kind")
+    .flatMap:
+      case "finish"       => c.get[Long]("time").map(t => RuntimeAttackResult.Finish(Duration(t, MILLISECONDS)))
+      case "timeout"      => Right(RuntimeAttackResult.Timeout)
+      case "engine-limit" => c.get[String]("message").map(RuntimeAttackResult.EngineLimit(_))
+      case "engine-error" => c.get[String]("message").map(RuntimeAttackResult.EngineError(_))
+      case kind           => Left(DecodingFailure(s"Unknown result of a runtime attack: $kind", c.history))
 
 /** An `Encoder` for `ErrorKind`. */
 given encodeErrorKind: Encoder[ErrorKind] with
@@ -290,6 +454,20 @@ given encodeErrorKind: Encoder[ErrorKind] with
       Json.obj("kind" := "runtime-attacks-refuted")
     case ErrorKind.Unexpected(message) =>
       Json.obj("kind" := "unexpected", "message" -> encodeString(message))
+
+/** A `Decoder` for `ErrorKind`, which is the inverse of [[encodeErrorKind]]. */
+given decodeErrorKind: Decoder[ErrorKind] = (c: HCursor) =>
+  def message: Decoder.Result[String] = c.get("message")(using decodeString)
+
+  c.get[String]("kind")
+    .flatMap:
+      case "timeout"                 => Right(ErrorKind.Timeout)
+      case "cancel"                  => Right(ErrorKind.Cancel)
+      case "unsupported"             => message.map(ErrorKind.Unsupported(_))
+      case "invalid"                 => message.map(ErrorKind.InvalidRegExp(_))
+      case "runtime-attacks-refuted" => Right(ErrorKind.RuntimeAttacksRefuted)
+      case "unexpected"              => message.map(ErrorKind.Unexpected(_))
+      case kind                      => Left(DecodingFailure(s"Unknown error: $kind", c.history))
 
 /** An `Encoder` for `String`, which gives the array of the UTF-16 code units when they have a lone surrogate. */
 val encodeString: Encoder[String] = encodeUString(UnitMode.UTF16).contramap(UnitMode.UTF16.decode)

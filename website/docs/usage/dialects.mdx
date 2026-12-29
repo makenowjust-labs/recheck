@@ -51,6 +51,22 @@ ReDoS.check("^(a|a)*$", "", Parameters(dialect = Dialect.Python(Dialect.Python.T
 ```
 
 </TabItem>
+<TabItem value="rust" label="Rust">
+
+```rust
+use recheck::{DialectSettings, Parameters, PythonSettings, PythonType, check};
+
+let dialect = DialectSettings::Python(PythonSettings::default());
+check("^(a|a)*$", "", &Parameters { dialect, ..Default::default() })?;
+
+let dialect = DialectSettings::Python(PythonSettings {
+    r#type: PythonType::Bytes,
+    ..Default::default()
+});
+check("^(a|a)*$", "", &Parameters { dialect, ..Default::default() })?;
+```
+
+</TabItem>
 </Tabs>
 
 :::note
@@ -135,6 +151,27 @@ import codes.quine.labs.resyntax.dialect.Dialect
 
 ReDoS.check("(a|a)*", "", Parameters(dialect = Dialect.Python(usage = Dialect.Python.Usage.FullMatch)))
 ReDoS.check("a*b|a", "", Parameters(dialect = Dialect.JavaScript(Dialect.JavaScript.Usage.MatchLoop)))
+```
+
+</TabItem>
+<TabItem value="rust" label="Rust">
+
+```rust
+use recheck::{
+    DialectSettings, JavaScriptSettings, JavaScriptUsage, Parameters, PythonSettings, PythonUsage,
+    check,
+};
+
+let dialect = DialectSettings::Python(PythonSettings {
+    usage: PythonUsage::FullMatch,
+    ..Default::default()
+});
+check("(a|a)*", "", &Parameters { dialect, ..Default::default() })?;
+
+let dialect = DialectSettings::JavaScript(JavaScriptSettings {
+    usage: JavaScriptUsage::MatchLoop,
+});
+check("a*b|a", "", &Parameters { dialect, ..Default::default() })?;
 ```
 
 </TabItem>

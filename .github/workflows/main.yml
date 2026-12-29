@@ -219,7 +219,9 @@ jobs:
         id: restore-binary
         uses: actions/cache/restore@v6
         with:
-          path: ${{ steps.binary.outputs.path }}
+          path: |
+            ${{ steps.binary.outputs.path }}
+            target/recheck-c/librecheck-c.a
           key: native-${{ steps.binary.outputs.target }}-${{ hashFiles('modules/**/src/main/**', 'schema/**', 'build.sbt', 'mise.toml', 'project/*.sbt', 'project/*.scala', 'project/build.properties', 'project/zig/*') }}
       - if: steps.restore-binary.outputs.cache-hit != 'true'
         uses: ./.github/actions/mise
@@ -229,19 +231,28 @@ jobs:
         uses: ./.github/actions/sbt-cache
         with:
           build: true
+      # The Rust crates do not support Windows yet, so it has no C library.
       - if: steps.restore-binary.outputs.cache-hit != 'true'
-        run: sbt --server cliNative/nativeLink
+        run: sbt --server "cliNative/nativeLink${{ matrix.platform != 'win32-x64' && '; c/nativeLink' || '' }}"
         env:
+          LLVM_BIN: ${{ github.workspace }}/project/zig
           RECHECK_NATIVE_TARGET: ${{ steps.binary.outputs.target }}
       - if: steps.restore-binary.outcome == 'success' && steps.restore-binary.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with:
-          path: ${{ steps.binary.outputs.path }}
+          path: |
+            ${{ steps.binary.outputs.path }}
+            target/recheck-c/librecheck-c.a
           key: ${{ steps.restore-binary.outputs.cache-primary-key }}
       - uses: actions/upload-artifact@v7
         with:
           path: ${{ steps.binary.outputs.path }}
           name: ${{ steps.binary.outputs.artifact }}
+      - if: matrix.platform != 'win32-x64'
+        uses: actions/upload-artifact@v7
+        with:
+          path: target/recheck-c/librecheck-c.a
+          name: librecheck-${{ matrix.platform }}.a
 
   native-test:
     needs: [build]
@@ -264,9 +275,58 @@ jobs:
       - if: needs.build.outputs.all-platforms == 'true'
         name: Test
         run: sbt --server native/test
-      - if: needs.build.outputs.all-platforms == 'true'
-        name: Build the C library
-        run: sbt --server c/nativeLink
+
+  rust-lint:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    name: Rust Lint
+    steps:
+      - uses: actions/checkout@v7
+      - name: Lint
+        run: |
+          cargo fmt --all --check
+          cargo clippy --workspace --all-targets --locked -- -D warnings
+        env:
+          # The build script needs no C library for the documents, nor does the lint.
+          DOCS_RS: 1
+
+  rust-test:
+    needs: [build, rust-lint, native-build]
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.build.outputs.all-platforms == 'true' && '[{"os":"macos-26-intel","platform":"darwin-x64"},{"os":"macos-26","platform":"darwin-arm64"},{"os":"ubuntu-26.04","platform":"linux-x64"},{"os":"ubuntu-26.04-arm","platform":"linux-arm64"}]' || '[{"os":"ubuntu-26.04","platform":"linux-x64"}]') }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    name: Rust Test (${{ matrix.platform }})
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: librecheck-${{ matrix.platform }}.a
+          path: target/recheck-c/
+      - if: matrix.platform != 'linux-x64'
+        name: Test
+        run: cargo test --workspace --locked
+      - if: matrix.platform == 'linux-x64'
+        uses: ./.github/actions/mise
+        with:
+          tools: aqua:taiki-e/cargo-llvm-cov
+          cache-key: "{{default}}-rust"
+      - if: matrix.platform == 'linux-x64'
+        name: Test with the coverage
+        run: |
+          rustup component add llvm-tools
+          # `parameters-gen` is a tool of the build, whose coverage is not taken as for the ones in `project`.
+          cargo llvm-cov --workspace --locked --exclude-from-report parameters-gen --lcov --output-path target/rust.lcov
+          # The coverage of the examples in the documents needs the nightly toolchain.
+          cargo test --workspace --locked --doc
+      - if: matrix.platform == 'linux-x64'
+        uses: codecov/codecov-action@v7
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          files: target/rust.lcov
+          disable_search: true
 
   node-test-e2e-native:
     needs: [build, node-lint, native-build]
@@ -407,7 +467,7 @@ jobs:
         run: pnpm -r publish --no-git-checks
 
   release:
-    needs: [maven-release, npm-release]
+    needs: [maven-release, npm-release, rust-test]
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-26.04
     timeout-minutes: 15
@@ -438,6 +498,16 @@ jobs:
         with:
           name: recheck-win32-x64.exe
           path: packages/recheck-windows-x64/
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: librecheck-*.a
+          path: libraries/
+      - name: Compress the C libraries
+        run: |
+          gzip -9 -c libraries/librecheck-darwin-x64.a/librecheck-c.a > librecheck-macos-x64.a.gz
+          gzip -9 -c libraries/librecheck-darwin-arm64.a/librecheck-c.a > librecheck-macos-arm64.a.gz
+          gzip -9 -c libraries/librecheck-linux-x64.a/librecheck-c.a > librecheck-linux-x64.a.gz
+          gzip -9 -c libraries/librecheck-linux-arm64.a/librecheck-c.a > librecheck-linux-arm64.a.gz
       - name: Rename files
         run: |
           mv packages/recheck-jar/recheck.jar recheck.jar
@@ -450,6 +520,8 @@ jobs:
         uses: softprops/action-gh-release@v3
         with:
           prerelease: ${{ contains(github.ref, '-beta') }}
+          # The published crate has the checksums of the C libraries, so a rerun must not replace them.
+          overwrite_files: false
           files: |
             recheck.jar
             recheck-macos-x64
@@ -457,6 +529,51 @@ jobs:
             recheck-linux-x64
             recheck-linux-arm64
             recheck-windows-x64.exe
+            librecheck-macos-x64.a.gz
+            librecheck-macos-arm64.a.gz
+            librecheck-linux-x64.a.gz
+            librecheck-linux-arm64.a.gz
+
+  crates-release:
+    needs: [build, release]
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    name: Publish to crates.io
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      HAS_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN != '' }}
+      VERSION: ${{ needs.build.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Write the checksums of the C libraries
+        run: |
+          gh release download "$GITHUB_REF_NAME" --pattern 'librecheck-*.a.gz' --dir libraries
+          cd libraries
+          sha256sum librecheck-*.a.gz | tee ../crates/recheck-sys/checksums.txt
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Version
+        run: sed -i "s/\"\(=\?\)0\.0\.0\"/\"\1$VERSION\"/" Cargo.toml
+      # Trusted Publishing works only for a crate that is already published, so the first release needs the token.
+      - if: env.HAS_TOKEN != 'true'
+        id: auth
+        uses: rust-lang/crates-io-auth-action@v1
+      - name: Publish
+        run: |
+          for crate in recheck-sys recheck; do
+            if curl -sfI "https://static.crates.io/crates/$crate/$crate-$VERSION.crate" > /dev/null; then
+              echo "$crate $VERSION is already published"
+            else
+              cargo publish --package "$crate" --allow-dirty
+            fi
+          done
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN || steps.auth.outputs.token }}
+          # The verification downloads the C library as the users do.
+          RECHECK_LIB: ""
 
   gh-pages-build:
     needs: [build, node-test, website-test]
