@@ -21,11 +21,14 @@ import codes.quine.labs.recheck.cli.AgentCommand.*
 import codes.quine.labs.recheck.codec.decodeString
 import codes.quine.labs.recheck.codec.encodeString
 import codes.quine.labs.recheck.codec.given
+import codes.quine.labs.recheck.context.CancellationToken
 import codes.quine.labs.recheck.context.CancellationTokenSource
 import codes.quine.labs.recheck.context.Context
 import codes.quine.labs.recheck.diagnostics.Diagnostics
+import codes.quine.labs.recheck.diagnostics.Diagnostics.ErrorKind
 import codes.quine.labs.recheck.parameters.Parameters
-import codes.quine.labs.resyntax.dialect.Dialect
+import codes.quine.labs.recheck.repair.Keep
+import codes.quine.labs.recheck.repair.Rx
 
 /** `recheck agent` method types. */
 object AgentCommand:
@@ -48,6 +51,18 @@ object AgentCommand:
         params <- c.get[Parameters]("params")
       yield CheckParams(source, flags, params)
 
+  /** `"repair"` method parameter, where `keep` is `Keep.All` if it is omitted. */
+  final case class RepairParams(source: String, flags: String, params: Parameters, keep: Option[Keep])
+
+  object RepairParams:
+    given decode: Decoder[RepairParams] = (c: HCursor) =>
+      for
+        source <- c.get("source")(using decodeString)
+        flags <- c.get("flags")(using decodeString)
+        params <- c.get[Parameters]("params")
+        keep <- c.get[Option[Keep]]("keep")
+      yield RepairParams(source, flags, params, keep)
+
   /** `"cancel"` method parameter. */
   final case class CancelParams(id: RPC.ID)
 
@@ -66,14 +81,8 @@ object AgentCommand:
   object LogParams:
     given encode: Encoder[LogParams] = log => Json.obj("id" := log.id, "message" -> encodeString(log.message))
 
-  /** A running execution token to cancel. */
-  private[cli] final case class Token(
-      source: String,
-      flags: String,
-      dialect: Dialect,
-      send: RPC.Send[Diagnostics],
-      cancellation: CancellationTokenSource
-  )
+  /** A running execution token to cancel, which sends the cancelled result by `sendCancelled`. */
+  private[cli] final case class Token(sendCancelled: () => Unit, cancellation: CancellationTokenSource)
 
 /** `recheck agent` command implementation. */
 class AgentCommand(threadSize: Int, io: RPC.IO = RPC.IO.stdio, gcDelay: FiniteDuration = GCDelay):
@@ -93,20 +102,47 @@ class AgentCommand(threadSize: Int, io: RPC.IO = RPC.IO.stdio, gcDelay: FiniteDu
   private var gcTask = Option.empty[ScheduledFuture[?]]
 
   /** `"check"` method implementation. */
-  @nowarn("msg=Catching Throwable")
   def handleCheck(id: RPC.ID, check: CheckParams, notify: RPC.Notify, send: RPC.Send[Diagnostics]): Unit =
-    val token = Token(check.source, check.flags, check.params.dialect, send, new CancellationTokenSource)
+    val cancelled =
+      Diagnostics.Unknown(
+        check.source,
+        check.flags,
+        Diagnostics.Dialect.from(check.params.dialect),
+        None,
+        None,
+        ErrorKind.Cancel,
+        Seq.empty,
+        None
+      )
+    execute(id, check.params, notify, send, cancelled)((params, token) =>
+      ReDoS.check(check.source, check.flags, params, Some(token))
+    )
+
+  /** `"repair"` method implementation. */
+  def handleRepair(id: RPC.ID, repair: RepairParams, notify: RPC.Notify, send: RPC.Send[Rx]): Unit =
+    val dialect = Diagnostics.Dialect.from(repair.params.dialect)
+    val cancelled = Rx.Unknown(repair.source, repair.flags, dialect, Some(ErrorKind.Cancel))
+    execute(id, repair.params, notify, send, cancelled)((params, token) =>
+      ReDoS.repair(repair.source, repair.flags, params, repair.keep.getOrElse(Keep.All), Some(token))
+    )
+
+  /** Runs `run` on the executor, and sends its result, or `cancelled` on cancel. */
+  @nowarn("msg=Catching Throwable")
+  private def execute[A](id: RPC.ID, params: Parameters, notify: RPC.Notify, send: RPC.Send[A], cancelled: A)(
+      run: (Parameters, CancellationToken) => A
+  ): Unit =
+    val token = Token(() => send(Right(cancelled)), new CancellationTokenSource)
     synchronized:
       tokens.remove(id).foreach(doCancel)
       tokens.update(id, token)
     executor.execute: () =>
-      val params =
-        if check.params.logger.isDefined then
-          check.params.copy(logger = Some(message => notify("log", LogParams(id, message).asJson)))
-        else check.params
+      val newParams =
+        if params.logger.isDefined then
+          params.copy(logger = Some(message => notify("log", LogParams(id, message).asJson)))
+        else params
       val result =
-        try Right(ReDoS.check(check.source, check.flags, params, Some(token.cancellation.token)))
-        // The client waits for the response of every check, even one ended by a fatal error (e.g. a stack overflow).
+        try Right(run(newParams, token.cancellation.token))
+        // The client waits for the response of every run, even one ended by a fatal error (e.g. a stack overflow).
         catch case ex: Throwable => Left(RPC.Error(RPC.Error.InternalErrorCode, ex.toString))
       synchronized:
         send(result)
@@ -122,18 +158,7 @@ class AgentCommand(threadSize: Int, io: RPC.IO = RPC.IO.stdio, gcDelay: FiniteDu
   /** Cancels the given token execution. */
   def doCancel(token: Token): Unit =
     token.cancellation.cancel()
-    val cancelled =
-      Diagnostics.Unknown(
-        token.source,
-        token.flags,
-        Diagnostics.Dialect.from(token.dialect),
-        None,
-        None,
-        Diagnostics.ErrorKind.Cancel,
-        Seq.empty,
-        None
-      )
-    token.send(Right(cancelled))
+    token.sendCancelled()
 
   /** `"ping"` method implementation. */
   @nowarn
@@ -157,6 +182,7 @@ class AgentCommand(threadSize: Int, io: RPC.IO = RPC.IO.stdio, gcDelay: FiniteDu
     try
       RPC.run(io)(
         "check" -> RPC.RequestHandler(handleCheck),
+        "repair" -> RPC.RequestHandler(handleRepair),
         "cancel" -> RPC.NotificationHandler(handleCancel),
         "ping" -> RPC.RequestHandler(handlePing)
       )
