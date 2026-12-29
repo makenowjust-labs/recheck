@@ -47,10 +47,8 @@ object Attacker:
   /** Candidate is a string whose steps grow more than linearly, with the measurement telling it. */
   private[fuzz] final case class Candidate(str: FString, measurement: Measurement):
 
-    /** The rank of the growth, which is the degree, or the largest for the exponential one. */
-    def rank: Int = measurement.growth match
-      case Growth.Exponential   => Int.MaxValue
-      case p: Growth.Polynomial => p.degree
+    /** The degree of the growth. */
+    def degree: Int = measurement.growth.degree
 
   /** Returns the bounded width of the node, the largest width of what it matches when each repetition without the
     * largest count iterates the least times.
@@ -226,13 +224,13 @@ private[fuzz] final class Attacker(
   /** Returns the candidates in the order of their attacks, the steepest growth first. */
   def ordered(candidates: Seq[Candidate]): Seq[Candidate] = interrupt:
     // The candidates are sorted before any attack, with the growth that the larger limit tells.
-    val sorted = candidates.flatMap(remeasureOrFail).sortBy(-_.rank)
+    val sorted = candidates.flatMap(remeasureOrFail).sortBy(-_.degree)
     // The steepest one is boosted first (see [[boost]]), and it stays after the boosted one, whose attack may fail.
     sorted.headOption.flatMap(boost).toSeq ++ sorted
 
   /** Whether the growth of the candidate is the steepest one of the attacks to try. */
   def isSteepest(candidate: Candidate): Boolean =
-    if triesExponential then candidate.measurement.growth == Growth.Exponential else candidate.rank >= maxTriedDegree
+    if triesExponential then candidate.measurement.growth == Growth.Exponential else candidate.degree >= maxTriedDegree
 
   /** Measures the candidate again (see [[remeasure]]), whose fingerprint is added to [[failedFingerprints]] if its
     * steps do not grow more than linearly.
@@ -266,19 +264,19 @@ private[fuzz] final class Attacker(
     def reduced(candidate: Candidate): Candidate =
       val positions = candidate.str.seq.indices.filter(candidate.str.seq(_).isInstanceOf[FString.Repeat]).reverse
       positions.foldLeft(candidate): (current, pos) =>
-        measured(current.str.delete(pos, 1)).filter(_.rank >= current.rank).getOrElse(current)
+        measured(current.str.delete(pos, 1)).filter(_.degree >= current.degree).getOrElse(current)
 
     var best = reduced(candidate)
     var continues = true
     var iteration = 0
-    while continues && iteration < maxBoostIteration && best.rank < target do
+    while continues && iteration < maxBoostIteration && best.degree < target do
       // The first of the steepest ones, for the same result on each run.
       val next =
-        additionsOf(best.str).iterator.flatMap(measured).foldLeft(best)((x, y) => if y.rank > x.rank then y else x)
+        additionsOf(best.str).iterator.flatMap(measured).foldLeft(best)((x, y) => if y.degree > x.degree then y else x)
       continues = next ne best
       best = if continues then reduced(next) else best
       iteration += 1
-    Option.when(best.rank > candidate.rank)(best)
+    Option.when(best.degree > candidate.degree)(best)
 
   /** Returns the strings adding a character, or a repetition of a character, to the string at its start, its end and
     * the ends of its repetitions.

@@ -369,7 +369,7 @@ private[fuzz] final class FuzzChecker(
       seederSeed(seed).foreach(pop.execute)
       val candidates = pop.candidates.iterator.collect:
         case (fingerprint, candidate) if !fingerprints.contains(fingerprint) => candidate
-      (others ++ attacker.ordered(candidates.toVector)).sortBy(-_.rank).iterator.flatMap(attacker.tryAttack)
+      (others ++ attacker.ordered(candidates.toVector)).sortBy(-_.degree).iterator.flatMap(attacker.tryAttack)
 
     // No seed of the seeder grows steeper, and the seeder takes long, so it runs when the steepest attacks run out.
     (steepest.iterator.flatMap(attacker.tryAttack) ++ seeded, pop)

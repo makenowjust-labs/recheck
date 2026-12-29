@@ -3,6 +3,9 @@ package codes.quine.labs.recheck.fuzz
 /** Growth is how the steps of the matching on a string grow on its repeat count. */
 sealed abstract class Growth extends Product with Serializable:
 
+  /** The degree of the polynomial, or the maximum integer for the exponential one, which is above every polynomial. */
+  def degree: Int
+
   /** Whether the steps grow more than linearly. */
   def isSuperLinear: Boolean
 
@@ -37,6 +40,8 @@ object Growth:
     * steps growing exponentially are.
     */
   case object Exponential extends Growth:
+
+    def degree: Int = Int.MaxValue
 
     def isSuperLinear: Boolean = true
 
