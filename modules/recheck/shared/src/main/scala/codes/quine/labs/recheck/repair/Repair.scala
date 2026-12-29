@@ -3,7 +3,7 @@ package repair
 
 import codes.quine.labs.recheck.context.Context
 import codes.quine.labs.recheck.diagnostics.Diagnostics
-import codes.quine.labs.recheck.diagnostics.LoneSurrogates
+import codes.quine.labs.recheck.diagnostics.LoneSurrogate
 import codes.quine.labs.recheck.exception.InvalidRegExpException
 import codes.quine.labs.recheck.exception.TimeoutException
 import codes.quine.labs.recheck.exception.UnexpectedException
@@ -34,9 +34,9 @@ private[recheck] object Repair:
   def run(source: String, flags: String, params: Parameters, keep: Keep)(using ctx: Context): Rx =
     val dialect = Diagnostics.Dialect.from(params.dialect)
     val original = Pattern.parse(source, flags, params.dialect)
-    val scores = Scores(params)
+    val cache = RepairCache(params)
 
-    def search(captures: Seq[Int]): Result = RepairSearch(original, captures, params, scores).run()
+    def search(captures: Seq[Int]): Result = RepairSearch(original, captures, params, cache).run()
 
     val requested = keep.captureIndices(original.ir)
     // The captures often tell more than the range of the match, so they are kept without it first.
@@ -74,7 +74,7 @@ private[recheck] object Repair:
           unitMode,
           original.usage,
           // An edit may split a surrogate pair of the source, whose halves are two characters in `UTF16`.
-          if unitMode == UnitMode.UTF16 then LoneSurrogates.escape(repaired.source) else repaired.source,
+          if unitMode == UnitMode.UTF16 then LoneSurrogate.escape(repaired.source) else repaired.source,
           complexity,
           kept,
           comparison,

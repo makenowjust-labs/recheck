@@ -2,7 +2,7 @@ package codes.quine.labs.recheck
 
 import scala.collection.mutable
 
-import codes.quine.labs.recheck.Checkers.*
+import codes.quine.labs.recheck.CheckerRunner.*
 import codes.quine.labs.recheck.automaton.Complexity
 import codes.quine.labs.recheck.context.CancellationToken
 import codes.quine.labs.recheck.context.Context

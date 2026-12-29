@@ -6,7 +6,7 @@ import scala.language.implicitConversions
 import codes.quine.labs.recheck.context.Context
 import codes.quine.labs.recheck.exception.UnsupportedException
 import codes.quine.labs.recheck.parameters.Parameters
-import codes.quine.labs.recheck.vm.HeldCaptures
+import codes.quine.labs.recheck.vm.HeldCaptureAnalyzer
 import codes.quine.labs.recheck.vm.Interpreter
 import codes.quine.labs.recheck.vm.ProgramBuilder
 import codes.quine.labs.resyntax.charset.UString
@@ -127,7 +127,8 @@ class EquivalenceSuite extends munit.FunSuite:
     // The dialects differ on these, so this checks that the counterexamples agree with the interpreter.
     for dialect <- dialects; (a, b) <- pairs do
       val (patternA, patternB) = (Pattern(a, dialect), Pattern(b, dialect))
-      val isHeld = HeldCaptures.of(patternA.ir).nonEmpty || HeldCaptures.of(patternB.ir).nonEmpty
+      val isHeld =
+        HeldCaptureAnalyzer.analyze(patternA.ir).nonEmpty || HeldCaptureAnalyzer.analyze(patternB.ir).nonEmpty
       counterexample(patternA, patternB, if isHeld then Seq((0, 0)) else Seq((0, 0), (1, 1)), "ab")
     assertEquals(counterexample("^(a|)*b", "^(a)*b", Seq((1, 1))), None)
     assertEquals(

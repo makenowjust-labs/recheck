@@ -17,7 +17,7 @@ import codes.quine.labs.recheck.cli.Main.command
 import codes.quine.labs.recheck.codec.given
 import codes.quine.labs.recheck.context.Context
 import codes.quine.labs.recheck.diagnostics.Diagnostics
-import codes.quine.labs.recheck.diagnostics.LoneSurrogates
+import codes.quine.labs.recheck.diagnostics.LoneSurrogate
 import codes.quine.labs.recheck.parameters.Parameters
 import codes.quine.labs.recheck.repair.Keep
 import codes.quine.labs.recheck.repair.Rx
@@ -46,7 +46,7 @@ object Main:
         .map:
           case true =>
             Some[Context.Logger] { message =>
-              Console.out.println(s"[${Platform.now()}] ${LoneSurrogates.escape(message)}")
+              Console.out.println(s"[${Platform.now()}] ${LoneSurrogate.escape(message)}")
             }
           case false => None
       val params = ParametersOption(logger)

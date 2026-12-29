@@ -27,7 +27,7 @@ private[repair] object MakePossessive extends RepetitionRule:
     else if features.hasAtomicGroup then Seq(Candidate.of(tree, Seq(n -> Seq(atomic(n.data)))))
     // Unlike a possessive repetition, one of alternatives may still read the same characters in several ways.
     else
-      val nodes = StartNodes(tree)
+      val nodes = StartNodeReader(tree)
       val lookAhead = nodes.unless(Seq(n.child(0)))
       Option
         .when(

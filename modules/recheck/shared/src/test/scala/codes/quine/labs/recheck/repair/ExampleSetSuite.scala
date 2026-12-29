@@ -5,13 +5,13 @@ import scala.collection.mutable
 
 import codes.quine.labs.recheck.context.Context
 import codes.quine.labs.recheck.parameters.Parameters
-import codes.quine.labs.recheck.repair.Examples.Extraction
-import codes.quine.labs.recheck.repair.Examples.Extractor
+import codes.quine.labs.recheck.repair.ExampleSet.Extraction
+import codes.quine.labs.recheck.repair.ExampleSet.Extractor
 import codes.quine.labs.resyntax.charset.UString
 import codes.quine.labs.resyntax.dialect.Dialect
 import codes.quine.labs.resyntax.ir.IRPattern
 
-class ExamplesSuite extends munit.FunSuite:
+class ExampleSetSuite extends munit.FunSuite:
 
   given ctx: Context = Context()
 
@@ -19,8 +19,8 @@ class ExamplesSuite extends munit.FunSuite:
 
   def input(string: String): UString = UString.from(string.map(_.toInt))
 
-  def examplesOf(ir: IRPattern, repeated: Option[IRPattern] = None): Seq[Examples.Example] =
-    Examples.of(
+  def examplesOf(ir: IRPattern, repeated: Option[IRPattern] = None): Seq[ExampleSet.Example] =
+    ExampleSet.of(
       ir,
       repeated,
       maxBackReferenceStrings = Parameters.DefaultMaxBackReferenceStrings,
@@ -33,11 +33,11 @@ class ExamplesSuite extends munit.FunSuite:
     val ir = parse(original)
     val kept = captures.getOrElse(0 to ir.captureCount)
     def repeated(source: String): Option[IRPattern] = Some(parse(source, Dialect.Java().withMatchLoop))
-    val examples = Examples(kept, examplesOf(ir, repeated(original)))
+    val examples = ExampleSet(kept, examplesOf(ir, repeated(original)))
     val extractor = Extractor(parse(repaired), repeated(repaired))
     examples.areKept(extractor, kept) && examples.areKeptAfterMatch(extractor, kept)
 
-  test("Examples#areKept: a repair changing ordinary inputs"):
+  test("ExampleSet#areKept: a repair changing ordinary inputs"):
     // A part of a version has two digits or more (e.g. `10.6.8`).
     assert(!areKept("^(\\d+).(\\d+).(\\d+)$", "^(\\d).(\\d++).(\\d++)$"))
     // A repetition iterates more than once, by different alternatives (e.g. `<![CDATA[a]b]]>`).
@@ -74,7 +74,7 @@ class ExamplesSuite extends munit.FunSuite:
     assert(!areKept("^[a-z]+;$", "^[a-z]*;$"))
     assert(!areKept("^a{2,3}$", "^a{2,}$"))
 
-  test("Examples#areKept: a repair changing unusual inputs"):
+  test("ExampleSet#areKept: a repair changing unusual inputs"):
     // A digit is in the place of the delimiter (e.g. `111`).
     assert(areKept("^(\\d+).(\\d+)$", "^(\\d++).(\\d+)$"))
     // The content is only spaces.
@@ -86,18 +86,18 @@ class ExamplesSuite extends munit.FunSuite:
     assert(areKept("^\\(([^;]+)\\s*,\\s*([a-z]+)$", "^\\(([^;,]+)\\s*,\\s*([a-z]+)$"))
     assert(areKept("^.*Mobile.*Safari$", "^(?:(?!Mobile).)*Mobile.*Safari$"))
 
-  test("Examples#areKept: captures"):
+  test("ExampleSet#areKept: captures"):
     // The last iteration is shorter.
     assert(!areKept("^(\\w+\\s?)+\\d$", "^(\\w\\s?)+\\d$"))
     assert(areKept("^(\\w+\\s?)+\\d$", "^(\\w\\s?)+\\d$", Some(Seq(0))))
     val pattern = parse("^(a)(b+)$")
-    assert(Examples(Seq(0, 2), examplesOf(pattern)).areKept(Extractor(parse("^a(b+)$"), None), Seq(0, 1)))
-    assert(!Examples(Seq(0, 2), examplesOf(pattern)).areKept(Extractor(parse("^(a)b+$"), None), Seq(0, 1)))
+    assert(ExampleSet(Seq(0, 2), examplesOf(pattern)).areKept(Extractor(parse("^a(b+)$"), None), Seq(0, 1)))
+    assert(!ExampleSet(Seq(0, 2), examplesOf(pattern)).areKept(Extractor(parse("^(a)b+$"), None), Seq(0, 1)))
     // The captures are the ones of the first match of a repeated search.
     assert(areKept("(a|b)\\d", "(a|b)\\d(?:)"))
     assert(!areKept("(a|b)\\d", "(?:(a)|b)\\d"))
 
-  test("Examples#areKept: after a match"):
+  test("ExampleSet#areKept: after a match"):
     // The look-ahead reads over the end of the match (e.g. `abacb`).
     assert(!areKept("a[a-z]*?b[a-z]*?c", "a[ac-z]*b(?:(?!a[c-z]*b)[a-z])*?c", Some(Seq.empty)))
     assert(areKept("a[a-z]*?b[a-z]*?c", "a[ac-z]*b[a-z]*?c", Some(Seq.empty)))
@@ -105,7 +105,7 @@ class ExamplesSuite extends munit.FunSuite:
     // It is unclear where the match ends if it goes on (e.g. `<aa>>`).
     assert(areKept("<([^;]*)>", "<([^;>]*)>"))
 
-  test("Examples#areKept: words again"):
+  test("ExampleSet#areKept: words again"):
     // The repetition reads the word before it again, which ends in what is after the repetition (e.g. `foo foo bar`).
     assert(!areKept("foo (.*?)(?: bar|;)", "foo ((?:(?!foo ).)*?)(?: bar|;)", Some(Seq.empty)))
     assert(areKept("foo (.*?)(?: bar|;)", "(?<!.)(?:(?!foo ).)*foo (.*?)(?: bar|;)", Some(Seq.empty)))
@@ -118,7 +118,7 @@ class ExamplesSuite extends munit.FunSuite:
     assert(!areKept("(?=.*\\bfoo\\b)(?=.*\\bbar\\b)", "(?=.?\\bfoo\\b)(?=.*\\bbar\\b)", Some(Seq.empty)))
     assert(areKept("(?=.*\\bfoo\\b)(?=.*\\bbar\\b)", "(?<!.)(?=.*\\bfoo\\b)(?=.*\\bbar\\b)", Some(Seq.empty)))
 
-  test("Examples#areKept: repeated searches"):
+  test("ExampleSet#areKept: repeated searches"):
     // The empty match after the spaces.
     assert(!areKept("\\s*$", "(?<!\\s)\\s*$"))
     assert(areKept("\\s*$", "(?:(?<!\\s)\\s+)?$"))
@@ -128,16 +128,16 @@ class ExamplesSuite extends munit.FunSuite:
     assert(areKept("(\\s*)~\\s+", "((?:(?<!\\s)\\s+)?)~\\s+"))
     // The usage that matches only once at a position has no other matches.
     val prefix = Dialect.Java(Dialect.Java.Usage.PrefixMatch)
-    val examples = Examples(Seq(0), examplesOf(parse("\\s*$", prefix)))
+    val examples = ExampleSet(Seq(0), examplesOf(parse("\\s*$", prefix)))
     assert(examples.areKept(Extractor(parse("(?<!\\s)\\s*$", prefix), None), Seq(0)))
 
-  test("Examples#areKept: over the steps"):
-    val examples = Examples(Seq(0), Seq(Examples.Example(input("a" * 30 + "b"), Extraction(Seq.empty, None))))
+  test("ExampleSet#areKept: over the steps"):
+    val examples = ExampleSet(Seq(0), Seq(ExampleSet.Example(input("a" * 30 + "b"), Extraction(Seq.empty, None))))
     assert(examples.areKept(Extractor(parse("^a*$"), None), Seq(0)))
     assert(!examples.areKept(Extractor(parse("^(?:a|a)*$"), None), Seq(0)))
 
-  test("Examples.Extractor: shared extractions"):
-    val extractions: Examples.Extractions = mutable.Map.empty
+  test("ExampleSet.Extractor: shared extractions"):
+    val extractions: ExampleSet.ExtractionCache = mutable.Map.empty
     val repeated = Some(parse("\\w", Dialect.Java().withMatchLoop))
     val extractor = Extractor(parse("\\w"), repeated, extractions)
     assertEquals(extractor.first(input("ab")).map(_.matches), Some(Seq((0, 1))))
@@ -147,7 +147,7 @@ class ExamplesSuite extends munit.FunSuite:
     assertEquals(another.first(input("ab")).map(_.matches), Some(Seq((0, 1))))
     assertEquals(another.all(input("ab")).map(_.matches), Some(Seq((0, 1), (1, 2))))
 
-  test("Examples.Extraction#isSame"):
+  test("ExampleSet.Extraction#isSame"):
     val none = Extraction(Seq.empty, None)
     val a = Extraction(Seq((0, 2)), Some(Seq(0, 2, 0, 1, -1, -1)))
     val b = Extraction(Seq((0, 2)), Some(Seq(0, 2, -1, -1, 0, 1)))
@@ -163,7 +163,7 @@ class ExamplesSuite extends munit.FunSuite:
     assert(!a.isSame(c, Seq((1, 1))))
     assert(!a.isSame(none, Seq((2, 2))))
 
-  test("Examples#areKept: look-behinds"):
+  test("ExampleSet#areKept: look-behinds"):
     // What a look-behind reads is before the match at the start, and the item before it may read it otherwise.
     assert(!areKept("(?<=x)a+b?a+$", "(?<=x)ab?a+$"))
     assert(!areKept("(?<=x|yz)a+b?a+$", "(?<=x|yz)ab?a+$"))
@@ -171,7 +171,7 @@ class ExamplesSuite extends munit.FunSuite:
     assert(!areKept("a(?<=a)a+b?a+$", "a(?<=a)ab?a+$"))
     assert(areKept("(?<=x)a+b?a+$", "(?<=x)a+(?:ba+|a)$"))
 
-  test("Examples#areKept: no match in the inputs following the structure"):
+  test("ExampleSet#areKept: no match in the inputs following the structure"):
     // The look-ahead and the items after it read the same characters.
     assert(!areKept("^(?=ab)\\w\\w$", "^(?=ab)\\w$"))
     assert(areKept("^(?=ab)\\w\\w$", "^ab$"))
@@ -200,10 +200,10 @@ class ExamplesSuite extends munit.FunSuite:
       assert(!areKept(original, s"^(?:$before|(?=ab)\\w\\wcd?c+)$$"), clue(before))
       assert(areKept(original, s"^(?:$before|(?=ab)\\w\\wc+(?:dc+|c))$$"), clue(before))
 
-  test("Examples#areKept: no match in the inputs in other dialects"):
+  test("ExampleSet#areKept: no match in the inputs in other dialects"):
     def areKept(original: String, repaired: String, dialect: Dialect = Dialect.JavaScript()): Boolean =
       val pattern = parse(original, dialect)
-      Examples(Seq(0), examplesOf(pattern)).areKept(Extractor(parse(repaired, dialect), None), Seq(0))
+      ExampleSet(Seq(0), examplesOf(pattern)).areKept(Extractor(parse(repaired, dialect), None), Seq(0))
     // The back-references have no DFA.
     val references =
       Seq("^(?=(x|y))\\w(?:z|P)\\1$" -> Dialect.JavaScript(), "^(?:z|P)(?>(x|y)z?)\\1$" -> Dialect.Java()) ++
@@ -244,10 +244,10 @@ class ExamplesSuite extends munit.FunSuite:
       assert(!areKept(original, withPart("(?=ab)\\w\\wcd?c+")), clue(pattern))
       assert(areKept(original, withPart("(?=ab)\\w\\wc+(?:dc+|c)")), clue(pattern))
 
-  test("Examples.of"):
+  test("ExampleSet.of"):
     val examples = examplesOf(parse("^<(.*)>$"))
     assertEquals(examples.distinct, examples)
-    assert(examples.contains(Examples.Example(input("<aa>"), Extraction(Seq((0, 4)), Some(Seq(0, 4, 1, 3))))))
+    assert(examples.contains(ExampleSet.Example(input("<aa>"), Extraction(Seq((0, 4)), Some(Seq(0, 4, 1, 3))))))
     // A repeated search has every match.
     val matchLoop = Dialect.JavaScript(Dialect.JavaScript.Usage.MatchLoop)
     assert(examplesOf(parse("\\w", matchLoop)).exists(_.expected.matches == Seq((0, 1), (1, 2))))

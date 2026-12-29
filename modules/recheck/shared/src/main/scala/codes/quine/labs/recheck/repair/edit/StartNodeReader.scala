@@ -9,10 +9,10 @@ import codes.quine.labs.resyntax.ast.SyntaxNode
 import codes.quine.labs.resyntax.charset.CharSet
 import codes.quine.labs.resyntax.ir.IRNodeData
 
-/** StartNodes reads the nodes of a tree for the edits of [[RestrictStart]], and makes the nodes that they have in
+/** StartNodeReader reads the nodes of a tree for the edits of [[RestrictStart]], and makes the nodes that they have in
   * common.
   */
-private[repair] final class StartNodes(val tree: EditTree):
+private[repair] final class StartNodeReader(val tree: EditTree):
 
   import tree.*
   import tree.writer.*

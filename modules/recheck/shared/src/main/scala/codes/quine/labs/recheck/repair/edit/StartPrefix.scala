@@ -17,7 +17,7 @@ import codes.quine.labs.resyntax.charset.CharSet
 private[repair] final case class StartPrefix(items: Seq[SyntaxNode], repeated: SyntaxNode, stop: Seq[SyntaxNode])
 
 /** StartPrefixFinder lists the prefixes of a pattern where the prefix or the repetition is hot. */
-private[repair] final class StartPrefixFinder(nodes: StartNodes, hot: SourceLocation => Boolean):
+private[repair] final class StartPrefixFinder(nodes: StartNodeReader, hot: SourceLocation => Boolean):
 
   import nodes.*
   import nodes.tree.*

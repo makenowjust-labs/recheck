@@ -10,7 +10,7 @@ import codes.quine.labs.resyntax.ast.SyntaxNode
 private[repair] final case class Start(items: Seq[SyntaxNode], after: Seq[SyntaxNode])
 
 /** StartFinder finds the starts of items, where each alternative with a repetition at the start has its own. */
-private[repair] final class StartFinder(nodes: StartNodes):
+private[repair] final class StartFinder(nodes: StartNodeReader):
 
   import nodes.*
   import nodes.tree.*

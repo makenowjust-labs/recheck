@@ -18,7 +18,7 @@ import codes.quine.labs.resyntax.dialect.UsageKind
 sealed abstract class Diagnostics extends Product with Serializable:
 
   /** Returns the text of the diagnostics, which highlights the hotspots by escape sequences if `color` is `true`. */
-  final def format(color: Boolean): String = LoneSurrogates.escape(show(color))
+  final def format(color: Boolean): String = LoneSurrogate.escape(show(color))
 
   /** Returns the text of [[format]], whose source may have lone surrogates. */
   protected def show(color: Boolean): String

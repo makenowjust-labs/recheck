@@ -9,7 +9,7 @@ package edit
   * It moves the start of a match, so `\K` before `P` keeps the start if the dialect has it, where the start of a search
   * is another start (as `(?:(?<!E)|\G)(?:(?!P)E)*\K`), and else the match is not kept.
   */
-private[repair] final class ScanToStart(nodes: StartNodes):
+private[repair] final class ScanToStart(nodes: StartNodeReader):
 
   import nodes.*
   import nodes.tree.*

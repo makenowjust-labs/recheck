@@ -23,10 +23,10 @@ import codes.quine.labs.resyntax.charset.UChar
 import codes.quine.labs.resyntax.dialect.UsageKind
 import codes.quine.labs.resyntax.ir.IRPattern
 
-/** Checkers runs the automaton checker and the fuzz checker by the parameters, for the checks and the repairs of
+/** CheckerRunner runs the automaton checker and the fuzz checker by the parameters, for the checks and the repairs of
   * [[ReDoS]].
   */
-private[recheck] object Checkers:
+private[recheck] object CheckerRunner:
 
   /** Returns the runtime attacker of the checking of the pattern, which runs the attack strings on the runtime of the
     * dialect.

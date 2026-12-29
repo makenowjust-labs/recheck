@@ -20,7 +20,7 @@ private[repair] object RestrictStart:
   def candidates(tree: EditTree, hot: SourceLocation => Boolean): Seq[Candidate] =
     if !tree.ir.needsSigmaStarAtBegin then Seq.empty
     else
-      val nodes = StartNodes(tree)
+      val nodes = StartNodeReader(tree)
       val prefixes = StartPrefixFinder(nodes, hot).find()
       GuardStart(nodes, hot).candidates ++ StartAtLast(nodes).candidates(prefixes) ++
         ScanToStart(nodes).candidates(prefixes) ++ SkipEscape(nodes, hot).candidates ++

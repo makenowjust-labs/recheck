@@ -18,11 +18,11 @@ import codes.quine.labs.resyntax.charset.UString
 import codes.quine.labs.resyntax.ir.IRPattern
 
 /** RepairSearch searches for a safe pattern by edits around the hotspots that extracts the same from the examples of
-  * the original (see [[Examples]]), where `captures` are the indices of the captures to keep and `0` is the whole
+  * the original (see [[ExampleSet]]), where `captures` are the indices of the captures to keep and `0` is the whole
   * match.
   *
   * The checker of `params` checks the original and the result as [[ReDoS.check]] does, so a safe result is what it
-  * finds safe, and [[Scores]] scores the edits with a smaller fuzzing. Each round drops the edits that change an
+  * finds safe, and [[RepairCache]] scores the edits with a smaller fuzzing. Each round drops the edits that change an
   * example, and takes a safe one of the rest, or else the best one by the complexity after it. Of the edits keeping the
   * complexity that the fuzz checker finds, the ones on which some attack strings of the search work no more are better.
   * Without a better edit, it tries the next edits after each of the first [[MaxNeutral]] edits keeping the score, up to
@@ -37,7 +37,7 @@ private[repair] final class RepairSearch(
     original: Repair.Pattern,
     captures: Seq[Int],
     params: Parameters,
-    scores: Scores
+    cache: RepairCache
 )(using ctx: Context):
 
   /** The shortened attack strings that the fuzz checker finds in the search. */
@@ -51,12 +51,12 @@ private[repair] final class RepairSearch(
     * It throws [[UnsupportedException]] when the checker does not support the original pattern.
     */
   def run(): Result =
-    scores.checkedScoreOf(original) match
+    cache.checkedScoreOf(original) match
       case None                        => throw new UnsupportedException("the checker cannot check the pattern")
       case Some(score) if score.isSafe => Result.Safe
       case Some(score)                 =>
         val started = System.nanoTime()
-        val examples = Examples(captures, scores.examplesOf(original))
+        val examples = ExampleSet(captures, cache.examplesOf(original))
         ctx.log(s"repair: ${examples.examples.size} examples made in ${millisFrom(started)} ms")
         attacks ++= score.attack.map(shorten)
         val fixed = checkedLoop(State(original, captures, score), examples, 0)
@@ -72,13 +72,13 @@ private[repair] final class RepairSearch(
     * vulnerabilities that the smaller fuzzing of the rounds does not. The rounds go on from the ones that it finds.
     */
   @tailrec
-  private def checkedLoop(current: State, examples: Examples, round: Int): State =
+  private def checkedLoop(current: State, examples: ExampleSet, round: Int): State =
     val (fixed, next) = loop(current, examples, round)
     if (fixed eq current) || !fixed.score.complexity.isFuzz then fixed
     else
       ctx.log("repair: check of the result")
       val score =
-        try scores.checkedScoreOf(fixed.pattern).getOrElse(fixed.score)
+        try cache.checkedScoreOf(fixed.pattern).getOrElse(fixed.score)
         catch case _: TimeoutException => fixed.score
       val checked = fixed.copy(score = score)
       attacks ++= score.attack.map(shorten)
@@ -87,7 +87,7 @@ private[repair] final class RepairSearch(
 
   /** Returns the state after the rounds from `current` with the number of the next round. */
   @tailrec
-  private def loop(current: State, examples: Examples, round: Int): (State, Int) =
+  private def loop(current: State, examples: ExampleSet, round: Int): (State, Int) =
     if current.score.isSafe || round >= MaxRounds then (current, round)
     else
       ctx.log(s"repair: round $round from /${current.pattern.source}/")
@@ -100,11 +100,11 @@ private[repair] final class RepairSearch(
         case None       => (current, round)
 
   /** Returns the best edit of the round, which may follow up to `neutral` edits keeping the score. */
-  private def step(current: State, examples: Examples, neutral: Int): Option[State] =
+  private def step(current: State, examples: ExampleSet, neutral: Int): Option[State] =
     // Edits in other orders make the same pattern.
     steps.getOrElseUpdate((current, neutral), newStep(current, examples, neutral))
 
-  private def newStep(current: State, examples: Examples, neutral: Int): Option[State] =
+  private def newStep(current: State, examples: ExampleSet, neutral: Int): Option[State] =
     var scoring = 0L
     var scored = 0
 
@@ -116,7 +116,7 @@ private[repair] final class RepairSearch(
       .flatMap: edit =>
         val started = System.nanoTime()
         val score =
-          try scores.editedScoreOf(edit.pattern, current.score)
+          try cache.editedScoreOf(edit.pattern, current.score)
           finally
             scoring += System.nanoTime() - started
             scored += 1
@@ -128,7 +128,7 @@ private[repair] final class RepairSearch(
 
     // The edits to choose are few, so the many examples after a match are only for them.
     def isKeptAfterMatch(next: State): Boolean =
-      examples.areKeptAfterMatch(scores.extractorOf(next.pattern), next.indices)
+      examples.areKeptAfterMatch(cache.extractorOf(next.pattern), next.indices)
 
     val chosen = scoredEdits
       .find((next, _) => next.score.isSafe && isKeptAfterMatch(next))
@@ -162,7 +162,7 @@ private[repair] final class RepairSearch(
     chosen.orElse(if neutral == 0 then None else afterNeutral)
 
   /** Returns the edits of the pattern that keep the examples, in the order that breaks the ties of the scores. */
-  private def editsKeeping(current: State, examples: Examples): Seq[Edit] =
+  private def editsKeeping(current: State, examples: ExampleSet): Seq[Edit] =
     val candidates = current.pattern.candidates(current.score.spots, current.indices.toSet)
     val started = System.nanoTime()
 
@@ -170,7 +170,7 @@ private[repair] final class RepairSearch(
       for
         next <- current.pattern.edited(candidate.node)
         indices = indicesAfter(current, next, candidate.removedCaptures)
-        if examples.areKept(scores.extractorOf(next), indices)
+        if examples.areKept(cache.extractorOf(next), indices)
       yield Edit(next, indices, candidate)
 
     val edits = candidates.foldLeft(Vector.empty[Edit]): (edits, candidate) =>
@@ -201,7 +201,7 @@ private[repair] final class RepairSearch(
 
   /** Tests whether any of the attack strings takes far fewer steps on `a` than on `b`. */
   private def isWeakened(a: Repair.Pattern, b: Repair.Pattern): Boolean =
-    attacks.exists(attack => scores.stepsOf(a, attack) * MinWeakening < scores.stepsOf(b, attack))
+    attacks.exists(attack => cache.stepsOf(a, attack) * MinWeakening < cache.stepsOf(b, attack))
 
   /** Compares the matches of the repaired pattern with the ones of the original. */
   private def compare(fixed: State): Rx.Comparison =

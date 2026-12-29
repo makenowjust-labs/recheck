@@ -10,7 +10,7 @@ import codes.quine.labs.resyntax.ast.SourceLocation
   *
   * A match after `X` goes away, so it is a fallback.
   */
-private[repair] final class SkipEscape(nodes: StartNodes, hot: SourceLocation => Boolean):
+private[repair] final class SkipEscape(nodes: StartNodeReader, hot: SourceLocation => Boolean):
 
   import nodes.*
   import nodes.tree.*

@@ -5,7 +5,7 @@ import codes.quine.labs.recheck.diagnostics.AttackComplexity
 import codes.quine.labs.recheck.diagnostics.AttackPatternStyle
 import codes.quine.labs.recheck.diagnostics.Diagnostics.Dialect
 import codes.quine.labs.recheck.diagnostics.Diagnostics.ErrorKind
-import codes.quine.labs.recheck.diagnostics.LoneSurrogates
+import codes.quine.labs.recheck.diagnostics.LoneSurrogate
 import codes.quine.labs.resyntax.charset.UString
 import codes.quine.labs.resyntax.charset.UnitMode
 import codes.quine.labs.resyntax.dialect.UsageKind
@@ -13,7 +13,7 @@ import codes.quine.labs.resyntax.dialect.UsageKind
 /** Rx is what `ReDoS.repair` reports: a better RegExp for a vulnerable one, and how their matches compare. */
 sealed abstract class Rx extends Product with Serializable:
 
-  final override def toString: String = LoneSurrogates.escape(show)
+  final override def toString: String = LoneSurrogate.escape(show)
 
   /** Returns the text of [[toString]], whose sources may have lone surrogates. */
   protected def show: String

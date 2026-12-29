@@ -7,13 +7,13 @@ import codes.quine.labs.resyntax.ir.IRNodeData.*
 import codes.quine.labs.resyntax.ir.IRPattern
 import codes.quine.labs.resyntax.ir.IRQuantifier
 
-/** HeldCaptures finds the captures that the engine may hold, where backtracking would restore them, or an empty
+/** HeldCaptureAnalyzer finds the captures that the engine may hold, where backtracking would restore them, or an empty
   * iteration would set them in Ruby.
   */
-private[recheck] object HeldCaptures:
+private[recheck] object HeldCaptureAnalyzer:
 
   /** Returns the indices of the captures whose values may be other than the last ones set on the path of the match. */
-  def of(ir: IRPattern): Set[Int] =
+  def analyze(ir: IRPattern): Set[Int] =
     Seq(
       Some(onMatch(ir)),
       Option.when(ir.captures.keptOnBacktracking)(keptOnFailure(ir.node, inRepeat = false)),

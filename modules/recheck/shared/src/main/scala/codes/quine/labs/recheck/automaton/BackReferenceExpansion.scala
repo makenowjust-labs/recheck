@@ -6,7 +6,7 @@ import scala.collection.mutable
 import codes.quine.labs.recheck.automaton.EpsNFA.*
 import codes.quine.labs.recheck.context.Context
 import codes.quine.labs.recheck.exception.UnsupportedException
-import codes.quine.labs.recheck.vm.HeldCaptures
+import codes.quine.labs.recheck.vm.HeldCaptureAnalyzer
 import codes.quine.labs.resyntax.charset.CharSet
 import codes.quine.labs.resyntax.ir.IRBackReferenceChoice
 import codes.quine.labs.resyntax.ir.IRBackReferenceFolding
@@ -64,7 +64,7 @@ object BackReferenceExpansion:
     val groups = refs.flatMap(_._1).toSet
     val bodies = plainCaptures(ir.node)
     if !groups.forall(bodies.contains) || !arePlain(ir.node, groups) then return None
-    if HeldCaptures.onMatch(ir).exists(groups.contains) then return None
+    if HeldCaptureAnalyzer.onMatch(ir).exists(groups.contains) then return None
     val dependsOnCaptures =
       ir.emptyIteration.countsReferencedCaptures || ir.emptyIteration.approximatesCaptures
     if dependsOnCaptures && hasEmptyRepeatedGroup(ir.node, groups) then return None

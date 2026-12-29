@@ -9,22 +9,22 @@ import codes.quine.labs.recheck.parameters.Parameters
 import codes.quine.labs.recheck.vm.Interpreter
 import codes.quine.labs.resyntax.charset.UString
 
-/** Scores keeps what the searches of a repair know of the patterns by their sources, which does not depend on the
+/** RepairCache keeps what the searches of a repair know of the patterns by their sources, which does not depend on the
   * captures to keep: the scores, the steps on attack strings, the examples of the original pattern, and what the edited
   * ones extract from them.
   */
-private[repair] final class Scores(params: Parameters):
+private[repair] final class RepairCache(params: Parameters):
 
   private val scores = mutable.Map.empty[(String, Boolean), Option[Score]]
   private val programs = mutable.Map.empty[String, FuzzProgram]
   private val steps = mutable.Map.empty[(String, UString), Long]
-  private val examples = mutable.Map.empty[String, Seq[Examples.Example]]
-  private val extractions = mutable.Map.empty[String, Examples.Extractions]
+  private val examples = mutable.Map.empty[String, Seq[ExampleSet.Example]]
+  private val extractions = mutable.Map.empty[String, ExampleSet.ExtractionCache]
 
   private val smallerFuzz = params.copy(
-    maxIteration = (params.maxIteration / Scores.FuzzScale).max(1),
-    maxInitialGenerationSize = (params.maxInitialGenerationSize / Scores.FuzzScale).max(1),
-    maxGenerationSize = (params.maxGenerationSize / Scores.FuzzScale).max(1),
+    maxIteration = (params.maxIteration / RepairCache.FuzzScale).max(1),
+    maxInitialGenerationSize = (params.maxInitialGenerationSize / RepairCache.FuzzScale).max(1),
+    maxGenerationSize = (params.maxGenerationSize / RepairCache.FuzzScale).max(1),
     attackTimeout = params.repairAttackTimeout
   )
 
@@ -33,27 +33,27 @@ private[repair] final class Scores(params: Parameters):
     scores.getOrElseUpdate((pattern.source, true), Score.of(pattern, params, None))
 
   /** Scores the pattern after an edit of the one with the score `before`, with the generations of the fuzz checker
-    * [[Scores.FuzzScale]] times smaller and `params.repairAttackTimeout` for an attack.
+    * [[RepairCache.FuzzScale]] times smaller and `params.repairAttackTimeout` for an attack.
     */
   def editedScoreOf(pattern: Repair.Pattern, before: Score)(using ctx: Context): Option[Score] =
     scores.getOrElseUpdate((pattern.source, false), Score.of(pattern, smallerFuzz, Some(before)))
 
-  /** Returns the steps of the pattern on the attack string, up to [[Scores.ShortAttackLimit]]. */
+  /** Returns the steps of the pattern on the attack string, up to [[RepairCache.ShortAttackLimit]]. */
   def stepsOf(pattern: Repair.Pattern, attack: UString)(using ctx: Context): Long =
     def run: Long =
       val fuzz = programs.getOrElseUpdate(pattern.source, FuzzProgram.from(pattern.ir))
       val options = Interpreter.Options(
         acceleration = fuzz.accelerationOnAttackOf(params.accelerationMode),
-        limit = Scores.ShortAttackLimit,
+        limit = RepairCache.ShortAttackLimit,
         accelerationHitRatio = params.accelerationHitRatio
       )
       Interpreter.run(fuzz.program, attack, options).steps
 
     steps.getOrElseUpdate((pattern.source, attack), run)
 
-  def examplesOf(original: Repair.Pattern)(using ctx: Context): Seq[Examples.Example] =
-    def make: Seq[Examples.Example] =
-      Examples.of(
+  def examplesOf(original: Repair.Pattern)(using ctx: Context): Seq[ExampleSet.Example] =
+    def make: Seq[ExampleSet.Example] =
+      ExampleSet.of(
         original.ir,
         original.repeated,
         maxBackReferenceStrings = params.maxBackReferenceStrings,
@@ -64,14 +64,14 @@ private[repair] final class Scores(params: Parameters):
     examples.getOrElseUpdate(original.source, make)
 
   /** Returns the extractor of the pattern, which does not run it again on an example of another test. */
-  def extractorOf(pattern: Repair.Pattern)(using ctx: Context): Examples.Extractor =
-    Examples.Extractor(
+  def extractorOf(pattern: Repair.Pattern)(using ctx: Context): ExampleSet.Extractor =
+    ExampleSet.Extractor(
       pattern.ir,
       pattern.repeated,
       extractions.getOrElseUpdate(pattern.source, mutable.Map.empty)
     )
 
-private[repair] object Scores:
+private[repair] object RepairCache:
 
   /** How many times smaller the generations of the fuzz checker are while the repair scores the edits. */
   val FuzzScale = 4

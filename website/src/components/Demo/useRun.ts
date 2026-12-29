@@ -13,16 +13,16 @@ import type { Checker } from "./checker";
 import type { Mode, PlaygroundParams } from "./params";
 import type { InvalidInput, Snapshots } from "./permalink";
 
-type Values = Record<string, unknown>;
+type FormRecord = Record<string, unknown>;
 
-type Results = { check: Diagnostics; repair: Rx };
+type ResultByMode = { check: Diagnostics; repair: Rx };
 
 /** The input and the parameters of a run, with the form values that they come from. */
 export type RunRequest = {
   build: Build;
   input: string;
   params: PlaygroundParams;
-  values: Values;
+  values: FormRecord;
 };
 
 /** What a page runs on its inputs. */
@@ -38,10 +38,14 @@ export type Runner<M extends Mode> = {
     regexp: { source: string; flags: string },
     request: RunRequest,
     signal: AbortSignal,
-  ) => Promise<Results[M]>;
+  ) => Promise<ResultByMode[M]>;
   makeSnapshot: (
     request: RunRequest,
-    record: { result: Results[M] | InvalidInput; time: number; date: string },
+    record: {
+      result: ResultByMode[M] | InvalidInput;
+      time: number;
+      date: string;
+    },
   ) => Snapshots[M];
 };
 
@@ -111,7 +115,7 @@ export const useRun = <M extends Mode>(runner: Runner<M>): Run<M> => {
       ([name, value]) => value === String(values[name]),
     );
 
-  const execute = async (values: Values): Promise<void> => {
+  const execute = async (values: FormRecord): Promise<void> => {
     const input = String(values["input"]);
     const build = buildOf(values["version"]);
     const params = parseParams(values, build, mode);
@@ -134,7 +138,7 @@ export const useRun = <M extends Mode>(runner: Runner<M>): Run<M> => {
 
     const regexp = extract(input);
     const startTime = Date.now();
-    let result: Results[M] | InvalidInput = { status: "invalid" };
+    let result: ResultByMode[M] | InvalidInput = { status: "invalid" };
     if (regexp !== null) {
       try {
         result = await runner.run(checker, regexp, request, signal);

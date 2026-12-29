@@ -13,7 +13,7 @@ import codes.quine.labs.recheck.automaton.MarkedStep
 import codes.quine.labs.recheck.automaton.OrderedNFA
 import codes.quine.labs.recheck.context.Context
 import codes.quine.labs.recheck.exception.UnsupportedException
-import codes.quine.labs.recheck.vm.HeldCaptures
+import codes.quine.labs.recheck.vm.HeldCaptureAnalyzer
 import codes.quine.labs.resyntax.charset.CharSet
 import codes.quine.labs.resyntax.charset.UString
 import codes.quine.labs.resyntax.charset.UTF16Encoding
@@ -32,8 +32,8 @@ object Equivalence:
     * finds. A capture is the last one set on the path of the match, or unset. The back-references are expanded as
     * [[EpsNFABuilder.build]] does with `maxBackReferenceStrings`.
     *
-    * The captures that the engine may hold (see [[HeldCaptures]]) are not compared, so there may be a shorter input on
-    * which only they differ.
+    * The captures that the engine may hold (see [[HeldCaptureAnalyzer]]) are not compared, so there may be a shorter
+    * input on which only they differ.
     *
     * It throws [[UnsupportedException]] for a repeated search, which succeeds at the end of any input and tells nothing
     * of the matches in it, for patterns of different unit modes, which read an input as different characters, when they
@@ -63,7 +63,7 @@ object Equivalence:
           maxDFASize = maxDFASize,
           maxNFASize = maxNFASize
         )
-      val (heldA, heldB) = (HeldCaptures.of(a), HeldCaptures.of(b))
+      val (heldA, heldB) = (HeldCaptureAnalyzer.analyze(a), HeldCaptureAnalyzer.analyze(b))
       val (held, exact) = captures.partition((i, j) => heldA.contains(i) || heldB.contains(j))
       val sideA = compared(a, exact.map(_._1))
       val sideB = compared(b, exact.map(_._2))
@@ -322,13 +322,13 @@ private final class Equivalence(
   private def restOf(rest: RestClass): UString =
     UString.from(Iterator.unfold(rest)(r => shortest(r)._2.map((atom, r1) => (atom.set.representative, r1))))
 
-  /** Writers runs the paths of a track at a position, which set the captures: the inner expressions of the positive
+  /** TrackRunner runs the paths of a track at a position, which set the captures: the inner expressions of the positive
     * look-aheads tried before, and the match. They are in the order of the times when they set the captures, where a
     * path tried by another comes just before it.
     *
     * `here` is the label of the position.
     */
-  private final class Writers(side: ComparedPattern, track: Track, lookBehinds: Map[Int, Vector[Int]], here: Int):
+  private final class TrackRunner(side: ComparedPattern, track: Track, lookBehinds: Map[Int, Vector[Int]], here: Int):
 
     private final class Writer(var state: Int)
 
@@ -405,13 +405,13 @@ private final class Equivalence(
       track <- at.tracks
       path <- findPaths(side.nfa.markedDelta.getOrElse((track.state, c), Branch.Fail), p.contains)
     do
-      val next = Writers(side, track, at.lookBehinds, here).advance(Some(path), c, p.contains)
+      val next = TrackRunner(side, track, at.lookBehinds, here).advance(Some(path), c, p.contains)
       // The first track ending here is longer than the match before.
       if next.state == Ended then endedHere = endedHere.orElse(Some(next))
       // A later track in the same state never makes the match, since an earlier one does first on the same rest.
       else if seen.add(next.state) then tracks += next
     val matched =
-      endedHere.orElse(at.matched.map(m => Writers(side, m, at.lookBehinds, here).advance(None, c, p.contains)))
+      endedHere.orElse(at.matched.map(m => TrackRunner(side, m, at.lookBehinds, here).advance(None, c, p.contains)))
     val at1 = SideState(tracks.result(), matched, Map.empty)
     at1.copy(lookBehinds = advanceLookBehinds(side, at.lookBehinds, at, at1, c, label))
 
@@ -492,9 +492,9 @@ private final class Equivalence(
     at.tracks.iterator
       .flatMap: track =>
         findPaths(side.nfa.markedDeltaAtEnd.getOrElse(track.state, Branch.Fail), Set.empty).headOption.map: path =>
-          Writers(side, track, at.lookBehinds, here).finish(Some(path))
+          TrackRunner(side, track, at.lookBehinds, here).finish(Some(path))
       .nextOption()
-      .orElse(at.matched.map(Writers(side, _, at.lookBehinds, here).finish(None)))
+      .orElse(at.matched.map(TrackRunner(side, _, at.lookBehinds, here).finish(None)))
 
   /** Tests whether the captures differ at the end of the input. */
   private def differsAtEnd(node: SearchNode): Boolean =

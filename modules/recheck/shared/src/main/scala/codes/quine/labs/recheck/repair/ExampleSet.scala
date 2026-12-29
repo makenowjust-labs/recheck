@@ -5,7 +5,7 @@ import scala.collection.mutable
 
 import codes.quine.labs.recheck.context.Context
 import codes.quine.labs.recheck.parameters.Parameters
-import codes.quine.labs.recheck.repair.Inputs.MaxInputs
+import codes.quine.labs.recheck.repair.ExampleInput.MaxInputs
 import codes.quine.labs.recheck.vm.Interpreter
 import codes.quine.labs.recheck.vm.ProgramBuilder
 import codes.quine.labs.resyntax.charset.UString
@@ -14,40 +14,40 @@ import codes.quine.labs.resyntax.ir.IRNode
 import codes.quine.labs.resyntax.ir.IRNodeData
 import codes.quine.labs.resyntax.ir.IRPattern
 
-/** Examples is the inputs with what the original pattern extracts from them, every one of which a repair keeps.
+/** ExampleSet is the inputs with what the original pattern extracts from them, every one of which a repair keeps.
   *
   * `captures` are the indices of the captures to keep in the original pattern.
   */
-private[repair] final class Examples(val captures: Seq[Int], val examples: Seq[Examples.Example]):
+private[repair] final class ExampleSet(val captures: Seq[Int], val examples: Seq[ExampleSet.Example]):
 
   private lazy val (followed, others) = examples.partition(_.isFollowed)
 
   /** The examples that the latest patterns do not keep, which come first as the next patterns often do not either. */
-  private var rejecting = Seq.empty[Examples.Example]
+  private var rejecting = Seq.empty[ExampleSet.Example]
 
   /** Tests whether the pattern extracts the same from every example but the ones for [[areKeptAfterMatch]], where
     * `indices` are the indices of [[captures]] in it.
     */
-  def areKept(extractor: Examples.Extractor, indices: Seq[Int]): Boolean =
+  def areKept(extractor: ExampleSet.Extractor, indices: Seq[Int]): Boolean =
     areKept(rejecting.filterNot(_.isFollowed).iterator ++ others, extractor, indices)
 
   /** Tests the examples that go on after a match as [[areKept]] does, which are many but tell few patterns more. */
-  def areKeptAfterMatch(extractor: Examples.Extractor, indices: Seq[Int]): Boolean =
+  def areKeptAfterMatch(extractor: ExampleSet.Extractor, indices: Seq[Int]): Boolean =
     areKept(rejecting.filter(_.isFollowed).iterator ++ followed, extractor, indices)
 
   private def areKept(
-      examples: Iterator[Examples.Example],
-      extractor: Examples.Extractor,
+      examples: Iterator[ExampleSet.Example],
+      extractor: ExampleSet.Extractor,
       indices: Seq[Int]
   ): Boolean =
     val rejected = examples.find: e =>
       // Only the range of the match depends on the later matches.
       val extraction = if indices.contains(0) then extractor.all(e.input) else extractor.first(e.input)
       !extraction.exists(_.isSame(e.expected, if e.isClear then indices.zip(captures) else Seq.empty))
-    rejecting = (rejected ++: rejecting).distinct.take(Examples.MaxRejecting)
+    rejecting = (rejected ++: rejecting).distinct.take(ExampleSet.MaxRejecting)
     rejected.isEmpty
 
-private[repair] object Examples:
+private[repair] object ExampleSet:
 
   /** The characteristic inputs at most that are run for the alternatives and the optional parts, over which no more of
     * them are tried.
@@ -87,8 +87,10 @@ private[repair] object Examples:
     private def rangeOf(index: Int): Option[(Int, Int)] =
       captures.collect { case cs if cs(2 * index) >= 0 => (cs(2 * index), cs(2 * index + 1)) }
 
-  /** Extractions is what a pattern extracts from the inputs, by the first match or, with `true`, by all the matches. */
-  type Extractions = mutable.Map[(UString, Boolean), Option[Extraction]]
+  /** ExtractionCache is what a pattern extracts from the inputs, by the first match or, with `true`, by all the
+    * matches.
+    */
+  type ExtractionCache = mutable.Map[(UString, Boolean), Option[Extraction]]
 
   /** Extractor runs a pattern on the inputs that are not in `extractions`, and adds them to it, where `repeated` is the
     * pattern with a repeated search if there is one. What it extracts is `None` over [[MaxSteps]].
@@ -96,7 +98,7 @@ private[repair] object Examples:
   final class Extractor(
       ir: IRPattern,
       repeated: => Option[IRPattern],
-      extractions: Extractions = mutable.Map.empty
+      extractions: ExtractionCache = mutable.Map.empty
   )(using ctx: Context):
 
     private lazy val run = runner(ir)
@@ -150,7 +152,7 @@ private[repair] object Examples:
       val (begin, end) = (IRNodeData.Assert(IRAssertKind.TextBegin), IRNodeData.Assert(IRAssertKind.TextEnd))
       val whole = IRNode(IRNodeData.Sequence(Seq(IRNode(begin), node, IRNode(end))))
       val inputs = Seq(search.copy(node = whole), search).map: ir =>
-        CharacteristicInputs.of(
+        CharacteristicSample.of(
           ir,
           maxBackReferenceStrings = maxBackReferenceStrings,
           maxDFASize = maxDFASize,
@@ -160,8 +162,8 @@ private[repair] object Examples:
       tried += inputs.map(_.fold(MaxInputs)(_.size)).sum
       run(inputs.flatten.flatten.distinct)
 
-    val structural = StructuralInputs
-      .of(ir)
+    val structural = StructuralInputBuilder
+      .build(ir)
       .flatMap: input =>
         extractor.all(input.string).map(Example(input.string, _, input.isClear))
 
@@ -180,7 +182,7 @@ private[repair] object Examples:
       .map(i => characteristicExamples(marked.branches(i)()).filter(taken(_).contains(i)))
       .toVector
     val sample = characteristicExamples(ir.node).filter(_.expected.matches.isEmpty) ++
-      Inputs.inTurn(missed).take(MaxInputs).map((i, j) => missed(i)(j))
+      ExampleInput.inTurn(missed).take(MaxInputs).map((i, j) => missed(i)(j))
     // The look-aheads of a repair may read after a match, where it is unclear which end is right if the match goes on.
     val matched = if ir.needsSigmaStarAtEnd then structural else Seq.empty
     val followed = matched.iterator

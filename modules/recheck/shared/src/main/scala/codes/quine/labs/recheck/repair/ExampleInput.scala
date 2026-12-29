@@ -4,8 +4,8 @@ package repair
 import codes.quine.labs.resyntax.charset.CharSet
 import codes.quine.labs.resyntax.charset.UChar
 
-/** Inputs is what the ways to make the inputs of [[Examples]] have in common. */
-private[repair] object Inputs:
+/** ExampleInput is what the ways to make the inputs of [[ExampleSet]] have in common. */
+private[repair] object ExampleInput:
 
   /** The inputs at most that each way to make them gives. */
   val MaxInputs = 2000

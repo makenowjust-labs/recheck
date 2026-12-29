@@ -34,7 +34,7 @@ class RepairSearchSuite extends munit.FunSuite:
     val searchParams = params.copy(dialect = dialect)
     val original = Repair.Pattern.parse(source, "", dialect)
     val kept = captures.getOrElse(0 to original.ir.captureCount)
-    RepairSearch(original, kept, searchParams, Scores(searchParams)).run() match
+    RepairSearch(original, kept, searchParams, RepairCache(searchParams)).run() match
       case Result.Repaired(repaired, indices, _: AttackComplexity.Safe, comparison) =>
         Result.Repaired(repaired, indices, AttackComplexity.Linear, comparison)
       case result => result

@@ -22,7 +22,7 @@ import codes.quine.labs.resyntax.ir.IRNodeData
   * Without `\G`, the look-behind does not have the characters that a match may end with (e.g. `[a-z/]+[a-z]` to
   * `(?<![\/])[a-z/]+[a-z]`).
   */
-private[repair] final class GuardStart(nodes: StartNodes, hot: SourceLocation => Boolean):
+private[repair] final class GuardStart(nodes: StartNodeReader, hot: SourceLocation => Boolean):
 
   import nodes.*
   import nodes.tree.*

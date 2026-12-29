@@ -10,7 +10,7 @@ import codes.quine.labs.resyntax.ast.SyntaxNode
   *
   * It is a fallback if a repetition after that item reads the other `P` anyway (e.g. `foo.*bar.*baz`).
   */
-private[repair] final class StartAtLast(nodes: StartNodes):
+private[repair] final class StartAtLast(nodes: StartNodeReader):
 
   import nodes.*
   import nodes.tree.*

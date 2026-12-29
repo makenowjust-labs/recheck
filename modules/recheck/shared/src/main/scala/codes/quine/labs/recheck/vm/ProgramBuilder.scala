@@ -333,7 +333,7 @@ private[vm] class ProgramBuilder(
       emitTerminator(Inst.Jmp(main))
 
       enterBlock(cont)
-      if holdsCaptures && !ir.captures.heldOverStarts && HeldCaptures.hasAtomicCapture(ir) then
+      if holdsCaptures && !ir.captures.heldOverStarts && HeldCaptureAnalyzer.hasAtomicCapture(ir) then
         emitInst(Inst.CapReset(1, capturesSize))
         emitInst(Inst.CapHold(1, capturesSize))
 
@@ -368,7 +368,7 @@ private[vm] class ProgramBuilder(
       case IRNodeData.Capture(index, _, child) => buildCapture(index, child)
       case IRNodeData.Repeat(child, q)         =>
         val saved = iterationHold
-        iterationHold = if holdsIterations then HeldCaptures.ofIteration(node) else None
+        iterationHold = if holdsIterations then HeldCaptureAnalyzer.ofIteration(node) else None
         buildRepeat(q, child)
         iterationHold = saved
       case IRNodeData.Atomic(child)                 => buildAtomic(child)

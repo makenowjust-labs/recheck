@@ -147,9 +147,9 @@ private[repair] final class EditTree(
 
   /** The sets that the node reads in turn, if it reads a fixed number of atoms, up to the length of an example. */
   def setWord(n: SyntaxNode): Option[Seq[CharSet]] = n.data match
-    case NodeData.Sequence(_)                                                => setWordOf(n.dataChildren)
-    case NodeData.Group(GroupKind.NonCapture, _)                             => setWord(n.child(0))
-    case NodeData.Repeat(_, Quantifier.Exact(k, _)) if k <= Inputs.MaxLength =>
+    case NodeData.Sequence(_)                                                      => setWordOf(n.dataChildren)
+    case NodeData.Group(GroupKind.NonCapture, _)                                   => setWord(n.child(0))
+    case NodeData.Repeat(_, Quantifier.Exact(k, _)) if k <= ExampleInput.MaxLength =>
       setOf(n.child(0)).map(Seq.fill(k)(_))
     case _ => setOf(n).map(Seq(_))
 
@@ -159,7 +159,7 @@ private[repair] final class EditTree(
   /** The words of the nodes in turn as one, if every node has one, up to the length of an example. */
   def joinWords(ns: Seq[SyntaxNode], wordOf: SyntaxNode => Option[Seq[CharSet]]): Option[Seq[CharSet]] =
     ns.foldLeft(Option(Seq.empty[CharSet])): (word, n) =>
-      word.flatMap(w => wordOf(n).map(w ++ _)).filter(_.size <= Inputs.MaxLength)
+      word.flatMap(w => wordOf(n).map(w ++ _)).filter(_.size <= ExampleInput.MaxLength)
 
   /** Returns the results of `f` on the nodes, if it has one on every node. */
   def traverse[A](ns: Seq[SyntaxNode])(f: SyntaxNode => Option[A]): Option[Seq[A]] =

@@ -7,14 +7,14 @@ import codes.quine.labs.recheck.context.Context
 import codes.quine.labs.recheck.exception.TimeoutException
 import codes.quine.labs.resyntax.dialect.Dialect
 
-class StructuralInputsSuite extends munit.FunSuite:
+class StructuralInputBuilderSuite extends munit.FunSuite:
 
   given ctx: Context = Context()
 
   def inputsOf(source: String, dialect: Dialect = Dialect.Java(), flags: String = ""): Seq[String] =
-    StructuralInputs.of(ReDoS.parse(source, flags, dialect).ir).map(_.string.iterator.map(_.toChar).mkString)
+    StructuralInputBuilder.build(ReDoS.parse(source, flags, dialect).ir).map(_.string.iterator.map(_.toChar).mkString)
 
-  test("StructuralInputs.of"):
+  test("StructuralInputBuilder.build"):
     assertEquals(inputsOf("^(?:a|bc)$").take(2), Seq("a", "bc"))
     assertEquals(inputsOf("^a{2,3}$").take(2), Seq("aa", "aaa"))
     assert(inputsOf("^(?:a|b)+$").contains("ababababab"))
@@ -28,7 +28,7 @@ class StructuralInputsSuite extends munit.FunSuite:
     assertEquals(inputsOf("^x[]$", Dialect.JavaScript()), Seq.empty)
     assert(inputsOf("^x[]*$", Dialect.JavaScript()).contains("x"))
 
-  test("StructuralInputs.of: large patterns"):
+  test("StructuralInputBuilder.build: large patterns"):
     // A count as large as this has too long inputs, or iterates nothing.
     assert(inputsOf("^(?:b+|[a!]{1000000000})$").contains("bb"))
     assert(inputsOf("^(?:\\b){1000000000}a$").contains("a"))
@@ -39,13 +39,13 @@ class StructuralInputsSuite extends munit.FunSuite:
     val classes = (0x3000 until 0x3064).map(c => s"[${c.toChar}-\u4000]").mkString
     assert(inputsOf(s"^$classes(?:x|y)$$").exists(_.endsWith("y")))
     val ir = ReDoS.parse("a*b", "", Dialect.Java()).ir
-    intercept[TimeoutException](StructuralInputs.of(ir)(using Context(timeout = (-1).second)))
+    intercept[TimeoutException](StructuralInputBuilder.build(ir)(using Context(timeout = (-1).second)))
 
-  test("StructuralInputs.of: back-references"):
+  test("StructuralInputBuilder.build: back-references"):
     assert(inputsOf("^(a|b)\\1$").toSet.intersect(Set("aa", "bb")).size == 2)
     assert(inputsOf("^\\1(a)$", Dialect.JavaScript()).contains("a"))
 
-  test("StructuralInputs.of: dialects"):
+  test("StructuralInputBuilder.build: dialects"):
     assert(inputsOf("^(a)?(?(1)b|c)$", Dialect.PCRE()).toSet.intersect(Set("ab", "ac")).size == 2)
     assert(inputsOf("^(?>ab)$").contains("ab"))
     assert(Set("aabd", "bcbcbd").subsetOf(inputsOf("^[a\\q{bc}]+[\\q{bd}e]$", Dialect.JavaScript(), "v").toSet))

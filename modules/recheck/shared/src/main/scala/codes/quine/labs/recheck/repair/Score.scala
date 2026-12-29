@@ -60,18 +60,18 @@ private[repair] object Score:
   /** Scores the pattern by the vulnerable complexities that the automaton checker finds, from the worst. */
   private def ofAutomaton(ir: IRPattern, params: Parameters)(using ctx: Context): Score =
     // The safe ones follow the vulnerable ones.
-    val found = Checkers.findAutomatonComplexities(ir, params).take(MaxCount).toSeq
+    val found = CheckerRunner.findAutomatonComplexities(ir, params).take(MaxCount).toSeq
     found.headOption match
       case Some(worst: Complexity.Vulnerable[?]) =>
         val count = found.count(_.isInstanceOf[Complexity.Vulnerable[?]])
         Score(count, hotSpots(worst.hotspot), worst.toAttackComplexity)
       case safe =>
-        Checkers.checkStepBound(ir, params)
+        CheckerRunner.checkStepBound(ir, params)
         ofSafe(safe.fold(AttackComplexity.Safe(false))(_.toAttackComplexity))
 
   /** Scores the pattern by the first attack that the fuzz checker finds, which would run again for another one. */
   private def ofFuzz(pattern: Repair.Pattern, params: Parameters)(using ctx: Context): Score =
-    Checkers.checkFuzzWithoutRuntimeAttacks(pattern.ir, pattern.usage, params) match
+    CheckerRunner.checkFuzzWithoutRuntimeAttacks(pattern.ir, pattern.usage, params) match
       case d: Diagnostics.Vulnerable => ofVulnerable(d)
       case d: Diagnostics.Safe       => ofSafe(d.complexity)
       // The fuzz checker throws the exceptions instead of giving the unknown diagnostics.
@@ -83,7 +83,7 @@ private[repair] object Score:
   private def ofAttack(pattern: Repair.Pattern, params: Parameters, before: Score)(using ctx: Context): Option[Score] =
     (before.complexity, before.attack) match
       case (complexity: AttackComplexity.Vulnerable, Some(attack)) =>
-        Checkers.attackAgain(pattern.ir, pattern.usage, params, complexity, attack).map(ofVulnerable)
+        CheckerRunner.attackAgain(pattern.ir, pattern.usage, params, complexity, attack).map(ofVulnerable)
       case _ => None
 
   private def ofVulnerable(d: Diagnostics.Vulnerable): Score =

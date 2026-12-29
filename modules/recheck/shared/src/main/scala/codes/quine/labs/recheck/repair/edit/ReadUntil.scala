@@ -27,7 +27,7 @@ private[repair] object ReadUntil extends RepetitionRule:
     import tree.writer.*
     val Site(n, after) = site
     val child = n.child(0)
-    val nodes = StartNodes(tree)
+    val nodes = StartNodeReader(tree)
     val fixed = after.takeWhile(a => setWord(a).exists(_.nonEmpty))
     // The delimiters are the items that `X` is.
     val delimiters: Seq[Seq[SyntaxNode]] = fixed match

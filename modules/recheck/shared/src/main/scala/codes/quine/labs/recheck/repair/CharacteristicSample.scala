@@ -7,8 +7,8 @@ import scala.collection.mutable
 import codes.quine.labs.recheck.context.Context
 import codes.quine.labs.recheck.exception.UnsupportedException
 import codes.quine.labs.recheck.repair.Equivalence.ComparedPattern
-import codes.quine.labs.recheck.repair.Inputs.MaxInputs
-import codes.quine.labs.recheck.repair.Inputs.characterOf
+import codes.quine.labs.recheck.repair.ExampleInput.MaxInputs
+import codes.quine.labs.recheck.repair.ExampleInput.characterOf
 import codes.quine.labs.resyntax.charset.UChar
 import codes.quine.labs.resyntax.charset.UString
 import codes.quine.labs.resyntax.ir.IRCondition
@@ -16,14 +16,14 @@ import codes.quine.labs.resyntax.ir.IRNode
 import codes.quine.labs.resyntax.ir.IRNodeData.*
 import codes.quine.labs.resyntax.ir.IRPattern
 
-/** CharacteristicInputs makes the characteristic sample of the inputs that a pattern matches, from which passive
-  * learning (RPNI) finds their minimal DFA.
+/** CharacteristicSample is the characteristic sample of the inputs that a pattern matches, from which passive learning
+  * (RPNI) finds their minimal DFA.
   *
   * It has the shortest string to each state and the ones longer by a character, each followed by the shortest string to
   * an accept state and by the ones that tell the states apart. A pattern whose minimal DFA has no more states matches
   * the same inputs if it does on all of them.
   */
-private[repair] object CharacteristicInputs:
+private[repair] object CharacteristicSample:
 
   /** The states of the minimal DFA at most that it reads, from the nearest to the initial one. */
   val MaxStates = 64

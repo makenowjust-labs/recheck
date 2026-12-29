@@ -18,7 +18,7 @@ import codes.quine.labs.resyntax.charset.CharSet
   *
   * A match starts at the last `P`, so it is a fallback.
   */
-private[repair] final class StopAtStart(nodes: StartNodes, hot: SourceLocation => Boolean):
+private[repair] final class StopAtStart(nodes: StartNodeReader, hot: SourceLocation => Boolean):
 
   import nodes.*
   import nodes.tree.*

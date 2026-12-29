@@ -22,7 +22,7 @@ import codes.quine.labs.recheck.context.CancellationToken
 import codes.quine.labs.recheck.context.CancellationTokenSource
 import codes.quine.labs.recheck.context.Context
 import codes.quine.labs.recheck.diagnostics.Diagnostics
-import codes.quine.labs.recheck.diagnostics.LoneSurrogates
+import codes.quine.labs.recheck.diagnostics.LoneSurrogate
 import codes.quine.labs.recheck.parameters.Parameters
 import codes.quine.labs.recheck.repair.Keep
 import codes.quine.labs.recheck.repair.Rx
@@ -119,7 +119,7 @@ object ReDoSC:
   /** Returns a logger calling the logger of C with the data. */
   private def contextLogger(logger: CVoidPtr, data: CVoidPtr): Option[Context.Logger] =
     Option.when[Context.Logger](logger ne null): message =>
-      val bytes = LoneSurrogates.escape(message).getBytes(StandardCharsets.UTF_8)
+      val bytes = LoneSurrogate.escape(message).getBytes(StandardCharsets.UTF_8)
       val string = allocate(bytes)
       if string ne null then
         LoggerCall.recheck_call_logger(logger, string, bytes.length.toCSize, data)

@@ -4,13 +4,13 @@ package repair
 import scala.collection.mutable
 
 import codes.quine.labs.recheck.context.Context
-import codes.quine.labs.recheck.repair.Inputs.Alphanumeric
-import codes.quine.labs.recheck.repair.Inputs.MaxInputs
-import codes.quine.labs.recheck.repair.Inputs.MaxLength
-import codes.quine.labs.recheck.repair.Inputs.Word
-import codes.quine.labs.recheck.repair.Inputs.characterOf
-import codes.quine.labs.recheck.repair.Inputs.inTurn
-import codes.quine.labs.recheck.repair.StructuralInputs.*
+import codes.quine.labs.recheck.repair.ExampleInput.Alphanumeric
+import codes.quine.labs.recheck.repair.ExampleInput.MaxInputs
+import codes.quine.labs.recheck.repair.ExampleInput.MaxLength
+import codes.quine.labs.recheck.repair.ExampleInput.Word
+import codes.quine.labs.recheck.repair.ExampleInput.characterOf
+import codes.quine.labs.recheck.repair.ExampleInput.inTurn
+import codes.quine.labs.recheck.repair.StructuralInputBuilder.*
 import codes.quine.labs.resyntax.charset.Alphabet
 import codes.quine.labs.resyntax.charset.CharSet
 import codes.quine.labs.resyntax.charset.UChar
@@ -20,10 +20,10 @@ import codes.quine.labs.resyntax.ir.IRNodeData.*
 import codes.quine.labs.resyntax.ir.IRPattern
 import codes.quine.labs.resyntax.ir.IRQuantifier
 
-/** StructuralInputs makes the pieces of the inputs following the structure of a pattern from the characters, where the
-  * first input skips what can iterate zero times with `skipsOptional`.
+/** StructuralInputBuilder makes the pieces of the inputs following the structure of a pattern from the characters,
+  * where the first input skips what can iterate zero times with `skipsOptional`.
   */
-private[repair] final class StructuralInputs(characters: Seq[UChar], skipsOptional: Boolean)(using ctx: Context):
+private[repair] final class StructuralInputBuilder(characters: Seq[UChar], skipsOptional: Boolean)(using ctx: Context):
 
   /** Returns the inputs of the node, the default one first, where `after` is the items after the node, and `isStart` is
     * whether nothing is read before.
@@ -158,7 +158,7 @@ private[repair] final class StructuralInputs(characters: Seq[UChar], skipsOption
       rest -= taken.map(_.size).sum
       taken
 
-private[repair] object StructuralInputs:
+private[repair] object StructuralInputBuilder:
 
   /** The total size at most of the inputs made for the items of a node, but the first one of each item. */
   val MaxTotalSize = 500000
@@ -190,7 +190,7 @@ private[repair] object StructuralInputs:
     * (e.g. `>` in `<(.*)>`), and an item after a repetition does not start with a usual character of the repetition if
     * the first input does not (e.g. ` ` of `.` in ` *(.+)`), unless it is a delimiter.
     */
-  def of(ir: IRPattern)(using ctx: Context): Seq[Input] =
+  def build(ir: IRPattern)(using ctx: Context): Seq[Input] =
     val sets = ir.node.collect { case Chars(set) => set }
     // The letters and digits come first, and then the characters in fewer sets, which are not of the delimiters.
     val characters = Alphabet
@@ -203,7 +203,7 @@ private[repair] object StructuralInputs:
     val (letters, symbols) = characters.partition(Word.contains)
     // The letters do not make the word boundaries that the pattern may have in a row.
     val ways = Seq((characters, false), (characters, true), (symbols ++ letters, false))
-      .map(StructuralInputs(_, _).inputsOf(ir.node, Nil, isStart = true))
+      .map(StructuralInputBuilder(_, _).inputsOf(ir.node, Nil, isStart = true))
     val inputs = inTurn(ways)
       .map((i, j) => ways(i)(j))
       .map(pieces => Input(resolve(pieces), !pieces.contains(Piece.Again)))

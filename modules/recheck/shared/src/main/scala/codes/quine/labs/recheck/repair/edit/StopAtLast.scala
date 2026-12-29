@@ -15,5 +15,5 @@ private[repair] object StopAtLast extends EditRule:
   def candidates(tree: EditTree, site: Site): Seq[Candidate] =
     for
       loop <- tree.loopOf(site.node).toSeq
-      edits <- StopAtStart(StartNodes(tree), _ => true).editsAfter(loop.set, site.after)
+      edits <- StopAtStart(StartNodeReader(tree), _ => true).editsAfter(loop.set, site.after)
     yield Candidate.of(tree, edits, isFallback = true)
