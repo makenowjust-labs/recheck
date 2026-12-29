@@ -28,7 +28,7 @@ Dialect       : boost-regex (type: char)
 Usage         : match
 Status        : vulnerable
 Complexity    : exponential
-Attack string : b'a' + b'a' * 31 + b'!'
+Attack string : b'a' + b'a' * 31 + b'a'
 Hotspot       : /(?:|(?:<hot>a</>|<hot>a</>)*c)/I
 Checker       : automaton
 ---

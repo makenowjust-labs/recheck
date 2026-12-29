@@ -35,8 +35,13 @@ class AutomatonCheckerSuite extends munit.FunSuite:
         if isUpperBound then EpsNFABuilder.buildSimplified(ir, false, Int.MaxValue).orderedNFA
         else
           EpsNFABuilder
-            .build(ir, Int.MaxValue, Parameters.DefaultMaxBackReferenceStrings)
-            .toOrderedNFA(false, Int.MaxValue, Int.MaxValue)
+            .build(
+              ir,
+              Set.empty,
+              maxBackReferenceStrings = Parameters.DefaultMaxBackReferenceStrings,
+              maxNFASize = Int.MaxValue
+            )
+            .toOrderedNFA(false, maxDFASize = Int.MaxValue, maxNFASize = Int.MaxValue)
             .rename
       result <- Try(
         AutomatonChecker
@@ -111,7 +116,7 @@ class AutomatonCheckerSuite extends munit.FunSuite:
       Success(
         Polynomial(
           2,
-          Witness(Seq((Seq.empty, Seq(a, a))), Seq(a, other1, a, a, a)),
+          Witness(Seq((Seq.empty, Seq(a, a))), Seq(a, a, a)),
           Hotspot(Seq(Spot(2, 4, Hot), Spot(6, 7, Warm), Spot(8, 10, Hot), Spot(12, 13, Cold)))
         )
       )
@@ -139,7 +144,7 @@ class AutomatonCheckerSuite extends munit.FunSuite:
       Success(
         Polynomial(
           2,
-          Witness(Seq((Seq(word.diff(a)), Seq(a, a, other2, a))), Seq.empty),
+          Witness(Seq((Seq(word.diff(a)), Seq(a, a, other2, word.diff(a)))), Seq.empty),
           Hotspot(Seq(Spot(2, 3, Hot), Spot(6, 8, Warm), Spot(10, 14, Hot)))
         )
       )
@@ -175,8 +180,8 @@ class AutomatonCheckerSuite extends munit.FunSuite:
       Success(
         Polynomial(
           3,
-          Witness(Seq((Seq(b), Seq(a)), (Seq.empty, Seq(a)), (Seq.empty, Seq(a))), Seq(b, a)),
-          Hotspot(Seq(Spot(2, 3, Hot), Spot(8, 9, Cold), Spot(9, 10, Hot)))
+          Witness(Seq((Seq.empty, Seq(a)), (Seq.empty, Seq(a)), (Seq.empty, Seq(a))), Seq(a)),
+          Hotspot(Seq(Spot(2, 3, Hot), Spot(9, 10, Hot)))
         )
       )
     )
@@ -235,10 +240,11 @@ class AutomatonCheckerSuite extends munit.FunSuite:
     val nfa = EpsNFABuilder
       .build(
         ReDoS.parse("^(?:a|a)*$", "", Dialect.JavaScript()).ir,
-        Parameters.DefaultMaxBackReferenceStrings,
-        Int.MaxValue
+        Set.empty,
+        maxBackReferenceStrings = Parameters.DefaultMaxBackReferenceStrings,
+        maxNFASize = Int.MaxValue
       )
-      .toOrderedNFA(false, Int.MaxValue, Int.MaxValue)
+      .toOrderedNFA(false, maxDFASize = Int.MaxValue, maxNFASize = Int.MaxValue)
     intercept[CancelException](AutomatonChecker.check(nfa, false, Int.MaxValue, Int.MaxValue).nextOption())
 
   test("AutomatonChecker.check: complexities of look-behinds"):
@@ -246,8 +252,13 @@ class AutomatonCheckerSuite extends munit.FunSuite:
     def degrees(source: String): Seq[Int] =
       val ir = ReDoS.parse(source, "", Dialect.JavaScript()).ir
       val nfa = EpsNFABuilder
-        .build(ir, Int.MaxValue, Parameters.DefaultMaxBackReferenceStrings)
-        .toOrderedNFA(false, Int.MaxValue, Int.MaxValue)
+        .build(
+          ir,
+          Set.empty,
+          maxBackReferenceStrings = Parameters.DefaultMaxBackReferenceStrings,
+          maxNFASize = Int.MaxValue
+        )
+        .toOrderedNFA(false, maxDFASize = Int.MaxValue, maxNFASize = Int.MaxValue)
         .rename
       AutomatonChecker.check(nfa, false, Int.MaxValue, Int.MaxValue).map(degree).toSeq
 
@@ -276,7 +287,7 @@ class AutomatonCheckerSuite extends munit.FunSuite:
       check("^.*(?<=^(?:a|a)*bc)d", ""),
       Success(
         Exponential(
-          Witness(Seq((Seq(b, a), Seq(a))), Seq(b, c, d)),
+          Witness(Seq((Seq(d, a), Seq(a))), Seq(b, c, d)),
           Hotspot(Seq(Spot(1, 2, Hot), Spot(11, 12, Hot), Spot(13, 14, Hot), Spot(16, 18, Cold)))
         )
       )

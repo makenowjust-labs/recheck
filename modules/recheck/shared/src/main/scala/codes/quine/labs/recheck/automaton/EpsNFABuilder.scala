@@ -31,9 +31,10 @@ import codes.quine.labs.resyntax.ir.alphabet.PatternAlphabet
 /** RegExp IR to ε-NFA Compiler. */
 object EpsNFABuilder:
 
-  /** Compiles RegExp IR into ε-NFA. */
+  /** Compiles RegExp IR into ε-NFA, which marks the captures of `marks` (see [[CaptureMark]]). */
   def build(
       ir: IRPattern,
+      marks: Set[Int],
       // Parameters:
       maxBackReferenceStrings: Int,
       maxNFASize: Int
@@ -42,30 +43,52 @@ object EpsNFABuilder:
       val expanded = BackReferenceExpansion.groups(ir, maxBackReferenceStrings)
       val referred = expanded.getOrElse(Set.empty)
       val tested = BackReferenceExpansion.testedGroups(ir)
-      val alphabet = PatternAlphabet.of(ir, BackReferenceExpansion.refinements(ir, referred))
+      val groups = referred ++ tested.getOrElse(Set.empty)
+      val tellsMatchEnd = marks.nonEmpty || ir.notEmpty != IRNotEmpty.Never
+      val target = if tellsMatchEnd then withChompTextEndsInMiddle(ir) else ir
+      val alphabet = PatternAlphabet.of(target, BackReferenceExpansion.refinements(ir, referred))
       val builder = new EpsNFABuilder(
-        ir,
+        target,
         alphabet,
         false,
         false,
-        referred ++ tested.getOrElse(Set.empty),
+        marks ++ groups,
         expandsBackReferences = expanded.isDefined,
         expandsConditionals = tested.isDefined,
         maxNFASize
       )
       val built = run(builder)
-      if builder.captureUses.isEmpty then built
+      if builder.captureUses.isEmpty then withoutMarks(built)(builder.innerMarks.contains)
       else
-        BackReferenceExpansion
-          .expand(
-            built,
-            builder.captureUses.toMap,
-            referred,
-            BackReferenceExpansion.expiringGroups(ir),
-            unsetMatchesEmpty = ir.backReference.unsetMatchesEmpty,
-            maxNFASize
-          )
-          .rename
+        val expandedNFA = BackReferenceExpansion.expand(
+          built,
+          builder.captureUses.toMap,
+          groups,
+          marks,
+          referred,
+          BackReferenceExpansion.expiringGroups(ir),
+          unsetMatchesEmpty = ir.backReference.unsetMatchesEmpty,
+          maxNFASize
+        )
+        withoutMarks(expandedNFA)(s => builder.innerMarks.contains(s.q)).rename
+
+  /** Returns the same pattern with no text end assertion before a final line terminator (e.g. Python's `$`) at an end
+    * point, where the ε-NFA would consume the terminator, though the match ends before it.
+    */
+  private def withChompTextEndsInMiddle(ir: IRPattern): IRPattern =
+    val hasChompTextEnd = ir.node.exists:
+      case IRNodeData.Assert(_: IRAssertKind.ChompTextEnd) => true
+      case _                                               => false
+    if hasChompTextEnd then ir.copy(node = IRNode(IRNodeData.Sequence(Seq(ir.node, IRNode(IRNodeData.Empty)))))
+    else ir
+
+  /** Returns the ε-NFA without the marks of the states satisfying `p`. */
+  private def withoutMarks[Q](nfa: EpsNFA[Q])(p: Q => Boolean): EpsNFA[Q] =
+    def drop(tau: Map[Q, Transition[Q]]): Map[Q, Transition[Q]] = tau.map:
+      case (q, MarkCapture(_, q1)) if p(q) => q -> Eps(Vector(q1))
+      case t                               => t
+
+    nfa.copy(tau = drop(nfa.tau), lookBehind = nfa.lookBehind.map(lb => lb.copy(tau = drop(lb.tau))))
 
   /** A simplified ε-NFA, the ordered NFA converted from it with the largest steps that a matcher takes on each state
     * for the reads and the look-behinds, and whether their cost bounds the cost of the pattern from above.
@@ -122,8 +145,10 @@ private class EpsNFABuilder(
     private val alphabet: PatternAlphabet,
     private val isSimplified: Boolean,
     private val lookBehindsAsLookAheads: Boolean,
-    /** The indices of the captures that the ε-NFA marks (see [[CaptureMark]]), where the 0th is the whole match. A
-      * marked capture or `\K` in the inner expression of a look-around is unsupported.
+    /** The indices of the captures that the ε-NFA marks (see [[CaptureMark]]), where the 0th is the whole match. The
+      * captures and `\K` in a negative look-around have no marks, since they never take effect. A marked `\K` in the
+      * inner expression of a positive look-around is unsupported, and so is a marked capture in a nested look-behind or
+      * in a look-behind that the engine matches forward from several starts.
       */
     private val marks: Set[Int],
     private val expandsBackReferences: Boolean,
@@ -383,7 +408,7 @@ private class EpsNFABuilder(
 
   /** Returns the ε-transition of a choice, which tries every alternative in the pattern of a longest match. */
   private def choice(qs: Seq[Int]): Transition[Int] =
-    if longestMatch && !isInLookAround then LongestEps(qs) else Eps(qs)
+    if longestMatch && !isInNegativeLookAround && !isInPositiveLookAround then LongestEps(qs) else Eps(qs)
 
   /** Builds an ε-NFA for a choice of the alternatives in the order. */
   private def buildChoice(alternatives: Seq[() => (Int, Int)]): (Int, Int) =
@@ -394,8 +419,9 @@ private class EpsNFABuilder(
     for (_, a0) <- ss do emit(a0 -> Eps(Vector(a)))
     (i, a)
 
-  private def buildSequence(builders: Seq[() => (Int, Int)]): (Int, Int) =
-    val ss = builders.map(_())
+  private def buildSequence(builders: IterableOnce[() => (Int, Int)]): (Int, Int) =
+    // A repetition may have so many builders that `maxNFASize` is to stop making them.
+    val ss = builders.iterator.map(_()).toVector
     ss
       .reduceLeftOption[(Int, Int)]:
         case ((i1, a1), (i2, a2)) =>
@@ -424,9 +450,10 @@ private class EpsNFABuilder(
             () => buildSequence(s.iterator.toSeq.map(c => () => consume(refine(CharSet.single(c)), loc)))
         val chars = Option.when(set.chars.nonEmpty)(() => consume(refine(set.chars), loc))
         buildChoice(strings ++ chars)
-      case IRNodeData.ResetMatchStart if ignoresAssertions                                      => epsilon()
-      case IRNodeData.ResetMatchStart if (marks.contains(0) || resetsAttempt) && isInLookAround =>
-        throw new UnsupportedException("\\K in look-around assertion")
+      case IRNodeData.ResetMatchStart if ignoresAssertions || isInNegativeLookAround =>
+        epsilon()
+      case IRNodeData.ResetMatchStart if (marks.contains(0) || resetsAttempt) && isInPositiveLookAround =>
+        throw new UnsupportedException("\\K in positive look-around assertion")
       case IRNodeData.ResetMatchStart =>
         val (i, a0) = (nextQ(), nextQ())
         // `\K` begins the reported match again.
@@ -446,7 +473,11 @@ private class EpsNFABuilder(
         (i, a)
       case IRNodeData.Conditional(condition, yes, no) => buildNode(conditionalChoice(condition, yes, no))
       case IRNodeData.LookAhead(negative, n)          =>
-        val ((i0, a0), _) = withPath(buildInLookAround(buildNode(n)))
+        // In the inner expression of a look-behind, this is a nested look-behind of the reversed inner expression.
+        val wasInNestedLookBehind = isInNestedLookBehind
+        isInNestedLookBehind = isBackward
+        val ((i0, a0), _) = withPath(buildInLookAround(negative)(buildNode(n)))
+        isInNestedLookBehind = wasInNestedLookBehind
         val i = nextQ()
         val a = nextQ()
         emit(i -> LookAheadAssert(negative, i0, a))
@@ -464,9 +495,17 @@ private class EpsNFABuilder(
         buildNode(node.copy(data = IRNodeData.LookAhead(negative, n)))
       case IRNodeData.LookBehind(negative, n, matching) =>
         validateLookBehindInner(n, matching)
+        // Matching forward from several starts may find another first success than matching backward, which sets other
+        // captures (e.g. after `aa`, Java's `(?<=(a??)(a|aa))` sets the second to `aa`, not `a`).
+        val isMarked = n.captureRange.exists((min, max) => (min to max).exists(marks.contains))
+        val hasSeveralStarts = matching match
+          case IRLookBehindMatch.Forward(starts, _) => starts.exists(r => r.min != r.max)
+          case IRLookBehindMatch.Backward           => false
+        if !negative && isMarked && hasSeveralStarts then
+          throw new UnsupportedException("capture in look-behind assertion matched forward")
         val wasBackward = isBackward
         isBackward = true
-        val ((i0, a0), _) = withPath(buildInLookAround(buildNode(reverseLookBehindInner(n))))
+        val ((i0, a0), _) = withPath(buildInLookAround(negative)(buildNode(reverseLookBehindInner(n))))
         emit(a0 -> Accept())
         isBackward = wasBackward
         if isSimplified then lookBehindSteps(i0) = ir.lookBehindStepCount(node)
@@ -540,27 +579,50 @@ private class EpsNFABuilder(
         built
       buildChoice(bodies :+ (() => epsilon()))
 
-  /** Whether the builder builds the inner expression of a look-around. */
-  private var isInLookAround = false
+  /** Whether the builder builds the inner expression of a negative look-around, which may be in a positive one. */
+  private var isInNegativeLookAround = false
+
+  /** Whether the builder builds the inner expression of a positive look-around, which may be in a negative one. */
+  private var isInPositiveLookAround = false
+
+  /** Whether the builder builds the inner expression of a look-behind in that of another look-behind. */
+  private var isInNestedLookBehind = false
+
+  /** The marked captures that hold the node being built. */
+  private var openCaptures = Set.empty[Int]
+
+  /** The states marking a capture in another one of the same index (e.g. .NET's `(?<x>a(?<x>b)c)`), which sets it again
+    * at its end. Only [[BackReferenceExpansion.expand]] reads the inner one.
+    */
+  val innerMarks: mutable.Set[Int] = mutable.Set.empty
 
   /** Builds EpsNFA transitions marking the begin and the end of the `i`-th capture around `build`, if it is marked. */
   private def buildMarkedCapture(i: Int)(build: => (Int, Int)): (Int, Int) =
-    if !marks.contains(i) then build
-    else if isInLookAround then throw new UnsupportedException("capture in look-around assertion")
+    // A negative look-around succeeds only when its inner expression fails, which leaves no capture set.
+    if !marks.contains(i) || isInNegativeLookAround then build
+    else if isInNestedLookBehind then throw new UnsupportedException("capture in nested look-behind assertion")
     else
-      val begin = nextQ()
+      // The inner expression of a look-behind reads the input backward, so it meets the end of a capture first.
+      val (first, last) =
+        if isBackward then (CaptureMark.End(i), CaptureMark.Begin(i)) else (CaptureMark.Begin(i), CaptureMark.End(i))
+      val before = nextQ()
+      val outerCaptures = openCaptures
+      openCaptures += i
       val (i0, a0) = build
-      val end = nextQ()
-      emit(begin -> MarkCapture(CaptureMark.Begin(i), i0))
-      emit(a0 -> MarkCapture(CaptureMark.End(i), end))
-      (begin, end)
+      openCaptures = outerCaptures
+      if outerCaptures.contains(i) then innerMarks ++= Seq(before, a0)
+      val after = nextQ()
+      emit(before -> MarkCapture(first, i0))
+      emit(a0 -> MarkCapture(last, after))
+      (before, after)
 
-  /** Builds the inner expression of a look-around. */
-  private def buildInLookAround(build: => (Int, Int)): (Int, Int) =
-    val wasInLookAround = isInLookAround
-    isInLookAround = true
+  /** Builds the inner expression of a look-around, which is negative with `negative`. */
+  private def buildInLookAround(negative: Boolean)(build: => (Int, Int)): (Int, Int) =
+    val (wasInNegative, wasInPositive) = (isInNegativeLookAround, isInPositiveLookAround)
+    if negative then isInNegativeLookAround = true else isInPositiveLookAround = true
     val built = build
-    isInLookAround = wasInLookAround
+    isInNegativeLookAround = wasInNegative
+    isInPositiveLookAround = wasInPositive
     built
 
   /** Builds EpsNFA transitions for an atomic group.
@@ -635,14 +697,15 @@ private class EpsNFABuilder(
         case IREmptyIteration.ExitFromMin if !exact && k == min - 1 => exit
         case _                                                      => None
 
-    def mandatory(min: Int, count: Int, exact: Boolean): Seq[() => (Int, Int)] =
-      (0 until count).map(k => () => buildIteration(n, mandatoryEnd(k, min, exact).map(Some(_))))
+    def mandatory(min: Int, count: Int, exact: Boolean): Iterator[() => (Int, Int)] =
+      Iterator.range(0, count).map(k => () => buildIteration(n, mandatoryEnd(k, min, exact).map(Some(_))))
 
     val (i, a) = q match
       case IRQuantifier.Unbounded(0, strategy)   => buildStar(n, strategy, exit)
       case IRQuantifier.Unbounded(min, strategy) =>
         buildSequence(
-          mandatory(min, min - 1, false) :+ (() => buildPlus(n, strategy, mandatoryEnd(min - 1, min, false), exit))
+          mandatory(min, min - 1, false) ++
+            Iterator(() => buildPlus(n, strategy, mandatoryEnd(min - 1, min, false), exit))
         )
       case IRQuantifier.Exact(m)                    => buildSequence(mandatory(m, m, true))
       case IRQuantifier.Bounded(min, max, strategy) =>
@@ -651,7 +714,7 @@ private class EpsNFABuilder(
           case IREmptyIteration.Reject => Some(None)
           case _                       => Some(exit)
         buildSequence(
-          mandatory(min, min, false) :+ (() => buildOptionalIterations(n, max - min, strategy, optionalEnd))
+          mandatory(min, min, false) ++ Iterator(() => buildOptionalIterations(n, max - min, strategy, optionalEnd))
         )
     exit match
       case Some(e) =>
@@ -666,7 +729,7 @@ private class EpsNFABuilder(
     */
   private def buildIteration(n: IRNode, empty: Option[Option[Int]]): (Int, Int) =
     val unsets =
-      if !ir.captures.resetsEachIteration then Seq.empty
+      if !ir.captures.resetsEachIteration || isInNegativeLookAround then Seq.empty
       else n.captureRange.toSeq.flatMap((min, max) => (min to max).filter(marks.contains))
     val (i0, a0) =
       if unsets.isEmpty then buildNode(n)
@@ -751,15 +814,18 @@ private class EpsNFABuilder(
     //     +----------------------+
     //     |        v
     // (i)-+->[i0-->a0]->[rest]->(a)
-    val (i0, a0) = buildIteration(n, empty)
-    val a = if count == 1 then a0
-    else
-      val (ri, ra) = buildOptionalIterations(n, count - 1, strategy, empty)
-      emit(a0 -> Eps(Vector(ri)))
-      ra
-    val i = nextQ()
-    val t = if strategy == BacktrackStrategy.Lazy then Vector(a, i0) else Vector(i0, a)
-    emit(i -> choice(t))
+    val iterations = Iterator.fill(count)(buildIteration(n, empty)).toVector
+    val (last, a) = iterations.last
+    def optional(i0: Int): Int =
+      val i = nextQ()
+      val t = if strategy == BacktrackStrategy.Lazy then Vector(a, i0) else Vector(i0, a)
+      emit(i -> choice(t))
+      i
+
+    val i = iterations.init.foldRight(optional(last)):
+      case ((i0, a0), ri) =>
+        emit(a0 -> Eps(Vector(ri)))
+        optional(i0)
     (i, a)
 
   /** The line terminator sets that the character kinds tell, in the order of the bits. */

@@ -18,6 +18,10 @@ import codes.quine.labs.resyntax.ast.SourceLocation
   * be, which the initial states do not reach (see [[restrictInputs]]).
   *
   * `lookBehind` has the inner expressions of the look-behind assertions, if any.
+  *
+  * `markedDelta` and `markedDeltaAtEnd` are the transitions and the successes at the end of the input with the marks of
+  * the captures (see [[EpsNFA.foldCaptureMarks]]), where a success regardless of the rest of the input is a
+  * [[MarkedStep.End]] or a [[MarkedStep.LookBehind]] instead of `Succeed`.
   */
 final case class OrderedNFA[A, Q](
     alphabet: Set[A],
@@ -27,7 +31,9 @@ final case class OrderedNFA[A, Q](
     delta: Map[(Q, A), Branch[Q]],
     sourcemap: Map[(Q, A, Q), Seq[SourceLocation]] = Map.empty[(Q, A, Q), Seq[SourceLocation]],
     inputStates: Set[Q] = Set.empty[Q],
-    lookBehind: Option[OrderedNFA.LookBehind[A, Q]] = None
+    lookBehind: Option[OrderedNFA.LookBehind[A, Q]] = None,
+    markedDelta: Map[(Q, A), Branch[MarkedStep[Q]]] = Map.empty[(Q, A), Branch[MarkedStep[Q]]],
+    markedDeltaAtEnd: Map[Q, Branch[MarkedStep[Q]]] = Map.empty[Q, Branch[MarkedStep[Q]]]
 ):
 
   /** Renames its states as integers. */
@@ -43,7 +49,9 @@ final case class OrderedNFA[A, Q](
       delta.map { case (q1, a) -> b => (f(q1), a) -> b.map(f) },
       sourcemap.map { case ((q1, a, q2), pos) => (f(q1), a, f(q2)) -> pos },
       inputStates.map(f),
-      lookBehind.map(_.mapState(f))
+      lookBehind.map(_.mapState(f)),
+      markedDelta.map { case (q1, a) -> b => (f(q1), a) -> b.map(_.map(f)) },
+      markedDeltaAtEnd.map((q, b) => f(q) -> b.map(_.map(f)))
     )
 
   /** Converts this NFA's alphabet by the function. */
@@ -56,7 +64,9 @@ final case class OrderedNFA[A, Q](
       delta.map { case ((q1, a), q2) => ((q1, f(a)), q2) },
       sourcemap.map { case ((q1, a, q2), pos) => ((q1, f(a), q2), pos) },
       inputStates,
-      lookBehind.map(_.mapAlphabet(f))
+      lookBehind.map(_.mapAlphabet(f)),
+      markedDelta.map { case ((q1, a), b) => ((q1, f(a)), b) },
+      markedDeltaAtEnd
     )
 
   /** Restricts the input to the strings in which no character of `seconds` follows one of `firsts` (e.g. a low
@@ -88,8 +98,9 @@ final case class OrderedNFA[A, Q](
   /** Builds a look-ahead DFA from this NFA.
     *
     * The DFA reads the input backward. Its state is a set of states of this NFA which succeed on the rest of the input.
-    * It throws [[UnsupportedException]] when the DFA would have `maxDFASize` transitions or more, or when the NFA with
-    * it would have `maxNFASize` transitions or more by their least number (see [[toNFAwLA]]).
+    * It throws [[UnsupportedException]] when the DFA would have `maxDFASize` transitions or more, when its states would
+    * have 100 times as many members or more in total, or when the NFA with it would have `maxNFASize` transitions or
+    * more by their least number (see [[toNFAwLA]]).
     */
   def toLookAheadDFA( /* Parameters: */ maxDFASize: Int, maxNFASize: Int)(using ctx: Context): DFA[A, Set[Q]] =
     ctx.interrupt:
@@ -111,15 +122,18 @@ final case class OrderedNFA[A, Q](
       val tested = ctx.interrupt(delta.keysIterator.filterNot(key => isChoices(delta(key))).toSet)
 
       val queue = mutable.Queue.empty[Set[Q]]
-      val newStateSet = mutable.Set.empty[Set[Q]]
+      // The instance of each state, which its transitions share.
+      val newStates = mutable.Map.empty[Set[Q], Set[Q]]
+      var memberSize = 0L
       val newAcceptSet = Set.newBuilder[Set[Q]]
       val newDelta = Map.newBuilder[(Set[Q], A), Set[Q]]
 
       def add(p: Set[Q]): Unit =
         queue.enqueue(p)
-        newStateSet.add(p)
+        newStates(p) = p
+        memberSize += p.size
         // Each state has a transition on every character.
-        if newStateSet.size.toLong * alphabet.size >= maxDFASize then
+        if newStates.size.toLong * alphabet.size >= maxDFASize || memberSize >= maxDFASize * 100L then
           ctx.log("auto: exceed maxDFASize on look-ahead DFA construction")
           throw new UnsupportedException("look-ahead DFA size is too large")
 
@@ -135,15 +149,15 @@ final case class OrderedNFA[A, Q](
           for a <- alphabet do
             val p1 = (p2.flatMap(q2 => reverseLeaves((q2, a))) | unconditional(a))
               .filter(q1 => !tested.contains((q1, a)) || delta((q1, a)).succeeds(p2.contains))
-            newDelta.addOne((p2, a) -> p1)
-            if !newStateSet.contains(p1) then add(p1)
+            if !newStates.contains(p1) then add(p1)
+            newDelta.addOne((p2, a) -> newStates(p1))
 
             if inputStates.isEmpty || p1.exists(inputStates.contains) then leastNFASize += least(a)
             if leastNFASize >= maxNFASize then
               ctx.log("auto: exceed maxNFASize on look-ahead DFA construction")
               throw new UnsupportedException("NFAwLA size is too large")
 
-      val dfa = DFA(alphabet, newStateSet.toSet, acceptSet, newAcceptSet.result(), newDelta.result())
+      val dfa = DFA(alphabet, newStates.keySet.toSet, acceptSet, newAcceptSet.result(), newDelta.result())
       ctx.log:
         s"""|automaton: look-ahead DFA construction
             |     state size: ${dfa.stateSet.size}
@@ -199,41 +213,48 @@ final case class OrderedNFA[A, Q](
       val least = leastTransitions(isUpperBound)
       if reverseDelta.iterator.map((a, ps) => least(a) * ps.size).sum >= maxNFASize then exceed()
 
-      val newAlphabet = Set.newBuilder[(A, P)]
-      val newStateSet = Set.newBuilder[(Q, P)]
-      val newInits = ctx.interrupt(MultiSet.from(for q <- inits; p <- inputs yield (q, p)))
-      val newAcceptSet = ctx.interrupt(for q <- acceptSet yield (q, lookAheadDFA.init))
-      val newSourcemap =
-        mutable.Map.empty[((Q, P), (A, P), (Q, P)), Seq[SourceLocation]].withDefaultValue(Vector.empty)
-
-      val newDelta = mutable.Map.empty[((Q, P), (A, P)), MultiSet[(Q, P)]].withDefaultValue(MultiSet.empty)
+      // The maps of the transitions take most of the time, so they are built after the size is known not to exceed.
+      val transitions = Vector.newBuilder[(Q, A, P, P, Seq[Q])]
       var deltaSize = 0
       for ((q1, a) -> b) <- delta if !inputStates.contains(q1) do
         ctx.interrupt:
           for (p1, p2) <- reverseDelta(a) do
             // The ordered NFA has `q1 --(a)-> b`, and the look-ahead DFA has `p1 <-(a)-- p2`.
             // So the result has `(q1, p1) --(a)-> (q2, p2)` exactly when a matcher explores `q2` in `b` while `p2` succeeds.
-            val qp2s = (if isUpperBound then b.leaves else b.explore(statesOf(p2).contains)).map((_, p2))
+            val q2s = if isUpperBound then b.leaves else b.explore(statesOf(p2).contains)
             // Most pairs of the look-ahead DFA states have no transition, which the result does not keep.
-            if qp2s.nonEmpty then
-              newDelta(((q1, p1), (a, p2))) = newDelta(((q1, p1), (a, p2))) ++ MultiSet.from(qp2s)
-              for (q2, p2) <- qp2s do
-                newSourcemap(((q1, p1), (a, p2), (q2, p2))) ++= sourcemap.getOrElse((q1, a, q2), Vector.empty)
-
-              newAlphabet.addOne((a, p2))
-              newStateSet.addOne((q1, p1)).addAll(qp2s)
-
-              deltaSize += qp2s.size
+            if q2s.nonEmpty then
+              transitions.addOne((q1, a, p1, p2, q2s))
+              deltaSize += q2s.size
               if deltaSize >= maxNFASize then exceed()
+
+      val newAlphabet = Set.newBuilder[(A, P)]
+      val newStateSet = Set.newBuilder[(Q, P)]
+      val newInits = ctx.interrupt(MultiSet.from(for q <- inits; p <- inputs yield (q, p)))
+      val newAcceptSet = ctx.interrupt(for q <- acceptSet yield (q, lookAheadDFA.init))
+      val newSourcemap = Map.newBuilder[((Q, P), (A, P), (Q, P)), Seq[SourceLocation]]
+
+      val newDelta = Map.newBuilder[((Q, P), (A, P)), MultiSet[(Q, P)]]
+      for (q1, a, p1, p2, q2s) <- transitions.result() do
+        ctx.interrupt:
+          val qp1 = (q1, p1)
+          val ap2 = (a, p2)
+          val qp2s = q2s.map((_, p2))
+          newDelta.addOne((qp1, ap2) -> MultiSet.from(qp2s))
+          for qp2 <- qp2s.distinct; locs <- sourcemap.get((q1, a, qp2._1)) if locs.nonEmpty do
+            newSourcemap.addOne((qp1, ap2, qp2) -> locs)
+
+          newAlphabet.addOne(ap2)
+          newStateSet.addOne(qp1).addAll(qp2s)
 
       val nfaWLA = NFAwLA[A, Q, P](
         newAlphabet.result(),
         newStateSet.result(),
         newInits,
         newAcceptSet,
-        newDelta.toMap,
+        newDelta.result(),
         lookAheadDFA,
-        newSourcemap.toMap.filter(_._2.nonEmpty)
+        newSourcemap.result()
       )
       ctx.log:
         s"""|automaton: NFAwLA construction

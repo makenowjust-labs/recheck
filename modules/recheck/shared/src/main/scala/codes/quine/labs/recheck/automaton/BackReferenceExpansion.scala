@@ -168,7 +168,10 @@ object BackReferenceExpansion:
     * unbounded or has a node that the expansion does not handle in a group.
     */
   private def sizeOf(node: IRNode, eq: IRCaseEquivalence, max: Int): Option[Double] =
-    def power(x: Double, min: Int, max: Int): Double = (min to max).map(Math.pow(x, _)).sum
+    // The sum of the powers of `x` from `min` to `max`.
+    def power(x: Double, min: Int, max: Int): Double =
+      val count = max.toDouble - min + 1
+      if x == 1 then count else Math.pow(x, min) * (Math.pow(x, count) - 1) / (x - 1)
     node.data match
       case IRNodeData.Empty | IRNodeData.Assert(_) => Some(1)
       case IRNodeData.Chars(set)                   => Some(countChars(set, eq, max).toDouble)
@@ -238,13 +241,15 @@ object BackReferenceExpansion:
 
   /** Expands the ε-transitions of the states of `uses` in the ε-NFA into the transitions by what the groups captured.
     *
-    * The marks of the groups are folded into the states, which record the values of the `referred` groups. The
-    * `expiring` groups are unset where they open if they end before there. A reference to the groups none of which is
-    * set matches the empty string with `unsetMatchesEmpty`, or fails.
+    * The marks of `groups` are folded into the states, which record the values of the `referred` ones, and the marks of
+    * `marks` stay. The `expiring` groups are unset where they open if they end before there. A reference to the groups
+    * none of which is set matches the empty string with `unsetMatchesEmpty`, or fails.
     */
   def expand(
       nfa: EpsNFA[Int],
       uses: Map[Int, CaptureUse],
+      groups: Set[Int],
+      marks: Set[Int],
       referred: Set[Int],
       expiring: Set[Int],
       unsetMatchesEmpty: Boolean,
@@ -297,7 +302,9 @@ object BackReferenceExpansion:
                     tau(from) = Eps(pairs.map(i => visit(State(q, captures, -i - 1))))
                 case Some(Consume(chs, q1, loc)) => tau(from) = Consume(chs, same(captures.advance)(q1), loc)
                 case Some(MarkCapture(mark, q1)) =>
-                  tau(from) = Eps(Vector(same(captures.update(mark, referred, expiring))(q1)))
+                  val updated = if groups.contains(mark.i) then captures.update(mark, referred, expiring) else captures
+                  val next = same(updated)(q1)
+                  tau(from) = if marks.contains(mark.i) then MarkCapture(mark, next) else Eps(Vector(next))
                 // The inner expression of a look-behind uses no capture.
                 case Some(LookBehindAssert(negative, init, q1)) =>
                   tau(from) = LookBehindAssert(negative, withoutCaptures(init), same(captures)(q1))

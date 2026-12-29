@@ -57,7 +57,7 @@ Dialect       : java
 Usage         : match
 Status        : vulnerable
 Complexity    : exponential
-Attack string : "a" + "a".repeat(31) + "\r"
+Attack string : "a" + "a".repeat(31) + "\u2028\n"
 Hotspot       : /(?m)^(?:<hot>a</>|<hot>a</>)*(?d:$)/
 Checker       : automaton
 ---
@@ -66,7 +66,7 @@ Dialect       : python (type: str)
 Usage         : match
 Status        : vulnerable
 Complexity    : exponential
-Attack string : 'a' + 'a' * 31 + '0'
+Attack string : 'a' + 'a' * 31 + '0あ'
 Hotspot       : /\b(?:<hot>a</>|<hot>a</>)*(?a:\b)/
 Checker       : automaton
 ---
@@ -91,7 +91,7 @@ Dialect       : pcre
 Usage         : match
 Status        : vulnerable
 Complexity    : exponential
-Attack string : "\xC3" . str_repeat("\xA9\xC3\xA9\xC3", 29) . '!'
+Attack string : "\xC3" . str_repeat("\xA9\xC3\xA9\xC3", 29) . "\xC3"
 Hotspot       : /^(?:<hot>é</>|<hot>é</>)*$/
 Checker       : automaton
 ---
@@ -109,6 +109,6 @@ Dialect       : pcre
 Usage         : match
 Status        : vulnerable
 Complexity    : exponential
-Attack string : "\r" . str_repeat("a\r", 30) . "\r\n\n"
+Attack string : "\n" . str_repeat("a\n", 30) . "\r\n!"
 Hotspot       : /(*CRLF)^(?:<hot>a</>|.)*$/
 Checker       : automaton

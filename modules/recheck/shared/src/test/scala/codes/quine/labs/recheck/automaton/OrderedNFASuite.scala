@@ -115,6 +115,13 @@ class OrderedNFASuite extends munit.FunSuite:
   test("OrderedNFA#rename"):
     val nfa = OrderedNFA(Set('a', 'b'), Set('p', 'q'), Seq('p'), Set('q'), Map(('p', 'a') -> Branch.Leaf('q')))
     assertEquals(nfa.rename, OrderedNFA(Set('a', 'b'), Set(0, 1), Seq(0), Set(1), Map((0, 'a') -> Branch.Leaf(1))))
+    val (begin, end) = (Seq(CaptureMark.Begin(1)), Seq(CaptureMark.End(1)))
+    val marked = nfa.copy(
+      markedDelta = Map(('p', 'a') -> Branch.Leaf(MarkedStep.Next(begin, 'q'))),
+      markedDeltaAtEnd = Map('q' -> Branch.Leaf(MarkedStep.End(end)))
+    )
+    assertEquals(marked.rename.markedDelta, Map((0, 'a') -> Branch.Leaf(MarkedStep.Next(begin, 1))))
+    assertEquals(marked.rename.markedDeltaAtEnd, Map(1 -> Branch.Leaf(MarkedStep.End(end))))
 
   test("OrderedNFA#mapAlphabet"):
     val nfa = OrderedNFA(Set('a', 'b'), Set(0, 1), Seq(0), Set(1), Map((0, 'a') -> Branch.Leaf(1)))
@@ -122,6 +129,9 @@ class OrderedNFASuite extends munit.FunSuite:
       nfa.mapAlphabet(_.toString),
       OrderedNFA(Set("a", "b"), Set(0, 1), Seq(0), Set(1), Map((0, "a") -> Branch.Leaf(1)))
     )
+    val step = Branch.Leaf(MarkedStep.Next(Seq(CaptureMark.Begin(1)), 1))
+    val marked = nfa.copy(markedDelta = Map((0, 'a') -> step))
+    assertEquals(marked.mapAlphabet(_.toString).markedDelta, Map((0, "a") -> step))
 
   test("OrderedNFA#toLookAheadDFA"):
     val nfa1 = OrderedNFA(Set('a', 'b'), Set(0, 1), Seq(0), Set(1), Map((0, 'a') -> Branch.Leaf(1)))
@@ -151,6 +161,11 @@ class OrderedNFASuite extends munit.FunSuite:
       nfa1.toLookAheadDFA(maxDFASize = 7, maxNFASize = 1)
     interceptMessage[UnsupportedException]("look-ahead DFA size is too large"):
       nfa1.toLookAheadDFA(maxDFASize = 6, maxNFASize = Int.MaxValue)
+    // The DFA has two transitions, and the members of its states are the accepting ones of the NFA.
+    def accepting(n: Int) = OrderedNFA(Set('a'), Set.range(0, n), Seq(0), Set.range(0, n), Map.empty)
+    assertEquals(accepting(299).toLookAheadDFA(maxDFASize = 3, maxNFASize = Int.MaxValue).delta.size, 2)
+    interceptMessage[UnsupportedException]("look-ahead DFA size is too large"):
+      accepting(300).toLookAheadDFA(maxDFASize = 3, maxNFASize = Int.MaxValue)
 
     // It corresponds to `^(?!ab)a[ab]*$`.
     // The state `1` is in the inner expression of the look-ahead, and the state `3` is its end.

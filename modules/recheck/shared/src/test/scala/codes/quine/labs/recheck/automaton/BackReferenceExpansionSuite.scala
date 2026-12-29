@@ -17,6 +17,15 @@ class BackReferenceExpansionSuite extends munit.FunSuite:
     assertEquals(groups("^([\\q{ab}c])\\1$", "v"), Some(Set(1)))
     assertEquals(groups("^((a)b)\\1\\2$"), Some(Set(1, 2)))
     assertEquals(groups("^(a{2}b{0,2})\\1$"), Some(Set(1)))
+    // An unset group is counted too, so the groups match 100 strings and 101 ones.
+    assertEquals(groups("^(a{0,98})\\1$"), Some(Set(1)))
+    assertEquals(groups("^(a{0,99})\\1$"), None)
+    assertEquals(groups("^([abc]{2,4}){0}\\1$"), None)
+    assertEquals(groups("^([ab]{2,5})\\1$"), Some(Set(1)))
+    assertEquals(groups("^([ab]{2,6})\\1$"), None)
+    assertEquals(groups("^([]{0,2147483647})\\1$"), Some(Set(1)))
+    assertEquals(groups("^(a{0,2147483647})\\1$"), None)
+    assertEquals(groups("^([ab]{0,2147483647})\\1$"), None)
     // The groups match too many strings, have a construct that the expansion does not handle, or an atomic group holds
     // them.
     assertEquals(groups("^([a-z]{2})\\1$"), None)
