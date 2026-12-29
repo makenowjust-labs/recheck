@@ -13,6 +13,9 @@ import codes.quine.labs.recheck.exception.ReDoSException
 import codes.quine.labs.recheck.exception.UnsupportedException
 import codes.quine.labs.recheck.parameters.Checker
 import codes.quine.labs.recheck.parameters.Parameters
+import codes.quine.labs.recheck.repair.Keep
+import codes.quine.labs.recheck.repair.Repair
+import codes.quine.labs.recheck.repair.Rx
 import codes.quine.labs.recheck.verification.RuntimeAttacker
 import codes.quine.labs.recheck.verification.RuntimeAttacker.Outcome
 import codes.quine.labs.resyntax.charset.UChar
@@ -52,6 +55,29 @@ object ReDoS:
         case Checker.Fuzz      => checkFuzz(ir, params, state, runtimeAttacker, Seq.empty)
         case Checker.Auto      => checkAuto(ir, params, state, runtimeAttacker)
     catch case ex: ReDoSException => state.unknown(ex)
+
+  /** Returns a better RegExp for the given one, keeping what `keep` tells of its matches.
+    *
+    * The pattern and the flags are of `params.dialect`. The repair edits the pattern around the hotspots that the
+    * checker of `params.checker` finds as [[check]] does, only by the edits that keep the matches of the examples made
+    * from the original, until it is safe or no edit makes it better. The result has the complexity of the repaired
+    * RegExp, and an input on which the matches differ if they do (see [[Rx.Comparison]]). Without a safe repair keeping
+    * what `keep` tells, a safe repair keeping less (the captures without the range of the match, then the range, and
+    * then only whether it matches) is the result, whose `kept` tells what it keeps. The time is limited by
+    * `params.repairTimeout`.
+    */
+  def repair(
+      source: String,
+      flags: String,
+      params: Parameters = Parameters(),
+      keep: Keep = Keep.All,
+      token: Option[CancellationToken] = None
+  ): Rx =
+    given ctx: Context = Context(params.repairTimeout, token, params.logger)
+    try Repair.run(source, flags, params, keep)
+    catch
+      case ex: ReDoSException =>
+        Rx.Unknown(source, flags, Diagnostics.Dialect.from(params.dialect), Some(Diagnostics.ErrorKind.from(ex)))
 
   /** Parses the pattern and the flags in the dialect, and builds its IR with the resolved usage (see
     * [[PatternParser]]).

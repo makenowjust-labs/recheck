@@ -24,6 +24,8 @@ import codes.quine.labs.recheck.parameters.AttackStringCharacteristics
 import codes.quine.labs.recheck.parameters.Checker
 import codes.quine.labs.recheck.parameters.Parameters
 import codes.quine.labs.recheck.parameters.Seeder
+import codes.quine.labs.recheck.repair.Keep
+import codes.quine.labs.recheck.repair.Rx
 import codes.quine.labs.resyntax.charset.UString
 import codes.quine.labs.resyntax.charset.UnitMode
 import codes.quine.labs.resyntax.dialect.Dialect
@@ -499,11 +501,188 @@ class CodecSuite extends munit.FunSuite:
       Left("Unknown result of a runtime attack: foo")
     )
 
+  test("codec.encodeRx"):
+    val js: Diagnostics.Dialect = Diagnostics.Dialect.JavaScript
+    val linear = AttackComplexity.Linear
+    assertEquals(
+      encodeRx(Rx.Safe("a", "", js)),
+      Json.obj("source" := "a", "flags" := "", "dialect" := js, "status" := "safe")
+    )
+    assertEquals(
+      encodeRx(Rx.Unknown("(", "", js, Some(ErrorKind.InvalidRegExp("foo")))),
+      Json.obj(
+        "source" := "(",
+        "flags" := "",
+        "dialect" := js,
+        "status" := "unknown",
+        "error" := Json.obj("kind" := "invalid", "message" := "foo")
+      )
+    )
+    assertEquals(encodeRx(Rx.Unknown("a", "", js, None)).hcursor.downField("error").focus, Some(Json.Null))
+    def repaired(comparison: Rx.Comparison): Json =
+      encodeRx(
+        Rx.Repaired(
+          "^(a+)+$",
+          "g",
+          js,
+          UnitMode.UTF16,
+          UsageKind.MatchLoop,
+          "^(a+)$",
+          linear,
+          Seq(0, 1),
+          comparison,
+          isTimeout = true
+        )
+      )
+    assertEquals(
+      repaired(Rx.Comparison.Equivalent),
+      Json.obj(
+        "source" := "^(a+)+$",
+        "flags" := "g",
+        "dialect" := js,
+        "unitMode" := "utf16",
+        "usage" := "match-loop",
+        "status" := "repaired",
+        "repaired" := "^(a+)$",
+        "complexity" := (AttackComplexity.Linear: AttackComplexity),
+        "kept" := Seq(0, 1),
+        "comparison" := Json.obj("kind" := "equivalent"),
+        "isTimeout" := true
+      )
+    )
+    val counterexample = Rx.Counterexample(UString(0x61, 0x62), Some(Seq(Some((0, 2)), None)), None)
+    assertEquals(
+      repaired(Rx.Comparison.Different(counterexample)).hcursor.downField("comparison").focus,
+      Some(
+        Json.obj(
+          "kind" := "different",
+          "input" := "ab",
+          "original" := Json.arr(Json.arr(0.asJson, 2.asJson), Json.Null),
+          "repaired" := Json.Null
+        )
+      )
+    )
+    assertEquals(
+      repaired(Rx.Comparison.Unknown).hcursor.downField("comparison").focus,
+      Some(Json.obj("kind" := "unknown"))
+    )
+    val s = "\ud800"
+    val lone =
+      Rx.Repaired(s, "", js, UnitMode.UTF16, UsageKind.Match, s, linear, Seq.empty, Rx.Comparison.Equivalent, false)
+    assertEquals(encodeRx(lone).hcursor.get[Json]("repaired"), Right(Json.arr(Json.fromInt(0xd800))))
+    for rx <- Seq(Rx.Safe(s, "", js), lone, Rx.Unknown(s, "", js, None))
+    do assertEquals(encodeRx(rx).hcursor.get[Json]("source"), Right(Json.arr(Json.fromInt(0xd800))))
+
+  test("codec.decodeRx"):
+    val python = Diagnostics.Dialect.Python(Dialect.Python.Type.Bytes)
+    val counterexample =
+      Rx.Counterexample(UString(0x61, 0xff), Some(Seq(Some((0, 2)), None)), Some(Seq(Some((2, 2)), Some((1, 2)))))
+    val comparisons = Seq(
+      Rx.Comparison.Equivalent,
+      Rx.Comparison.Different(counterexample),
+      Rx.Comparison.Different(counterexample.copy(repaired = None)),
+      Rx.Comparison.Unknown
+    )
+    val complexities = Seq(AttackComplexity.Linear, AttackComplexity.Polynomial(2, true))
+    val repaired =
+      for
+        comparison <- comparisons
+        complexity <- complexities
+        isTimeout <- Seq(false, true)
+      yield Rx.Repaired(
+        "(a+)+$",
+        "i",
+        python,
+        UnitMode.Byte,
+        UsageKind.FullMatch,
+        "\ud800",
+        complexity,
+        Seq(0, 1),
+        comparison,
+        isTimeout
+      )
+    val unknown = Seq(None, Some(ErrorKind.InvalidKeep("foo"))).map(Rx.Unknown("a", "", python, _))
+    for rx <- Rx.Safe("\ud800", "i", python) +: (repaired ++ unknown) do
+      assertEquals(decodeRx.decodeJson(encodeRx(rx)), Right(rx))
+    assertEquals(
+      decodeRx.decodeJson(Json.obj("status" := "foo")).left.map(_.message),
+      Left("Unknown status: foo")
+    )
+
+  test("codec.encodeRx: flags with a lone surrogate"):
+    val rx = Rx.Unknown("a", "\ud800", Diagnostics.Dialect.JavaScript, Some(ErrorKind.InvalidRegExp("foo")))
+    val json = encodeRx(rx)
+    assertEquals(json.hcursor.get[Json]("flags"), Right(Json.arr(Json.fromInt(0xd800))))
+    assertEquals(decodeRx.decodeJson(json), Right(rx))
+
+  test("codec.decodeComparison"):
+    def decode(json: Json): Either[String, Rx.Comparison] =
+      decodeComparison(UnitMode.UTF16, 1).decodeJson(json).left.map(_.message)
+
+    assertEquals(decode(Json.obj("kind" := "foo")), Left("Unknown comparison: foo"))
+    for (start, end) <- Seq((-1, 1), (2, 1), (1, 3)) do
+      val json = Json.obj(
+        "kind" := "different",
+        "input" := "ab",
+        "original" := Json.arr(Json.arr(start.asJson, end.asJson)),
+        "repaired" := Json.Null
+      )
+      assertEquals(decode(json), Left(s"Capture out of the input: $start-$end"))
+
+  test("codec.decodeRx: captures other than the kept ones"):
+    val span = Some((0, 1))
+    for (kept, captures) <- Seq((Seq(0), Seq.empty), (Seq(0), Seq(span, None)), (Seq.empty, Seq(span))) do
+      for counterexample <- Seq(
+          Rx.Counterexample(UString(0x61), Some(captures), None),
+          Rx.Counterexample(UString(0x61), None, Some(captures))
+        )
+      do
+        val rx = Rx.Repaired(
+          "a",
+          "",
+          Diagnostics.Dialect.JavaScript,
+          UnitMode.UTF16,
+          UsageKind.Match,
+          "b",
+          AttackComplexity.Linear,
+          kept,
+          Rx.Comparison.Different(counterexample),
+          isTimeout = false
+        )
+        assertEquals(
+          decodeRx.decodeJson(encodeRx(rx)).left.map(_.message),
+          Left(s"Captures other than the kept ones: ${captures.size} for ${kept.size}")
+        )
+
+  test("codec.decodeKeep"):
+    assertEquals(decodeKeep.decodeJson("all".asJson), Right(Keep.All))
+    assertEquals(decodeKeep.decodeJson("named".asJson), Right(Keep.Named))
+    assertEquals(decodeKeep.decodeJson("match-range".asJson), Right(Keep.MatchRange))
+    assertEquals(decodeKeep.decodeJson("match".asJson), Right(Keep.Match))
+    assertEquals(decodeKeep.decodeJson(Json.arr(1.asJson, "year".asJson)), Right(Keep.Captures(Seq(1, "year"))))
+    assertEquals(decodeKeep.decodeJson("foo".asJson), Left(DecodingFailure("Unknown keep: foo", List.empty)))
+    assertEquals(
+      decodeKeep.decodeJson(Json.arr(true.asJson)),
+      Left(DecodingFailure("Keep must be capture numbers and names", List.empty))
+    )
+    assertEquals(
+      decodeKeep.decodeJson(1.asJson),
+      Left(DecodingFailure("Keep must be a string or an array", List.empty))
+    )
+
+  test("codec.decodeKeep: a number that no capture has"):
+    val keep = decodeKeep.decodeJson(Json.arr(Json.fromLong(2147483648L), Json.fromInt(-1), Json.fromDoubleOrNull(1.5)))
+    assertEquals(keep, Right(Keep.Captures(Seq("2147483648", -1, "1.5"))))
+
   test("codec.encodeErrorKind"):
     assertEquals(encodeErrorKind(ErrorKind.Timeout), Json.obj("kind" := "timeout"))
     assertEquals(encodeErrorKind(ErrorKind.Cancel), Json.obj("kind" := "cancel"))
     assertEquals(encodeErrorKind(ErrorKind.Unsupported("foo")), Json.obj("kind" := "unsupported", "message" := "foo"))
     assertEquals(encodeErrorKind(ErrorKind.InvalidRegExp("foo")), Json.obj("kind" := "invalid", "message" := "foo"))
+    assertEquals(
+      encodeErrorKind(ErrorKind.InvalidKeep("foo")),
+      Json.obj("kind" := "invalid-keep", "message" := "foo")
+    )
     assertEquals(encodeErrorKind(ErrorKind.RuntimeAttacksRefuted), Json.obj("kind" := "runtime-attacks-refuted"))
     assertEquals(encodeErrorKind(ErrorKind.Unexpected("foo")), Json.obj("kind" := "unexpected", "message" := "foo"))
     for error <- Seq(ErrorKind.Unsupported("\ud800"), ErrorKind.InvalidRegExp("\ud800"), ErrorKind.Unexpected("\ud800"))
@@ -515,6 +694,7 @@ class CodecSuite extends munit.FunSuite:
         ErrorKind.Cancel,
         ErrorKind.Unsupported("foo"),
         ErrorKind.InvalidRegExp("\ud800"),
+        ErrorKind.InvalidKeep("foo"),
         ErrorKind.RuntimeAttacksRefuted,
         ErrorKind.Unexpected("foo")
       )
@@ -576,6 +756,17 @@ class CodecSuite extends munit.FunSuite:
       decodeUString(UnitMode.ScalarValue).decodeJson(Json.arr(Json.fromInt(0xd800))).left.map(_.message),
       Left("Invalid unit in ScalarValue mode: D800")
     )
+
+  test("codec.decodeUString: a high surrogate followed by a low surrogate"):
+    val json = Json.arr(Json.fromInt(0xd800), Json.fromInt(0xdc00))
+    for unitMode <- Seq(UnitMode.UTF16, UnitMode.CodePoint) do
+      assertEquals(decodeUString(unitMode).decodeJson(json), Right(UString(0xd800, 0xdc00)))
+    assertEquals(
+      decodeUString(UnitMode.UTF16CodePoint).decodeJson(json).left.map(_.message),
+      Left("Invalid units in UTF16CodePoint mode: a high surrogate followed by a low surrogate")
+    )
+    val reversed = Json.arr(Json.fromInt(0xdc00), Json.fromInt(0xd800))
+    assertEquals(decodeUString(UnitMode.UTF16CodePoint).decodeJson(reversed), Right(UString(0xdc00, 0xd800)))
 
   test("codec.decodeString"):
     for s <- Seq("a😀", "a\ud800") do assertEquals(decodeString.decodeJson(encodeString(s)), Right(s))
@@ -686,7 +877,9 @@ class CodecSuite extends munit.FunSuite:
           "dialect" := Json.obj("name" := "perl", "utf8" := false, "source" := "string"),
           "maxRefutedAttacks" := 123,
           "maxRefutedAttackPartSize" := 123,
-          "runtimeAttack" := true
+          "runtimeAttack" := true,
+          "repairAttackTimeout" := 123,
+          "repairTimeout" := 123
         )
       ),
       Right(
@@ -728,7 +921,9 @@ class CodecSuite extends munit.FunSuite:
           dialect = Dialect.Perl(utf8 = false, source = PerlSource.String),
           maxRefutedAttacks = 123,
           maxRefutedAttackPartSize = 123,
-          runtimeAttack = true
+          runtimeAttack = true,
+          repairAttackTimeout = Duration(123, MILLISECONDS),
+          repairTimeout = Duration(123, MILLISECONDS)
         )
       )
     )

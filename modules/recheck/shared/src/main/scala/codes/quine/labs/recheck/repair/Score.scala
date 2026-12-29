@@ -1,0 +1,90 @@
+package codes.quine.labs.recheck
+package repair
+
+import codes.quine.labs.recheck.context.Context
+import codes.quine.labs.recheck.diagnostics.AttackComplexity
+import codes.quine.labs.recheck.diagnostics.AttackPattern
+import codes.quine.labs.recheck.diagnostics.Diagnostics
+import codes.quine.labs.recheck.diagnostics.Hotspot
+import codes.quine.labs.recheck.exception.UnsupportedException
+import codes.quine.labs.recheck.parameters.Checker
+import codes.quine.labs.recheck.parameters.Parameters
+import codes.quine.labs.resyntax.ast.SourceLocation
+import codes.quine.labs.resyntax.ir.IRPattern
+
+/** Score is the vulnerabilities of a pattern that the checker finds, with the rank of the worst one (higher is better),
+  * their count, the spots of the worst one, the complexity, and the attack string if the fuzz checker finds one.
+  */
+private[repair] final case class Score(
+    rank: Int,
+    count: Int,
+    spots: Set[SourceLocation],
+    complexity: AttackComplexity,
+    attack: Option[AttackPattern] = None
+):
+
+  def isSafe: Boolean = count == 0
+
+  /** Tests whether this is better, where the count of the fuzz checker, which finds one in a run, compares with none.
+    */
+  def >(that: Score): Boolean =
+    rank > that.rank || (rank == that.rank && !complexity.isFuzz && !that.complexity.isFuzz && count < that.count)
+
+private[repair] object Score:
+
+  /** The vulnerabilities counted at most. */
+  val MaxCount = 64
+
+  /** Checks the pattern by the checker of the parameters as [[ReDoS.check]] does, without runtime attacks, or returns
+    * `None` if the checker does not support it.
+    *
+    * The attack of `before`, the score of the pattern before an edit, comes first, since most of the edits do not
+    * remove it and the checkers take longer.
+    */
+  def of(pattern: Repair.Pattern, params: Parameters, before: Option[Score])(using ctx: Context): Option[Score] =
+    def checked: Score = params.checker match
+      case Checker.Automaton => ofAutomaton(pattern.ir, params)
+      case Checker.Fuzz      => ofFuzz(pattern, params)
+      // Without runtime attacks, no attack is refuted, so the fuzz checker runs only if the automaton checker gives up.
+      case Checker.Auto =>
+        try ofAutomaton(pattern.ir, params)
+        catch case _: UnsupportedException => ofFuzz(pattern, params)
+
+    try Some(before.flatMap(ofAttack(pattern, params, _)).getOrElse(checked))
+    catch case _: UnsupportedException => None
+
+  /** Scores the pattern by the vulnerable complexities that the automaton checker finds, from the worst. */
+  private def ofAutomaton(ir: IRPattern, params: Parameters)(using ctx: Context): Score =
+    // The safe ones follow the vulnerable ones.
+    val found = Checkers.findAutomatonComplexities(ir, params).take(MaxCount).toSeq
+    found.headOption.map(worst => (worst.complexity, worst.hot)) match
+      case Some((complexity: AttackComplexity.Vulnerable, hot)) =>
+        val count = found.count(_.complexity.isInstanceOf[AttackComplexity.Vulnerable])
+        Score(complexity.rank, count, hot.toSet, complexity)
+      case safe =>
+        Checkers.checkStepBound(ir, params)
+        ofSafe(safe.fold(AttackComplexity.Safe(false))(_._1))
+
+  /** Scores the pattern by the first attack that the fuzz checker finds, which would run again for another one. */
+  private def ofFuzz(pattern: Repair.Pattern, params: Parameters)(using ctx: Context): Score =
+    Checkers.checkFuzzWithoutRuntimeAttacks(pattern.ir, pattern.usage, params) match
+      case d: Diagnostics.Vulnerable => ofVulnerable(d)
+      case d: Diagnostics.Safe       => ofSafe(d.complexity)
+      // The fuzz checker throws the exceptions instead of giving the unknown diagnostics.
+      // $COVERAGE-OFF$
+      case _: Diagnostics.Unknown => sys.error("unreachable")
+      // $COVERAGE-ON$
+
+  /** Scores the pattern by the attack of the score before an edit, if it is as bad after the edit. */
+  private def ofAttack(pattern: Repair.Pattern, params: Parameters, before: Score)(using ctx: Context): Option[Score] =
+    (before.complexity, before.attack) match
+      case (complexity: AttackComplexity.Vulnerable, Some(attack)) =>
+        Checkers.attackAgain(pattern.ir, pattern.usage, params, complexity, attack).map(ofVulnerable)
+      case _ => None
+
+  private def ofVulnerable(d: Diagnostics.Vulnerable): Score =
+    val hot = d.hotspot.spots.collect { case Hotspot.Spot(s, e, Hotspot.Hot) => SourceLocation(s, e) }
+    Score(d.complexity.rank, 1, hot.toSet, d.complexity, Some(d.attack))
+
+  /** Every safe complexity is as good. */
+  private def ofSafe(complexity: AttackComplexity): Score = Score(Int.MaxValue, 0, Set.empty, complexity)

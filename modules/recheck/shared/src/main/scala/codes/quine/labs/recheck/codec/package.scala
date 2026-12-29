@@ -22,6 +22,8 @@ import codes.quine.labs.recheck.diagnostics.RefutedAttack
 import codes.quine.labs.recheck.diagnostics.RuntimeAttack
 import codes.quine.labs.recheck.diagnostics.RuntimeAttackResult
 import codes.quine.labs.recheck.diagnostics.UpperBound
+import codes.quine.labs.recheck.repair.Keep
+import codes.quine.labs.recheck.repair.Rx
 import codes.quine.labs.resyntax.charset.UString
 import codes.quine.labs.resyntax.charset.UTF16Encoding
 import codes.quine.labs.resyntax.charset.UnitMode
@@ -439,6 +441,128 @@ given decodeRuntimeAttackResult: Decoder[RuntimeAttackResult] = (c: HCursor) =>
       case "engine-error" => c.get[String]("message").map(RuntimeAttackResult.EngineError(_))
       case kind           => Left(DecodingFailure(s"Unknown result of a runtime attack: $kind", c.history))
 
+/** An `Encoder` for `Rx`. */
+given encodeRx: Encoder[Rx] with
+  def apply(rx: Rx): Json = rx match
+    case Rx.Safe(source, flags, dialect) =>
+      Json.obj(
+        "source" -> encodeString(source),
+        "flags" -> encodeString(flags),
+        "dialect" := dialect,
+        "status" := "safe"
+      )
+    case Rx.Repaired(source, flags, dialect, unitMode, usage, repaired, complexity, kept, comparison, isTimeout) =>
+      Json.obj(
+        "source" -> encodeString(source),
+        "flags" -> encodeString(flags),
+        "dialect" := dialect,
+        "unitMode" := unitMode,
+        "usage" := usage,
+        "status" := "repaired",
+        "repaired" -> encodeString(repaired),
+        "complexity" := complexity,
+        "kept" := kept,
+        "comparison" -> encodeComparison(unitMode)(comparison),
+        "isTimeout" := isTimeout
+      )
+    case Rx.Unknown(source, flags, dialect, error) =>
+      Json.obj(
+        "source" -> encodeString(source),
+        "flags" -> encodeString(flags),
+        "dialect" := dialect,
+        "status" := "unknown",
+        "error" := error
+      )
+
+/** A `Decoder` for `Rx`, which is the inverse of [[encodeRx]]. */
+given decodeRx: Decoder[Rx] with
+  def apply(c: HCursor): Decoder.Result[Rx] =
+    c.get[String]("status")
+      .flatMap:
+        case "safe" =>
+          for
+            source <- c.get("source")(using decodeString)
+            flags <- c.get("flags")(using decodeString)
+            dialect <- c.get[Diagnostics.Dialect]("dialect")
+          yield Rx.Safe(source, flags, dialect)
+        case "repaired" =>
+          for
+            source <- c.get("source")(using decodeString)
+            flags <- c.get("flags")(using decodeString)
+            dialect <- c.get[Diagnostics.Dialect]("dialect")
+            unitMode <- c.get[UnitMode]("unitMode")
+            usage <- c.get[UsageKind]("usage")
+            repaired <- c.get("repaired")(using decodeString)
+            complexity <- c.get[AttackComplexity]("complexity")
+            kept <- c.get[Seq[Int]]("kept")
+            comparison <- c.get("comparison")(using decodeComparison(unitMode, kept.size))
+            isTimeout <- c.get[Boolean]("isTimeout")
+          yield Rx
+            .Repaired(source, flags, dialect, unitMode, usage, repaired, complexity, kept, comparison, isTimeout)
+        case "unknown" =>
+          for
+            source <- c.get("source")(using decodeString)
+            flags <- c.get("flags")(using decodeString)
+            dialect <- c.get[Diagnostics.Dialect]("dialect")
+            error <- c.get[Option[ErrorKind]]("error")
+          yield Rx.Unknown(source, flags, dialect, error)
+        case status => Left(DecodingFailure(s"Unknown status: $status", c.history))
+
+/** Returns an `Encoder` for `Rx.Comparison` of the unit mode, where a match is the pairs of the begin and the end of
+  * the kept captures, or `null` for an unset one, or `null` for no match.
+  */
+def encodeComparison(unitMode: UnitMode): Encoder[Rx.Comparison] =
+  given Encoder[UString] = encodeUString(unitMode)
+  given Encoder[(Int, Int)] = (span: (Int, Int)) => Seq(span._1, span._2).asJson
+  (c: Rx.Comparison) =>
+    c match
+      case Rx.Comparison.Equivalent                                              => Json.obj("kind" := "equivalent")
+      case Rx.Comparison.Different(Rx.Counterexample(input, original, repaired)) =>
+        Json.obj("kind" := "different", "input" := input, "original" := original, "repaired" := repaired)
+      case Rx.Comparison.Unknown => Json.obj("kind" := "unknown")
+
+/** Returns a `Decoder` for `Rx.Comparison` of the unit mode, which is the inverse of [[encodeComparison]].
+  *
+  * It rejects a capture out of the input, and a match whose captures are not as many as the kept ones.
+  */
+def decodeComparison(unitMode: UnitMode, keptSize: Int): Decoder[Rx.Comparison] = (c: HCursor) =>
+  def decodeMatch(input: UString): Decoder[Option[Seq[Option[(Int, Int)]]]] =
+    given Decoder[(Int, Int)] = Decoder
+      .decodeTuple2[Int, Int]
+      .emap: (start, end) =>
+        val isValid = 0 <= start && start <= end && end <= input.length
+        Either.cond(isValid, (start, end), s"Capture out of the input: $start-$end")
+    Decoder[Option[Seq[Option[(Int, Int)]]]].emap: captures =>
+      val size = captures.fold(keptSize)(_.size)
+      Either.cond(size == keptSize, captures, s"Captures other than the kept ones: $size for $keptSize")
+
+  c.get[String]("kind")
+    .flatMap:
+      case "equivalent" => Right(Rx.Comparison.Equivalent)
+      case "different"  =>
+        for
+          input <- c.get("input")(using decodeUString(unitMode))
+          original <- c.get("original")(using decodeMatch(input))
+          repaired <- c.get("repaired")(using decodeMatch(input))
+        yield Rx.Comparison.Different(Rx.Counterexample(input, original, repaired))
+      case "unknown" => Right(Rx.Comparison.Unknown)
+      case kind      => Left(DecodingFailure(s"Unknown comparison: $kind", c.history))
+
+/** A `Decoder` for `Keep`, which reads `"all"`, `"named"`, `"match-range"`, `"match"`, or an array of capture numbers
+  * and names.
+  */
+given decodeKeep: Decoder[Keep] = (c: HCursor) =>
+  c.value.asString match
+    case Some(s) => Keep.fromName(s).toRight(DecodingFailure(s"Unknown keep: $s", c.history))
+    case None    =>
+      c.value.asArray match
+        case Some(refs) =>
+          // A number other than `Int` refers to no capture, as an unknown name does.
+          val decoded = refs.map(j => j.asNumber.map(n => n.toInt.getOrElse(n.toString)).orElse(j.asString))
+          if decoded.forall(_.isDefined) then Right(Keep.Captures(decoded.flatten))
+          else Left(DecodingFailure("Keep must be capture numbers and names", c.history))
+        case None => Left(DecodingFailure("Keep must be a string or an array", c.history))
+
 /** An `Encoder` for `ErrorKind`. */
 given encodeErrorKind: Encoder[ErrorKind] with
   def apply(e: ErrorKind): Json = e match
@@ -450,6 +574,8 @@ given encodeErrorKind: Encoder[ErrorKind] with
       Json.obj("kind" := "unsupported", "message" -> encodeString(message))
     case ErrorKind.InvalidRegExp(message) =>
       Json.obj("kind" := "invalid", "message" -> encodeString(message))
+    case ErrorKind.InvalidKeep(message) =>
+      Json.obj("kind" := "invalid-keep", "message" -> encodeString(message))
     case ErrorKind.RuntimeAttacksRefuted =>
       Json.obj("kind" := "runtime-attacks-refuted")
     case ErrorKind.Unexpected(message) =>
@@ -465,6 +591,7 @@ given decodeErrorKind: Decoder[ErrorKind] = (c: HCursor) =>
       case "cancel"                  => Right(ErrorKind.Cancel)
       case "unsupported"             => message.map(ErrorKind.Unsupported(_))
       case "invalid"                 => message.map(ErrorKind.InvalidRegExp(_))
+      case "invalid-keep"            => message.map(ErrorKind.InvalidKeep(_))
       case "runtime-attacks-refuted" => Right(ErrorKind.RuntimeAttacksRefuted)
       case "unexpected"              => message.map(ErrorKind.Unexpected(_))
       case kind                      => Left(DecodingFailure(s"Unknown error: $kind", c.history))
@@ -487,7 +614,10 @@ def encodeUString(unitMode: UnitMode): Encoder[UString] = (s: UString) =>
     case UnitMode.Byte => s.iterator.exists(_ > 0x7f)
   if isArray then s.iterator.toSeq.asJson else unitMode.encode(s).asJson
 
-/** Returns a `Decoder` for `UString` of the unit mode, which reads a string or an array of units. */
+/** Returns a `Decoder` for `UString` of the unit mode, which reads a string or an array of units.
+  *
+  * It rejects a high surrogate followed by a low surrogate in `UTF16CodePoint` mode, where they are one code point.
+  */
 def decodeUString(unitMode: UnitMode): Decoder[UString] =
   val fromString = Decoder[String].emap: s =>
     try Right(unitMode.decode(s))
@@ -495,11 +625,17 @@ def decodeUString(unitMode: UnitMode): Decoder[UString] =
   val fromUnits = Decoder[Seq[Int]].emap: us =>
     us.find(!unitMode.contains(_)) match
       case Some(u) => Left(f"Invalid unit in $unitMode mode: $u%X")
-      case None    => Right(UString.from(us))
+      case None if unitMode == UnitMode.UTF16CodePoint && hasSurrogatePair(us) =>
+        Left(s"Invalid units in $unitMode mode: a high surrogate followed by a low surrogate")
+      case None => Right(UString.from(us))
   (c: HCursor) => if c.value.isArray then fromUnits(c) else fromString(c)
 
 /** A `Decoder` for `String`, which reads a string or an array of UTF-16 code units. */
 val decodeString: Decoder[String] = decodeUString(UnitMode.UTF16).map(UnitMode.UTF16.encode)
+
+/** Tests whether the units have a high surrogate followed by a low surrogate. */
+private def hasSurrogatePair(us: Seq[Int]): Boolean =
+  us.zip(us.drop(1)).exists((u1, u2) => UTF16Encoding.isHighSurrogate(u1) && UTF16Encoding.isLowSurrogate(u2))
 
 /** Tests whether the UTF-16 code units have a surrogate that is not a part of a surrogate pair. */
 private def hasLoneSurrogate(s: UString): Boolean =
