@@ -36,6 +36,19 @@ class NodeWriterSuite extends munit.FunSuite:
     val pair = unicodeWriter.sequence(Seq(unicode.data, nodeOf(low, flags = "u")))
     assertEquals(Printer.print(pair), s"$high(?:$low)")
 
+  test("NodeWriter#sequence: escapes whose next character is a part of them"):
+    def joined(first: String, second: String, dialect: Dialect): String =
+      val (root, writer) = parse(first, dialect)
+      val node = writer.sequence(Seq(root.data, parse(second, dialect)._1.data))
+      val source = Printer.print(node)
+      assertEquals(parse(source, dialect)._1.green, node, source)
+      source
+    assertEquals(joined("\\0", "1", Dialect.PCRE()), "\\0(?:1)")
+    assertEquals(joined("\\xA", "B", Dialect.PCRE()), "\\xA(?:B)")
+    assertEquals(joined("\\xA", "g", Dialect.PCRE()), "\\xAg")
+    assertEquals(joined("\\k", "<", Dialect.Ruby()), "\\k(?:<)")
+    assertEquals(joined("\\k", "a", Dialect.Ruby()), "\\ka")
+
   test("NodeWriter#repeat: a node that a quantifier would not repeat as a whole is in a group"):
     val (root, writer) = parse("a*")
     assertEquals(Printer.print(writer.repeat(root.data, Quantifier.Plus(BacktrackStrategy.Greedy))), "(?:a*)+")
@@ -45,6 +58,10 @@ class NodeWriterSuite extends munit.FunSuite:
     val (perl, perlWriter) = parse("\\x", Dialect.Perl())
     val repeated = perlWriter.repeat(perl.data, Quantifier.Exact(2, BacktrackStrategy.Greedy))
     assertEquals(Printer.print(repeated), "(?:\\x){2}")
+    // PCRE reads `{` after `\N` as the start of a name.
+    val (nonNewline, pcreWriter) = parse("\\N", Dialect.PCRE())
+    val twice = pcreWriter.repeat(nonNewline.data, Quantifier.Exact(2, BacktrackStrategy.Greedy))
+    assertEquals(Printer.print(twice), "(?:\\N){2}")
 
   test("NodeWriter#times"):
     val (root, writer) = parse("a")
@@ -52,9 +69,18 @@ class NodeWriterSuite extends munit.FunSuite:
     assertEquals(Printer.print(writer.times(root.data, 2)), "a{2}")
 
   test("NodeWriter#uncaptured"):
-    def uncaptured(source: String): String =
-      val (root, writer) = parse(source, Dialect.PCRE())
-      Printer.print(writer.uncaptured(root))
+    def uncaptured(source: String, dialect: Dialect = Dialect.PCRE(), flags: String = ""): String =
+      val (root, writer) = parse(source, dialect, flags)
+      val node = writer.uncaptured(root)
+      val uncaptured = Printer.print(node)
+      assertEquals(parse(uncaptured, dialect, flags)._1.green, node, uncaptured)
+      uncaptured
     assertEquals(uncaptured("((a)|b)c"), "(?:a|b)c")
     assertEquals(uncaptured("(?(?=(a))(b)|(c|d))"), "(?(?=a)b|(?:c|d))")
     assertEquals(uncaptured("(?(?=(a))(b))"), "(?(?=a)b)")
+    // The child of a repetition is in a group unless the quantifier repeats it as a whole.
+    assertEquals(uncaptured("(a){,3}"), "a{,3}")
+    assertEquals(uncaptured("(\\b)+"), "(?:\\b)+")
+    assertEquals(uncaptured("(\\N{U+41.42})+", Dialect.Perl()), "\\N{U+41.42}+")
+    // The blank that keeps a digit out of the escape goes with the group.
+    assertEquals(uncaptured("(\\0 )1", flags = "x"), "\\0(?:1)")

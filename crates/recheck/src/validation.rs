@@ -176,20 +176,25 @@ mod tests {
     }
 
     fn is_valid_diagnostics(unit_mode: &str, pump: &str, suffix: &str, hotspot: &str) -> bool {
+        let attack = attack(pump, suffix);
         let json = format!(
             r#"{{
                 "source": "😀a", "flags": "", "dialect": {{"name": "javascript"}}, "status": "vulnerable",
-                "unitMode": "{unit_mode}", "usage": "match",
-                "complexity": {{"type": "exponential", "summary": "exponential", "isFuzz": false}},
-                "attack": {{
-                    "pumps": [{{"prefix": "", "pump": {pump}, "bias": 0}}],
-                    "suffix": {suffix}, "base": 1, "string": "", "pattern": ""
-                }},
-                "hotspot": {hotspot}, "runtimeAttack": null, "upperBound": null, "refutedAttacks": [],
-                "checker": "automaton"
+                "unitMode": "{unit_mode}", "usage": "match", {attack}, "hotspot": {hotspot},
+                "runtimeAttack": null, "upperBound": null, "refutedAttacks": [], "checker": "automaton"
             }}"#
         );
         serde_json::from_str::<Diagnostics>(&json).is_ok()
+    }
+
+    fn attack(pump: &str, suffix: &str) -> String {
+        format!(
+            r#""complexity": {{"type": "exponential", "summary": "exponential", "isFuzz": false}},
+            "attack": {{
+                "pumps": [{{"prefix": "", "pump": {pump}, "bias": 0}}],
+                "suffix": {suffix}, "base": 1, "string": "", "pattern": ""
+            }}"#
+        )
     }
 
     #[test]
@@ -279,6 +284,32 @@ mod tests {
                 expected,
                 "{hotspot}"
             );
+        }
+    }
+
+    #[test]
+    fn refuted_attack() {
+        for (pump, end, expected) in [
+            (r#""a""#, 1, true),
+            ("[65536]", 1, false),
+            (r#""a""#, 2, false),
+        ] {
+            let attack = attack(pump, r#""b""#);
+            let json = format!(
+                r#"{{
+                    "source": "a", "flags": "", "dialect": {{"name": "javascript"}}, "status": "unknown",
+                    "unitMode": "utf16", "usage": "match", "error": {{"kind": "runtime-attacks-refuted"}},
+                    "upperBound": null, "checker": "automaton",
+                    "refutedAttacks": [{{
+                        {attack}, "hotspot": [{{"start": 0, "end": {end}, "temperature": "hot"}}],
+                        "runtimeAttack": {{
+                            "runtime": "node", "timeout": null, "result": {{"kind": "timeout"}}, "isConfirmed": false
+                        }}
+                    }}]
+                }}"#
+            );
+            let diagnostics = serde_json::from_str::<Diagnostics>(&json);
+            assert_eq!(diagnostics.is_ok(), expected, "{diagnostics:?}");
         }
     }
 

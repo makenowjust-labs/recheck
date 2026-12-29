@@ -159,6 +159,7 @@ class CandidateFinderSuite extends munit.FunSuite:
     assert(clue(edited("\\d+\\.?\\d*")).contains("\\d+(?:\\.\\d*)?"))
     // The characters of the next atom are removed, by the complement of the complement for a class escape.
     assert(clue(edited("\\s*\\n\\s*")).contains("[^\\S\\x0A]*\\n\\s*"))
+    assert(clue(edited("\\W*;\\W*")).contains("[^\\w;]*;\\W*"))
     // A repetition reads its minimum first, so `xx` matches as before.
     assert(clue(edited("(?:\\w+x)*")).contains("(?:\\w[^\\Wx]*x)*"))
     assert(clue(edited("[a\\n]*\\n")).contains("a*\\n"))
@@ -262,6 +263,7 @@ class CandidateFinderSuite extends munit.FunSuite:
     assert(clue(edited("[a-z/]+=[a-z]")).contains("(?<![\\/])[a-z/]+=[a-z]"))
     assert(clue(edited("[a-z]+=b?(?:c|d)\\b")).contains("(?<![abe-z])[a-z]+=b?(?:c|d)\\b"))
     assert(clue(edited("\\d+x|[a-z/]+[a-z]")).contains("(?<!\\d)\\d+x|(?<![\\/])[a-z/]+[a-z]"))
+    assert(clue(edited("[a-z/]+=(?>[a-z])", Dialect.Python())).contains("(?<![\\/])[a-z/]+=(?>[a-z])"))
     assertEquals(edited("[a-z]+=[a-z]").filter(_.startsWith("(?<!")), Seq("(?<![a-z])[a-z]+=[a-z]"))
     // The same atoms before a repetition are a part of it.
     assert(clue(edited("\\s\\s*$")).contains("(?<!\\s)\\s\\s*$"))
@@ -307,6 +309,9 @@ class CandidateFinderSuite extends munit.FunSuite:
     // A later `P` may end first (e.g. on `baXa`), or `P` may read what `E` does not.
     assertEquals(restricted("(?:a|b.{3}).*X"), Seq.empty)
     assertEquals(restricted("a\\n?.*X"), Seq.empty)
+    assertEquals(restricted("(?:a|bc)(?:xy)*z"), Seq.empty)
+    // The last item may read nothing.
+    assertEquals(restricted("ab(?:c|).*X"), Seq("(?<!.)(?:(?!ab).)*ab(?:c|).*X"))
     // `P` reads a line terminator only among others.
     assert(clue(restricted("; *P([^;]+).*X")).contains("(?<!.)(?:(?!; *P[^;]+).)*; *P([^;]+).*X"))
 
@@ -326,6 +331,7 @@ class CandidateFinderSuite extends munit.FunSuite:
     assert(clue(candidates("a[ab]*c(?:d[ab]*|e)")).contains(("ab*c(?:d[ab]*|e)", Seq.empty, false)))
     // The bodies that cannot read `P` stay, and the look-ahead is before every alternative.
     assert(clue(restarted("foo(?:a|bc)*.*!")).contains("foo(?:a|bc)*(?:(?!foo).)*!"))
+    assert(clue(restarted("foo[a-z]*(?:-*.*)!")).contains("foo(?:(?!foo)[a-z])*(?:-*(?:(?!foo).)*)!"))
     assert(
       clue(restarted("foo[a-z]*(?:[a-z]|--)*!")).contains("foo(?:(?!foo)[a-z])*(?:(?!foo)(?:[a-z]|--))*!")
     )

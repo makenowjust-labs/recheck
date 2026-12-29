@@ -110,6 +110,16 @@ test("check: the first calls at once share an agent", async () => {
   expect(javaEnsure).toHaveBeenCalledTimes(1);
 });
 
+test("check: the next call uses the running agent", async () => {
+  backend.mockReturnValueOnce("java").mockReturnValueOnce("java");
+  javaEnsure.mockClear();
+  javaEnsure.mockImplementationOnce(() => agent.start("node", [TEST_AGENT]));
+
+  await main.check("a", "");
+  await expect(main.check("a", "")).resolves.toEqual({ status: "safe" });
+  expect(javaEnsure).toHaveBeenCalledTimes(1);
+});
+
 test("check: another agent starts after the end of an agent", async () => {
   backend.mockReturnValueOnce("java").mockReturnValueOnce("java");
   javaEnsure.mockClear();

@@ -318,6 +318,13 @@ class RepairSearchSuite extends munit.FunSuite:
       )
     )
 
+  testRepaired(
+    "the automaton checker",
+    "^(a|a)*$",
+    "^(a)*$",
+    params = Parameters(checker = Checker.Automaton)
+  )
+
   test("RepairSearch#run:two attacks"):
     // The edit of `(c+)d?c+` leaves the attack on `a*a*`, but the one on the original pattern is gone.
     assertEquals(
@@ -505,7 +512,10 @@ class RepairSearchSuite extends munit.FunSuite:
 
   test("RepairSearch#run:timeouts: the second round"):
     // The result is of the first one, which is still vulnerable and not compared.
-    search("^(\\s*x\\s*)*(a+)+$", captures = Some(Seq(0, 2)))(using outOfTimeAt("repair: round 1")) match
+    val timedOut = outOfTimeAt("repair: round 1")
+    val result = search("^(\\s*x\\s*)*(a+)+$", captures = Some(Seq(0, 2)))(using timedOut)
+    assert(timedOut.isInterrupted())
+    result match
       case Result.Repaired(pattern, indices, complexity, comparison) =>
         assertEquals(
           (pattern.source, indices, complexity.isInstanceOf[AttackComplexity.Safe], comparison),
@@ -515,22 +525,27 @@ class RepairSearchSuite extends munit.FunSuite:
 
   test("RepairSearch#run:timeouts: the check of the result"):
     // The complexity is the score of the edit, which the fuzz checker gives.
-    val bound = Parameters(maxBackReferenceStrings = 0)
+    val timedOut = outOfTimeAt("repair: check of the result")
+    val params = Parameters(exponentialAttackLimit = 1_000_000)
     assertEquals(
-      search("^(?:a|a)*(x)\\1*\\1*$", params = bound)(using outOfTimeAt("repair: check of the result", 10.seconds)),
-      repaired("^a*(x)\\1?\\1*$", comparison = Comparison.Unknown)
+      search("^(?:(b+)+$|[a!]{1000000000})", Dialect.Java(), params = params)(using timedOut),
+      repaired("^(?:(b+)$|[a!]{1000000000})", Dialect.Java(), Comparison.Unknown)
     )
+    assert(timedOut.isInterrupted())
 
   test("RepairSearch#run:timeouts: the comparison"):
+    val timedOut = outOfTimeAt("repair: comparison")
     assertEquals(
-      search("^(\\d+).(\\d+)$", Dialect.Java())(using outOfTimeAt("repair: comparison")),
+      search("^(\\d+).(\\d+)$", Dialect.Java())(using timedOut),
       repaired("^(\\d++).(\\d+)$", Dialect.Java(), Comparison.Unknown)
     )
+    assert(timedOut.isInterrupted())
 
   test("RepairSearch#run:timeouts: the matches on the counterexample"):
     val expected = repaired("^\\{\\s*([^\\s;]+(?:\\s+[^\\s;]+)*)\\s*\\}$", comparison = Comparison.Unknown)
     val timedOut = outOfTimeAt("repair: matches on the counterexample")
     assertEquals(search("^\\{\\s*([^;]+?)\\s*\\}$")(using timedOut), expected)
+    assert(timedOut.isInterrupted())
 
   test("RepairSearch.matchOf"):
     val ir = Repair.Pattern.parse("^(?:(a)|(b))*$", "", Dialect.JavaScript()).ir
