@@ -163,6 +163,7 @@ class InterpreterSuite extends munit.FunSuite:
       Result(
         Status.Ok,
         Some(Seq(0, 4, 0, 2, 2, 4)),
+        Set.empty,
         Seq((0, 4)),
         14,
         Seq((0, 4), (1, 2), (2, 3), (3, 4)),
@@ -962,6 +963,24 @@ class InterpreterSuite extends munit.FunSuite:
     check("(a)(?:b(*COMMIT)x|b)|ab\\1?", "abab", Perl())(NoMatch)
     check("(?(?=(a))a(*PRUNE)x|y)|(ab)\\2", "abab", Perl())(NoMatch)
     check("^(?:(a)|b)(?(1)(*ACCEPT)|c)x", "abab", Perl())(Seq(g(0, 1), g(0, 1)))
+
+  test("Interpreter.run: marks"):
+    def marks(source: String, input: String, dialect: Dialect, recordsMarks: Boolean = true): Set[String] =
+      val ir = ReDoS.parse(source, "", dialect).ir
+      val program = ProgramBuilder.build(ir, false, recordsMarks)
+      val results = Seq(Acceleration.Off, Acceleration.On).map: acceleration =>
+        Interpreter.run(program, ir.unitMode.decode(input), defaultOptions.copy(acceleration = acceleration)).marks
+      assertEquals(results(0), results(1))
+      results(0)
+    assertEquals(marks("a(*MARK:X)b", "ab", PCRE()), Set("X"))
+    assertEquals(marks("a(*MARK:X)b", "ab", PCRE(), recordsMarks = false), Set.empty)
+    assertEquals(marks("a(*MARK:X)b", "ac", PCRE()), Set.empty)
+    // Every iteration and a look-ahead leave the marks, and backtracking restores them.
+    assertEquals(marks("^(?:a(*MARK:A)|b(*MARK:B))+$", "ab", PCRE()), Set("A", "B"))
+    assertEquals(marks("^(?=a(*MARK:A))(?!b(*MARK:B))a", "a", PCRE()), Set("A"))
+    assertEquals(marks("^(?:a(*MARK:A)c|a(*MARK:B)b)$", "ab", PCRE()), Set("B"))
+    // Perl does not restore the captures there.
+    assertEquals(marks("^(?:(a)(*MARK:A)c|(a)(*MARK:B)b)\\2$", "aba", Perl()), Set("B"))
 
   test("Interpreter.run: non-atomic look-arounds"):
     check("^(?*(a+))\\1ab", "aaab", PCRE())(Seq(g(0, 4), g(0, 2)))

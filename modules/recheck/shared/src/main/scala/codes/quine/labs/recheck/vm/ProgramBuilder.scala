@@ -33,10 +33,11 @@ object ProgramBuilder:
   /** Builds a corresponding program from the RegExp pattern, which runs as the engine of its dialect.
     *
     * With `omitsCaptures`, the program does not record the captures of the groups unless the pattern reads them, which
-    * change neither the steps nor the match then.
+    * change neither the steps nor the match then. With `recordsMarks`, it records the names of `(*MARK:NAME)` that the
+    * match goes through.
     */
-  def build(ir: IRPattern, omitsCaptures: Boolean)(using ctx: Context): Program =
-    new ProgramBuilder(ir, ir.captureCount, omitsCaptures).build()
+  def build(ir: IRPattern, omitsCaptures: Boolean, recordsMarks: Boolean = false)(using ctx: Context): Program =
+    new ProgramBuilder(ir, ir.captureCount, omitsCaptures, recordsMarks).build()
 
 /** AcceptScope is what `(*ACCEPT)` ends successfully. */
 private[vm] enum AcceptScope:
@@ -53,7 +54,8 @@ private[vm] enum AcceptScope:
 private[vm] class ProgramBuilder(
     private val ir: IRPattern,
     private val capturesSize: Int,
-    private val omitsCaptures: Boolean
+    private val omitsCaptures: Boolean,
+    private val recordsMarks: Boolean
 )(using ctx: Context):
 
   import ctx.*
@@ -882,8 +884,10 @@ private[vm] class ProgramBuilder(
     case IRBacktrackControl.Prune      => emitInst(Inst.Verb(VerbKind.Prune))
     case IRBacktrackControl.Skip(name) => emitInst(Inst.Verb(VerbKind.Skip(name)))
     case IRBacktrackControl.Then       => emitInst(Inst.Verb(VerbKind.Then(thenScope)))
-    // A mark has no effect on matching without `(*SKIP)` of the name.
-    case IRBacktrackControl.Mark(name) => if skipNames.contains(name) then emitInst(Inst.Verb(VerbKind.Mark(name)))
+    case IRBacktrackControl.Mark(name) =>
+      if recordsMarks then emitInst(Inst.Mark(name))
+      // A mark has no effect on matching without `(*SKIP)` of the name.
+      if skipNames.contains(name) then emitInst(Inst.Verb(VerbKind.Mark(name)))
 
   /** A builder for `(*ACCEPT)`, which closes the open captures and ends its scope successfully.
     *
