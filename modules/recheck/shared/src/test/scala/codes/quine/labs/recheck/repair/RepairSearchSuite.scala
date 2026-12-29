@@ -356,14 +356,16 @@ class RepairSearchSuite extends munit.FunSuite:
     "^(?:(b+)$|[a!]{0,5000})",
     Dialect.Java()
   )
-  // The automata of them are too large for the characteristic samples and the comparison.
+  // The automata of them are too large for the characteristic samples and the comparison. The attack limit also limits
+  // the time to count the steps of the repetitions, which is long by default.
   for q <- Seq("{1000000000}", "{0,1000000000}", "{1000000000,}") do
     testRepaired(
       "large bounded repetitions",
       s"^(?:(b+)+$$|[a!]$q)",
       s"^(?:(b+)$$|[a!]$q)",
       Dialect.Java(),
-      Comparison.Unknown
+      Comparison.Unknown,
+      params = Parameters(exponentialAttackLimit = 1_000_000)
     )
 
   test("RepairSearch#run:look-behinds"):
