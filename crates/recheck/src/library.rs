@@ -12,7 +12,7 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
 use crate::codec;
-use crate::{DiagnosticsJson, Error, Keep, Parameters, RxJson};
+use crate::{DiagnosticsJson, Error, Keep, Parameters, RepairParameters, RxJson};
 
 /// A stack overflow in the library kills the process, so the checks and the repairs take a larger stack than the default.
 const STACK_SIZE: usize = 64 << 20;
@@ -94,33 +94,29 @@ impl<'a> CheckBuilder<'a> {
     }
 }
 
-/// A builder of repairs with what they keep, a cancellation token or a logger.
+/// A builder of repairs with a cancellation token or a logger.
 ///
 /// ```
-/// # use recheck::{Keep, Parameters, RepairBuilder};
-/// let params = Parameters::default();
+/// # use recheck::{CancellationToken, RepairBuilder, RepairParameters};
+/// let params = RepairParameters::default();
+/// let token = CancellationToken::new();
 /// let json = RepairBuilder::new(&params)
-///     .keep(Keep::MatchRange)
+///     .token(&token)
+///     .logger(|message| eprintln!("{message}"))
 ///     .repair("^(a+)+$", "")?;
 /// # Ok::<(), recheck::Error>(())
 /// ```
 pub struct RepairBuilder<'a> {
     caller: Caller<'a>,
-    keep: Keep,
+    keep: &'a Keep,
 }
 
 impl<'a> RepairBuilder<'a> {
-    pub fn new(params: &'a Parameters) -> Self {
+    pub fn new(params: &'a RepairParameters) -> Self {
         Self {
-            caller: Caller::new(params),
-            keep: Keep::All,
+            caller: Caller::new(&params.parameters),
+            keep: &params.keep,
         }
-    }
-
-    /// Sets what the repairs keep, which is [`Keep::All`] by default.
-    pub fn keep(mut self, keep: Keep) -> Self {
-        self.keep = keep;
-        self
     }
 
     /// Sets the token to cancel the repairs.
@@ -139,9 +135,9 @@ impl<'a> RepairBuilder<'a> {
         self
     }
 
-    /// Repairs the pattern as [`repair`](crate::repair) does, keeping what [`keep`](Self::keep) sets.
+    /// Repairs the pattern as [`repair`](crate::repair) does.
     pub fn repair(&mut self, source: &str, flags: &str) -> Result<RxJson, Error> {
-        let keep = Some(&self.keep);
+        let keep = Some(self.keep);
         self.caller
             .call(recheck_sys::recheck_repair, source, flags, keep)
     }

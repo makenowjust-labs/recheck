@@ -61,20 +61,20 @@ ReDoS.repair("^(\\w+\\s?)+$", "", keep = Keep.All)
 <TabItem value="rust" label="Rust">
 
 ```rust
-use recheck::{Keep, Parameters, RepairBuilder, Rx, repair};
+use recheck::{Keep, RepairParameters, Rx, repair};
 
-let params = Parameters::default();
+let params = RepairParameters {
+    keep: Keep::All,
+    ..Default::default()
+};
 if let Rx::Repaired(rx) = repair(r"^(\w+\s?)+$", "", &params)?.parse()? {
     println!("{:?}", rx.repaired.as_str()); // => Some("^(\\w+(?!\\w)\\s?)+$")
 }
-
-let json = RepairBuilder::new(&params)
-    .keep(Keep::MatchRange)
-    .repair(r"^(\w+\s?)+$", "")?;
 ```
 
-`repair` takes the same arguments as `check`, and returns `RxJson`, whose `parse` method returns `Rx`.
-`RepairBuilder` takes what to keep (see [Keep](#keep)), and a token and a logger as `CheckBuilder` does (see [Cancel](as-rust-library.mdx#cancel)).
+`repair` takes `RepairParameters`, which has the `Parameters` of `check` in `parameters`, and `keep` (see [Keep](#keep)).
+It returns `RxJson`, whose `parse` method returns `Rx`.
+`RepairBuilder` takes a token and a logger as `CheckBuilder` does (see [Cancel](as-rust-library.mdx#cancel)).
 `as_str` of `rx.repaired` returns `None` only for JSON that another library makes from a source with a lone surrogate, which a string in Rust cannot carry, and then `rx.repaired` is `RepairedSource::Units` of UTF-16 code units.
 
 </TabItem>
