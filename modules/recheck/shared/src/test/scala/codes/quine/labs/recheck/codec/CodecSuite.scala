@@ -23,7 +23,6 @@ import codes.quine.labs.recheck.parameters.AlphabetRepresentative
 import codes.quine.labs.recheck.parameters.AttackStringCharacteristics
 import codes.quine.labs.recheck.parameters.Checker
 import codes.quine.labs.recheck.parameters.Parameters
-import codes.quine.labs.recheck.parameters.Seeder
 import codes.quine.labs.recheck.repair.Keep
 import codes.quine.labs.recheck.repair.Rx
 import codes.quine.labs.resyntax.charset.UString
@@ -821,19 +820,19 @@ class CodecSuite extends munit.FunSuite:
       decodeParameters.decodeJson(
         Json.obj(
           "attackTimeout" := Json.Null,
+          "dynamicSeedingTimeout" := Json.Null,
           "incubationTimeout" := Json.Null,
           "runtimeAttackCompileTimeout" := Json.Null,
-          "runtimeAttackTimeout" := Json.Null,
-          "seedingTimeout" := Json.Null
+          "runtimeAttackTimeout" := Json.Null
         )
       ),
       Right(
         Parameters(
           attackTimeout = Duration.Inf,
+          dynamicSeedingTimeout = Duration.Inf,
           incubationTimeout = Duration.Inf,
           runtimeAttackCompileTimeout = Duration.Inf,
-          runtimeAttackTimeout = Duration.Inf,
-          seedingTimeout = Duration.Inf
+          runtimeAttackTimeout = Duration.Inf
         )
       )
     )
@@ -848,10 +847,9 @@ class CodecSuite extends munit.FunSuite:
           "attackStringCharacteristics" := "char-class",
           "randomSeed" := 123,
           "maxIteration" := 123,
-          "seeder" := "dynamic",
           "maxSimpleRepeatCount" := 123,
-          "seedingLimit" := 123,
-          "seedingTimeout" := 123,
+          "dynamicSeedingLimit" := 123,
+          "dynamicSeedingTimeout" := 123,
           "maxInitialGenerationSize" := 123,
           "incubationLimit" := 123,
           "incubationTimeout" := 123,
@@ -892,10 +890,9 @@ class CodecSuite extends munit.FunSuite:
           attackStringCharacteristics = AttackStringCharacteristics.CharClass,
           randomSeed = 123,
           maxIteration = 123,
-          seeder = Seeder.Dynamic,
           maxSimpleRepeatCount = 123,
-          seedingLimit = 123,
-          seedingTimeout = Duration(123, MILLISECONDS),
+          dynamicSeedingLimit = 123,
+          dynamicSeedingTimeout = Duration(123, MILLISECONDS),
           maxInitialGenerationSize = 123,
           incubationLimit = 123,
           incubationTimeout = Duration(123, MILLISECONDS),
@@ -986,11 +983,6 @@ class CodecSuite extends munit.FunSuite:
     assertEquals(decode("char-class"), Right(AttackStringCharacteristics.CharClass))
     assertEquals(decode("alphabet"), Right(AttackStringCharacteristics.Alphabet))
     assertEquals(decode("xxx"), Left(DecodingFailure("Unknown attack string characteristics: xxx", List.empty)))
-
-  test("codec.decodeSeeder"):
-    assertEquals(decodeSeeder.decodeJson("static".asJson), Right(Seeder.Static))
-    assertEquals(decodeSeeder.decodeJson("dynamic".asJson), Right(Seeder.Dynamic))
-    assertEquals(decodeSeeder.decodeJson("xxx".asJson), Left(DecodingFailure("Unknown seeder: xxx", List.empty)))
 
   test("codec.decodeDialect"):
     assertEquals(decodeDialect.decodeJson("javascript".asJson), Right(Dialect.JavaScript()))

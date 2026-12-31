@@ -19,7 +19,6 @@ import codes.quine.labs.recheck.fuzz.Attacker.Candidate
 import codes.quine.labs.recheck.fuzz.FuzzChecker.*
 import codes.quine.labs.recheck.parameters.AccelerationMode
 import codes.quine.labs.recheck.parameters.AlphabetRepresentative
-import codes.quine.labs.recheck.parameters.Seeder
 import codes.quine.labs.recheck.verification.RuntimeAttacker
 import codes.quine.labs.recheck.vm.Interpreter
 import codes.quine.labs.recheck.vm.Interpreter.CoverageItem
@@ -61,6 +60,8 @@ object FuzzChecker:
       attackTimeout: Duration,
       boundedWidthRatio: Double,
       crossoverSize: Int,
+      dynamicSeedingLimit: Int,
+      dynamicSeedingTimeout: Duration,
       exponentialAttackLimit: Int,
       incubationLimit: Int,
       incubationTimeout: Duration,
@@ -77,10 +78,7 @@ object FuzzChecker:
       maxNFASize: Int,
       maxRepeatCount: Int,
       maxSimpleRepeatCount: Int,
-      mutationSize: Int,
-      seeder: Seeder,
-      seedingLimit: Int,
-      seedingTimeout: Duration
+      mutationSize: Int
   )(using
       ctx: Context
   ): (Iterator[Diagnostics.Vulnerable], AttackComplexity.Safe, Option[UpperBound]) =
@@ -154,6 +152,8 @@ object FuzzChecker:
           accelerationMode = accelerationMode,
           alphabetRepresentative = alphabetRepresentative,
           crossoverSize = crossoverSize,
+          dynamicSeedingLimit = dynamicSeedingLimit,
+          dynamicSeedingTimeout = dynamicSeedingTimeout,
           incubationLimit = incubationLimit,
           incubationTimeout = incubationTimeout,
           maxAttackCandidates = maxAttackCandidates,
@@ -164,10 +164,7 @@ object FuzzChecker:
           maxIteration = maxIteration,
           maxNFASize = maxNFASize,
           maxSimpleRepeatCount = maxSimpleRepeatCount,
-          mutationSize = mutationSize,
-          seeder = seeder,
-          seedingLimit = seedingLimit,
-          seedingTimeout = seedingTimeout
+          mutationSize = mutationSize
         )
         // The fuzzing starts on the first iteration, after the bound returns, so an error in it can report the bound.
         (Iterator(()).flatMap(_ => checker.check()), AttackComplexity.Safe(true), reported)
@@ -313,6 +310,8 @@ private[fuzz] final class FuzzChecker(
     val accelerationMode: AccelerationMode,
     val alphabetRepresentative: AlphabetRepresentative,
     val crossoverSize: Int,
+    val dynamicSeedingLimit: Int,
+    val dynamicSeedingTimeout: Duration,
     val incubationLimit: Int,
     val incubationTimeout: Duration,
     val maxAttackCandidates: Int,
@@ -323,10 +322,7 @@ private[fuzz] final class FuzzChecker(
     val maxIteration: Int,
     val maxNFASize: Int,
     val maxSimpleRepeatCount: Int,
-    val mutationSize: Int,
-    val seeder: Seeder,
-    val seedingLimit: Int,
-    val seedingTimeout: Duration
+    val mutationSize: Int
 )(using val ctx: Context):
 
   import ctx.*
@@ -355,8 +351,8 @@ private[fuzz] final class FuzzChecker(
       pop = iterPop
       iterResults
 
-  /** Creates the initial generation from the seed set, where the seeds of the seeder run after the steepest attacks
-    * from the seeds of the witnesses of the upper bound.
+  /** Creates the initial generation from the seed set, where the seeds of the static and dynamic seeders run after the
+    * steepest attacks from the seeds of the witnesses of the upper bound.
     */
   def init(): (Iterator[Diagnostics.Vulnerable], Population) = interrupt:
     val pop = new Population(0.0, mutable.Set.empty, mutable.Set.empty)
@@ -371,7 +367,7 @@ private[fuzz] final class FuzzChecker(
         case (fingerprint, candidate) if !fingerprints.contains(fingerprint) => candidate
       (others ++ attacker.ordered(candidates.toVector)).sortBy(-_.degree).iterator.flatMap(attacker.tryAttack)
 
-    // No seed of the seeder grows steeper, and the seeder takes long, so it runs when the steepest attacks run out.
+    // No seed of these seeders grows steeper, and they take long, so they run when the steepest attacks run out.
     (steepest.iterator.flatMap(attacker.tryAttack) ++ seeded, pop)
 
   /** Computes the seeds of the witnesses of the upper bound (see [[WitnessSeeder]]). */
@@ -390,43 +386,33 @@ private[fuzz] final class FuzzChecker(
       maxInitialGenerationSize = maxInitialGenerationSize
     )
 
-  /** Computes the seeds of the seeder, which fill the initial generation after the ones of the witnesses. */
+  /** Computes the seeds of the static and dynamic seeders, which fill the initial generation after the ones of the
+    * witnesses.
+    */
   def seederSeed(witnessSeed: Seq[FString]): Seq[FString] = interrupt:
-    log(s"fuzz: seeding start (seeder: $seeder)")
-    val seederSeed: Set[FString] = seeder match
-      case Seeder.Static =>
-        val staticSeed =
-          StaticSeeder.seed(
-            ir,
-            limit = incubationLimit,
-            maxSize = maxGeneStringSize,
-            alphabetRepresentative = alphabetRepresentative,
-            maxInitialGenerationSize = maxInitialGenerationSize,
-            maxNFASize = maxNFASize,
-            maxSimpleRepeatCount = maxSimpleRepeatCount
-          )
-        if staticSeed.size < maxInitialGenerationSize then
-          val dynamicSeed = DynamicSeeder.seed(
-            fuzz,
-            limit = seedingLimit,
-            timeout = seedingTimeout,
-            accelerationHitRatio = accelerationHitRatio,
-            accelerationMode = accelerationMode,
-            alphabetRepresentative = alphabetRepresentative,
-            maxInitialGenerationSize = maxInitialGenerationSize - staticSeed.size
-          )
-          staticSeed ++ dynamicSeed
-        else staticSeed
-      case Seeder.Dynamic =>
-        DynamicSeeder.seed(
+    log("fuzz: seeding start")
+    val staticSeed = StaticSeeder.seed(
+      ir,
+      limit = incubationLimit,
+      maxSize = maxGeneStringSize,
+      alphabetRepresentative = alphabetRepresentative,
+      maxInitialGenerationSize = maxInitialGenerationSize,
+      maxNFASize = maxNFASize,
+      maxSimpleRepeatCount = maxSimpleRepeatCount
+    )
+    val seederSeed =
+      if staticSeed.size < maxInitialGenerationSize then
+        val dynamicSeed = DynamicSeeder.seed(
           fuzz,
-          limit = seedingLimit,
-          timeout = seedingTimeout,
+          limit = dynamicSeedingLimit,
+          timeout = dynamicSeedingTimeout,
           accelerationHitRatio = accelerationHitRatio,
           accelerationMode = accelerationMode,
           alphabetRepresentative = alphabetRepresentative,
-          maxInitialGenerationSize = maxInitialGenerationSize
+          maxInitialGenerationSize = maxInitialGenerationSize - staticSeed.size
         )
+        staticSeed ++ dynamicSeed
+      else staticSeed
     val seed = (seederSeed -- witnessSeed).take(maxInitialGenerationSize - witnessSeed.size).toSeq
 
     log(s"""|fuzz: seeding finish

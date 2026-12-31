@@ -50,6 +50,8 @@ class FuzzCheckerSuite extends munit.FunSuite with RuntimeAttackerHelper:
       attackTimeout = params.attackTimeout,
       boundedWidthRatio = params.boundedWidthRatio,
       crossoverSize = params.crossoverSize,
+      dynamicSeedingLimit = params.dynamicSeedingLimit,
+      dynamicSeedingTimeout = params.dynamicSeedingTimeout,
       exponentialAttackLimit = params.exponentialAttackLimit,
       incubationLimit = params.incubationLimit,
       incubationTimeout = params.incubationTimeout,
@@ -66,10 +68,7 @@ class FuzzCheckerSuite extends munit.FunSuite with RuntimeAttackerHelper:
       maxNFASize = params.maxNFASize,
       maxRepeatCount = params.maxRepeatCount,
       maxSimpleRepeatCount = params.maxSimpleRepeatCount,
-      mutationSize = params.mutationSize,
-      seeder = params.seeder,
-      seedingLimit = params.seedingLimit,
-      seedingTimeout = params.seedingTimeout
+      mutationSize = params.mutationSize
     )
     results.nextOption().isDefined
 
@@ -84,7 +83,7 @@ class FuzzCheckerSuite extends munit.FunSuite with RuntimeAttackerHelper:
     val params = Parameters(
       maxGeneStringSize = if quick then 400 else 4000,
       maxAttackStringSize = if quick then 400 else Parameters.DefaultMaxAttackStringSize,
-      seedingLimit = if quick then 1_00 else 1_000,
+      dynamicSeedingLimit = if quick then 1_00 else 1_000,
       incubationLimit = if quick then 1_000 else 10_000,
       attackLimit = if quick then 10_000 else Parameters.DefaultAttackLimit,
       exponentialAttackLimit = if quick then 10_000 else Parameters.DefaultExponentialAttackLimit,
@@ -125,7 +124,7 @@ class FuzzCheckerSuite extends munit.FunSuite with RuntimeAttackerHelper:
     assert(check("^(a?){50}a{50}$", "", quick = true))
 
     // The checker can find an attack string on seeding phase.
-    val seeding = Parameters(seedingLimit = 10000, incubationLimit = 10000, exponentialAttackLimit = 10000)
+    val seeding = Parameters(dynamicSeedingLimit = 10000, incubationLimit = 10000, exponentialAttackLimit = 10000)
     assert(checkWith("^(a?){50}a{50}$", "", seeding))
 
     // The checker cannot find too small attack string
@@ -208,6 +207,8 @@ class FuzzCheckerSuite extends munit.FunSuite with RuntimeAttackerHelper:
       accelerationMode = DefaultAccelerationMode,
       alphabetRepresentative = DefaultAlphabetRepresentative,
       crossoverSize = DefaultCrossoverSize,
+      dynamicSeedingLimit = DefaultDynamicSeedingLimit,
+      dynamicSeedingTimeout = DefaultDynamicSeedingTimeout,
       incubationLimit = DefaultIncubationLimit,
       incubationTimeout = DefaultIncubationTimeout,
       maxAttackCandidates = DefaultMaxAttackCandidates,
@@ -218,10 +219,7 @@ class FuzzCheckerSuite extends munit.FunSuite with RuntimeAttackerHelper:
       maxIteration = DefaultMaxIteration,
       maxNFASize = DefaultMaxNFASize,
       maxSimpleRepeatCount = DefaultMaxSimpleRepeatCount,
-      mutationSize = DefaultMutationSize,
-      seeder = DefaultSeeder,
-      seedingLimit = DefaultSeedingLimit,
-      seedingTimeout = DefaultSeedingTimeout
+      mutationSize = DefaultMutationSize
     )
 
   test("FuzzChecker.upperBound"):
@@ -325,23 +323,23 @@ class FuzzCheckerSuite extends munit.FunSuite with RuntimeAttackerHelper:
     val checker = checkerOf(ir, upperBound = Some(Seq(Complexity.Polynomial(3, witness))))
     val witnessSeed = checker.witnessSeed()
     assert(witnessSeed.nonEmpty)
-    // The seeds of the seeder are the ones without the upper bound, except the seeds of the witnesses.
+    // The seeds are the ones without the upper bound, except the seeds of the witnesses.
     val seederSeed = checkerOf(ir).seederSeed(Seq.empty)
     assert(seederSeed.nonEmpty)
     assertEquals(checker.seederSeed(witnessSeed).toSet, seederSeed.toSet -- witnessSeed)
     assertEquals(checker.seederSeed(seederSeed).toSet, Set.empty)
 
-  test("FuzzChecker#init: the seeder runs after the steepest attacks from the upper bound"):
+  test("FuzzChecker#init: the static and dynamic seeders run after the steepest attacks from the upper bound"):
     val ir = ReDoS.parse("^a*a*$", "", Dialect.JavaScript()).ir
     val checker = checkerOf(ir, upperBound = Some(Seq(Complexity.Polynomial(2, witness))))
     val (results, pop) = checker.init()
     assertEquals(results.next().complexity, AttackComplexity.Polynomial(2, true))
     val witnessSeed = checker.witnessSeed()
     assertEquals(pop.set.map(_.str).toSet, witnessSeed.toSet)
-    // The seeds of the seeder run when the attacks run out.
+    // The seeds of the seeders run when the attacks run out.
     results.toSeq
     assert(checker.seederSeed(witnessSeed).exists(str => pop.set.exists(_.str == str)))
-    // A candidate below the steepest growth of an exponential upper bound waits for the seeds of the seeder.
+    // A candidate below the steepest growth of an exponential upper bound waits for the seeds of the seeders.
     val waiting = checkerOf(ir, upperBound = Some(Seq(Complexity.Exponential(witness))))
     val (waitingResults, waitingPop) = waiting.init()
     assertEquals(waitingResults.next().complexity, AttackComplexity.Polynomial(2, true))

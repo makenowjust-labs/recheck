@@ -82,6 +82,17 @@ pub struct Parameters {
     /// See [Dialects](https://makenowjust-labs.github.io/recheck/docs/usage/dialects) for the dialects and their settings.
     pub dialect: DialectSettings,
 
+    /// The upper limit of the VM's steps on dynamic seeding.
+    ///
+    /// Dynamic seeding adds seed strings when static seeding makes fewer than [`max_initial_generation_size`](Self::max_initial_generation_size).
+    pub dynamic_seeding_limit: i32,
+
+    /// The upper limit of matching time on dynamic seeding.
+    ///
+    /// `None` is infinite.
+    #[serde(serialize_with = "codec::serialize_duration")]
+    pub dynamic_seeding_timeout: Option<Duration>,
+
     /// The upper limit of the VM's steps when the fuzz checker runs an attack string of exponential growth.
     ///
     /// It is smaller than [`attack_limit`](Self::attack_limit), since the engines take more time for a step on such a short string.
@@ -89,7 +100,7 @@ pub struct Parameters {
 
     /// The upper limit of the VM's steps when the fuzz checker runs a gene string on incubation.
     ///
-    /// `static` seeding also sizes its seed strings to reach this number of steps.
+    /// Static seeding also sizes its seed strings to reach this number of steps.
     pub incubation_limit: i32,
 
     /// The upper limit of matching time on incubation.
@@ -146,7 +157,7 @@ pub struct Parameters {
     /// The maximum number of fuzzing iterations.
     pub max_iteration: i32,
 
-    /// The maximum size of the NFA to determine which algorithm is used, and of the NFA on `static` seeding.
+    /// The maximum size of the NFA to determine which algorithm is used, and of the NFA on static seeding.
     #[serde(rename = "maxNFASize")]
     pub max_nfa_size: i32,
 
@@ -173,7 +184,7 @@ pub struct Parameters {
     /// The maximum length of the attack string in the diagnostics, which the runtime attack runs.
     pub max_runtime_attack_string_size: i32,
 
-    /// The maximum sum of the repeat counts of the repetition quantifiers on `static` seeding.
+    /// The maximum sum of the repeat counts of the repetition quantifiers on static seeding.
     pub max_simple_repeat_count: i32,
 
     /// The number of mutations on each generation.
@@ -246,21 +257,6 @@ pub struct Parameters {
     #[serde(serialize_with = "codec::serialize_duration")]
     pub runtime_attack_timeout: Option<Duration>,
 
-    /// The seeder of the fuzzing.
-    ///
-    /// - `static` uses the seeding based on automata theory.
-    /// - `dynamic` uses the seeding with dynamic analysis.
-    pub seeder: Seeder,
-
-    /// The upper limit of the VM's steps on `dynamic` seeding.
-    pub seeding_limit: i32,
-
-    /// The upper limit of matching time on `dynamic` seeding.
-    ///
-    /// `None` is infinite.
-    #[serde(serialize_with = "codec::serialize_duration")]
-    pub seeding_timeout: Option<Duration>,
-
     /// The upper limit of checking time.
     ///
     /// When it is exceeded, the result is `unknown` with the `timeout` error.
@@ -287,6 +283,8 @@ impl Default for Parameters {
             checker: Checker::default(),
             crossover_size: 25,
             dialect: DialectSettings::default(),
+            dynamic_seeding_limit: 1000,
+            dynamic_seeding_timeout: Some(Duration::from_millis(100)),
             exponential_attack_limit: 50000000,
             incubation_limit: 25000,
             incubation_timeout: Some(Duration::from_millis(250)),
@@ -318,9 +316,6 @@ impl Default for Parameters {
             runtime_attack_compile_timeout: Some(Duration::from_millis(60000)),
             runtime_attack_limit: 1500000000,
             runtime_attack_timeout: Some(Duration::from_millis(1000)),
-            seeder: Seeder::default(),
-            seeding_limit: 1000,
-            seeding_timeout: Some(Duration::from_millis(100)),
             timeout: Some(Duration::from_millis(10000)),
         }
     }
@@ -514,17 +509,6 @@ pub enum Checker {
     Fuzz,
     #[serde(rename = "automaton")]
     Automaton,
-}
-
-/// A value of [`Parameters::seeder`].
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[non_exhaustive]
-pub enum Seeder {
-    #[default]
-    #[serde(rename = "static")]
-    Static,
-    #[serde(rename = "dynamic")]
-    Dynamic,
 }
 
 /// A value of [`JavaScriptSettings::usage`].

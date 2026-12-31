@@ -143,6 +143,8 @@ private[recheck] object CheckerRunner:
       attackTimeout = attackTimeout,
       boundedWidthRatio = boundedWidthRatio,
       crossoverSize = crossoverSize,
+      dynamicSeedingLimit = dynamicSeedingLimit,
+      dynamicSeedingTimeout = dynamicSeedingTimeout,
       exponentialAttackLimit = exponentialAttackLimit,
       incubationLimit = incubationLimit,
       incubationTimeout = incubationTimeout,
@@ -159,10 +161,7 @@ private[recheck] object CheckerRunner:
       maxNFASize = maxNFASize,
       maxRepeatCount = maxRepeatCount,
       maxSimpleRepeatCount = maxSimpleRepeatCount,
-      mutationSize = mutationSize,
-      seeder = seeder,
-      seedingLimit = seedingLimit,
-      seedingTimeout = seedingTimeout
+      mutationSize = mutationSize
     )
     // The fuzzing starts on the first iteration, so the diagnostics of an error in it have the upper bound.
     state.upperBound = upperBound
