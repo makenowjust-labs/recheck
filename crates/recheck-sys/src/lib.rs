@@ -51,7 +51,7 @@ unsafe extern "C" {
     /// Repairs the pattern of the request, and returns the response as [`recheck_check`] does.
     ///
     /// The request may also have `"keep"`, which tells what the repair keeps of the matches: `"all"` (the default), `"named"`, `"match-range"`, `"match"`, or an array of capture numbers and names.
-    /// `repaired` of the result is also an array of UTF-16 code units when it has a lone surrogate.
+    /// `repaired` of the result and `text` of its edits are also arrays of UTF-16 code units when they have a lone surrogate.
     pub fn recheck_repair(
         request: *const c_char,
         token: u64,
@@ -60,7 +60,9 @@ unsafe extern "C" {
     ) -> *mut c_char;
 
     /// Formats the `result` of [`recheck_repair`] as the CLI shows it, and returns the response as [`recheck_diagnostics_format`] does.
-    pub fn recheck_rx_format(rx: *const c_char) -> *mut c_char;
+    ///
+    /// The text has the line of the diff highlighted by escape sequences unless `color` is zero.
+    pub fn recheck_rx_format(rx: *const c_char, color: c_int) -> *mut c_char;
 
     pub fn recheck_free(response: *mut c_char);
 }

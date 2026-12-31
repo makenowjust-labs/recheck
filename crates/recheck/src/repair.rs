@@ -79,7 +79,7 @@ pub enum Rx {
     Unknown(UnknownRx),
 }
 
-/// [`Rx`] in JSON whose captures may be out of the input.
+/// [`Rx`] in JSON whose changes may be out of the source, and whose captures may be out of the input.
 #[derive(Deserialize)]
 #[serde(tag = "status", rename_all = "lowercase")]
 enum UncheckedRx {
@@ -125,6 +125,8 @@ pub struct RepairedRx {
     pub usage: Usage,
     /// The source of the repaired pattern, whose flags are the same.
     pub repaired: RepairedSource,
+    /// The edits that make the repaired source from the original one in turn.
+    pub edits: Vec<Edit>,
     /// The complexity of the repaired pattern.
     pub complexity: Complexity,
     /// The numbers of the captures that [`Keep`] asks for in the original pattern, where `0` is the match.
@@ -148,7 +150,31 @@ pub struct UnknownRx {
     pub error: Option<ErrorKind>,
 }
 
-/// The source of a repaired pattern.
+/// An edit of a source, which makes all of its changes at once.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[non_exhaustive]
+pub struct Edit {
+    /// The changes in the order of their positions, which do not overlap.
+    pub changes: Vec<Change>,
+}
+
+/// A replacement of a part of the source before the edit by the text.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[non_exhaustive]
+pub struct Change {
+    start: usize,
+    end: usize,
+    pub text: RepairedSource,
+}
+
+impl Change {
+    /// Returns the range of the part in the source before the edit, counted in UTF-16 code units.
+    pub fn utf16_range(&self) -> Range<usize> {
+        self.start..self.end
+    }
+}
+
+/// The source of a repaired pattern, or a part of it.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(untagged)]
 pub enum RepairedSource {

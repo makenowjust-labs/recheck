@@ -34,6 +34,14 @@ fn same() {
     assert_eq!(rx.unit_mode, UnitMode::Utf16);
     assert_eq!(rx.usage, Usage::Match);
     assert_eq!(rx.repaired.as_str(), Some("^(a+)$"));
+    let [edit] = &rx.edits[..] else {
+        panic!("{:?}", rx.edits)
+    };
+    let [change] = &edit.changes[..] else {
+        panic!("{edit:?}")
+    };
+    assert_eq!(&rx.source[change.utf16_range()], "+");
+    assert_eq!(change.text.as_str(), Some(""));
     let Complexity::Safe(complexity) = rx.complexity else {
         panic!("{:?}", rx.complexity)
     };
@@ -101,7 +109,7 @@ fn split_surrogate_pair() {
     let source = r"^😀*\ude00*\ude00*$";
     let json = repair(source, "", &RepairParameters::default()).unwrap();
     let expected = r"^😀*(?!\uDE00)\ude00*\ude00*$";
-    let text = json.format().unwrap();
+    let text = json.format(false).unwrap();
     assert!(text.contains(&format!("Repaired  : /{expected}/")));
     assert_eq!(repaired(json).repaired.as_str(), Some(expected));
 }
@@ -109,13 +117,19 @@ fn split_surrogate_pair() {
 #[test]
 fn units_of_repaired_source() {
     let json = repair("^(?:a+)+$", "u", &RepairParameters::default()).unwrap();
-    let units = json.as_str().replace(r#""^a+$""#, "[94,55296,43,36]");
-    let json: RxJson = units.parse().unwrap();
-    let text = json.format().unwrap();
+    let mut units: serde_json::Value = serde_json::from_str(json.as_str()).unwrap();
+    units["repaired"] = serde_json::json!([94, 55296, 43, 36]);
+    units["edits"] = serde_json::json!([
+        {"changes": [{"start": 1, "end": 5, "text": [55296]}, {"start": 6, "end": 8, "text": ""}]}
+    ]);
+    let json: RxJson = units.to_string().parse().unwrap();
+    let text = json.format(false).unwrap();
     assert!(text.contains(r"Repaired  : /^\uD800+$/u"));
     let rx = repaired(json);
     assert_eq!(rx.repaired.as_str(), None);
     assert_eq!(rx.repaired, RepairedSource::Units(vec![94, 55296, 43, 36]));
+    let text = &rx.edits[0].changes[0].text;
+    assert_eq!(text, &RepairedSource::Units(vec![55296]));
 }
 
 #[test]
@@ -145,7 +159,7 @@ fn invalid_json() {
     let json: RxJson = "{}".parse().unwrap();
     assert!(matches!(json.status(), Err(Error::Json(_))));
     assert!(matches!(json.parse(), Err(Error::Json(_))));
-    assert!(matches!(json.format(), Err(Error::Library(_))));
+    assert!(matches!(json.format(false), Err(Error::Library(_))));
 }
 
 #[test]
@@ -153,7 +167,16 @@ fn capture_out_of_input() {
     let json = repair(r"^\{\s*([^;]+?)\s*\}$", "", &RepairParameters::default()).unwrap();
     let json: RxJson = json.as_str().replace("[0,3]", "[0,4]").parse().unwrap();
     assert!(matches!(json.parse(), Err(Error::Json(_))));
-    assert!(matches!(json.format(), Err(Error::Library(_))));
+    assert!(matches!(json.format(false), Err(Error::Library(_))));
+}
+
+#[test]
+fn change_out_of_source() {
+    let json = repair("^(a+)+$", "", &RepairParameters::default()).unwrap();
+    let json = json.as_str().replace(r#""end":6"#, r#""end":8"#);
+    let json: RxJson = json.parse().unwrap();
+    assert!(matches!(json.parse(), Err(Error::Json(_))));
+    assert!(matches!(json.format(false), Err(Error::Library(_))));
 }
 
 #[test]
@@ -169,10 +192,12 @@ fn large_capture_number() {
 #[test]
 fn format() {
     let json = repair(r"^\{\s*([^;]+?)\s*\}$", "", &RepairParameters::default()).unwrap();
-    let text = json.format().unwrap();
+    let text = json.format(false).unwrap();
     assert!(text.contains(r"Input     : /^\{\s*([^;]+?)\s*\}$/"));
     assert!(text.contains(r"different on '{\t}'"));
     assert!(text.contains(r"Capture 1: '\t' at 1–2 -> no match"));
+    assert!(!text.contains('\x1b'));
+    assert!(json.format(true).unwrap().contains('\x1b'));
 }
 
 #[test]
