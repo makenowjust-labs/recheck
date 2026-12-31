@@ -4,13 +4,18 @@ import { execSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 import { themes } from "prism-react-renderer";
 import { schema } from "recheck-parameters";
 import katex from "rehype-katex";
 import math from "remark-math";
 
+import { citations } from "./src/citations";
+
 const { github: lightCodeTheme, dracula: darkCodeTheme } = themes;
+
+const siteDir = fileURLToPath(new URL(".", import.meta.url));
 
 const katexCss = createRequire(
   createRequire(import.meta.url).resolve("rehype-katex"),
@@ -88,14 +93,14 @@ const config = {
           editUrl:
             "https://github.com/makenowjust-labs/recheck/tree/main/website",
           remarkPlugins: [math],
-          rehypePlugins: [katex],
+          rehypePlugins: [katex, ...citations(siteDir, "references.bib")],
         },
         blog: {
           path: "blog",
           editUrl:
             "https://github.com/makenowjust-labs/recheck/tree/main/website/blog",
           remarkPlugins: [math],
-          rehypePlugins: [katex],
+          rehypePlugins: [katex, ...citations(siteDir, "references.bib")],
         },
         theme: {
           customCss: ["./src/css/custom.css", katexCss],
