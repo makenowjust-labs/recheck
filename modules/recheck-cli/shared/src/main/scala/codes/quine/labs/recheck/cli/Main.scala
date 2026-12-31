@@ -41,7 +41,7 @@ object Main:
   def command: Command[Action] =
     Command(name = "recheck", header = "Checks ReDoS vulnerability on the given RegExp pattern"):
       val logger = Opts
-        .flag(long = "enable-log", help = "Enable logging.")
+        .flag(long = "verbose", short = "v", help = "Enable logging.")
         .orFalse
         .map:
           case true =>
