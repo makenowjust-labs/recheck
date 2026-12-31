@@ -564,14 +564,15 @@ private[vm] class ProgramBuilder(
   def buildStar(
       isLazy: Boolean,
       child: IRNode,
-      empty: IREmptyIteration
+      empty: IREmptyIteration,
+      countsCaptures: Boolean
   ): Unit =
     val begin = allocateEntrance("begin")
     val loop = allocateLabel("loop")
     val cont = allocateLabel("cont")
 
     enterLoopBlock(isLazy, loop, cont)
-    wrapCanary(child, empty, cont)(wrapReset(child)(buildIteration(child, isLazy && keepsCaptures)))
+    wrapCanary(child, empty, countsCaptures, cont)(wrapReset(child)(buildIteration(child, isLazy && keepsCaptures)))
     emitTerminator(Inst.Jmp(begin))
 
     enterBlock(cont)
@@ -580,7 +581,8 @@ private[vm] class ProgramBuilder(
   def buildQuestion(
       isLazy: Boolean,
       child: IRNode,
-      empty: IREmptyIteration
+      empty: IREmptyIteration,
+      countsCaptures: Boolean
   ): Unit =
     val main = allocateLabel("main")
     val cont = allocateLabel("cont")
@@ -588,7 +590,7 @@ private[vm] class ProgramBuilder(
     emitTerminator(if isLazy then Inst.Try(cont, main) else Inst.Try(main, cont))
 
     enterBlock(main)
-    wrapCanary(child, empty, cont)(wrapReset(child)(buildIteration(child, isLazy && keepsCaptures)))
+    wrapCanary(child, empty, countsCaptures, cont)(wrapReset(child)(buildIteration(child, isLazy && keepsCaptures)))
     emitTerminator(Inst.Jmp(cont))
 
     enterBlock(cont)
@@ -631,6 +633,7 @@ private[vm] class ProgramBuilder(
     def isLazy(strategy: BacktrackStrategy): Boolean = strategy == BacktrackStrategy.Lazy
 
     val empty = if child.canMatchEmpty then emptyIteration(quantifier) else IREmptyIteration.Ignore
+    val countsCaptures = ir.emptyIteration.countsCaptures(child, quantifier)
     // An empty mandatory iteration ending the repetition jumps to `exit`.
     val exit = allocateLabel("exit")
     var exits = false
@@ -642,7 +645,7 @@ private[vm] class ProgramBuilder(
         case IREmptyIteration.ExitFromMin if n > 0 =>
           exits = true
           buildRepeatN(n - 1, child)
-          wrapCanary(child, IREmptyIteration.ExitFromMin, exit)(wrapReset(child)(buildIteration(child)))
+          wrapCanary(child, IREmptyIteration.ExitFromMin, false, exit)(wrapReset(child)(buildIteration(child)))
         case _ => buildRepeatN(n, child)
 
     quantifier match
@@ -650,11 +653,11 @@ private[vm] class ProgramBuilder(
       case IRQuantifier.Exact(n)                                      => buildRepeatN(n, child)
       case IRQuantifier.Unbounded(n, strategy)                        =>
         mandatory(n)
-        buildStar(isLazy(strategy), child, empty)
+        buildStar(isLazy(strategy), child, empty, countsCaptures)
       case IRQuantifier.Bounded(n, m, strategy) =>
         mandatory(n)
-        if m - n == 1 then buildQuestion(isLazy(strategy), child, empty)
-        else buildRepeatAtMostN(isLazy(strategy), m - n, child, empty)
+        if m - n == 1 then buildQuestion(isLazy(strategy), child, empty, countsCaptures)
+        else buildRepeatAtMostN(isLazy(strategy), m - n, child, empty, countsCaptures)
     if exits then
       emitTerminator(Inst.Jmp(exit))
       enterBlock(exit)
@@ -668,7 +671,7 @@ private[vm] class ProgramBuilder(
     if n == 1 then
       exit match
         case Some(exit) =>
-          wrapCanary(child, IREmptyIteration.ExitAll, exit)(wrapReset(child)(buildIteration(child)))
+          wrapCanary(child, IREmptyIteration.ExitAll, false, exit)(wrapReset(child)(buildIteration(child)))
         case None => buildIteration(child)
     else if n > 1 then
       val loop = allocateEntrance("loop")
@@ -680,7 +683,7 @@ private[vm] class ProgramBuilder(
         case Some(exit) =>
           val leave = allocateLabel("leave")
           trailingBlocks.append((leave, Seq(Inst.Reset(reg)), Inst.Jmp(exit)))
-          wrapCanary(child, IREmptyIteration.ExitAll, leave)(wrapReset(child)(buildIteration(child)))
+          wrapCanary(child, IREmptyIteration.ExitAll, false, leave)(wrapReset(child)(buildIteration(child)))
         case None => wrapReset(child)(buildIteration(child))
       closeLoopBlock(reg, n, loop, cont)
 
@@ -689,7 +692,8 @@ private[vm] class ProgramBuilder(
       isLazy: Boolean,
       n: Int,
       child: IRNode,
-      empty: IREmptyIteration
+      empty: IREmptyIteration,
+      countsCaptures: Boolean
   ): Unit =
     val begin = allocateEntrance("begin")
     val loop = allocateLabel("loop")
@@ -698,7 +702,7 @@ private[vm] class ProgramBuilder(
     val reg = allocateCounter()
 
     enterLoopBlock(isLazy, loop, cont)
-    wrapCanary(child, empty, cont)(wrapReset(child)(buildIteration(child, isLazy && keepsCaptures)))
+    wrapCanary(child, empty, countsCaptures, cont)(wrapReset(child)(buildIteration(child, isLazy && keepsCaptures)))
     closeLoopBlock(reg, n, begin, cont)
 
   /** Builds an iteration of a repetition, which is wrapped to restore the captures when the iteration fails if
@@ -733,10 +737,10 @@ private[vm] class ProgramBuilder(
     freeCounter(reg)
 
   /** Inserts a canary around an iteration if needed, where an empty iteration fails, or jumps to `exit`. */
-  def wrapCanary(child: IRNode, empty: IREmptyIteration, exit: Label)(run: => Unit): Unit =
+  def wrapCanary(child: IRNode, empty: IREmptyIteration, countsCaptures: Boolean, exit: Label)(run: => Unit): Unit =
     if child.canMatchEmpty && empty != IREmptyIteration.Ignore then
       val reg = allocateCanary()
-      emitInst(Inst.SetCanary(reg))
+      emitInst(Inst.SetCanary(reg, countsCaptures))
       run
       if empty == IREmptyIteration.Reject then emitInst(Inst.RejectEmptyIteration(reg))
       else

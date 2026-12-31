@@ -695,8 +695,8 @@ class IRBuilderSuite extends munit.FunSuite with IRHelper:
     assertEquals(
       irOf(PythonRegex()).emptyIteration,
       IREmptyIterationSemantics(
-        IREmptyIteration.ExitAll,
-        IREmptyIteration.ExitAll,
+        IREmptyIteration.ExitOptional,
+        IREmptyIteration.ExitOptional,
         countsReferencedCaptures = true,
         approximatesCaptures = false
       )

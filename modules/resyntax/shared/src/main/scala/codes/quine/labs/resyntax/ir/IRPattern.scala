@@ -548,15 +548,25 @@ final case class IREmptyIterationSemantics(
     unbounded: IREmptyIteration,
     /** The handling in a bounded repetition, including an exact one (e.g. `?` and `{2}`). */
     bounded: IREmptyIteration,
-    /** Whether an iteration that changes a capture that a back-reference refers to is not empty, even if it does not
-      * advance (python-regex).
+    /** Whether an optional iteration that changes a capture that a back-reference refers to is not empty, even if it
+      * does not advance (python-regex). An unbounded repetition counts it only if its body has a back-reference.
       */
     countsReferencedCaptures: Boolean,
     /** Whether the handling of an iteration that has a capture is approximate, as whether it is empty depends on the
       * capture (Ruby).
       */
     approximatesCaptures: Boolean
-)
+):
+
+  /** Checks whether an optional iteration of the repetition of `body` that changes a referenced capture is not empty.
+    */
+  def countsCaptures(body: IRNode, quantifier: IRQuantifier): Boolean =
+    countsReferencedCaptures && (quantifier match
+      case _: IRQuantifier.Unbounded =>
+        body.exists:
+          case _: IRNodeData.BackReference => true
+          case _                           => false
+      case _ => true)
 
 /** IREmptyIteration is how a repetition handles an iteration matching the empty string. */
 enum IREmptyIteration:
@@ -567,13 +577,13 @@ enum IREmptyIteration:
   /** Reject fails an optional one (JavaScript). */
   case Reject
 
-  /** ExitOptional ends the repetition with an optional one (Python and Ruby). */
+  /** ExitOptional ends the repetition with an optional one (Python, python-regex and Ruby). */
   case ExitOptional
 
   /** ExitFromMin ends the repetition with the last mandatory one or an optional one (.NET, PCRE and Perl). */
   case ExitFromMin
 
-  /** ExitAll ends the repetition with any one, even before the minimum (Java's `Loop`, and python-regex). */
+  /** ExitAll ends the repetition with any one, even before the minimum (Boost.Regex, and Java's `Loop`). */
   case ExitAll
 
 /** IRBacktrackControlSemantics is where the backtracking control verbs act, which differs among dialects. */

@@ -1081,21 +1081,29 @@ class InterpreterSuite extends munit.FunSuite:
     check("^(?:b?(?:|(a))|b?)+", "aaca", JavaScript())(Seq(g(0, 2), g(1, 2)))
 
   test("Interpreter.run: python-regex's empty iterations"):
-    // python-regex's iteration that changes a capture that a back-reference refers to is not empty.
+    // python-regex's iteration that changes a capture that a back-reference refers to is not empty, though an unbounded
+    // repetition counts it only if its body has a back-reference.
     val pr = PythonRegex()
     check("^(?:()|a){2}\\1$", "a", pr)(Seq(g(0, 1), g(0, 0)))
     check("^(?:()|a){0,2}\\1$", "a", pr)(Seq(g(0, 1), g(0, 0)))
     check("^(?:()|a){1,2}\\1$", "a", pr)(Seq(g(0, 1), g(0, 0)))
     check("^(?:()|a){2,}\\1$", "a", pr)(Seq(g(0, 1), g(1, 1)))
-    check("^(?:()|a)*?\\1$", "a", pr)(Seq(g(0, 1), g(0, 0)))
+    check("^(?:()|a)*?\\1$", "a", pr)(Seq(g(0, 1), g(1, 1)))
+    check("^(?:()|a)+?\\1$", "aa", pr)(Seq(g(0, 2), g(0, 0)))
+    check("^(?:()|a){2,}?\\1$", "aa", pr)(Seq(g(0, 2), g(0, 0)))
+    check("^(?:()|a|b\\1)*?\\1$", "a", pr)(Seq(g(0, 1), g(0, 0)))
+    check("^(?:()|a|b\\1){2,}?\\1$", "aa", pr)(Seq(g(0, 2), g(1, 1)))
+    check("^(?:(?:()|a){0,2}?b?)*?\\1$", "aa", pr)(Seq(g(0, 2), g(1, 1)))
     check("^(?:()|a)+\\1$", "a", pr)(Seq(g(0, 1), g(1, 1)))
     check("^(?:()|a){3}\\1$", "aa", pr)(Seq(g(0, 2), g(0, 0)))
     check("^(?:()|a){1,3}\\1$", "aa", pr)(Seq(g(0, 2), g(0, 0)))
     check("(?:(a?))?\\1\\1$", "aa", pr)(Seq(g(2, 2), g(2, 2)))
     check("^(?:(a?)|()(a?))+\\3c", "cc", pr)(Seq(g(0, 1), g(0, 0), g(0, 0), g(0, 0)))
     check("(?:()(a?)|()(a?)){2}\\4\\1b", "bb", pr)(Seq(g(0, 1), g(0, 0), g(0, 0), g(0, 0), g(0, 0)))
-    // An empty iteration ends the repetition even before the minimum.
+    // An empty iteration does not end the repetition before the minimum.
     check("^(?:x?|(a)){3}", "a", pr)(Seq(g(0, 0)))
+    check("^(?:()|(b?))+c\\2", "cc", pr)(Seq(g(0, 1), g(0, 0), g(0, 0)))
+    check("^(?:()|(b?))*c\\2", "cc", pr)(Seq(g(0, 1), None, g(0, 0)))
 
   test("Interpreter.run: python-regex's longest match"):
     // python-regex's `p` takes the longest match at a start position, and the first of the longest ones; a look-ahead
