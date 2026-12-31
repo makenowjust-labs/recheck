@@ -29,7 +29,8 @@ class ParameterArguments extends SyntacticRule("ParameterArguments") {
 
   private lazy val names: Seq[String] = {
     val name = """  ([A-Za-z]\w*):\s*""".r
-    Files.readAllLines(Paths.get("schema/parameters.schema.yaml")).asScala.toSeq.collect { case name(n) => n }
+    val lines = Files.readAllLines(Paths.get("schema/parameters.schema.yaml")).asScala.toSeq
+    lines.dropWhile(_ != "properties:").collect { case name(n) => n }
   }
 
   /** Returns the position of the argument in the order, or `None` if it has no name of a parameter. */
