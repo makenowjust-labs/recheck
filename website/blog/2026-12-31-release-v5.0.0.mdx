@@ -1,0 +1,419 @@
+---
+title: recheck v5.0.0
+description: recheck v5.0.0 supports 10 regular expression dialects, has better checkers, and repairs vulnerable regular expressions
+authors:
+  - makenowjust
+---
+
+import Tabs from "@theme/Tabs";
+import TabItem from "@theme/TabItem";
+
+import PerformanceV5 from "@site/src/components/Blog/PerformanceV5";
+
+We are happy to announce recheck v5.0.0, the first major release since v4.
+recheck now checks the regular expressions of 10 dialects, not only of JavaScript, and suggests how to repair a vulnerable one.
+The checkers are also more accurate and faster, and there is a new Rust library.
+
+{/* truncate */}
+
+The [v4.4.0 post](/blog/2022/05/17/release-v4.4.0) told that [a big patch for the next major version](https://github.com/makenowjust-labs/recheck/pull/378) was in preparation.
+That was in 2022, and the patch is finally in this release, together with much more than we planned then.
+Thank you for waiting!
+
+This post describes the main changes.
+See [the CHANGELOG](https://github.com/makenowjust-labs/recheck/releases/tag/v5.0.0) for all of them.
+If you are upgrading from v4, read [Migration from v4](#migration-from-v4) too.
+
+## Dialects and Usages
+
+ReDoS is not a problem of JavaScript only, but the same regular expression is not equally dangerous in every language.
+The syntax differs, and so does what the engine does with it.
+
+recheck now has the `dialect` parameter, which tells whose regular expression it is.
+It supports [JavaScript](/docs/dialects/javascript) (default), [Python](/docs/dialects/python), [the `regex` package of Python](/docs/dialects/python-regex), [Ruby](/docs/dialects/ruby), [Java](/docs/dialects/java), [.NET](/docs/dialects/dotnet), [Perl](/docs/dialects/perl), [PCRE](/docs/dialects/pcre), [ICU](/docs/dialects/icu) and [Boost.Regex](/docs/dialects/boost-regex).
+
+The matching time also depends on how the program calls the engine, and the `usage` setting of a dialect tells this.
+For example, `(\w+\s?)+` is safe with `re.search` of Python, because the search succeeds as soon as the input has a word character.
+
+```console
+$ recheck --dialect=python '/(\w+\s?)+/'
+Input     : /(\w+\s?)+/
+Dialect   : python (type: str)
+Usage     : match
+Status    : safe
+Complexity: linear
+Checker   : automaton
+```
+
+With `re.fullmatch`, the same regular expression is exponential.
+The engine has to reach the end of the input, so it tries every way to split the words.
+
+```console
+$ recheck --dialect=python --usage=full-match '/(\w+\s?)+/'
+Input         : /(\w+\s?)+/
+Dialect       : python (type: str)
+Usage         : full-match
+Status        : vulnerable
+Complexity    : exponential
+Attack string : 'あ' + 'あ' * 31 + '、'
+Hotspot       : /(␛[41m\w␛[0m+\s?)+/
+Checker       : automaton
+```
+
+The libraries take the same parameter.
+
+<Tabs>
+<TabItem value="scala" label="Scala">
+
+```scala
+import codes.quine.labs.recheck.ReDoS
+import codes.quine.labs.recheck.parameters.Parameters
+import codes.quine.labs.resyntax.dialect.Dialect
+
+val dialect = Dialect.Python(usage = Dialect.Python.Usage.FullMatch)
+ReDoS.check("(\\w+\\s?)+", "", Parameters(dialect = dialect))
+```
+
+</TabItem>
+<TabItem value="javascript" label="JavaScript">
+
+```tsx
+import { check } from "recheck";
+
+await check("(\\w+\\s?)+", "", {
+  dialect: { name: "python", usage: "full-match" },
+});
+```
+
+</TabItem>
+<TabItem value="rust" label="Rust">
+
+```rust
+use recheck::{DialectSettings, Parameters, PythonSettings, PythonUsage, check};
+
+let dialect = DialectSettings::Python(PythonSettings {
+    usage: PythonUsage::FullMatch,
+    ..Default::default()
+});
+check(r"(\w+\s?)+", "", &Parameters { dialect, ..Default::default() })?;
+```
+
+</TabItem>
+</Tabs>
+
+There is also a usage for a loop, `match-loop`, which repeats the search until there are no more matches, as `String#replace` with the `g` flag does.
+It finds the regular expressions that are slow only in a loop.
+A well-known example is `/^\s*|\s*$/g`, which trims a string: a single search takes linear time, but replacing all the matches takes quadratic time.
+In JavaScript and Perl, `match-loop` is the default for a regular expression with the `g` flag.
+
+See [Dialects](/docs/dialects) for the details.
+
+## Better Checkers
+
+recheck has two checkers.
+The automaton checker analyzes a regular expression by automata theory, and the fuzz checker looks for a slow input by running the matching.
+Both of them are improved in this release.
+
+### Automaton Checker
+
+The result of the automaton checker doesn't depend on a search, so we want it to handle as many regular expressions as possible.
+However, in v4, one look-ahead was enough to leave the regular expression to the fuzz checker.
+
+The automaton checker now handles the following.
+
+- Look-aheads and look-behinds
+- Atomic groups and possessive quantifiers
+- Back-references, when the group matches only finitely many strings
+- Conditionals (e.g. `(?(1)a|b)`)
+
+For example, `/(?<!\\)(?:\\\\)*"/` finds a double quote that is not escaped.
+v4 said that it is `safe (fuzz)`, which means only that the fuzz checker found no attack.
+v5 shows that the matching takes linear time.
+
+```console
+$ recheck '/(?<!\\)(?:\\\\)*"/'
+Input     : /(?<!\\)(?:\\\\)*"/
+Dialect   : javascript
+Usage     : match
+Status    : safe
+Complexity: linear
+Checker   : automaton
+```
+
+There are some conditions on these features.
+See [Supported Features](/docs/internals/automaton-checker#supported-features) for them.
+
+### Fuzz Checker
+
+The fuzz checker still handles the rest, and it no longer starts the search blindly.
+It first computes [an upper bound](/docs/internals/fuzz-checker#upper-bound) of the matching time.
+If the bound is linear, the regular expression is safe, and there is nothing to search for.
+Otherwise, the bound tells where to start the search.
+
+```console
+$ recheck '/^[a-z]{1,64}@[a-z]{1,255}$/'
+Input     : /^[a-z]{1,64}@[a-z]{1,255}$/
+Dialect   : javascript
+Usage     : match
+Status    : safe
+Complexity: safe
+Checker   : fuzz
+
+Upper bound:
+- Complexity: linear
+```
+
+The fuzz checker also finds a kind of vulnerability that v4 missed.
+The matching time of `/^(?:a|a|a){20}$/` stops growing after 20 characters, so it is safe in theory.
+In practice, the matching already takes more than 3<sup>20</sup> steps there.
+v4 reported such a regular expression as `safe`, and v5 reports it as `vulnerable`.
+
+### Runtime-Attack Verification
+
+recheck models an engine that simply backtracks, but real engines have optimizations, so an attack string that recheck reports may not work on them.
+With the runtime-attack verification, recheck runs the attack string on the real engine before reporting it.
+
+v4 had this for Node.js as the recall validation.
+It is now available for all the dialects, under a new name.
+For example, Ruby matches `/^(a|a)*$/` fast by memoization, so its attack is refuted.
+
+```console
+$ recheck --dialect=ruby --runtime-attack '/^(a|a)*$/'
+Input     : /^(a|a)*$/
+Dialect   : ruby (encoding: UTF-8)
+Usage     : match
+Status    : safe
+Complexity: safe (fuzz)
+Checker   : fuzz
+
+Upper bound:
+- Complexity: exponential
+  Hotspot   : /^(␛[41ma␛[0m|␛[41ma␛[0m)*$/
+
+Refuted attacks:
+- Complexity    : exponential
+  Attack string : "a" + "a" * 31 + "あ"
+  Runtime attack: refuted (finished in 0 ms on ruby 4.1.0, timeout: 1000 ms)
+```
+
+When an attack is refuted, recheck doesn't give up there, but looks for another one that works.
+
+The verification also runs in the browser, so you can try it on the [Playground](/playground).
+It runs the attack on the engine of your browser for JavaScript, and on WebAssembly builds of the runtimes for Python and Ruby.
+
+It is off by default.
+See [Runtime-Attack Verification](/docs/diagnostics/runtime-attack-verification) for how to turn it on and choose the timeout.
+
+### Performance
+
+Checks are about four times faster than in v4.
+We checked [the regular expressions of RegExLib](https://github.com/makenowjust-labs/redos-experiment/blob/master/data/txt/regexlib_processed.txt) with both versions, and the total time went down from 520 seconds to 127 seconds.
+The slow checks are what you notice in practice, and they are now rare: 128 regular expressions took more than a second in v4.6.2, and only 11 do in v5.0.0.
+
+<PerformanceV5 />
+
+There are several reasons for this.
+
+- **Less fuzzing.**
+  Fuzzing takes the most time, and fewer regular expressions need it now.
+  The automaton checker handles more of them, so the ones left to the fuzz checker went down from 538 to 350, and the upper bound shows 163 of these to be safe without a search.
+- **A faster automaton checker.**
+  It builds only the parts of the automata that it needs, and handles them more efficiently.
+  This allowed us to double the default limit of their size, so it also handles larger regular expressions.
+- **A faster VM.**
+  The fuzz checker runs the matching on its own VM to count the steps.
+  The VM now allocates less memory, and memoizes the matching only when it pays off.
+- **No garbage collection after every check.**
+  v4 forced it whenever a check finished, which took about a third of the time.
+  v5 waits until no check runs for a second.
+
+If you turned off the rule of `eslint-plugin-redos` because it was slow, please try it again.
+
+## Scala Native and the Rust Library
+
+The native binaries of the CLI are now built with [Scala Native](https://scala-native.org) instead of GraalVM, and they are smaller than before.
+Compared with v4.6.2, the binaries for Linux and Windows are about 40% smaller (e.g. from 34 MB to 20 MB on Linux x64), and the ones for macOS are 14% to 18% smaller (e.g. from 30 MB to 26 MB on Apple silicon).
+
+On macOS and Linux, you can install the CLI with [Homebrew](https://brew.sh).
+
+```console
+$ brew install makenowjust-labs/recheck/recheck
+```
+
+Scala Native also makes it possible to call recheck from other languages without starting a process.
+The first one is Rust, and the `recheck` crate is available on [crates.io](https://crates.io/crates/recheck).
+
+```console
+$ cargo add recheck
+```
+
+```rust
+use recheck::{Diagnostics, Parameters, check};
+
+let json = check(r"^(\w+\s?)+$", "", &Parameters::default())?;
+if let Diagnostics::Vulnerable(vulnerable) = json.parse()? {
+    println!("{}", vulnerable.complexity.summary); // => exponential
+    println!("{}", vulnerable.attack.pattern); // => '0' + '0'.repeat(31) + 'あ'
+}
+```
+
+The Rust library is experimental, so its API may change even in a minor release.
+See [Rust Library](/docs/interfaces/rust-library) for the supported platforms and the details.
+
+## Repair
+
+It is one thing to know that a regular expression is vulnerable, and another to know what to write instead.
+The new `repair` suggests a better regular expression.
+
+```console
+$ recheck repair '/^(\w+\s?)+$/'
+Input     : /^(\w+\s?)+$/
+Dialect   : javascript
+Usage     : match
+Status    : repaired
+Repaired  : /^(\w+(?!\w)\s?)+$/
+Diff      : /^(\w+␛[42m(?!\w)␛[0m\s?)+$/
+Complexity: linear
+Comparison: same (match + captures)
+  Matches or not: same
+  Match         : same
+  Capture 1     : same
+```
+
+The added `(?!\w)` makes `\w+` take the whole word, so there is only one way to split the input.
+`repair` follows the dialect too.
+For example, it uses a possessive quantifier in Python, and the result is `/^(\w++\s?)+$/`.
+
+A repaired regular expression is not always equivalent to the original one, so the result has a comparison of the two.
+`same` means that they match the same on every input, not only on some examples.
+If they differ, the comparison shows an input on which they do.
+
+```console
+$ recheck repair '/^\{\s*([^;]+?)\s*\}$/'
+Input     : /^\{\s*([^;]+?)\s*\}$/
+Dialect   : javascript
+Usage     : match
+Status    : repaired
+Repaired  : /^\{\s*([^\s;]+(?:\s+[^\s;]+)*)\s*\}$/
+Diff      : /^\{\s*([^␛[41m;]+?␛[0m␛[42m\s;]+(?:\s+[^\s;]+)*␛[0m)\s*\}$/
+Complexity: linear
+Comparison: different on '{\t}'
+  Match    : '{\t}' at 0–3 -> no match
+  Capture 1: '\t' at 1–2 -> no match
+```
+
+Here, the repaired one doesn't match braces that have only spaces between them.
+Whether this is acceptable depends on your program, so read the comparison before you replace the original.
+
+If your program doesn't use all the captures, tell it by `keep`, and the repair may find a simpler regular expression.
+See [Repair](/docs/repair) for this and the other interfaces, or try it on [the Repair page of the Playground](/playground/repair).
+
+Repair is an experimental feature, and we would like to hear how it works on your regular expressions.
+
+## New Website
+
+The website has a new design and a new logo, and the docs are reorganized by what they describe.
+
+- [Interfaces](/docs/interfaces) describes the CLI, the Scala library, the JavaScript library, the Rust library and the ESLint plugin.
+- [Dialects](/docs/dialects), [Parameters](/docs/parameters), [Diagnostics](/docs/diagnostics) and [Repair](/docs/repair) are common to the interfaces.
+- The internals are rewritten with figures and references.
+  If you are interested in the theory, start from [How a Check Works](/docs/internals/how-a-check-works).
+
+The [Playground](/playground) supports the new features: the dialects and their usages, the runtime-attack verification, and repair.
+The permalinks made before still work.
+
+## Migration from v4
+
+If you use only `check` or the ESLint plugin without changing the parameters, the first item is probably the only one that you notice.
+
+### Regular Expressions with the `g` Flag
+
+A JavaScript regular expression with the `g` flag is now checked as `match-loop`, so some of them are newly reported as vulnerable, also by `eslint-plugin-redos`.
+Such a report is right if the program repeats the search, as `String#replace` and `String#matchAll` do.
+If the program searches only once, give the `match` usage.
+
+```console
+$ recheck --usage=match '/^\s*|\s*$/g'
+```
+
+The ESLint plugin doesn't have this setting.
+Remove the `g` flag if it is unnecessary, or disable the rule on the line.
+
+### Parameters
+
+The following parameters are renamed or removed.
+
+| v4                    | v5                                                                             |
+| --------------------- | ------------------------------------------------------------------------------ |
+| `recallTimeout`       | `runtimeAttackTimeout`, with `runtimeAttack: true` to turn on the verification |
+| `recallLimit`         | `runtimeAttackLimit`                                                           |
+| `maxRecallStringSize` | `maxRuntimeAttackStringSize`                                                   |
+| `seedingLimit`        | `dynamicSeedingLimit`                                                          |
+| `seedingTimeout`      | `dynamicSeedingTimeout`                                                        |
+| `seeder`              | removed                                                                        |
+| `heatRatio`           | removed                                                                        |
+
+In v4, a negative `recallTimeout` turned the verification off, which was the default.
+If yours is negative, just remove it, since the verification is off without `runtimeAttack: true`.
+
+The CLI and the ESLint plugin reject the former names with an error.
+**The JavaScript library ignores them**, so look for them in your code, especially `recallTimeout`: without `runtimeAttack: true`, the verification doesn't run.
+
+### CLI
+
+`--enable-log` is now `--verbose` (`-v`), and the logs go to the standard error.
+The text output has new lines such as `Dialect` and `Usage`.
+If a script reads the output, use the new `--json` option instead of the text.
+
+### Diagnostics
+
+- The `temperature` of a hotspot is now `hot`, `warm` or `cold`, instead of `heat` or `normal`.
+- The strings of `attack` may be arrays of numbers when a string cannot carry them exactly (e.g. a lone surrogate), so their type in TypeScript is `string | number[]`.
+- There are new fields such as `dialect`, `usage` and `warnings`, and a new `kind` of errors, `runtime-attacks-refuted`.
+
+See [Diagnostics](/docs/diagnostics) for all the fields.
+
+### Scala Library
+
+The artifact is now `recheck` instead of `recheck-core`.
+
+```scala title="build.sbt"
+libraryDependencies += "codes.quine.labs" %% "recheck" % "5.0.0"
+```
+
+The `codes.quine.labs.recheck.common` package is divided into `parameters`, `context` and `exception`.
+For example, `Parameters` is in `parameters`, and `CancellationTokenSource` is in `context`.
+
+### Agent
+
+The protocol of `recheck agent` now follows JSON-RPC 2.0.
+If your program talks to it directly, send `"2.0"` as `jsonrpc` instead of `"2.0+push"`, and read the logs from the `log` notifications.
+If you set `RECHECK_BIN` or `RECHECK_JAR` for the JavaScript library, update the binary or the JAR file to v5 together with the package.
+
+### URLs of the Docs
+
+The URLs of the docs pages have changed, and the former ones are not redirected.
+If you have a link to one of them, for example in a comment of your configuration file, replace it as follows.
+
+| Former page                             | New page                                                                                               |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `/docs/usage/as-scala-library`          | [`/docs/interfaces/scala-library`](/docs/interfaces/scala-library)                                     |
+| `/docs/usage/as-javascript-library`     | [`/docs/interfaces/javascript-library`](/docs/interfaces/javascript-library)                           |
+| `/docs/usage/as-eslint-plugin`          | [`/docs/interfaces/eslint-plugin`](/docs/interfaces/eslint-plugin)                                     |
+| `/docs/usage/parameters`                | [`/docs/parameters`](/docs/parameters)                                                                 |
+| `/docs/usage/diagnostics`               | [`/docs/diagnostics`](/docs/diagnostics)                                                               |
+| `/docs/internals/background`            | [`/docs/internals/automaton-checker`](/docs/internals/automaton-checker)                               |
+| `/docs/internals/criteria`              | [`/docs/internals/how-a-check-works`](/docs/internals/how-a-check-works)                               |
+| `/docs/internals/fuzzing`               | [`/docs/internals/fuzz-checker`](/docs/internals/fuzz-checker)                                         |
+| `/docs/internals/matching-acceleration` | [`/docs/internals/fuzz-checker#counting-steps-fast`](/docs/internals/fuzz-checker#counting-steps-fast) |
+
+## P.S.
+
+If recheck finds a vulnerability for you, or something goes wrong after upgrading, please tell us in [Discussions](https://github.com/makenowjust-labs/recheck/discussions) or [Issues](https://github.com/makenowjust-labs/recheck/issues).
+
+If recheck is useful to you, consider supporting the project on [GitHub Sponsors](https://github.com/sponsors/makenowjust).
+
+The development of recheck is supported by [Claude for Open Source](https://claude.com/contact-sales/claude-for-oss) and [Codex for Open Source](https://developers.openai.com/community/codex-for-oss).
+Thank you for the support!
+
+Have a happy new year!
