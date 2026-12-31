@@ -52,8 +52,7 @@ const sidebars = {
       },
       items: [
         "internals/automaton-checker",
-        "internals/fuzzing",
-        "internals/matching-acceleration",
+        "internals/fuzz-checker",
         "internals/criteria",
       ],
     },

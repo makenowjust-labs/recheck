@@ -1,0 +1,366 @@
+---
+id: fuzz-checker
+title: Fuzz Checker
+---
+
+import {
+  Crossover,
+  FuzzFlow,
+  MemoizedTree,
+  RepetitionString,
+  TinyEDA,
+  TinyIDA,
+} from "@site/src/components/Internals/FuzzFigures";
+
+The fuzz checker looks for an attack string by running the matching on many strings.
+It handles the regular expressions that the [automaton checker](automaton-checker.mdx) gives up on, such as the ones with a back-reference to a group that matches infinitely many strings.
+
+<FuzzFlow />
+
+It works by the following mechanisms.
+
+- [Strings with repetitions](#strings-with-repetitions) are run instead of plain strings, so that the same string can be run at different lengths.
+- [The complexity is estimated](#estimating-the-complexity) from the exact numbers of the steps at these lengths.
+- [An upper bound](#upper-bound) from automata theory shows many regular expressions to be safe without a search, and limits what to look for in the others.
+- [The first strings](#seeding) are made from automata theory and the failures of the matching.
+  In many cases, one of them already becomes an attack.
+- [A genetic algorithm](#search) changes the strings little by little to look for an attack, only when the first strings don't give one.
+
+The growth of an attack found by the fuzz checker has actually been observed, though not on the real engine but on the VM of `recheck`.
+On the other hand, the fuzz checker may miss an attack.
+So `safe` is not a proof, unless it comes from the linear [upper bound](#upper-bound).
+[How Sure the Result Is](criteria.mdx) tells how to see it in the diagnostics.
+
+## Strings with Repetitions
+
+An attack string repeats some parts many times.
+So the strings that the fuzz checker changes have the _structure of repetitions_ in them.
+Such a string is a sequence of characters and repetitions, where a repetition is an element of the sequence that tells how many of the next characters to repeat.
+All the repetitions in a string share one number $n$, and each of them repeats its characters $n + m$ times, where $m$ is its own constant.
+
+<RepetitionString />
+
+The structure of repetitions is useful in two ways.
+
+- **The complexity can be estimated from one string.**
+  A plain string tells only how slow the matching is on that string.
+  A string with repetitions tells how the matching time grows, because it can be run for each $n$.
+- **The repetitions evolve during the search.**
+  Since a repetition is an element of the sequence, the genetic algorithm inserts, moves and deletes it in the same way as a character.
+  In particular, a crossover can join the repetitions of two strings, which an attack of a higher degree needs.
+
+<Crossover />
+
+Different sequences may stand for the same strings.
+For example, `ab` repeated $n$ times and then `a` is the same as `a` and then `ba` repeated $n$ times.
+The fuzz checker puts the strings in a normal form, and doesn't try an attack again on the strings that differ only in how many times their parts are repeated.
+
+## Estimating the Complexity
+
+Taking many steps on one string is not enough for an attack.
+What matters is how the number of the steps grows with $n$.
+So the fuzz checker runs a string with repetitions on its VM for $n = 1, 2, 3, \ldots$, and counts the _steps_.
+A step is a character that the matching reads.
+
+The matching time changes on each run, but the number of the steps is always the same for the same string.
+Since it has no errors, the fuzz checker doesn't need a regression to estimate the complexity.
+It finds the polynomial that gives exactly the same numbers for a few values of $n$.
+This doesn't prove that the polynomial is also right for larger $n$, so it is tested on longer strings [before the attack](#confirming-an-attack).
+
+### Polynomial Growth
+
+If the number of the steps is a polynomial of degree $d$, taking the differences of the adjacent numbers $d$ times gives a constant, and taking them once more gives zeros.
+For example, the numbers of the steps of `/\s+$/` on `' '.repeat(n) + '!'` are as follows.
+
+| $n$                | 1   | 2   | 3   | 4   | 5   |
+| ------------------ | --- | --- | --- | --- | --- |
+| Steps              | 3   | 6   | 10  | 15  | 21  |
+| First differences  | 3   | 4   | 5   | 6   |     |
+| Second differences | 1   | 1   | 1   |     |     |
+| Third differences  | 0   | 0   |     |     |     |
+
+The third differences are zeros, so these numbers are the values of a polynomial of degree 2.
+
+The table gives not only the degree but also the polynomial itself.
+By Newton's forward difference formula, its coefficients are the numbers in the column of $n = 1$, that is, 3, 3 and 1.
+
+$$
+3 + 3 \binom{n - 1}{1} + 1 \binom{n - 1}{2} = \frac{(n + 1)(n + 2)}{2}
+$$
+
+So the number of the steps is predicted for any $n$ without running the matching.
+For example, it is 5,151 for $n = 100$.
+This prediction is used for [confirming an attack](#confirming-an-attack).
+
+### Irregular Growth
+
+The number of the steps is not always a polynomial for all $n$.
+
+- The first string may be different from the others, because it is too short for some parts of the regular expression.
+- When a loop reads two characters at a time, the odd $n$ and the even $n$ may have different polynomials.
+  For example, the numbers of the steps of `/^(?:aa)*a*$/` on `'a'.repeat(n) + '!'` are 4, 7, 10, 14, 18, 23, 28, and their second differences are 0, 1, 0, 1, 0.
+  For the odd $n$ only, they are 4, 10, 18, 28, and the second differences are always 2.
+
+So the fuzz checker takes the differences for $n = 1, 2, 3, \ldots$ first, then for $n = 2, 3, 4, \ldots$, and then for $n = 1, 3, 5, \ldots$, until one of them tells the growth.
+If none of them does, it tries again from the $n$ where the string is longer than the counts of the repetitions in the regular expression, unless the counts are large.
+
+### Exponential Growth
+
+If the growth is exponential, as in $2, 4, 8, 16, \ldots$, the differences grow in the same way and never become zeros.
+The fuzz checker regards the growth as exponential in the following cases.
+
+- All the differences are still positive after they are taken more times than the largest degree to consider, which is the sum of [`maxDegree`](../usage/parameters.mdx#maxdegree) and [`maxExtraDegree`](../usage/parameters.mdx#maxextradegree).
+- The matching reaches the limit of the steps before the differences tell the growth.
+  A polynomial of a high degree may also reach it, so the complexity is estimated again with a larger limit before the attack.
+
+If the [upper bound](#upper-bound) is a polynomial, the growth can't be exponential, so the complexity is a polynomial whose degree is at most that of the bound.
+
+### Candidates for an Attack
+
+A string becomes a candidate for an attack if its growth is exponential, or a polynomial of degree 2 or more.
+The string may still be short and fast at this point, because the growth is known from small $n$.
+
+## Upper Bound
+
+Before the search, the fuzz checker finds an upper bound of the matching time.
+
+The automaton checker needs to know exactly which choices the engine explores.
+An upper bound doesn't need it: an NFA that has all the paths that the engine may explore is enough, even if it also has other paths.
+With the state $\mathit{stop}$ of the [automaton checker](automaton-checker.mdx#definition-4), which counts the paths that fail too, the ambiguity of such an NFA is not less than the number of the steps, and [Theorem 1](automaton-checker.mdx#theorem-1) gives its growth.
+This idea is found in the simple analysis of Weideman et al. [-@weideman-2016], which ignores the order of the choices, and Takahashi and Minamide [-@takahashi-2021] bound look-behinds and back-references in this way.
+
+`recheck` makes this NFA by approximating the regular expression as follows.
+
+- All the choices are explored, even after one of them succeeds.
+- A look-around may either succeed or fail.
+- A back-reference matches any string that the group may match, or the empty string.
+- The repetitions with the largest counts, such as `{1,64}`, become `*` or `+`.
+
+If the bound is linear, the regular expression is safe without fuzzing.
+For example, `/^([a-z]+)=\1$/` has a back-reference that the automaton checker doesn't support, but its bound is linear, since its two loops are separated by `=`.
+
+A bound that is not linear doesn't mean that the regular expression is vulnerable, because the extra paths may be the cause.
+It is still useful for the search in two ways: it tells where to start, and what not to look for.
+For example, if the bound is a polynomial of degree 2, the fuzz checker doesn't try exponential attacks.
+
+The growth ignores constant factors, so a linear bound is not used when the number of the steps may be too large in practice, as for `/^(?:a|a|a){20}$/`.
+Conversely, the search is skipped when the number of the steps is too small for an attack on any input.
+
+## Seeding
+
+The first strings of the search are called _seeds_.
+There are three seeders, and they run in the following order until there are [`maxInitialGenerationSize`](../usage/parameters.mdx#maxinitialgenerationsize) seeds.
+
+| Seeder                                                 | What it uses                                  | When it runs                                                     |
+| ------------------------------------------------------ | --------------------------------------------- | ---------------------------------------------------------------- |
+| [Upper-bound seeder](#seeds-from-the-upper-bound)      | EDA and IDA of the upper bound                | first                                                            |
+| [Static seeder](#seeds-from-tiny-eda-and-ida)          | tiny EDA and tiny IDA of the approximated NFA | if the seeds of the upper bound give no attack of its complexity |
+| [Dynamic seeder](#seeds-from-failures-of-the-matching) | failures of the matching on short strings     | if the static seeder doesn't give enough seeds                   |
+
+If the seeds of the upper bound give an attack of the same complexity as the bound, there is nothing worse to find, and the fuzz checker reports it at once.
+For example, `/^(\w+\s?)+\1$/` is exponential in its bound, and the seed `'0'.repeat(n) + 'あ'` from the bound is an exponential attack.
+
+### Seeds from the Upper Bound
+
+As in the [automaton checker](automaton-checker.mdx#attack-string-and-hotspot), each EDA and each chain of IDA in the bound gives a string $x_1\,v_1^n \cdots x_d\,v_d^n z$.
+If the bound were exact, this string would be an attack string.
+But the bound has paths that the engine doesn't explore, so the seeder makes variations of the string, which may be slow even if the string itself is not.
+
+- **Lower degrees.**
+  The actual complexity may be lower than the bound, and then the attack needs a larger $n$.
+  So the seeder makes the string with a suitable $n$ for the complexity of the bound, and for each lower degree.
+- **Shorter chains.**
+  The actual attack may use only a part of the chain, and the rest of the string may let the matching succeed.
+  So the seeder also cuts the string after each repetition: $x_1\,v_1^n$, $x_1\,v_1^n x_2\,v_2^n$, and so on.
+- **Separators for look-behinds.**
+  The bound doesn't know where a look-behind succeeds.
+  If a look-behind tests a character, the seeder also repeats $v_i$ followed by a character after which the look-behind succeeds.
+  For example, `/(?<!.)[a\n]*b/` starts the loop only at the beginning of a line, so a seed repeats `a\n` instead of `a`.
+- **Other suffixes.**
+  An attack needs the matching to fail at the end, but the engine may succeed on the string.
+  The seeder runs the matching on each seed, and if it succeeds, the seeder makes the strings where the suffix $z$ is replaced with each literal in the regular expression.
+
+### Seeds from Tiny EDA and IDA
+
+The upper bound gives only a few strings, one for each EDA and each chain, and there may be no bound at all.
+The static seeder makes more various strings from the NFA of the approximated regular expression.
+
+An attack needs a state where the next character allows two choices, but most of such states are harmless.
+The choices make the matching slow only if the matching can come to them again and again.
+EDA and IDA tell exactly when it does, but finding them takes the products of the NFA.
+So the static seeder does something between them: it looks only at the transitions around each state $q$, and finds _tiny EDA_ and _tiny IDA_, which are the structures that EDA and IDA tend to have there.
+
+<TinyEDA />
+
+<TinyIDA />
+
+In both cases, $q$ has two transitions on the same character $a$, so the matching has two choices there.
+The string $w$ on the path in the middle, from $a$ to $b$, is the part to repeat.
+It is not checked whether the other choice can also read $w$, so tiny EDA and tiny IDA are not always EDA and IDA, but the VM will tell it soon.
+
+The seed is $x\,w^n z$, where $x$ is a string from the initial state to $q$.
+The suffix $z$ starts with a character that ends the matching with a failure.
+For this, the seeder computes all the states that the matching may be in after some repetitions of $w$, and avoids the characters that let the matching succeed from one of them.
+The number $n$ is chosen for the exponential growth for a tiny EDA, and for the quadratic growth for a tiny IDA.
+
+This approximation is different from the one for the upper bound.
+Since it doesn't have to be a bound, a look-behind is read forward as a part of the string, so that the seeds include the strings that the look-behind needs.
+
+### Seeds from Failures of the Matching
+
+The NFA doesn't have everything about the regular expression, such as what a back-reference matches after a certain input.
+The dynamic seeder uses the VM instead of the NFA, and makes strings that reach every part of the regular expression.
+
+1. It starts from the empty string and the strings of one character.
+2. It runs the matching on a string, and records which parts of the regular expression are reached, and where and why the matching failed.
+3. If the string reaches a new part, it becomes a seed.
+   The VM also records the loops that the matching went around, and the seeder makes another seed where the parts read by the loops are repetitions.
+4. For each failure, it inserts what the matching expected at that position: a character for a character class, or the captured string for a back-reference.
+   It also makes the string where the character at the position is replaced with the expected one.
+   These strings go back to 2.
+
+If the matching on one of these strings reaches the limit of the steps, the string is already slow, so the seeder stops there.
+
+## Search
+
+If the seeds don't give an attack, the genetic algorithm starts from them.
+Each generation makes new strings from randomly chosen strings of the previous generation.
+
+- A **crossover** cuts two strings at random positions, and swaps the parts after them.
+- A **mutation** is one of the following.
+  - Change $n$.
+  - Insert a character, a repetition, or a literal in the regular expression with or without a repetition.
+  - Replace a character, or change the range or the number of a repetition.
+  - Copy a part of the string to another position.
+  - Delete a part of the string.
+
+Each new string is run on the VM, and it is kept if it satisfies one of the following conditions.
+
+- The number of the steps per character is large.
+- It reaches a part of the regular expression that no other string has reached.
+
+The former makes the strings slower, and the latter keeps the variety of the strings.
+If a string without repetitions reaches a new part, the string that repeats the whole of it is also tried.
+The [`maxGenerationSize`](../usage/parameters.mdx#maxgenerationsize) strings with the most steps per character go to the next generation.
+
+The complexity is also estimated for each new string.
+At the end of each generation, the fuzz checker tries to make an attack from the [candidates](#candidates-for-an-attack), as explained in the next section.
+If there is no attack in [`maxIteration`](../usage/parameters.mdx#maxiteration) generations, it reports the regular expression as `safe`.
+The random numbers come from [`randomSeed`](../usage/parameters.mdx#randomseed), so the search goes in the same way each time.
+
+## Confirming an Attack
+
+The complexity is estimated from small $n$, and the growth may not last for larger $n$.
+For example, a repetition with a count, such as `{12}`, stops the growth when the count is reached.
+So the fuzz checker runs the candidates on longer strings, from the one with the steepest growth.
+
+1. It computes $n$ for which the attack takes enough steps.
+   For a polynomial growth, it is the least $n$ for which the polynomial reaches [`attackLimit`](../usage/parameters.mdx#attacklimit).
+   For example, the polynomial $(n + 1)(n + 2) / 2$ of `/\s+$/` reaches the default limit of 1,500,000,000 at $n = 54{,}771$.
+   For an exponential growth, $n$ is computed from [`exponentialAttackLimit`](../usage/parameters.mdx#exponentialattacklimit) in the same way.
+   If the string is longer than [`maxAttackStringSize`](../usage/parameters.mdx#maxattackstringsize) there, the largest $n$ within it is used instead.
+2. It runs the string for one or two values of $n$ up to this one, for which the repeated parts are longer than the counts in the regular expression can match.
+   For a polynomial growth, the number of the steps must be equal to the value of the polynomial.
+   For an exponential growth, the matching must not finish.
+   A matching that doesn't finish within the limit of the steps or [`attackTimeout`](../usage/parameters.mdx#attacktimeout) passes the test in both cases.
+3. If the growth has changed, it estimates the complexity again from the longer string, and confirms the new one.
+
+The attack string in the result is made from the confirmed growth, so it may be longer than the strings that the VM ran.
+As in the [automaton checker](automaton-checker.mdx#attack-string-and-hotspot), its $n$ is chosen by `runtimeAttackLimit` and `maxRuntimeAttackStringSize`.
+
+A candidate may also be improved around the attack.
+
+- **Steeper growth.**
+  The steepest candidate may still be a part of a worse attack.
+  Before its attack, the fuzz checker removes the repetitions that don't contribute to the growth, and adds a character or a repetition at the ends of the string and of its repetitions, as long as the growth gets steeper.
+- **Separate counts.**
+  Some attacks need a different count for each part.
+  For example, `/^(?:a|a){21}b{25}$/` is slow on `a` repeated 21 times and `b` repeated 22 times, but not on longer repetitions, because the matching fails soon when there are too many `a`s.
+  So when an exponential attack fails, the fuzz checker stops growing the string with $n$, and instead adds characters and copies of its parts while the number of the steps increases.
+
+With the [runtime-attack verification](../usage/runtime-attack-verification.mdx), the attack string is also run on the real engine.
+If the engine finishes it fast, the attack is refuted, and the fuzz checker goes on looking for another attack.
+
+## Counting Steps Fast
+
+The fuzz checker runs the matching many times, and each run may take many steps.
+Fortunately, what it needs is not the steps themselves but their number.
+
+The VM of `recheck` is a backtracking engine that follows the behavior of the engine of each dialect.
+When the matching fails on a choice, it goes back and tries the next one, so its run is a tree.
+For example, the following tree is the run of `/^(\w+\s?)+$/` on `aaaa!`.
+Each node has the position in the input, and each edge is a step that reads an `a`, while the steps that fail to read `!` are left out.
+After reading each `a`, the matching has two choices to read the next `a`: to go on with `\w+`, or to start a new iteration of `(\w+\s?)+`.
+Since the matching fails at `!` in any way, all the 15 steps are necessary without a special technique.
+
+<MemoizedTree />
+
+However, many parts of the tree are the same.
+How the matching goes on is determined by the _state_, which consists of the position in the regular expression, the position in the input, and the counters of the repetitions.
+In this tree, the nodes with the same position have the same state, so the subtrees under them are the same too.
+If the matching failed from a state before, it fails from the same state again, after exactly the same number of steps.
+
+So the VM records the state when the matching fails from it, with the number of the steps until it failed.
+When the matching comes to a recorded state again, the VM adds the recorded number, and fails without running the subtree.
+In the figure, the VM first goes down the leftmost path, and records the states on the way back.
+The second choices lead to the states 4, 3 and 2, which are already recorded, so the VM skips the dashed subtrees under 3 and 2 by adding 2 and 6.
+It runs only 7 steps, and the total is $7 + 2 + 6 = 15$, the same as that of the whole tree.
+
+The effect is larger on a longer input.
+On `'a'.repeat(20) + '!'`, the tree has 1,048,575 steps, but the VM runs only 39 of them.
+
+Recording failed states is called _memoization_, and Davis et al. [-@davis-2021] used it to make the backtracking matching linear.
+They showed that it is enough to record the states where different paths meet, and the VM also records only these states.
+The difference is in the purpose: memoization in an engine removes the steps, while the VM keeps their number, because it needs to know how slow an engine without memoization is.
+
+### Look-Arounds and Atomic Groups
+
+Memoization needs care with look-arounds and atomic groups.
+When the matching leaves an atomic group, the choices left in the group are discarded.
+If the matching fails after that, it doesn't mean that it fails from the states in the group in the same way.
+Recording them as failed would change the result of the matching.
+
+Fujinami and Hasuo [-@fujinami-2024] solved this problem by recording more kinds of results, including the depth of the atomic groups that a failure goes through, and keep the matching linear.
+The VM doesn't have to be linear, so it does a simpler thing: it doesn't record the states in a look-around or an atomic group once the matching leaves it.
+
+### Back-References
+
+The matching with a back-reference also depends on the strings that the groups captured, so the state includes them.
+Then the same state comes less often, and recording the states may take more time than it saves.
+By default, the VM starts to record the states of such a regular expression only after the matching repeats a lot of work.
+
+Memoization is not used for the backtracking control verbs such as `(*PRUNE)` and the non-atomic look-arounds, whose matching depends on more than the state.
+The [`accelerationMode`](../usage/parameters.mdx#accelerationmode) parameter controls the memoization.
+
+## Related Work
+
+There have been many studies on finding attack strings by running the matching.
+
+- SlowFuzz [@petsios-2017] is a fuzzer for programs in general, which searches for the inputs that use the most resources.
+- ReScue [@shen-2018] is a genetic algorithm for regular expressions, which is [compared below](#comparison-with-rescue).
+- Regulator [@mclaughlin-2022] counts the bytecode instructions that the engine of V8 runs, and estimates their growth by regression on three models: linear, power and exponential.
+  `recheck` runs its own VM, because it supports the engines of many languages, and finds a polynomial by the differences of the numbers of the steps.
+- ReDoSHunter [@li-2021] and Revealer [@liu-2021] find the possible causes by static analysis, and confirm the attacks by running them.
+- Chida and Terauchi [-@chida-2022] gave a condition that guarantees linear-time matching, which requires the next position in the regular expression to be determined by the next character.
+  The static seeder looks for the places that violate such a condition, that is, the states with two transitions on the same character, and takes only the ones around which a string may be repeated.
+
+In comparison with these studies, `recheck` uses the upper bound from automata theory for the fuzzing, both to prove the safety and to start the search from the likely attacks.
+
+### Comparison with ReScue
+
+ReScue works in three phases: it makes strings that reach many states, changes them into slow strings, and repeats a part of the best one.
+`recheck` has the genetic algorithm in common with it, including how to select the strings: by the number of the steps per character, and by the parts of the regular expression that they reach.
+The other parts are different.
+
+|                       | ReScue                                                  | `recheck`                                                          |
+| --------------------- | ------------------------------------------------------- | ------------------------------------------------------------------ |
+| Strings to change     | plain strings                                           | strings with repetitions                                           |
+| First strings         | a genetic algorithm to reach many states                | mainly automata theory                                             |
+| Parts to repeat       | looked for in the best string after the search          | changed during the search as a part of the strings                 |
+| Decision of an attack | the number of the steps on a string exceeds a threshold | the growth of the number of the steps, confirmed on longer strings |
+| Result                | a slow string                                           | the complexity and an attack string                                |
+| Safety                | not shown                                               | shown if the upper bound is linear                                 |
+
+## References
+
+[^ref]
