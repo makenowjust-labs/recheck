@@ -90,6 +90,7 @@ An invalid regular expression is not an `Err` but `Diagnostics::Unknown`.
 
 `DiagnosticsJson` has the same JSON as the output of the CLI with `--json`.
 Its `format` method returns the text that the CLI shows, and the argument is whether to highlight the hotspots with colors.
+Without colors, it lists the spots with their ranges in UTF-16 code units (e.g. ``3–4: hot `a` ``).
 Its `status` method returns only the status, which is enough to choose the exit code of a command, for example.
 
 ```rust
@@ -160,7 +161,7 @@ let json = CheckBuilder::new(&params)
 
 `repair` suggests a better regular expression for a vulnerable one (see [Repair](repair.mdx)).
 It takes `RepairParameters`, which has the `Parameters` of `check` in `parameters`, and `keep`, which tells what the repair keeps (see [Keep](repair.mdx#keep)).
-Its result is `RxJson`, which has the same methods as `DiagnosticsJson`, where the argument of `format` is whether to show the diff of the repair, which needs colors.
+Its result is `RxJson`, which has the same methods as `DiagnosticsJson`, where the argument of `format` is whether to highlight the diff with colors (see [Edits](repair.mdx#edits)).
 `RepairBuilder` takes a `CancellationToken` and a logger as `CheckBuilder` does.
 
 ## Manual Build

@@ -11,6 +11,10 @@ final case class Hotspot(spots: Seq[Spot]):
   def highlight(source: String): String =
     SourceHighlighter.highlight(source, spots.map(s => (s.start, s.end, s.temperature.color)))
 
+  /** Returns a line for each spot, which has its range in the source, its temperature and its part of the source. */
+  def describe(source: String): Seq[String] =
+    spots.map(s => s"${s.start}–${s.end}: ${s.temperature} `${source.substring(s.start, s.end)}`")
+
 /** Hotspot utilities. */
 object Hotspot:
 

@@ -43,6 +43,8 @@ class RxSuite extends munit.FunSuite:
          |Usage     : match
          |Status    : repaired
          |Repaired  : /^(a+)$/
+         |Diff      :
+         |  5–6: remove `+`
          |Complexity: linear
          |Comparison: same (match + captures)
          |  Matches or not: same
@@ -100,6 +102,23 @@ class RxSuite extends munit.FunSuite:
       edits = Seq(Rx.Edit(Seq(Rx.Change(4, 6, "d]?"))))
     )
     assert(clue(replaced.toString).contains(s"\nDiff      : /a[^b$RED_B]c$RESET${GREEN_B}d]?$RESET/g\n"))
+    assert(clue(replaced.format(color = false)).contains("\nDiff      :\n  4–6: replace `]c` with `d]?`\n"))
+    // The positions are in the original source for the changes of every edit.
+    assert(
+      clue(repaired.format(color = false)).contains(
+        """|Diff      :
+           |  1: add `(?:(?!y)`
+           |  2: add `)`
+           |  6–8: remove `|a`
+           |""".stripMargin
+      )
+    )
+    val surrogate = repaired.copy(
+      source = "😀*",
+      repaired = "\ud83d*",
+      edits = Seq(Rx.Edit(Seq(Rx.Change(1, 2, ""))))
+    )
+    assert(clue(surrogate.format(color = false)).contains("\n  1–2: remove `\\uDE00`\n"))
 
   test("Rx.Edit#apply"):
     val edit = Rx.Edit(Seq(Rx.Change(0, 1, "xy"), Rx.Change(2, 2, "z"), Rx.Change(3, 5, "")))

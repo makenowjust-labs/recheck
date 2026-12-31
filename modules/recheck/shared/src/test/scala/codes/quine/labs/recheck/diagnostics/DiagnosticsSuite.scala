@@ -4,6 +4,8 @@ package diagnostics
 import scala.concurrent.duration.Duration
 import scala.concurrent.duration.MILLISECONDS
 import scala.concurrent.duration.SECONDS
+import scala.io.AnsiColor.BLUE_B
+import scala.io.AnsiColor.RESET
 
 import codes.quine.labs.recheck.exception.CancelException
 import codes.quine.labs.recheck.exception.InvalidKeepException
@@ -384,12 +386,39 @@ class DiagnosticsSuite extends munit.FunSuite:
           |Status        : vulnerable
           |Complexity    : exponential (fuzz)
           |Attack string : 'a'.repeat(2) + '!'
-          |Hotspot       : /(a|aa)+$$/i
+          |Hotspot       :
+          |  1–2: hot `a`
           |Checker       : fuzz
           |
           |Upper bound:
           |- Complexity: exponential
-          |  Hotspot   : /(a|aa)+$$/i""".stripMargin
+          |  Hotspot   :
+          |    1–2: hot `a`""".stripMargin
+    )
+    assertEquals(
+      Diagnostics
+        .Vulnerable(
+          "a*a*$",
+          "",
+          Diagnostics.Dialect.JavaScript,
+          UnitMode.UTF16,
+          UsageKind.Match,
+          refutedAttack.complexity,
+          refutedAttack.attack,
+          Hotspot.empty,
+          None,
+          Seq.empty,
+          Diagnostics.Checker.Automaton
+        )
+        .format(color = false),
+      s"""|Input         : /a*a*$$/
+          |Dialect       : javascript
+          |Usage         : match
+          |Status        : vulnerable
+          |Complexity    : 2nd degree polynomial
+          |Attack string : 'a'.repeat(2) + '!'
+          |Hotspot       : (none)
+          |Checker       : automaton""".stripMargin
     )
 
   test("Diagnostics#format: a line starting with `|`"):
@@ -424,7 +453,7 @@ class DiagnosticsSuite extends munit.FunSuite:
     assert(clue(unknown.format(color = false)).contains(s"Error  : unexpected ($message)\nChecker: (none)"))
 
   test("Diagnostics#format: lone surrogates"):
-    val text = Diagnostics
+    val vulnerable = Diagnostics
       .Vulnerable(
         "^\ud800(a|a)*\\\ude00$",
         "",
@@ -433,14 +462,15 @@ class DiagnosticsSuite extends munit.FunSuite:
         UsageKind.Match,
         AttackComplexity.Exponential(false),
         refutedAttack.attack,
-        Hotspot(Seq(Hotspot.Spot(3, 4, Hotspot.Hot))),
+        Hotspot(Seq(Hotspot.Spot(1, 2, Hotspot.Cold))),
         None,
         Seq.empty,
         Diagnostics.Checker.Automaton
       )
-      .format(color = false)
-    assert(clue(text).startsWith("Input         : /^\\uD800(a|a)*\\uDE00$/\n"))
-    assert(clue(text).contains("Hotspot       : /^\\uD800(a|a)*\\uDE00$/\n"))
+    for color <- Seq(false, true) do
+      assert(clue(vulnerable.format(color)).startsWith("Input         : /^\\uD800(a|a)*\\uDE00$/\n"))
+    assert(clue(vulnerable.format(color = false)).contains("Hotspot       :\n  1–2: cold `\\uD800`\n"))
+    assert(clue(vulnerable.toString).contains(s"Hotspot       : /^$BLUE_B\\uD800$RESET(a|a)*\\uDE00$$/\n"))
 
   test("Diagnostics.Dialect.from"):
     import Diagnostics.Dialect.*

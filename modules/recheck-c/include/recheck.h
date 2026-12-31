@@ -43,7 +43,7 @@ char *recheck_check(const char *request, recheck_token token, recheck_logger log
 /* Formats diagnostics as the CLI shows them, and returns the response, which `recheck_free` frees, or NULL without memory.
  *
  * It takes the `result` of `recheck_check`, and `result` of its response is the text, which highlights the hotspots by
- * escape sequences unless `color` is zero. The response has `error` for invalid diagnostics. */
+ * escape sequences, or lists their spots if `color` is zero. The response has `error` for invalid diagnostics. */
 char *recheck_diagnostics_format(const char *diagnostics, int color);
 
 /* Repairs the pattern of the request, and returns the response as `recheck_check` does.
@@ -54,7 +54,7 @@ char *recheck_diagnostics_format(const char *diagnostics, int color);
 char *recheck_repair(const char *request, recheck_token token, recheck_logger logger, void *data);
 
 /* Formats the `result` of `recheck_repair` as the CLI shows it, and returns the response as `recheck_diagnostics_format`
- * does. The text has the line of the diff highlighted by escape sequences unless `color` is zero. */
+ * does. The text highlights the diff by escape sequences, or lists its changes if `color` is zero. */
 char *recheck_rx_format(const char *rx, int color);
 
 void recheck_free(char *response);

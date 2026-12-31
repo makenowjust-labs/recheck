@@ -17,7 +17,9 @@ import codes.quine.labs.resyntax.dialect.UsageKind
 /** Diagnostics is what `ReDoS.check` reports: the evidence for judging the ReDoS risk of a RegExp, not a verdict. */
 sealed abstract class Diagnostics extends Product with Serializable:
 
-  /** Returns the text of the diagnostics, which highlights the hotspots by escape sequences if `color` is `true`. */
+  /** Returns the text of the diagnostics, which highlights the hotspots by escape sequences if `color` is `true`, and
+    * lists their spots otherwise.
+    */
   final def format(color: Boolean): String = LoneSurrogate.escape(show(color))
 
   /** Returns the text of [[format]], whose source may have lone surrogates. */
@@ -79,7 +81,7 @@ object Diagnostics:
         "Status        : vulnerable",
         s"Complexity    : $complexity",
         s"Attack string : ${attack.toString(AttackPatternStyle.of(dialect, unitMode))}",
-        s"Hotspot       : ${showHotspot(source, flags, hotspot, color)}"
+        s"Hotspot       :${showHotspot(source, flags, hotspot, color, indent = "  ")}"
       ) ++ runtimeAttack.map(r => s"Runtime attack: $r") :+ s"Checker       : $checker"
       lines.mkString("\n") + showUpperBound(source, flags, upperBound, color) +
         showRefutedAttacks(dialect, unitMode, refutedAttacks) + showWarnings(warnings)
@@ -114,8 +116,12 @@ object Diagnostics:
       lines.mkString("\n") + showUpperBound(source, flags, upperBound, color) +
         unitMode.fold("")(showRefutedAttacks(dialect, _, refutedAttacks)) + showWarnings(warnings)
 
-  private def showHotspot(source: String, flags: String, hotspot: Hotspot, color: Boolean): String =
-    s"/${if color then hotspot.highlight(source) else source}/$flags"
+  /** Returns the text after the colon of a hotspot, which is the list of its spots with the indent without the color.
+    */
+  private def showHotspot(source: String, flags: String, hotspot: Hotspot, color: Boolean, indent: String): String =
+    if color then s" /${hotspot.highlight(source)}/$flags"
+    else if hotspot.spots.isEmpty then " (none)"
+    else hotspot.describe(source).map(line => s"\n$indent$line").mkString
 
   /** Returns the section of the upper bound after a blank line, or an empty string if there is none.
     *
@@ -127,8 +133,8 @@ object Diagnostics:
     */
   private def showUpperBound(source: String, flags: String, upperBound: Option[UpperBound], color: Boolean): String =
     upperBound.fold(""): b =>
-      val hotspot =
-        Option.when(b.hotspot.spots.nonEmpty)(s"\n  Hotspot   : ${showHotspot(source, flags, b.hotspot, color)}")
+      val hotspot = Option.when(b.hotspot.spots.nonEmpty):
+        s"\n  Hotspot   :${showHotspot(source, flags, b.hotspot, color, indent = "    ")}"
       s"\n\nUpper bound:\n- Complexity: ${b.complexity}${hotspot.getOrElse("")}"
 
   /** Returns the section listing the refuted attacks after a blank line, or an empty string if there is none. */

@@ -40,7 +40,7 @@ impl DiagnosticsJson {
         serde_json::from_str(self.as_str()).map_err(Error::Json)
     }
 
-    /// Returns the text that the CLI shows, which highlights the hotspots by escape sequences if `color` is `true`.
+    /// Returns the text that the CLI shows, which highlights the hotspots by escape sequences if `color` is `true`, and lists their spots otherwise.
     pub fn format(&self, color: bool) -> Result<String, Error> {
         let json = CString::new(self.as_str()).expect("JSON has no NUL");
         library::format_diagnostics(&json, color)
@@ -102,7 +102,7 @@ impl RxJson {
         serde_json::from_str(self.as_str()).map_err(Error::Json)
     }
 
-    /// Returns the text that the CLI shows, which has the line of the diff highlighted by escape sequences if `color` is `true`.
+    /// Returns the text that the CLI shows, which highlights the diff by escape sequences if `color` is `true`, and lists its changes otherwise.
     pub fn format(&self, color: bool) -> Result<String, Error> {
         let json = CString::new(self.as_str()).expect("JSON has no NUL");
         library::format_rx(&json, color)

@@ -44,7 +44,7 @@ unsafe extern "C" {
 
     /// Formats diagnostics as the CLI shows them, and returns the response, which [`recheck_free`] frees, or null without memory.
     ///
-    /// It takes the `result` of [`recheck_check`], and `result` of its response is the text, which highlights the hotspots by escape sequences unless `color` is zero.
+    /// It takes the `result` of [`recheck_check`], and `result` of its response is the text, which highlights the hotspots by escape sequences, or lists their spots if `color` is zero.
     /// The response has `error` for invalid diagnostics.
     pub fn recheck_diagnostics_format(diagnostics: *const c_char, color: c_int) -> *mut c_char;
 
@@ -61,7 +61,7 @@ unsafe extern "C" {
 
     /// Formats the `result` of [`recheck_repair`] as the CLI shows it, and returns the response as [`recheck_diagnostics_format`] does.
     ///
-    /// The text has the line of the diff highlighted by escape sequences unless `color` is zero.
+    /// The text highlights the diff by escape sequences, or lists its changes if `color` is zero.
     pub fn recheck_rx_format(rx: *const c_char, color: c_int) -> *mut c_char;
 
     pub fn recheck_free(response: *mut c_char);

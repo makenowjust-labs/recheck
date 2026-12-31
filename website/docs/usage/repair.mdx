@@ -194,7 +194,14 @@ For example, `/foo[a-z]*bar/` is repaired as `/foo(?:(?!foo)[a-z])*bar/` by an e
 
 The CLI and the Playground show all the edits together in `Diff`: what they remove from the original regular expression has a red background, and what they add has a green one.
 What an edit adds and a later one removes is not in it.
-In Rust, the text of `format` without colors has no `Diff`.
+In Rust and Scala, `format` without colors lists the changes instead, whose positions are all in the original regular expression.
+For example, it shows the ones of `/foo[a-z]*bar/` as follows.
+
+```
+Diff      :
+  3: add `(?:(?!foo)`
+  8: add `)`
+```
 
 ## Approximations
 

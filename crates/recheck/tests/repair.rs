@@ -196,6 +196,7 @@ fn format() {
     assert!(text.contains(r"Input     : /^\{\s*([^;]+?)\s*\}$/"));
     assert!(text.contains(r"different on '{\t}'"));
     assert!(text.contains(r"Capture 1: '\t' at 1–2 -> no match"));
+    assert!(text.contains("Diff      :\n"));
     assert!(!text.contains('\x1b'));
     assert!(json.format(true).unwrap().contains('\x1b'));
 }

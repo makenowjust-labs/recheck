@@ -16,8 +16,8 @@ import codes.quine.labs.resyntax.dialect.UsageKind
 /** Rx is what `ReDoS.repair` reports: a better RegExp for a vulnerable one, and how their matches compare. */
 sealed abstract class Rx extends Product with Serializable:
 
-  /** Returns the text of the result, which has the line of the diff highlighted by escape sequences if `color` is
-    * `true`.
+  /** Returns the text of the result, which highlights the diff by escape sequences if `color` is `true`, and lists its
+    * changes otherwise.
     */
   final def format(color: Boolean): String = LoneSurrogate.escape(show(color))
 
@@ -60,19 +60,20 @@ object Rx:
   ) extends Rx:
 
     protected def show(color: Boolean): String =
-      // Only the colors tell what is removed from what is added.
-      val diff = Option.when(color)(s"Diff      : /${Edit.compose(source, edits).highlight(source)}/$flags")
-      val lines = Seq(
+      val edit = Edit.compose(source, edits)
+      val diff =
+        if color then s" /${edit.highlight(source)}/$flags"
+        else edit.describe(source).map(line => s"\n  $line").mkString
+      Seq(
         s"Input     : /$source/$flags",
         s"Dialect   : ${dialect.name}",
         s"Usage     : ${usage.name}",
         s"Status    : repaired${if isTimeout then " (timeout)" else ""}",
-        s"Repaired  : /$repaired/$flags"
-      ) ++ diff ++ Seq(
+        s"Repaired  : /$repaired/$flags",
+        s"Diff      :$diff",
         s"Complexity: $complexity",
         s"Comparison: ${comparison.toString(usage, requested, kept, AttackPatternStyle.of(dialect, unitMode))}"
-      )
-      lines.mkString("\n")
+      ).mkString("\n")
 
   /** Unknown is the result when the repair finds no better RegExp, or it fails by the error. */
   final case class Unknown(source: String, flags: String, dialect: Dialect, error: Option[ErrorKind]) extends Rx:
@@ -106,6 +107,14 @@ object Rx:
           Seq((start, end, RED_B), (end, end + change.text.length, GREEN_B))
         .filter((start, end, _) => start < end)
       SourceHighlighter.highlight(diff, parts)
+
+    /** Returns a line for each change, which has its range in the source, what it removes and what it adds. */
+    private[Rx] def describe(source: String): Seq[String] =
+      changes.map: change =>
+        val removed = source.substring(change.start, change.end)
+        if removed.isEmpty then s"${change.start}: add `${change.text}`"
+        else if change.text.isEmpty then s"${change.start}–${change.end}: remove `$removed`"
+        else s"${change.start}–${change.end}: replace `$removed` with `${change.text}`"
 
   /** Edit utilities. */
   object Edit:
