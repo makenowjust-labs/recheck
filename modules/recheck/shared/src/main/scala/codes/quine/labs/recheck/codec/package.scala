@@ -508,8 +508,6 @@ given encodeRx: Encoder[Rx] with
           repaired,
           edits,
           complexity,
-          requested,
-          kept,
           comparison,
           isTimeout
         ) =>
@@ -523,8 +521,6 @@ given encodeRx: Encoder[Rx] with
         "repaired" -> encodeString(repaired),
         "edits" := edits,
         "complexity" := complexity,
-        "requested" := requested,
-        "kept" := kept,
         "comparison" -> encodeComparison(unitMode)(comparison),
         "isTimeout" := isTimeout
       )
@@ -558,9 +554,7 @@ given decodeRx: Decoder[Rx] with
             repaired <- c.get("repaired")(using decodeString)
             edits <- c.get("edits")(using decodeEdits(source, repaired))
             complexity <- c.get[AttackComplexity]("complexity")
-            requested <- c.get[Seq[Int]]("requested")
-            kept <- c.get[Seq[Int]]("kept")
-            comparison <- c.get("comparison")(using decodeComparison(unitMode, kept.size))
+            comparison <- c.get("comparison")(using decodeComparison(unitMode))
             isTimeout <- c.get[Boolean]("isTimeout")
           yield Rx.Repaired(
             source,
@@ -571,8 +565,6 @@ given decodeRx: Decoder[Rx] with
             repaired,
             edits,
             complexity,
-            requested,
-            kept,
             comparison,
             isTimeout
           )
@@ -623,18 +615,19 @@ def encodeComparison(unitMode: UnitMode): Encoder[Rx.Comparison] =
   given Encoder[UString] = encodeUString(unitMode)
   given Encoder[(Int, Int)] = (span: (Int, Int)) => Seq(span._1, span._2).asJson
   (c: Rx.Comparison) =>
-    c match
-      case Rx.Comparison.Same                                                    => Json.obj("kind" := "same")
-      case Rx.Comparison.Different(Rx.Counterexample(input, original, repaired)) =>
-        Json.obj("kind" := "different", "input" := input, "original" := original, "repaired" := repaired)
-      case Rx.Comparison.Unknown => Json.obj("kind" := "unknown")
+    val (kind, fields) = c.kind match
+      case Rx.ComparisonKind.Same                                                    => ("same", Seq.empty)
+      case Rx.ComparisonKind.Different(Rx.Counterexample(input, original, repaired)) =>
+        ("different", Seq("input" := input, "original" := original, "repaired" := repaired))
+      case Rx.ComparisonKind.Unknown => ("unknown", Seq.empty)
+    Json.obj(Seq("kind" := kind, "requested" := c.requested, "kept" := c.kept) ++ fields*)
 
 /** Returns a `Decoder` for `Rx.Comparison` of the unit mode, which is the inverse of [[encodeComparison]].
   *
   * It rejects a capture out of the input, and a match whose captures are not as many as the kept ones.
   */
-def decodeComparison(unitMode: UnitMode, keptSize: Int): Decoder[Rx.Comparison] = (c: HCursor) =>
-  def decodeMatch(input: UString): Decoder[Option[Seq[Option[(Int, Int)]]]] =
+def decodeComparison(unitMode: UnitMode): Decoder[Rx.Comparison] = (c: HCursor) =>
+  def decodeMatch(input: UString, keptSize: Int): Decoder[Option[Seq[Option[(Int, Int)]]]] =
     given Decoder[(Int, Int)] = Decoder
       .decodeTuple2[Int, Int]
       .emap: (start, end) =>
@@ -644,17 +637,24 @@ def decodeComparison(unitMode: UnitMode, keptSize: Int): Decoder[Rx.Comparison] 
       val size = captures.fold(keptSize)(_.size)
       Either.cond(size == keptSize, captures, s"Captures other than the kept ones: $size for $keptSize")
 
-  c.get[String]("kind")
-    .flatMap:
-      case "same"      => Right(Rx.Comparison.Same)
-      case "different" =>
-        for
-          input <- c.get("input")(using decodeUString(unitMode))
-          original <- c.get("original")(using decodeMatch(input))
-          repaired <- c.get("repaired")(using decodeMatch(input))
-        yield Rx.Comparison.Different(Rx.Counterexample(input, original, repaired))
-      case "unknown" => Right(Rx.Comparison.Unknown)
-      case kind      => Left(DecodingFailure(s"Unknown comparison: $kind", c.history))
+  def decodeKind(keptSize: Int): Decoder.Result[Rx.ComparisonKind] =
+    c.get[String]("kind")
+      .flatMap:
+        case "same"      => Right(Rx.ComparisonKind.Same)
+        case "different" =>
+          for
+            input <- c.get("input")(using decodeUString(unitMode))
+            original <- c.get("original")(using decodeMatch(input, keptSize))
+            repaired <- c.get("repaired")(using decodeMatch(input, keptSize))
+          yield Rx.ComparisonKind.Different(Rx.Counterexample(input, original, repaired))
+        case "unknown" => Right(Rx.ComparisonKind.Unknown)
+        case kind      => Left(DecodingFailure(s"Unknown comparison: $kind", c.history))
+
+  for
+    requested <- c.get[Seq[Int]]("requested")
+    kept <- c.get[Seq[Int]]("kept")
+    kind <- decodeKind(kept.size)
+  yield Rx.Comparison(kind, requested, kept)
 
 /** A `Decoder` for `Keep`, which reads `"all"`, `"named"`, `"match-range"`, `"match"`, or an array of capture numbers
   * and names.

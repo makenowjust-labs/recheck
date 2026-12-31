@@ -577,9 +577,7 @@ class ReDoSSuite extends munit.FunSuite with SnapshotHelper:
         "^(a+)$",
         Seq(edit((5, 6, ""))),
         AttackComplexity.Linear,
-        Seq(0, 1),
-        Seq(0, 1),
-        Rx.Comparison.Same,
+        Rx.Comparison(Rx.ComparisonKind.Same, Seq(0, 1), Seq(0, 1)),
         isTimeout = false
       )
     )
@@ -595,14 +593,16 @@ class ReDoSSuite extends munit.FunSuite with SnapshotHelper:
         "^(\\d++).(\\d+)$",
         Seq(edit((5, 5, "+"))),
         AttackComplexity.Linear,
-        Seq(0, 1, 2),
-        Seq(0, 1, 2),
-        Rx.Comparison.Different(
-          Rx.Counterexample(
-            UString(0x30, 0x30, 0x30),
-            Some(Seq(Some((0, 3)), Some((0, 1)), Some((2, 3)))),
-            None
-          )
+        Rx.Comparison(
+          Rx.ComparisonKind.Different(
+            Rx.Counterexample(
+              UString(0x30, 0x30, 0x30),
+              Some(Seq(Some((0, 3)), Some((0, 1)), Some((2, 3)))),
+              None
+            )
+          ),
+          Seq(0, 1, 2),
+          Seq(0, 1, 2)
         ),
         isTimeout = false
       )
@@ -622,9 +622,7 @@ class ReDoSSuite extends munit.FunSuite with SnapshotHelper:
         "(?<=(a??)(a|aa))b*$",
         Seq(edit((16, 19, ""), (20, 23, ""))),
         AttackComplexity.Linear,
-        Seq(0, 1, 2),
-        Seq(0, 1, 2),
-        Rx.Comparison.Unknown,
+        Rx.Comparison(Rx.ComparisonKind.Unknown, Seq(0, 1, 2), Seq(0, 1, 2)),
         isTimeout = false
       )
     )
@@ -648,9 +646,7 @@ class ReDoSSuite extends munit.FunSuite with SnapshotHelper:
         "^(?:\\s*x(?:\\s*x)*\\s*)?(a)+$",
         Seq(edit((13, 16, "")), edit((1, 2, "(?:"), (6, 6, "(?:\\s*x)*"), (10, 11, "?"))),
         AttackComplexity.Linear,
-        Seq(0, 2),
-        Seq(0, 2),
-        Rx.Comparison.Same,
+        Rx.Comparison(Rx.ComparisonKind.Same, Seq(0, 2), Seq(0, 2)),
         isTimeout = false
       )
     )
@@ -658,7 +654,7 @@ class ReDoSSuite extends munit.FunSuite with SnapshotHelper:
   test("ReDoS.repair: keep"):
     val source = "^((?<x>a)+)+$"
     def kept(keep: Keep): Seq[Int] = ReDoS.repair(source, "", keep = keep) match
-      case r: Rx.Repaired => r.kept
+      case r: Rx.Repaired => r.comparison.kept
       case rx             => fail(s"not repaired: $rx")
 
     assertEquals(kept(Keep.All), Seq(0, 1, 2))
@@ -691,10 +687,10 @@ class ReDoSSuite extends munit.FunSuite with SnapshotHelper:
     val source = "\\+OK.*(<[^>]+>)"
     val params = Parameters(dialect = Dialect.Java(), repairTimeout = timeout, logger = Some(logger))
     ReDoS.repair(source, "", params) match
-      case rx @ Rx.Repaired(comparison = Rx.Comparison.Different(counterexample)) =>
+      case rx @ Rx.Repaired(comparison = Rx.Comparison(Rx.ComparisonKind.Different(counterexample), _, kept)) =>
         assertNotEquals(rx.repaired, source)
         assertEquals(
-          (rx.complexity.isInstanceOf[AttackComplexity.Safe], rx.kept, rx.isTimeout),
+          (rx.complexity.isInstanceOf[AttackComplexity.Safe], kept, rx.isTimeout),
           (false, Seq(0, 1), true)
         )
         assertNotEquals(counterexample.original, counterexample.repaired)
@@ -703,10 +699,10 @@ class ReDoSSuite extends munit.FunSuite with SnapshotHelper:
   test("ReDoS.repair: keeping the captures without the match"):
     assertEquals(
       ReDoS.repair("<!--(.*?)-->", "") match
-        case r: Rx.Repaired => (r.repaired, r.requested, r.kept, r.comparison)
+        case r: Rx.Repaired => (r.repaired, r.comparison)
         case rx             => fail(s"not repaired: $rx")
       ,
-      ("(?<!.)(?:(?!<!--).)*<!--(.*?)-->", Seq(0, 1), Seq(1), Rx.Comparison.Same)
+      ("(?<!.)(?:(?!<!--).)*<!--(.*?)-->", Rx.Comparison(Rx.ComparisonKind.Same, Seq(0, 1), Seq(1)))
     )
 
   test("ReDoS.repair: a requested capture not kept"):
@@ -718,7 +714,7 @@ class ReDoSSuite extends munit.FunSuite with SnapshotHelper:
         Parameters(dialect = Dialect.Java()),
         keep = Keep.Captures(Seq("x"))
       ) match
-        case r: Rx.Repaired => (r.requested, r.kept)
+        case r: Rx.Repaired => (r.comparison.requested, r.comparison.kept)
         case rx             => fail(s"not repaired: $rx")
       ,
       (Seq(0, 1, 2), Seq(0, 1))
@@ -737,16 +733,14 @@ class ReDoSSuite extends munit.FunSuite with SnapshotHelper:
         "(?<!.)(?:(?!<!--).)*<!--.*?-->",
         Seq(Rx.Edit(Seq(Rx.Change(0, 0, "(?<!.)(?:(?!<!--).)*")))),
         AttackComplexity.Linear,
-        Seq(0),
-        Seq.empty,
-        Rx.Comparison.Same,
+        Rx.Comparison(Rx.ComparisonKind.Same, Seq(0), Seq.empty),
         isTimeout = false
       )
     )
     // PCRE keeps the start of the match by `\K`.
     assertEquals(
       ReDoS.repair("<!--.*?-->", "", Parameters(dialect = Dialect.PCRE())) match
-        case r: Rx.Repaired => (r.repaired, r.kept)
+        case r: Rx.Repaired => (r.repaired, r.comparison.kept)
         case rx             => fail(s"not repaired: $rx")
       ,
       ("(?:(?<!.)|\\G)(?:(?!<!--).)*\\K<!--.*?-->", Seq(0))

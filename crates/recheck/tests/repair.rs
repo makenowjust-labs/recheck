@@ -46,9 +46,9 @@ fn same() {
         panic!("{:?}", rx.complexity)
     };
     assert_eq!(complexity.kind, SafeComplexityKind::Linear);
-    assert_eq!(rx.requested, [0, 1]);
-    assert_eq!(rx.kept, [0, 1]);
-    assert_eq!(rx.comparison, Comparison::Same);
+    assert_eq!(rx.comparison.requested, [0, 1]);
+    assert_eq!(rx.comparison.kept, [0, 1]);
+    assert_eq!(rx.comparison.kind, ComparisonKind::Same);
     assert!(!rx.is_timeout);
 }
 
@@ -56,7 +56,7 @@ fn same() {
 fn different() {
     let source = r"^\{\s*([^;]+?)\s*\}$";
     let rx = repaired(repair(source, "", &RepairParameters::default()).unwrap());
-    let Comparison::Different(counterexample) = rx.comparison else {
+    let ComparisonKind::Different(counterexample) = rx.comparison.kind else {
         panic!("{:?}", rx.comparison)
     };
     assert_eq!(counterexample.input, AttackString::Text("{\t}".to_owned()));
@@ -72,7 +72,7 @@ fn keep() {
     };
     let rx = repaired(repair("^(a+)+$", "", &params).unwrap());
     assert_eq!(rx.repaired.as_str(), Some("^(a)+$"));
-    assert_eq!(rx.kept, [0]);
+    assert_eq!(rx.comparison.kept, [0]);
 }
 
 #[test]
@@ -83,7 +83,12 @@ fn keep_captures() {
             keep: Keep::Captures(captures),
             ..Default::default()
         };
-        assert_eq!(repaired(repair(source, "", &params).unwrap()).kept, kept);
+        assert_eq!(
+            repaired(repair(source, "", &params).unwrap())
+                .comparison
+                .kept,
+            kept
+        );
     }
 }
 
@@ -100,8 +105,8 @@ fn invalid_keep() {
 #[test]
 fn keep_less() {
     let rx = repaired(repair("<!--(.*?)-->", "", &RepairParameters::default()).unwrap());
-    assert_eq!(rx.requested, [0, 1]);
-    assert_eq!(rx.kept, [1]);
+    assert_eq!(rx.comparison.requested, [0, 1]);
+    assert_eq!(rx.comparison.kept, [1]);
 }
 
 #[test]

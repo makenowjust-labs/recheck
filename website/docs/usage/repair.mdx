@@ -184,7 +184,7 @@ It takes the first of the following that has a safe repair.
 2. The range of the match, without the captures.
 3. Only whether the regular expression matches.
 
-`kept` of the result tells what is kept, and `requested` tells what `keep` asks for, so check that `kept` has what your program uses.
+`kept` of the [comparison](#comparison) tells what is kept, and `requested` tells what `keep` asks for, so check that `kept` has what your program uses.
 For example, `/<!--(.*?)-->/` is repaired as `/(?<!.)(?:(?!<!--).)*<!--(.*?)-->/`, whose match starts at the beginning of the line.
 So `kept` has the capture `1`, but not the match.
 
@@ -211,25 +211,9 @@ A `repaired` result also has the following fields.
 - `edits` is the edits that make the repaired regular expression from the original one in turn (see [Edits](#edits)).
 - `complexity` is the complexity of the repaired regular expression (see [Complexity](diagnostics.mdx#complexity)).
   It is safe unless no edit makes the regular expression safe (e.g. an exponential one repaired into a quadratic one), or the time runs out first.
-- `requested` is the numbers of the captures that `keep` asks for in the original regular expression, where `0` is the match.
-  It also has the captures that a back-reference or a conditional refers to.
-- `kept` is the numbers of the kept captures of `requested`.
-  For example, with `--keep=x --dialect=java`, `/^(a)\1(?<x>\w+\s?)+\d$/` is repaired as `/^(a)\1(?<x>\w\s?)+\d$/`, where `requested` is `[0, 1, 2]` and `kept` is `[0, 1]`, so the capture `x` may differ.
 - `unitMode` is the unit of the input of the comparison (see [Matching Units](dialects.mdx#matching-units)).
 - `usage` is the usage that the regular expression is repaired for, which is never `auto` (see [Usage of the Pattern](dialects.mdx#usage-of-the-pattern)).
-- `comparison` tells how the matches compare in what `kept` has.
-  The CLI shows it with a line for the match and each capture of `requested`, where `not kept` means that `kept` does not have it.
-  When the regular expressions differ, a line has the original value and the repaired one, as string literals of the language of the dialect with their positions, e.g. `'{\t}' at 0–3 -> no match`.
-  - `same` means that the regular expressions match the same on every input, with the same kept captures.
-  - `different` means that they do not: they differ in whether they match, or in a kept capture (in the range of the match for `0`).
-    For example, `/^\{\s*([^;]+?)\s*\}$/` is repaired as `/^\{\s*([^\s;]+(?:\s+[^\s;]+)*)\s*\}$/`, which does not match `"{\t}"` while the original does.
-    `input` is the shortest input on which they differ, except for a capture that may keep its value, or that is in an iteration that may be empty in Ruby (see [Approximations](#approximations)).
-    It is an array of the units instead when a string cannot carry them exactly, as an attack string is.
-    `original` and `repaired` are their matches on it: the begin and the end of each kept capture in the order of `kept` (`null` for an unset capture), or `null` for no match.
-    When the usage repeats the search (`match-loop` or `contiguous-match-loop`) and `kept` is not empty, every match is compared, and they are the first matches that differ, where `null` means no more matches, which the CLI shows as `no more matches`.
-    The positions are in the units of `unitMode`.
-  - `unknown` means that the comparison does not support the regular expressions, or that the time runs out before it finishes.
-    The regular expressions still match the same on the examples of the repair.
+- `comparison` tells how the matches compare with the original ones (see [Comparison](#comparison)).
 - `isTimeout` tells whether the time ran out before the repair finished.
   If it is `true`, a longer `repairTimeout` may give a better regular expression, or one that keeps more.
   The CLI shows it as `Status    : repaired (timeout)`.
@@ -278,6 +262,43 @@ Diff      :
   3: add `(?:(?!foo)`
   8: add `)`
 ```
+
+### Comparison
+
+`comparison` tells whether the repaired regular expression matches the same as the original.
+It tells this only for what the repair keeps, so read `kept` with it.
+It has the following fields.
+
+- `requested` is the numbers of the captures that `keep` asks for in the original regular expression, where `0` is the match.
+  It also has the captures that a back-reference or a conditional refers to.
+- `kept` is the numbers of the captures of `requested` that the repair keeps.
+  The others may differ, whatever `kind` is.
+  For example, with `--keep=x --dialect=java`, `/^(a)\1(?<x>\w+\s?)+\d$/` is repaired as `/^(a)\1(?<x>\w\s?)+\d$/`, where `requested` is `[0, 1, 2]` and `kept` is `[0, 1]`, so the capture `x` may differ.
+- `kind` is the result of the comparison.
+  - `same` means that the regular expressions match the same on every input, with the same captures of `kept`.
+  - `different` means that they do not: they differ in whether they match, or in a capture of `kept` (in the range of the match for `0`).
+  - `unknown` means that the comparison does not support the regular expressions, or that the time runs out before it finishes.
+    The regular expressions still match the same on the examples of the repair, with the same captures of `kept`.
+
+A `different` one also has the following fields.
+
+- `input` is the shortest input on which they differ, except for a capture that may keep its value, or that is in an iteration that may be empty in Ruby (see [Approximations](#approximations)).
+  It is an array of the units instead when a string cannot carry them exactly, as an attack string is.
+- `original` and `repaired` are their matches on it: the begin and the end of each capture in the order of `kept` (`null` for an unset capture), or `null` for no match.
+  The positions are in the units of `unitMode`.
+  When the usage repeats the search (`match-loop` or `contiguous-match-loop`) and `kept` is not empty, every match is compared, and they are the first matches that differ, where `null` means no more matches.
+
+For example, `/^\{\s*([^;]+?)\s*\}$/` is repaired as `/^\{\s*([^\s;]+(?:\s+[^\s;]+)*)\s*\}$/`, which does not match `"{\t}"` while the original does.
+The CLI shows this comparison as follows.
+
+```
+Comparison: different on '{\t}'
+  Match    : '{\t}' at 0–3 -> no match
+  Capture 1: '\t' at 1–2 -> no match
+```
+
+The CLI has a line for the match and each capture of `requested`, where `not kept` means that `kept` does not have it.
+The strings are the literals of the language of the dialect, as an attack string is.
 
 ## Approximations
 

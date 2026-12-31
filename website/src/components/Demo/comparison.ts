@@ -89,13 +89,21 @@ const differentTable = (
   };
 };
 
-/** Describes the comparison that finds no difference, with what the repair keeps. */
-export const describeSame = (kept: number[]): string => {
+/** Describes the comparison that finds no difference, with what the repair keeps, as the CLI does. */
+export const describeSame = ({
+  requested = [],
+  kept,
+}: RepairedSnapshot): string => {
+  const captures = requested.every(
+    (index) => index === 0 || kept.includes(index),
+  )
+    ? "captures"
+    : "some captures";
   const hasCaptures = kept.some((index) => index !== 0);
   if (kept.includes(0)) {
-    return hasCaptures ? "same (match + captures)" : "same (match)";
+    return hasCaptures ? `same (match + ${captures})` : "same (match)";
   }
-  return hasCaptures ? "same (captures only)" : "same (matches or not only)";
+  return hasCaptures ? `same (${captures} only)` : "same (matches or not only)";
 };
 
 /** Whether the repair keeps all that is requested, which an older snapshot does not tell. */

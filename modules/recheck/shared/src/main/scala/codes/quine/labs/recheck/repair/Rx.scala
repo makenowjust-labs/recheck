@@ -40,8 +40,7 @@ object Rx:
       ).mkString("\n")
 
   /** Repaired has the source of a better RegExp with the same flags, the edits that make it from the original source in
-    * turn, its complexity, which is safe unless no repair makes it safe, `requested` the indices of the captures to
-    * keep, `kept` the ones of them compared, where `0` is the match, the comparison of the matches, and `isTimeout`
+    * turn, its complexity, which is safe unless no repair makes it safe, the comparison of the matches, and `isTimeout`
     * whether the time ran out before the repair finished, which may have found a better one.
     */
   final case class Repaired(
@@ -53,8 +52,6 @@ object Rx:
       repaired: String,
       edits: Seq[Edit],
       complexity: AttackComplexity,
-      requested: Seq[Int],
-      kept: Seq[Int],
       comparison: Comparison,
       isTimeout: Boolean
   ) extends Rx:
@@ -72,7 +69,7 @@ object Rx:
         s"Repaired  : /$repaired/$flags",
         s"Diff      :$diff",
         s"Complexity: $complexity",
-        s"Comparison: ${comparison.toString(usage, requested, kept, AttackPatternStyle.of(dialect, unitMode))}"
+        s"Comparison: ${comparison.toString(usage, AttackPatternStyle.of(dialect, unitMode))}"
       ).mkString("\n")
 
   /** Unknown is the result when the repair finds no better RegExp, or it fails by the error. */
@@ -139,8 +136,8 @@ object Rx:
   /** Change replaces the part of the source from `start` to `end` (exclusive) by the text. */
   final case class Change(start: Int, end: Int, text: String)
 
-  /** Comparison tells how the matches of a repaired RegExp compare with the original ones. */
-  enum Comparison:
+  /** ComparisonKind is how the matches of a repaired RegExp compare with the original ones in the kept captures. */
+  enum ComparisonKind:
 
     /** Same is the comparison of the RegExps that match the same on every input, with the same kept captures. */
     case Same
@@ -153,29 +150,42 @@ object Rx:
     /** Unknown is the comparison that is not supported (e.g. for a back-reference), or that does not finish. */
     case Unknown
 
+  /** Comparison has the kind, `requested` the indices of the captures to keep, and `kept` the ones of them that the
+    * repair keeps, where `0` is the match. The kind tells only of `kept`.
+    */
+  final case class Comparison(kind: ComparisonKind, requested: Seq[Int], kept: Seq[Int]):
+
     /** Returns the string representation of this with a line for each requested capture and the input in the style. */
-    def toString(usage: UsageKind, requested: Seq[Int], kept: Seq[Int], style: AttackPatternStyle): String =
+    def toString(usage: UsageKind, style: AttackPatternStyle): String =
       // Without the kept captures, only whether the RegExps match is compared even for a repeated search.
       val noMatch = usage match
         case UsageKind.MatchLoop | UsageKind.ContiguousMatchLoop if kept.nonEmpty => "no more matches"
         case _                                                                    => "no match"
-      val summary = this match
-        case Comparison.Same               => s"same (${summaryOf(kept)})"
-        case Comparison.Different(example) => s"different on ${style.literal(example.input)}"
+      val summary = kind match
+        case ComparisonKind.Same               => s"same ($summaryOfKept)"
+        case ComparisonKind.Different(example) => s"different on ${style.literal(example.input)}"
         // The repair takes only the edits that keep the examples.
-        case Comparison.Unknown => "unknown (same on the examples)"
-      val matches = this match
-        case Comparison.Different(example) => Option.when(!kept.contains(0))(example.showMatches(noMatch))
-        case _                             => Some("same")
+        case ComparisonKind.Unknown => "unknown (same on the examples)"
+      val matches = kind match
+        case ComparisonKind.Different(example) => Option.when(!kept.contains(0))(example.showMatches(noMatch))
+        case _                                 => Some("same")
       val captures = (0 +: (requested ++ kept)).distinct.sorted.map: index =>
-        val value = (kept.indexOf(index), this) match
-          case (-1, _)                            => "not kept"
-          case (i, Comparison.Different(example)) => example.showCapture(i, noMatch, style)
-          case _                                  => "same"
+        val value = (kept.indexOf(index), kind) match
+          case (-1, _)                                => "not kept"
+          case (i, ComparisonKind.Different(example)) => example.showCapture(i, noMatch, style)
+          case _                                      => "same"
         (if index == 0 then "Match" else s"Capture $index", value)
       val rows = matches.map(("Matches or not", _)) ++: captures
       val width = rows.map(_._1.length).max
       (summary +: rows.map((title, value) => s"  ${title.padTo(width, ' ')}: $value")).mkString("\n")
+
+    private def summaryOfKept: String =
+      val captures = if requested.forall(i => i == 0 || kept.contains(i)) then "captures" else "some captures"
+      (kept.contains(0), kept.exists(_ != 0)) match
+        case (true, true)   => s"match + $captures"
+        case (true, false)  => "match"
+        case (false, true)  => s"$captures only"
+        case (false, false) => "matches or not only"
 
   /** Counterexample is an input on which the RegExps do not match the same, with their matches: the begin and the end
     * of each kept capture in the order of `kept`, or `None` for an unset one, or `None` for no match. For a repeated
@@ -199,9 +209,3 @@ object Rx:
 
     private def show(noMatch: String)(showMatch: Seq[Option[(Int, Int)]] => String): String =
       Seq(original, repaired).map(_.fold(noMatch)(showMatch)).mkString(" -> ")
-
-  private def summaryOf(kept: Seq[Int]): String = (kept.contains(0), kept.exists(_ != 0)) match
-    case (true, true)   => "match + captures"
-    case (true, false)  => "match"
-    case (false, true)  => "captures only"
-    case (false, false) => "matches or not only"

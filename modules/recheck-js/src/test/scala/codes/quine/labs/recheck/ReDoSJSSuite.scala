@@ -31,12 +31,14 @@ class ReDoSJSSuite extends munit.FunSuite:
   test("ReDoSJS.repair"):
     def repair(params: js.Any): js.Dictionary[js.Any] =
       ReDoSJS.repair("^(a+)+$", "", params).asInstanceOf[js.Dictionary[js.Any]]
+    def kept(params: js.Any): String =
+      js.JSON.stringify(repair(params)("comparison").asInstanceOf[js.Dictionary[js.Any]]("kept"))
     assertEquals(repair(())("repaired").asInstanceOf[String], "^(a+)$")
-    assertEquals(js.JSON.stringify(repair(())("kept")), "[0,1]")
-    assertEquals(js.JSON.stringify(repair(js.Dynamic.literal(keep = "match-range"))("kept")), "[0]")
-    assertEquals(js.JSON.stringify(repair(js.Dynamic.literal(keep = "match"))("kept")), "[]")
-    assertEquals(js.JSON.stringify(repair(js.Dynamic.literal(keep = js.Array(1)))("kept")), "[0,1]")
-    assertEquals(js.JSON.stringify(repair(js.Dynamic.literal(keep = js.undefined))("kept")), "[0,1]")
+    assertEquals(kept(()), "[0,1]")
+    assertEquals(kept(js.Dynamic.literal(keep = "match-range")), "[0]")
+    assertEquals(kept(js.Dynamic.literal(keep = "match")), "[]")
+    assertEquals(kept(js.Dynamic.literal(keep = js.Array(1))), "[0,1]")
+    assertEquals(kept(js.Dynamic.literal(keep = js.undefined)), "[0,1]")
     intercept[DecodingFailure](repair(js.Dynamic.literal(keep = "foo")))
 
   test("ReDoSJS.check: dialect"):

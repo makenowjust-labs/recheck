@@ -303,7 +303,8 @@ const makeSnapshotRx = (result: Rx | InvalidInput): RxSnapshot => {
     case "invalid":
     case "safe":
       return { status: result.status };
-    case "repaired":
+    case "repaired": {
+      const { requested, kept, ...comparison } = result.comparison;
       return {
         status: "repaired",
         repaired: result.repaired,
@@ -314,11 +315,12 @@ const makeSnapshotRx = (result: Rx | InvalidInput): RxSnapshot => {
         },
         unitMode: result.unitMode,
         usage: result.usage,
-        requested: result.requested,
-        kept: result.kept,
-        comparison: result.comparison,
+        requested,
+        kept,
+        comparison,
         isTimeout: result.isTimeout,
       };
+    }
     case "unknown":
       return {
         status: "unknown",

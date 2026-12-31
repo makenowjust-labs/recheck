@@ -100,10 +100,10 @@ class ReDoSCSuite extends munit.FunSuite:
     val all = repair(request("")).downField("result")
     assertEquals(all.get[String]("status"), Right("repaired"))
     assertEquals(all.get[String]("repaired"), Right("^(a+)$"))
-    assertEquals(all.get[Seq[Int]]("kept"), Right(Seq(0, 1)))
+    assertEquals(all.downField("comparison").get[Seq[Int]]("kept"), Right(Seq(0, 1)))
     val matchRange = repair(request(""", "keep": "match-range"""")).downField("result")
     assertEquals(matchRange.get[String]("repaired"), Right("^(a)+$"))
-    assertEquals(matchRange.get[Seq[Int]]("kept"), Right(Seq(0)))
+    assertEquals(matchRange.downField("comparison").get[Seq[Int]]("kept"), Right(Seq(0)))
     assert(repair(request(""", "keep": "foo"""")).downField("error").succeeded)
 
   test("ReDoSC.repair: a lone surrogate"):

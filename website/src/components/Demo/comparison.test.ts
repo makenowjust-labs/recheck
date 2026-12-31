@@ -187,12 +187,19 @@ test("shows only the positions without the unit of a snapshot", () => {
 
 describe("describeSame", () => {
   test.each([
-    { kept: [0, 1], label: "same (match + captures)" },
-    { kept: [0], label: "same (match)" },
-    { kept: [2], label: "same (captures only)" },
-    { kept: [], label: "same (matches or not only)" },
-  ])("tells what is kept: $kept", ({ kept, label }) => {
-    expect(describeSame(kept)).toBe(label);
+    { requested: [0, 1], kept: [0, 1], label: "same (match + captures)" },
+    {
+      requested: [0, 1, 2],
+      kept: [0, 1],
+      label: "same (match + some captures)",
+    },
+    { requested: [0, 1], kept: [0], label: "same (match)" },
+    { requested: [0, 2], kept: [2], label: "same (captures only)" },
+    { requested: [0, 1, 2], kept: [1], label: "same (some captures only)" },
+    { requested: [0, 1], kept: [], label: "same (matches or not only)" },
+    { requested: undefined, kept: [0, 1], label: "same (match + captures)" },
+  ])("tells $kept of $requested", ({ requested, kept, label }) => {
+    expect(describeSame(makeResult({ requested, kept }))).toBe(label);
   });
 });
 

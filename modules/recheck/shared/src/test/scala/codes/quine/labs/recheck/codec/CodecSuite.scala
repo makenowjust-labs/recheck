@@ -542,7 +542,7 @@ class CodecSuite extends munit.FunSuite:
       )
     )
     assertEquals(encodeRx(Rx.Unknown("a", "", js, None)).hcursor.downField("error").focus, Some(Json.Null))
-    def repaired(comparison: Rx.Comparison): Json =
+    def repaired(kind: Rx.ComparisonKind): Json =
       encodeRx(
         Rx.Repaired(
           "^(a+)+$",
@@ -553,14 +553,12 @@ class CodecSuite extends munit.FunSuite:
           "^(a+)$",
           Seq(Rx.Edit(Seq(Rx.Change(5, 6, "")))),
           linear,
-          Seq(0, 1, 2),
-          Seq(0, 1),
-          comparison,
+          Rx.Comparison(kind, Seq(0, 1, 2), Seq(0, 1)),
           isTimeout = true
         )
       )
     assertEquals(
-      repaired(Rx.Comparison.Same),
+      repaired(Rx.ComparisonKind.Same),
       Json.obj(
         "source" := "^(a+)+$",
         "flags" := "g",
@@ -571,18 +569,18 @@ class CodecSuite extends munit.FunSuite:
         "repaired" := "^(a+)$",
         "edits" := Seq(Json.obj("changes" := Seq(Json.obj("start" := 5, "end" := 6, "text" := "")))),
         "complexity" := (AttackComplexity.Linear: AttackComplexity),
-        "requested" := Seq(0, 1, 2),
-        "kept" := Seq(0, 1),
-        "comparison" := Json.obj("kind" := "same"),
+        "comparison" := Json.obj("kind" := "same", "requested" := Seq(0, 1, 2), "kept" := Seq(0, 1)),
         "isTimeout" := true
       )
     )
     val counterexample = Rx.Counterexample(UString(0x61, 0x62), Some(Seq(Some((0, 2)), None)), None)
     assertEquals(
-      repaired(Rx.Comparison.Different(counterexample)).hcursor.downField("comparison").focus,
+      repaired(Rx.ComparisonKind.Different(counterexample)).hcursor.downField("comparison").focus,
       Some(
         Json.obj(
           "kind" := "different",
+          "requested" := Seq(0, 1, 2),
+          "kept" := Seq(0, 1),
           "input" := "ab",
           "original" := Json.arr(Json.arr(0.asJson, 2.asJson), Json.Null),
           "repaired" := Json.Null
@@ -590,12 +588,12 @@ class CodecSuite extends munit.FunSuite:
       )
     )
     assertEquals(
-      repaired(Rx.Comparison.Unknown).hcursor.downField("comparison").focus,
-      Some(Json.obj("kind" := "unknown"))
+      repaired(Rx.ComparisonKind.Unknown).hcursor.downField("comparison").focus,
+      Some(Json.obj("kind" := "unknown", "requested" := Seq(0, 1, 2), "kept" := Seq(0, 1)))
     )
     val s = "\ud800"
-    val lone =
-      Rx.Repaired(s, "", js, UnitMode.UTF16, UsageKind.Match, s, Nil, linear, Nil, Nil, Rx.Comparison.Same, false)
+    val same = Rx.Comparison(Rx.ComparisonKind.Same, Nil, Nil)
+    val lone = Rx.Repaired(s, "", js, UnitMode.UTF16, UsageKind.Match, s, Nil, linear, same, false)
     assertEquals(encodeRx(lone).hcursor.get[Json]("repaired"), Right(Json.arr(Json.fromInt(0xd800))))
     val change = encodeEdit(Rx.Edit(Seq(Rx.Change(0, 1, s)))).hcursor.downField("changes").downArray
     assertEquals(change.get[Json]("text"), Right(Json.arr(Json.fromInt(0xd800))))
@@ -606,16 +604,16 @@ class CodecSuite extends munit.FunSuite:
     val python = Diagnostics.Dialect.Python(Dialect.Python.Type.Bytes)
     val counterexample =
       Rx.Counterexample(UString(0x61, 0xff), Some(Seq(Some((0, 2)), None)), Some(Seq(Some((2, 2)), Some((1, 2)))))
-    val comparisons = Seq(
-      Rx.Comparison.Same,
-      Rx.Comparison.Different(counterexample),
-      Rx.Comparison.Different(counterexample.copy(repaired = None)),
-      Rx.Comparison.Unknown
+    val kinds = Seq(
+      Rx.ComparisonKind.Same,
+      Rx.ComparisonKind.Different(counterexample),
+      Rx.ComparisonKind.Different(counterexample.copy(repaired = None)),
+      Rx.ComparisonKind.Unknown
     )
     val complexities = Seq(AttackComplexity.Linear, AttackComplexity.Polynomial(2, true))
     val repaired =
       for
-        comparison <- comparisons
+        kind <- kinds
         complexity <- complexities
         isTimeout <- Seq(false, true)
       yield Rx.Repaired(
@@ -627,9 +625,7 @@ class CodecSuite extends munit.FunSuite:
         "\ud800",
         Seq(Rx.Edit(Seq(Rx.Change(0, 1, "\ud800"), Rx.Change(2, 6, ""))), Rx.Edit(Seq(Rx.Change(1, 2, "")))),
         complexity,
-        Seq(0, 1, 2),
-        Seq(0, 1),
-        comparison,
+        Rx.Comparison(kind, Seq(0, 1, 2), Seq(0, 1)),
         isTimeout
       )
     val unknown = Seq(None, Some(ErrorKind.InvalidKeep("foo"))).map(Rx.Unknown("a", "", python, _))
@@ -669,12 +665,17 @@ class CodecSuite extends munit.FunSuite:
 
   test("codec.decodeComparison"):
     def decode(json: Json): Either[String, Rx.Comparison] =
-      decodeComparison(UnitMode.UTF16, 1).decodeJson(json).left.map(_.message)
+      decodeComparison(UnitMode.UTF16).decodeJson(json).left.map(_.message)
 
-    assertEquals(decode(Json.obj("kind" := "foo")), Left("Unknown comparison: foo"))
+    assertEquals(
+      decode(Json.obj("kind" := "foo", "requested" := Seq(0), "kept" := Seq(0))),
+      Left("Unknown comparison: foo")
+    )
     for (start, end) <- Seq((-1, 1), (2, 1), (1, 3)) do
       val json = Json.obj(
         "kind" := "different",
+        "requested" := Seq(0),
+        "kept" := Seq(0),
         "input" := "ab",
         "original" := Json.arr(Json.arr(start.asJson, end.asJson)),
         "repaired" := Json.Null
@@ -698,9 +699,7 @@ class CodecSuite extends munit.FunSuite:
           "b",
           Seq(Rx.Edit(Seq(Rx.Change(0, 1, "b")))),
           AttackComplexity.Linear,
-          kept,
-          kept,
-          Rx.Comparison.Different(counterexample),
+          Rx.Comparison(Rx.ComparisonKind.Different(counterexample), kept, kept),
           isTimeout = false
         )
         assertEquals(

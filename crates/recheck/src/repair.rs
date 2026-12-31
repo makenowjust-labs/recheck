@@ -129,10 +129,6 @@ pub struct RepairedRx {
     pub edits: Vec<Edit>,
     /// The complexity of the repaired pattern.
     pub complexity: Complexity,
-    /// The numbers of the captures that [`Keep`] asks for in the original pattern, where `0` is the match.
-    pub requested: Vec<usize>,
-    /// The numbers of the kept captures in the original pattern, where `0` is the match.
-    pub kept: Vec<usize>,
     pub comparison: Comparison,
     /// Whether the time ran out before the repair finished, which may have found a better pattern.
     pub is_timeout: bool,
@@ -202,17 +198,30 @@ pub enum Complexity {
     Vulnerable(VulnerableComplexity),
 }
 
+/// How the matches of the repaired pattern compare with the original ones.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[non_exhaustive]
+pub struct Comparison {
+    /// The result, which tells nothing of the captures that are requested but not kept.
+    #[serde(flatten)]
+    pub kind: ComparisonKind,
+    /// The numbers of the captures that [`Keep`] asks for in the original pattern, where `0` is the match.
+    pub requested: Vec<usize>,
+    /// The numbers of the requested captures that the repair keeps.
+    pub kept: Vec<usize>,
+}
+
 /// Whether the original and repaired patterns match the same on every input, with the same kept captures.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(tag = "kind", rename_all = "lowercase")]
-pub enum Comparison {
+pub enum ComparisonKind {
     Same,
     Different(Counterexample),
     /// The comparison does not support the patterns, or does not finish.
     Unknown,
 }
 
-/// The range of each kept capture in the order of [`RepairedRx::kept`], or `None` for an unset one, counted in the units of the unit mode.
+/// The range of each kept capture in the order of [`Comparison::kept`], or `None` for an unset one, counted in the units of the unit mode.
 pub type Match = Vec<Option<Range<usize>>>;
 
 /// An input on which the patterns differ, and their matches on it, which are the first ones that differ when the usage repeats the search.
@@ -253,16 +262,23 @@ mod tests {
     #[test]
     fn counterexample() {
         let comparison: Comparison = serde_json::from_str(
-            r#"{"kind": "different", "input": [97, 55296], "original": [[0, 2], null], "repaired": null}"#,
+            r#"{
+                "kind": "different", "requested": [0, 1, 2], "kept": [0, 1],
+                "input": [97, 55296], "original": [[0, 2], null], "repaired": null
+            }"#,
         )
         .unwrap();
         assert_eq!(
             comparison,
-            Comparison::Different(Counterexample {
-                input: AttackString::Units(vec![97, 55296]),
-                original: Some(vec![Some(0..2), None]),
-                repaired: None,
-            })
+            Comparison {
+                kind: ComparisonKind::Different(Counterexample {
+                    input: AttackString::Units(vec![97, 55296]),
+                    original: Some(vec![Some(0..2), None]),
+                    repaired: None,
+                }),
+                requested: vec![0, 1, 2],
+                kept: vec![0, 1],
+            }
         );
     }
 }

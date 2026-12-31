@@ -1,7 +1,7 @@
 //! The checks of the values that depend on others in JSON, which the library also does on formatting.
 
 use crate::{
-    AttackPattern, AttackString, Comparison, Diagnostics, Edit, Hotspot, RefutedAttack,
+    AttackPattern, AttackString, ComparisonKind, Diagnostics, Edit, Hotspot, RefutedAttack,
     RepairedSource, Rx, UnitMode, UpperBound,
 };
 
@@ -32,17 +32,17 @@ pub(crate) fn validate_diagnostics(diagnostics: &Diagnostics) -> Result {
 pub(crate) fn validate_rx(rx: &Rx) -> Result {
     let Rx::Repaired(rx) = rx else { return Ok(()) };
     validate_edits(&rx.edits, &rx.source)?;
-    let Comparison::Different(counterexample) = &rx.comparison else {
+    let ComparisonKind::Different(counterexample) = &rx.comparison.kind else {
         return Ok(());
     };
     let length = units(&counterexample.input, rx.unit_mode)?.len();
     let matches = [&counterexample.original, &counterexample.repaired];
     for captures in matches.into_iter().flatten() {
-        if captures.len() != rx.kept.len() {
+        if captures.len() != rx.comparison.kept.len() {
             return Err(format!(
                 "captures other than the kept ones: {} for {}",
                 captures.len(),
-                rx.kept.len()
+                rx.comparison.kept.len()
             ));
         }
         for range in captures.iter().flatten() {
@@ -193,7 +193,7 @@ mod tests {
 
     fn is_valid_rx(unit_mode: &str, input: &str, original: &str) -> bool {
         let comparison = format!(
-            r#"{{"kind": "different", "input": {input}, "original": {original}, "repaired": null}}"#
+            r#"{{"kind": "different", "requested": [0], "kept": [0], "input": {input}, "original": {original}, "repaired": null}}"#
         );
         parses_rx(unit_mode, "[]", &comparison)
     }
@@ -204,7 +204,7 @@ mod tests {
                 "source": "😀a", "flags": "", "dialect": {{"name": "javascript"}}, "status": "repaired",
                 "unitMode": "{unit_mode}", "usage": "match", "repaired": "a", "edits": {edits},
                 "complexity": {{"type": "linear", "summary": "linear", "isFuzz": false}},
-                "requested": [0], "kept": [0], "isTimeout": false, "comparison": {comparison}
+                "isTimeout": false, "comparison": {comparison}
             }}"#
         );
         serde_json::from_str::<Rx>(&json).is_ok()
@@ -269,7 +269,11 @@ mod tests {
                 .collect();
             let edits = format!("[{}]", edits.join(","));
             assert_eq!(
-                parses_rx("utf16", &edits, r#"{"kind": "same"}"#),
+                parses_rx(
+                    "utf16",
+                    &edits,
+                    r#"{"kind": "same", "requested": [0], "kept": [0]}"#
+                ),
                 expected,
                 "{edits}"
             );

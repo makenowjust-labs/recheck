@@ -392,10 +392,10 @@ describe("makeRepairSnapshot", () => {
         { changes: [{ start: 3, end: 7, text: "" }] },
       ],
       complexity: { type: "linear", summary: "linear", isFuzz: false },
-      requested: [0, 1],
-      kept: [0, 1],
       comparison: {
         kind: "different",
+        requested: [0, 1],
+        kept: [0, 1],
         input: "aa",
         original: [
           [0, 2],

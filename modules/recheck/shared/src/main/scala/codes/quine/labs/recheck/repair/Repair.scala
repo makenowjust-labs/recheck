@@ -78,9 +78,7 @@ private[recheck] object Repair:
           edits.foldLeft(source)((s, edit) => edit(s)),
           edits,
           complexity,
-          requested,
-          kept,
-          comparison,
+          Rx.Comparison(comparison, requested, kept),
           isTimeout
         )
 

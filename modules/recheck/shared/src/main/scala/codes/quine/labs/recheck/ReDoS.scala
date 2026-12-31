@@ -63,7 +63,7 @@ object ReDoS:
     * from the original, until it is safe or no edit makes it better. The result has the complexity of the repaired
     * RegExp, and an input on which the matches differ if they do (see [[Rx.Comparison]]). Without a safe repair keeping
     * what `keep` tells, a safe repair keeping less (the captures without the range of the match, then the range, and
-    * then only whether it matches) is the result, whose `kept` tells what it keeps. The time is limited by
+    * then only whether it matches) is the result, whose `comparison.kept` tells what it keeps. The time is limited by
     * `params.repairTimeout`.
     */
   def repair(
