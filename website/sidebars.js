@@ -51,9 +51,9 @@ const sidebars = {
         type: "generated-index",
       },
       items: [
+        "internals/how-a-check-works",
         "internals/automaton-checker",
         "internals/fuzz-checker",
-        "internals/criteria",
       ],
     },
   ],

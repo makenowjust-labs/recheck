@@ -117,7 +117,7 @@ pub struct Parameters {
 
     /// The maximum number of strings that the groups referred by back-references match together, up to which the automaton checker expands the back-references.
     ///
-    /// With more strings, or back-references that it does not expand, the automaton checker bounds the complexity from above, and the fuzz checker decides it (see [Criteria](https://makenowjust-labs.github.io/recheck/docs/internals/criteria)).
+    /// With more strings, or back-references that it does not expand, the automaton checker bounds the complexity from above, and the fuzz checker decides it (see [How a Check Works](https://makenowjust-labs.github.io/recheck/docs/internals/how-a-check-works)).
     pub max_back_reference_strings: i32,
 
     /// The maximum number of times that the fuzz checker boosts an attack candidate.
