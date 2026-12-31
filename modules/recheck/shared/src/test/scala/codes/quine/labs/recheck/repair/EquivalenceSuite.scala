@@ -22,12 +22,18 @@ class EquivalenceSuite extends munit.FunSuite:
 
     lazy val ir: IRPattern = ReDoS.parse(source, flags, dialect).ir
 
-    /** Returns the captures of the pairs' indices of this pattern in the match by the interpreter, if it matches. */
-    def extract(input: String, indices: Seq[Int]): Option[Seq[(Int, Int)]] =
-      val options =
-        Interpreter.Options(limit = Int.MaxValue, accelerationHitRatio = Parameters.DefaultAccelerationHitRatio)
+    /** Returns the captures of the indices of this pattern in each match by the interpreter, or in the first one
+      * without the indices.
+      */
+    def extract(input: String, indices: Seq[Int]): Seq[Seq[(Int, Int)]] =
+      val options = Interpreter.Options(
+        needsMatchCaptures = true,
+        limit = Int.MaxValue,
+        accelerationHitRatio = Parameters.DefaultAccelerationHitRatio
+      )
       val result = Interpreter.run(ProgramBuilder.build(ir, false), ir.unitMode.decode(input), options)
-      result.captures.map(cs => indices.map(i => (cs(2 * i), cs(2 * i + 1))))
+      val matches = result.matchCaptures.map(cs => indices.map(i => (cs(2 * i), cs(2 * i + 1))))
+      if indices.isEmpty then matches.take(1) else matches
 
   given Conversion[String, Pattern] = Pattern(_)
 
@@ -232,16 +238,16 @@ class EquivalenceSuite extends munit.FunSuite:
     // Only the held capture differs on a shorter input.
     val (c, d) = (Pattern("^(?:(?=(a))b|a|xx)$", Dialect.Java()), Pattern("^(?:a|(?=(a))b)$", Dialect.Java()))
     assertEquals(findCounterexample(c.ir, d.ir, Seq((0, 0), (1, 1))), Some(c.ir.unitMode.decode("xx")))
-    assertEquals(c.extract("a", Seq(0, 1)), Some(Seq((0, 1), (0, 1))))
-    assertEquals(d.extract("a", Seq(0, 1)), Some(Seq((0, 1), (-1, -1))))
+    assertEquals(c.extract("a", Seq(0, 1)), Seq(Seq((0, 1), (0, 1))))
+    assertEquals(d.extract("a", Seq(0, 1)), Seq(Seq((0, 1), (-1, -1))))
 
   test("Equivalence.findCounterexample: back-references to held captures"):
     val (star, plus) = ("^(?:(a)b)*ab\\1$", "^(?:(a)b)+ab\\1$")
     for (a, b) <- Seq(star -> plus, star -> "^(?:(a)b)*aba$") do
       interceptMessage[UnsupportedException]("back-reference"):
         findCounterexample(Pattern(a, Dialect.Java()).ir, Pattern(b, Dialect.Java()).ir, Seq((0, 0)))
-    assertEquals(Pattern(star, Dialect.Java()).extract("aba", Seq(0)), Some(Seq((0, 3))))
-    assertEquals(Pattern(plus, Dialect.Java()).extract("aba", Seq(0)), None)
+    assertEquals(Pattern(star, Dialect.Java()).extract("aba", Seq(0)), Seq(Seq((0, 3))))
+    assertEquals(Pattern(plus, Dialect.Java()).extract("aba", Seq(0)), Seq.empty)
     val pcre = Dialect.PCRE()
     assertEquals(counterexample(Pattern(star, pcre), Pattern(plus, pcre), Seq((0, 0))), None)
 
@@ -255,14 +261,146 @@ class EquivalenceSuite extends munit.FunSuite:
     // The first of the longest matches makes the captures.
     assertEquals(counterexample(longest("(a|ab)(c|bcd)(d*)"), longest("(ab|a)(c|bcd)(d*)"), Seq((1, 1))), Some("abcd"))
 
-  test("Equivalence.findCounterexample: repeated searches"):
-    val dialects = Seq(
-      Dialect.JavaScript(Dialect.JavaScript.Usage.MatchLoop),
-      Dialect.Java(Dialect.Java.Usage.ContiguousMatchLoop)
-    )
-    for dialect <- dialects do
-      interceptMessage[UnsupportedException]("equivalence of repeated searches"):
-        findCounterexample(Pattern("a", dialect).ir, Pattern("b", dialect).ir, Seq((0, 0)))
+  private val contiguous = Dialect.Java(Dialect.Java.Usage.ContiguousMatchLoop)
+
+  private val repeatedDialects = Seq(
+    Dialect.JavaScript(),
+    Dialect.Java(),
+    Dialect.DotNet(),
+    Dialect.PCRE(),
+    Dialect.Perl(),
+    Dialect.Python(),
+    Dialect.PythonRegex(),
+    Dialect.Ruby(),
+    Dialect.ICU(),
+    Dialect.BoostRegex()
+  ).map(_.withMatchLoop)
+
+  /** Defines a test comparing the patterns by repeated searches in each dialect. */
+  def testRepeated(
+      name: String,
+      a: String,
+      b: String,
+      captures: Seq[(Int, Int)],
+      expected: Option[String],
+      dialects: Seq[Dialect] = repeatedDialects :+ contiguous
+  )(using loc: munit.Location): Unit =
+    test(s"Equivalence.findCounterexample:repeated searches: $name"):
+      for dialect <- dialects do
+        assertEquals(counterexample(Pattern(a, dialect), Pattern(b, dialect), captures), expected, dialect)
+
+  private val (javascriptLoop, pythonLoop) = (Dialect.JavaScript().withMatchLoop, Dialect.Python().withMatchLoop)
+  private val (javaLoop, pcreLoop) = (Dialect.Java().withMatchLoop, Dialect.PCRE().withMatchLoop)
+
+  testRepeated("the same matches", "a+", "aa*", Seq((0, 0)), None)
+  testRepeated("the first match", "a|ab", "ab|a", Seq((0, 0)), Some("ab"))
+  testRepeated("a later match", "a", "(?<!a)a", Seq((0, 0)), Some("aa"))
+  testRepeated("only whether they match", "a", "(?<!a)a", Seq.empty, None)
+  testRepeated("a match only at the begin", "a", "^a", Seq((0, 0)), Some("aa"), Seq(contiguous))
+  // No search begins between `a` and `b`.
+  testRepeated("a position that no search begins at", "ab|b", "ab|(?<!a)b", Seq((0, 0)), None)
+  testRepeated("captures of a later match", "(a)|b", "(?<!b)(a)|a|b", Seq((0, 0), (1, 1)), Some("ba"))
+  // The next search begins in what the look-ahead of the match before it reads.
+  testRepeated(
+    "captures after the match",
+    "a(?=(b*))|b",
+    "a(?=(b?))|b",
+    Seq((0, 0), (1, 1)),
+    Some("abb"),
+    Seq(javascriptLoop, pythonLoop, pcreLoop)
+  )
+  testRepeated(
+    "captures before the match",
+    "(?<=(a|b))c",
+    "(?<=([ab]))c",
+    Seq((0, 0), (1, 1)),
+    None,
+    Seq(javascriptLoop, pythonLoop, pcreLoop)
+  )
+  testRepeated("captures without the match", "a(b)", "(?<=a)(b)", Seq((1, 1)), None, repeatedDialects)
+  testRepeated("the number of the matches", "(a)?b", "(?<!b)(a)?b", Seq((1, 1)), Some("bb"))
+  testRepeated("empty matches", "a*", "a*?", Seq((0, 0)), Some("a"))
+  testRepeated("the end after an empty match", "a*", "(?:a+|(?!a))", Seq((0, 0)), None)
+
+  testRepeated("after an empty match: advance", "|a", "", Seq((0, 0)), None, Seq(javascriptLoop, javaLoop, contiguous))
+  testRepeated("after an empty match: retry", "|a", "", Seq((0, 0)), Some("a"), Seq(pythonLoop, pcreLoop))
+  testRepeated("after an empty match: retry at the same position", "|ba", "|b(?=a)a", Seq((0, 0)), None)
+  // PHP tries only the same position again, but the next search finds the same.
+  testRepeated(
+    "after an empty match: retry after it",
+    "(?!c)|a",
+    "(?!c)|(?<!b)a",
+    Seq((0, 0)),
+    Some("ba"),
+    Seq(pcreLoop)
+  )
+  testRepeated("begins of searches", "\\Ga|b", "\\Ga|\\Gb|b", Seq((0, 0)), None, Seq(javaLoop, pcreLoop))
+  testRepeated("begins after an empty match: Java", "\\Ga|", "", Seq((0, 0)), Some("a"), Seq(javaLoop))
+  testRepeated("begins after an empty match: no `\\G` in Java", "(?!b)|\\Ga", "(?!b)", Seq((0, 0)), None, Seq(javaLoop))
+  testRepeated("matches emptied by `\\K`: retry", "a\\K", "(?<=a)", Seq((0, 0)), None, Seq(pcreLoop))
+  // Ruby begins the next search after the second `a`, which `a\K` does not read then.
+  testRepeated(
+    "matches emptied by `\\K`: advance",
+    "a\\K",
+    "(?<=a)",
+    Seq((0, 0)),
+    Some("aa"),
+    Seq(Dialect.Ruby().withMatchLoop)
+  )
+  testRepeated(
+    "longest matches",
+    "(?p)(?:a|ab|abc)",
+    "(?p)ab?c?",
+    Seq((0, 0)),
+    Some("ac"),
+    Seq(Dialect.PythonRegex().withMatchLoop)
+  )
+  testRepeated(
+    "the same longest matches",
+    "(?p)(?:a|ab|abc)",
+    "(?p)(?:abc|ab?)",
+    Seq((0, 0)),
+    None,
+    Seq(Dialect.PythonRegex().withMatchLoop)
+  )
+  testRepeated("back-references", "(a|b)\\1", "(?:(a)a|(b)b)", Seq((0, 0)), None, Seq(javascriptLoop, pcreLoop))
+
+  // The dialects differ on these, so this checks that the counterexamples agree with the interpreter.
+  for dialect <- repeatedDialects :+ contiguous do
+    test(s"Equivalence.findCounterexample: repeated searches as the interpreter: $dialect"):
+      val pairs = Seq(
+        "(a)*" -> "(a)*?",
+        "(a)*" -> "(a)*|b",
+        "(a)*|b" -> "(a)+|b|",
+        "(a|)b?" -> "(a)?b?",
+        "(a)??b" -> "(a)?b",
+        "|(a)b" -> "|(a)",
+        "\\b|(a)" -> "\\b|(a)(?=a)",
+        "(a)$|b*" -> "b*(a)$|b*",
+        "^(a)*|b" -> "^(a)*|bb?",
+        "(?!a)|(a)b" -> "(?=b)|$|(a)b",
+        "(?<=a)|(b)" -> "(?<=a)|(b)(?!a)",
+        "(?<!a)(b)*" -> "(?<!a)(b)*|(?<=a)b"
+      )
+      for (a, b) <- pairs do
+        val (patternA, patternB) = (Pattern(a, dialect), Pattern(b, dialect))
+        val isHeld =
+          HeldCaptureAnalyzer.analyze(patternA.ir).nonEmpty || HeldCaptureAnalyzer.analyze(patternB.ir).nonEmpty
+        for captures <- Seq(Seq.empty, Seq((0, 0)), Seq((0, 0), (1, 1))) if !isHeld || !captures.contains((1, 1)) do
+          counterexample(patternA, patternB, captures, "ab")
+
+  test("Equivalence.findCounterexample: repeated searches ending apart"):
+    interceptMessage[UnsupportedException]("equivalence of repeated searches ending apart"):
+      findCounterexample(Pattern("(a)b?", javaLoop).ir, Pattern("(a)", javaLoop).ir, Seq((1, 1)))
+    // A difference before them tells the patterns apart.
+    assertEquals(counterexample(Pattern("(a)b?", javaLoop), Pattern("(a|c)", javaLoop), Seq((1, 1))), Some("c"))
+
+  test("Equivalence.findCounterexample: unsupported repeated searches"):
+    interceptMessage[UnsupportedException]("equivalence of different repeated searches"):
+      findCounterexample(Pattern("a", javaLoop).ir, Pattern("a", pythonLoop).ir, Seq((0, 0)))
+    val ruby = Dialect.Ruby(usage = Dialect.Ruby.Usage.ContiguousMatchLoop)
+    interceptMessage[UnsupportedException]("\\K in contiguous repeated search"):
+      findCounterexample(Pattern("a\\K", ruby).ir, Pattern("a\\K", ruby).ir, Seq((0, 0)))
 
   /** Defines a test comparing the captures 0 and 1 of the .NET patterns, which may have a group in another of the same
     * name.

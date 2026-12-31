@@ -275,6 +275,7 @@ object BackReferenceExpansion:
       def withoutCaptures(q: Int): State = State(q, CaptureRecord(Map.empty, Nil, Set.empty), 0)
 
       val init = visit(withoutCaptures(nfa.init))
+      val nextSearch = nfa.nextSearch.map(_.map(q => visit(withoutCaptures(q))))
       while queue.nonEmpty do
         ctx.interrupt:
           val from @ State(q, captures, k) = queue.dequeue()
@@ -313,7 +314,7 @@ object BackReferenceExpansion:
                 case None    => ()
 
       val lookBehind = nfa.lookBehind.map(_.mapState(withoutCaptures))
-      val expanded = EpsNFA(alphabet, stateSet.toSet, init, tau.toMap, lookBehind)
+      val expanded = EpsNFA(alphabet, stateSet.toSet, init, tau.toMap, lookBehind, nextSearch)
       ctx.log:
         s"""|automaton: back-reference expansion
             |     state size: ${expanded.stateSet.size}""".stripMargin

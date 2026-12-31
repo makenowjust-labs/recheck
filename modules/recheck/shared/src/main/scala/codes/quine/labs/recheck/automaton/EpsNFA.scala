@@ -17,13 +17,16 @@ import codes.quine.labs.resyntax.ir.alphabet.PatternAlphabet
 /** EpsNFA is an ordered ε-NFA on the units of the pattern's unit mode, whose accepting states have no transitions.
   *
   * `lookBehind` is the ε-NFA of the inner expressions of its look-behind assertions.
+  *
+  * `nextSearch` has the initial states of the next search if the ε-NFA is of one search of a repeated search.
   */
 final case class EpsNFA[Q](
     alphabet: PatternAlphabet,
     stateSet: Set[Q],
     init: Q,
     tau: Map[Q, Transition[Q]],
-    lookBehind: Option[LookBehind[Q]] = None
+    lookBehind: Option[LookBehind[Q]] = None,
+    nextSearch: Option[NextSearch[Q]] = None
 ):
 
   /** Converts to Graphviz format text. */
@@ -106,7 +109,14 @@ final case class EpsNFA[Q](
 
   /** Maps the states by the function. */
   def mapState[R](f: Q => R): EpsNFA[R] =
-    EpsNFA(alphabet, stateSet.map(f), f(init), tau.map((q, t) => f(q) -> t.mapState(f)), lookBehind.map(_.mapState(f)))
+    EpsNFA(
+      alphabet,
+      stateSet.map(f),
+      f(init),
+      tau.map((q, t) => f(q) -> t.mapState(f)),
+      lookBehind.map(_.mapState(f)),
+      nextSearch.map(_.map(f))
+    )
 
   /** Folds the marks into the states, each of which has the marks since the last character.
     *
@@ -125,8 +135,10 @@ final case class EpsNFA[Q](
     val innerTau = lookBehind.fold(Map.empty[Q, Transition[Q]])(_.tau)
     val newTau = mutable.Map.empty[R, Transition[R]]
     val newInit = (init, Seq.empty[CaptureMark])
-    val queue = mutable.Queue(newInit)
-    val visited = mutable.Set(newInit)
+    val newNextSearch = nextSearch.map(_.map(q => (q, Seq.empty[CaptureMark])))
+    val inits = (newInit +: newNextSearch.toSeq.flatMap(_.inits)).distinct
+    val queue = mutable.Queue.from(inits)
+    val visited = mutable.Set.from(inits)
 
     def visit(r: R): R =
       if visited.add(r) then queue.enqueue(r)
@@ -166,7 +178,8 @@ final case class EpsNFA[Q](
       visited.toSet.filterNot(isInner),
       newInit,
       newTau.toMap.filterNot((r, _) => isInner(r)),
-      newLookBehind
+      newLookBehind,
+      newNextSearch
     )
 
   /** Restricts the input of the NFA renamed from [[toOrderedNFA]] to the strings where no low surrogate follows a high
@@ -259,7 +272,11 @@ final case class EpsNFA[Q](
         * A tried look-behind assertion is recorded as a transition into a state without transitions (an attempt), or at
         * the end of the input, with the initial state of the NFA of the inner expression.
         */
-      def build(fragment: Fragment[Q], inits: Seq[R]): (OrderedNFA[CharSet, R], Map[R, Int], Map[R, Seq[Int]]) =
+      def build(
+          fragment: Fragment[Q],
+          inits: Seq[R],
+          nextSearch: Option[NextSearch[Q]]
+      ): (OrderedNFA[CharSet, R], Map[R, Int], Map[R, Seq[Int]]) =
         val queue = mutable.Queue.from(inits)
         val newStateSet = mutable.Set.from(inits)
         val newAcceptSet = Set.newBuilder[R]
@@ -268,6 +285,10 @@ final case class EpsNFA[Q](
         val newSourcemap = mutable.Map.empty[(R, CharSet, R), Seq[SourceLocation]].withDefaultValue(Vector.empty)
         val newMarkedDelta = Map.newBuilder[(R, CharSet), Branch[MarkedStep[R]]]
         val newMarkedDeltaAtEnd = Map.newBuilder[R, Branch[MarkedStep[R]]]
+        val newNextSearches = Map.newBuilder[R, NextSearch[R]]
+
+        def endsMatch(b: Branch[MarkedStep[R]]): Boolean =
+          nextSearch.nonEmpty && b.allLeaves.exists(_.marks.contains(CaptureMark.End(0)))
 
         // The leaf of a step without the marks, where a success regardless of the rest of the input is `Succeed`.
         def plainLeaf(step: MarkedStep[R]): Branch[R] = step match
@@ -291,13 +312,19 @@ final case class EpsNFA[Q](
             if attemptsAtEnd.nonEmpty then newAttemptsAtEnd.addOne(r0 -> attemptsAtEnd)
             val markedAtEnd = end.flatMap(_.fold(_ => Branch.Fail, Branch.Leaf(_)))
             if captureMarksOf.nonEmpty && markedAtEnd != Branch.Fail then newMarkedDeltaAtEnd.addOne(r0 -> markedAtEnd)
+            var mayEndMatch = endsMatch(markedAtEnd)
             for ch <- stops.allLeaves.flatMap(fragment.charsOf).distinct do
               val marked = stops.flatMap(fragment.step(s0, d, ch)).map(visit(r0, ch))
+              mayEndMatch ||= endsMatch(marked)
               if captureMarksOf.nonEmpty && marked != Branch.Fail then newMarkedDelta.addOne((r0, ch) -> marked)
               val b = marked.flatMap(plainLeaf)
               if b != Branch.Fail then
                 newDelta.addOne((r0, ch) -> b)
                 deltaSize += 1
+            for next <- nextSearch if mayEndMatch do
+              val searches = next.map(q => (s0, fragment.closure(s0, q), d))
+              newNextSearches.addOne(r0 -> searches)
+              for r1 <- searches.inits if newStateSet.add(r1) do queue.enqueue(r1)
             if deltaSize >= maxNFASize then
               ctx.log("auto: exceed maxNFASize on OrderedNFA construction")
               throw new UnsupportedException("OrderedNFA size is too large")
@@ -310,7 +337,8 @@ final case class EpsNFA[Q](
           newDelta.result(),
           newSourcemap.toMap.filter(_._2.nonEmpty),
           markedDelta = newMarkedDelta.result(),
-          markedDeltaAtEnd = newMarkedDeltaAtEnd.result()
+          markedDeltaAtEnd = newMarkedDeltaAtEnd.result(),
+          nextSearches = newNextSearches.result()
         )
         val attempts = newStateSet.iterator.flatMap(r => fragment.attemptInit(r).map(r -> _)).toMap
         (nfa, attempts, newAttemptsAtEnd.result())
@@ -327,7 +355,7 @@ final case class EpsNFA[Q](
             (q, k) -> (s, inner.closure(s, q), Set.empty[Int])
         // A look-behind nested in the inner expression is built as a look-ahead.
         // So the inner expression has no attempts, and they are ignored.
-        val (nfa, _, _) = build(inner, inits.map(_._2).distinct)
+        val (nfa, _, _) = build(inner, inits.map(_._2).distinct, None)
         val index = nfa.stateSet.zipWithIndex.toMap
         ctx.log:
           s"""|automaton: look-behind NFA construction
@@ -342,7 +370,8 @@ final case class EpsNFA[Q](
       val pattern = fragment(tau, false, lookBehindAutomaton)
       val (patternNFA, attempts, attemptsAtEnd) = build(
         pattern,
-        Vector((inputTerminator, pattern.closure(inputTerminator, init), lookBehindAutomaton.fold(Set.empty)(_.init)))
+        Vector((inputTerminator, pattern.closure(inputTerminator, init), lookBehindAutomaton.fold(Set.empty)(_.init))),
+        nextSearch
       )
       val orderedNFA = lookBehindAutomaton.fold(patternNFA): lb =>
         val lookBehind = OrderedNFA.LookBehind(
@@ -452,6 +481,16 @@ object EpsNFA:
 
     /** Maps the states by the function. */
     def mapState[R](f: Q => R): LookBehind[R] = LookBehind(stateSet.map(f), tau.map((q, t) => f(q) -> t.mapState(f)))
+
+  /** NextSearch is the initial states of the next search of a repeated search, after a match that is not empty and
+    * after an empty one, which may end the repetition instead.
+    */
+  final case class NextSearch[Q](afterMatch: Q, afterEmpty: Option[Q]):
+
+    def inits: Seq[Q] = afterMatch +: afterEmpty.toSeq
+
+    /** Maps the states by the function. */
+    def map[R](f: Q => R): NextSearch[R] = NextSearch(f(afterMatch), afterEmpty.map(f))
 
   /** AtomicEps is an ε-NFA transition of a choice in an atomic group, which tries the alternatives `(test, to)` in
     * order, and commits to the first one whose `test` reaches an [[Accept]], or else to `last`.

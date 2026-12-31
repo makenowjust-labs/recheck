@@ -22,6 +22,9 @@ import codes.quine.labs.resyntax.ast.SourceLocation
   * `markedDelta` and `markedDeltaAtEnd` are the transitions and the successes at the end of the input with the marks of
   * the captures (see [[EpsNFA.foldCaptureMarks]]), where a success regardless of the rest of the input is a
   * [[MarkedStep.End]] or a [[MarkedStep.LookBehind]] instead of `Succeed`.
+  *
+  * `nextSearches` has the initial states of the next search of a repeated search at the position of each state where
+  * the match may end.
   */
 final case class OrderedNFA[A, Q](
     alphabet: Set[A],
@@ -33,7 +36,8 @@ final case class OrderedNFA[A, Q](
     inputStates: Set[Q] = Set.empty[Q],
     lookBehind: Option[OrderedNFA.LookBehind[A, Q]] = None,
     markedDelta: Map[(Q, A), Branch[MarkedStep[Q]]] = Map.empty[(Q, A), Branch[MarkedStep[Q]]],
-    markedDeltaAtEnd: Map[Q, Branch[MarkedStep[Q]]] = Map.empty[Q, Branch[MarkedStep[Q]]]
+    markedDeltaAtEnd: Map[Q, Branch[MarkedStep[Q]]] = Map.empty[Q, Branch[MarkedStep[Q]]],
+    nextSearches: Map[Q, EpsNFA.NextSearch[Q]] = Map.empty[Q, EpsNFA.NextSearch[Q]]
 ):
 
   /** Renames its states as integers. */
@@ -51,7 +55,8 @@ final case class OrderedNFA[A, Q](
       inputStates.map(f),
       lookBehind.map(_.mapState(f)),
       markedDelta.map { case (q1, a) -> b => (f(q1), a) -> b.map(_.map(f)) },
-      markedDeltaAtEnd.map((q, b) => f(q) -> b.map(_.map(f)))
+      markedDeltaAtEnd.map((q, b) => f(q) -> b.map(_.map(f))),
+      nextSearches.map((q, next) => f(q) -> next.map(f))
     )
 
   /** Converts this NFA's alphabet by the function. */
@@ -66,7 +71,8 @@ final case class OrderedNFA[A, Q](
       inputStates,
       lookBehind.map(_.mapAlphabet(f)),
       markedDelta.map { case ((q1, a), b) => ((q1, f(a)), b) },
-      markedDeltaAtEnd
+      markedDeltaAtEnd,
+      nextSearches
     )
 
   /** Restricts the input to the strings in which no character of `seconds` follows one of `firsts` (e.g. a low

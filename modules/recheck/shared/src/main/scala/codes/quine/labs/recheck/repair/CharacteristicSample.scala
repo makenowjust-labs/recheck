@@ -49,6 +49,7 @@ private[repair] object CharacteristicSample:
           // Perl keeps the captures on backtracking, which has no DFA, but few patterns match differently by it.
           ir.copy(captures = ir.captures.copy(keptOnBacktracking = false)),
           Seq.empty,
+          repeats = false,
           maxBackReferenceStrings = maxBackReferenceStrings,
           maxDFASize = maxDFASize,
           maxNFASize = maxNFASize
