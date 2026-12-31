@@ -1,7 +1,7 @@
 import Link from '@docusaurus/Link';
 import React from 'react';
 
-import styles from './Demo.module.css';
+import styles from './Playground.module.css';
 
 type Props = {
   /** The id of the input. */

@@ -3,10 +3,10 @@ import useDocusaurusContext from '@docusaurus/useDocusaurusContext';
 import React from 'react';
 import { FormProvider } from 'react-hook-form';
 
+import Alerts from './Alerts';
 import { availableBuilds } from './builds';
-import DemoAlerts from './DemoAlerts';
-import DemoInput from './DemoInput';
-import DemoResult from './DemoResult';
+import CheckResult from './CheckResult';
+import InputForm from './InputForm';
 import { isolate } from './isolation';
 import { encode, makeSnapshot, summarize } from './permalink';
 import RuntimeAttack, { unavailabilityOf } from './RuntimeAttack';
@@ -20,7 +20,7 @@ import type { Snapshot } from './permalink';
 const repairUrlOf = ({ build, input, params }: Snapshot): string =>
   `/playground/repair/#${encode({ v: 1, build, input, params }, 'input')}`;
 
-const Demo: React.FC = () => {
+const Check: React.FC = () => {
   const { siteConfig } = useDocusaurusContext();
   const builds = React.useMemo(() => availableBuilds(siteConfig.customFields ?? {}), [siteConfig.customFields]);
   const { log, clearLog, loggerOf } = useLog();
@@ -71,7 +71,7 @@ const Demo: React.FC = () => {
   return (
     <FormProvider {...methods}>
       <div className="container">
-        <DemoAlerts
+        <Alerts
           build={build}
           recordedBuild={recorded?.build ?? null}
           error={error}
@@ -79,7 +79,7 @@ const Demo: React.FC = () => {
           action="Check"
         />
 
-        <DemoInput
+        <InputForm
           mode="check"
           action="Check"
           running={running}
@@ -91,10 +91,10 @@ const Demo: React.FC = () => {
         >
           <Timeout build={build} mode="check" running={running} />
           <RuntimeAttack build={build} dialects={attackedDialects} running={running} />
-        </DemoInput>
+        </InputForm>
 
         {running || current !== null ? (
-          <DemoResult
+          <CheckResult
             result={current?.result ?? null}
             time={current?.time ?? 0}
             log={log}
@@ -112,11 +112,11 @@ const Demo: React.FC = () => {
                 </div>
               )
             ) : null}
-          </DemoResult>
+          </CheckResult>
         ) : null}
 
         {recorded !== null ? (
-          <DemoResult
+          <CheckResult
             recorded
             result={recorded.result}
             time={recorded.time}
@@ -132,4 +132,4 @@ const Demo: React.FC = () => {
   );
 };
 
-export default Demo;
+export default Check;

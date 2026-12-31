@@ -14,7 +14,7 @@ type Props = {
   action: string;
 };
 
-const DemoAlerts: React.FC<Props> = ({ build, recordedBuild, error, notice = null, action }) => (
+const Alerts: React.FC<Props> = ({ build, recordedBuild, error, notice = null, action }) => (
   <>
     {build.type === 'head' ? (
       <div className="alert alert--info margin-vert--lg" role="note">
@@ -44,4 +44,4 @@ const DemoAlerts: React.FC<Props> = ({ build, recordedBuild, error, notice = nul
   </>
 );
 
-export default DemoAlerts;
+export default Alerts;

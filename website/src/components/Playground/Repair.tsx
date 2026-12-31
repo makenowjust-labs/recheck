@@ -5,13 +5,13 @@ import { FormProvider } from 'react-hook-form';
 
 import Select from '../form/Select';
 import TextInput from '../form/TextInput';
+import Alerts from './Alerts';
 import { availableBuilds, isAtLeast } from './builds';
-import styles from './Demo.module.css';
-import DemoAlerts from './DemoAlerts';
-import DemoInput from './DemoInput';
 import Field from './Field';
+import InputForm from './InputForm';
 import { CAPTURES, KEEP_LABELS, keepOf, keepValues, sameKeep } from './keep';
 import { differencesOfRepairs, makeRepairSnapshot } from './permalink';
+import styles from './Playground.module.css';
 import RepairResult from './RepairResult';
 import Timeout from './Timeout';
 import { useLog } from './useLog';
@@ -47,9 +47,9 @@ const Repair: React.FC = () => {
   return (
     <FormProvider {...methods}>
       <div className="container">
-        <DemoAlerts build={build} recordedBuild={recorded?.build ?? null} error={error} action="Repair" />
+        <Alerts build={build} recordedBuild={recorded?.build ?? null} error={error} action="Repair" />
 
-        <DemoInput
+        <InputForm
           mode="repair"
           action="Repair"
           running={running}
@@ -83,7 +83,7 @@ const Repair: React.FC = () => {
               </Field>
             ) : null}
           </div>
-        </DemoInput>
+        </InputForm>
 
         {!running && current === null && recorded === null ? (
           <p>

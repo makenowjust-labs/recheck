@@ -3,11 +3,11 @@ import React from 'react';
 
 import Highlight from '../Highlight';
 import { comparisonTable, describeSame, formatInput, keepsRequested } from './comparison';
-import styles from './Demo.module.css';
 import { diffOf } from './edits';
 import { describeKeep } from './keep';
 import { extract } from './params';
 import { encode } from './permalink';
+import styles from './Playground.module.css';
 import ResultCard, { Badge, CopyButton, Loading, LogRow, Permalink, Row } from './ResultCard';
 
 import type { RepairSnapshot, RxSnapshot } from './permalink';

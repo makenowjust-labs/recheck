@@ -33,7 +33,7 @@ Checker       : automaton
 `Hotspot` lists the slow parts with their positions in the regular expression, and `format(true)` highlights them with colors instead.
 `json.parse()` returns the result as `Diagnostics`, an `enum` to use in your program.
 
-Try it in your browser on the [Playground](https://makenowjust-labs.github.io/recheck/playground).
+You can also check a regular expression in your browser on the [Playground](https://makenowjust-labs.github.io/recheck/playground).
 
 ## Features
 

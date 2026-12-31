@@ -3,8 +3,8 @@ import React from 'react';
 
 import Hotspot from '../Hotspot';
 
-import styles from './Demo.module.css';
 import { describeRuntimeAttack, hotspotOf } from './permalink';
+import styles from './Playground.module.css';
 import ResultCard, { Badge, Loading, LogRow, Permalink, Row } from './ResultCard';
 
 import type { Build } from './builds';
@@ -183,7 +183,7 @@ type Props = {
   children?: React.ReactNode;
 };
 
-const DemoResult: React.FC<Props> = ({
+const CheckResult: React.FC<Props> = ({
   recorded = false,
   result,
   time,
@@ -216,4 +216,4 @@ const DemoResult: React.FC<Props> = ({
   </ResultCard>
 );
 
-export default DemoResult;
+export default CheckResult;

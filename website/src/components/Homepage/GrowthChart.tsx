@@ -2,7 +2,7 @@ import CodeBlock from '@theme/CodeBlock';
 import clsx from 'clsx';
 import React, { useEffect, useRef, useState } from 'react';
 
-import demoStyles from '../Demo/Demo.module.css';
+import playgroundStyles from '../Playground/Playground.module.css';
 
 import styles from './Homepage.module.css';
 
@@ -76,7 +76,7 @@ const GrowthChart: React.FC = () => {
   return (
     <figure className={clsx('card', styles.chart)} ref={ref}>
       <div className="card__header">
-        <h3 className={demoStyles.cardHeading}>Matching time</h3>
+        <h3 className={playgroundStyles.cardHeading}>Matching time</h3>
       </div>
       <div className="card__body">
         <p className={styles.chartValue}>

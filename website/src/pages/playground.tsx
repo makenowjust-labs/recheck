@@ -1,12 +1,12 @@
 import React from 'react';
 
-import Demo from '../components/Demo';
-import PlaygroundPage from '../components/PlaygroundPage';
+import Check from '../components/Playground/Check';
+import PlaygroundPage from '../components/Playground/PlaygroundPage';
 
 export default function Playground() {
   return (
-    <PlaygroundPage title="Playground" description="Try recheck in your browser!" label="Check">
-      <Demo />
+    <PlaygroundPage title="Playground" description="Check a regular expression in your browser!" label="Check">
+      <Check />
     </PlaygroundPage>
   );
 }

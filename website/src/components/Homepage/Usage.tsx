@@ -46,7 +46,7 @@ const Usage: React.FC = () => {
       <div className="container">
         <h2>How to use recheck</h2>
         <p>
-          Try <Recheck /> in your browser on the <Link to="/playground">Playground</Link>, or install it for your
+          Use <Recheck /> in your browser on the <Link to="/playground">Playground</Link>, or install it for your
           language or tool.
         </p>
         <Tabs>

@@ -5,8 +5,8 @@ import NumberInput from '../form/NumberInput';
 import Select from '../form/Select';
 import TextArea from '../form/TextArea';
 import { formatBuild } from './builds';
-import styles from './Demo.module.css';
 import Field from './Field';
+import styles from './Playground.module.css';
 import {
   DEFAULT_DIALECT,
   DIALECT_TITLES,
@@ -61,7 +61,7 @@ const ParamInput: React.FC<{ param: Param; dialect: string; disabled?: boolean }
   );
 };
 
-const DemoParams: React.FC<{ build: Build; mode: Mode }> = ({ build, mode }) => {
+const OtherParameters: React.FC<{ build: Build; mode: Mode }> = ({ build, mode }) => {
   const { watch } = useFormContext();
   const dialect = dialectOf({ dialect: watch('dialect') }, build);
   const params = paramsOf(build, dialect, mode).filter((param) => !isPromoted(param));
@@ -86,7 +86,7 @@ const DemoParams: React.FC<{ build: Build; mode: Mode }> = ({ build, mode }) => 
   );
 };
 
-const DemoDialect: React.FC<{ build: Build; mode: Mode; disabled: boolean }> = ({ build, mode, disabled }) => {
+const DialectFields: React.FC<{ build: Build; mode: Mode; disabled: boolean }> = ({ build, mode, disabled }) => {
   const { watch, setValue } = useFormContext();
   const selected = watch('dialect');
   const dialects = dialectsOf(build);
@@ -150,7 +150,7 @@ type Props = {
   children?: React.ReactNode;
 };
 
-const DemoInput: React.FC<Props> = ({
+const InputForm: React.FC<Props> = ({
   mode,
   action,
   run,
@@ -169,7 +169,7 @@ const DemoInput: React.FC<Props> = ({
       <TextArea name="input" defaultValue="/^(a|a)*$/" placeholder="/^(a|a)*$/" />
 
       <div className={styles.fields}>
-        <DemoDialect build={build} mode={mode} disabled={running} />
+        <DialectFields build={build} mode={mode} disabled={running} />
         {children}
       </div>
 
@@ -195,9 +195,9 @@ const DemoInput: React.FC<Props> = ({
         </div>
       </div>
 
-      <DemoParams build={build} mode={mode} />
+      <OtherParameters build={build} mode={mode} />
     </div>
   </div>
 );
 
-export default DemoInput;
+export default InputForm;

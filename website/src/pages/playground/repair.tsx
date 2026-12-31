@@ -1,7 +1,7 @@
 import React from 'react';
 
-import Repair from '../../components/Demo/Repair';
-import PlaygroundPage from '../../components/PlaygroundPage';
+import PlaygroundPage from '../../components/Playground/PlaygroundPage';
+import Repair from '../../components/Playground/Repair';
 
 export default function RepairPlayground() {
   return (

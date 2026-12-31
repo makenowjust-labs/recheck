@@ -2,15 +2,15 @@ import path from "node:path";
 
 import { expect, test as base } from "@playwright/test";
 
-import { dialectsOf, parseParams } from "../src/components/Demo/params";
-import { encode } from "../src/components/Demo/permalink";
+import { dialectsOf, parseParams } from "../src/components/Playground/params";
+import { encode } from "../src/components/Playground/permalink";
 
 import type { Page } from "@playwright/test";
-import type { Build } from "../src/components/Demo/builds";
+import type { Build } from "../src/components/Playground/builds";
 import type {
   RepairSnapshot,
   Snapshot,
-} from "../src/components/Demo/permalink";
+} from "../src/components/Playground/permalink";
 
 const CDN_MODULE = "https://cdn.jsdelivr.net/npm/recheck@*/lib/browser.mjs";
 const LOCAL_MODULE = path.join(

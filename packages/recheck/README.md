@@ -20,7 +20,7 @@ if (diagnostics.status === "vulnerable") {
 }
 ```
 
-Try it in your browser on the [Playground](https://makenowjust-labs.github.io/recheck/playground), without installing anything.
+You can also check a regular expression in your browser on the [Playground](https://makenowjust-labs.github.io/recheck/playground), without installing anything.
 
 ## Features
 

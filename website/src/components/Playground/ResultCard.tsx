@@ -1,8 +1,8 @@
 import React from 'react';
 
 import { formatBuild } from './builds';
-import styles from './Demo.module.css';
 import { DetailsLink } from './Field';
+import styles from './Playground.module.css';
 
 import type { Build } from './builds';
 
@@ -46,7 +46,7 @@ export const CopyButton: React.FC<{ text: string }> = ({ text }) => {
 export const Loading: React.FC = () => (
   <div className="row">
     <div className="col col--12 text--center">
-      <div className={styles.demoResultLoading} role="status" aria-label="Loading">
+      <div className={styles.resultLoading} role="status" aria-label="Loading">
         <span />
         <span />
         <span />
@@ -71,7 +71,7 @@ export const LogRow: React.FC<{ log: string[] }> = ({ log }) => {
 
   return log.length > 0 ? (
     <Row title="Log">
-      <pre className={styles.demoResultLog}>
+      <pre className={styles.resultLog}>
         {log.join('\n')}
         <div ref={bottomRef} />
       </pre>
@@ -103,7 +103,7 @@ const ResultCard: React.FC<Props> = ({ recorded, build, time, date, children }) 
     </div>
     <div className={`card__body ${styles.cardBody}`}>{children}</div>
     {build !== null ? (
-      <div className={`card__footer ${styles.demoResultMeta}`}>
+      <div className={`card__footer ${styles.resultMeta}`}>
         recheck {formatBuild(build)} · {(time / 1000).toFixed(2)} s
         {date !== null ? ` · ${new Date(date).toLocaleString()}` : null}
       </div>

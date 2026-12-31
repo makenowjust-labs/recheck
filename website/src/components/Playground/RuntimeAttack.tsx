@@ -4,9 +4,9 @@ import { useFormContext } from 'react-hook-form';
 import Checkbox from '../form/Checkbox';
 import NumberInput from '../form/NumberInput';
 import { formatBuild, isAtLeast } from './builds';
-import styles from './Demo.module.css';
 import { DetailsLink } from './Field';
 import { DIALECT_TITLES, dialectOf, paramsOf } from './params';
+import styles from './Playground.module.css';
 
 import type { Build } from './builds';
 
