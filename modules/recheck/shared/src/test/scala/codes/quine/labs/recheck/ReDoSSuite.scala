@@ -33,7 +33,7 @@ class ReDoSSuite extends munit.FunSuite with SnapshotHelper:
     timeout = 60.seconds,
     attackTimeout = 60.seconds,
     incubationTimeout = 60.seconds,
-    seedingTimeout = 60.seconds
+    dynamicSeedingTimeout = 60.seconds
   )
 
   def check(source: String, dialect: Dialect, flags: String = "", checker: Checker = Checker.Auto): Diagnostics =
