@@ -49,7 +49,6 @@ object Rx:
   ) extends Rx:
 
     protected def show: String =
-      val keep = if kept.isEmpty then "(none)" else kept.map(i => if i == 0 then "match" else s"$i").mkString(", ")
       Seq(
         s"Input     : /$source/$flags",
         s"Dialect   : ${dialect.name}",
@@ -57,8 +56,7 @@ object Rx:
         s"Status    : repaired${if isTimeout then " (timeout)" else ""}",
         s"Repaired  : /$repaired/$flags",
         s"Complexity: $complexity",
-        s"Kept      : $keep",
-        s"Comparison: ${comparison.toString(AttackPatternStyle.of(dialect, unitMode))}"
+        s"Comparison: ${comparison.toString(kept, AttackPatternStyle.of(dialect, unitMode))}"
       ).mkString("\n")
 
   /** Unknown is the result when the repair finds no better RegExp, or it fails by the error. */
@@ -86,11 +84,16 @@ object Rx:
     /** Unknown is the comparison that is not supported (e.g. for a back-reference), or that does not finish. */
     case Unknown
 
-    /** Returns the string representation of this with the input in the style. */
-    def toString(style: AttackPatternStyle): String = this match
-      case Comparison.Same               => "same"
-      case Comparison.Different(example) => s"different on ${example.toString(style)}"
-      case Comparison.Unknown            => "unknown"
+    /** Returns the string representation of this with a line for each kept capture and the input in the style. */
+    def toString(kept: Seq[Int], style: AttackPatternStyle): String =
+      val (summary, rows) = this match
+        case Comparison.Same               => (s"same (${summaryOf(kept)})", sameRows(kept))
+        case Comparison.Different(example) =>
+          (s"different on ${style.literal(example.input)}", example.rows(kept, style))
+        // The repair takes only the edits that keep the examples.
+        case Comparison.Unknown => ("unknown (same on the examples)", sameRows(kept))
+      val width = rows.map(_._1.length).max
+      (summary +: rows.map((title, value) => s"  ${title.padTo(width, ' ')}: $value")).mkString("\n")
 
   /** Counterexample is an input on which the RegExps do not match the same, with their matches: the begin and the end
     * of each kept capture in the order of `kept`, or `None` for an unset one, or `None` for no match.
@@ -103,11 +106,26 @@ object Rx:
       repaired: Option[Seq[Option[(Int, Int)]]]
   ):
 
-    /** Returns the string representation of this with the input in the style. */
-    def toString(style: AttackPatternStyle): String =
-      def showMatch(m: Option[Seq[Option[(Int, Int)]]]): String = m.fold("no match"): spans =>
-        spans
-          .map(_.fold("unset")((start, end) => s"${style.literal(input.slice(start, end))} at $start–$end"))
-          .mkString("[", ", ", "]")
+    /** Returns the titles of the kept captures with their values in the original and repaired matches in the style. */
+    private[Rx] def rows(kept: Seq[Int], style: AttackPatternStyle): Seq[(String, String)] =
+      def row(title: String)(show: Seq[Option[(Int, Int)]] => String): (String, String) =
+        (title, Seq(original, repaired).map(_.fold("no match")(show)).mkString(" -> "))
 
-      s"${style.literal(input)} (original: ${showMatch(original)}, repaired: ${showMatch(repaired)})"
+      val matches = if kept.contains(0) then Seq.empty else Seq(row("Matches or not")(_ => "match"), matchNotKept)
+      matches ++ kept.zipWithIndex.map: (index, i) =>
+        row(titleOf(index)): spans =>
+          spans(i).fold("unset")((start, end) => s"${style.literal(input.slice(start, end))} at $start–$end")
+
+  private val matchNotKept = (titleOf(0), "not kept")
+
+  private def titleOf(index: Int): String = if index == 0 then "Match" else s"Capture $index"
+
+  private def sameRows(kept: Seq[Int]): Seq[(String, String)] =
+    val matches = ("Matches or not", "same") +: (if kept.contains(0) then Seq.empty else Seq(matchNotKept))
+    matches ++ kept.map(index => (titleOf(index), "same"))
+
+  private def summaryOf(kept: Seq[Int]): String = (kept.contains(0), kept.exists(_ != 0)) match
+    case (true, true)   => "match + captures"
+    case (true, false)  => "match"
+    case (false, true)  => "captures only"
+    case (false, false) => "matches or not only"
