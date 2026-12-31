@@ -129,9 +129,21 @@ const config = {
             label: "Docs",
           },
           {
-            to: "playground",
+            type: "dropdown",
+            to: "/playground/",
             position: "left",
             label: "Playground",
+            items: [
+              {
+                to: "/playground/",
+                label: "Check",
+                activeBaseRegex: "/playground/?$",
+              },
+              {
+                to: "/playground/repair/",
+                label: "Repair",
+              },
+            ],
           },
           {
             to: "blog",
