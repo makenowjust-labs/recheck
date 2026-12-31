@@ -58,7 +58,7 @@ object Rx:
         s"Status    : repaired${if isTimeout then " (timeout)" else ""}",
         s"Repaired  : /$repaired/$flags",
         s"Complexity: $complexity",
-        s"Comparison: ${comparison.toString(requested, kept, AttackPatternStyle.of(dialect, unitMode))}"
+        s"Comparison: ${comparison.toString(usage, requested, kept, AttackPatternStyle.of(dialect, unitMode))}"
       ).mkString("\n")
 
   /** Unknown is the result when the repair finds no better RegExp, or it fails by the error. */
@@ -87,19 +87,23 @@ object Rx:
     case Unknown
 
     /** Returns the string representation of this with a line for each requested capture and the input in the style. */
-    def toString(requested: Seq[Int], kept: Seq[Int], style: AttackPatternStyle): String =
+    def toString(usage: UsageKind, requested: Seq[Int], kept: Seq[Int], style: AttackPatternStyle): String =
+      // Without the kept captures, only whether the RegExps match is compared even for a repeated search.
+      val noMatch = usage match
+        case UsageKind.MatchLoop | UsageKind.ContiguousMatchLoop if kept.nonEmpty => "no more matches"
+        case _                                                                    => "no match"
       val summary = this match
         case Comparison.Same               => s"same (${summaryOf(kept)})"
         case Comparison.Different(example) => s"different on ${style.literal(example.input)}"
         // The repair takes only the edits that keep the examples.
         case Comparison.Unknown => "unknown (same on the examples)"
       val matches = this match
-        case Comparison.Different(example) => Option.when(!kept.contains(0))(example.showMatches)
+        case Comparison.Different(example) => Option.when(!kept.contains(0))(example.showMatches(noMatch))
         case _                             => Some("same")
       val captures = (0 +: (requested ++ kept)).distinct.sorted.map: index =>
         val value = (kept.indexOf(index), this) match
           case (-1, _)                            => "not kept"
-          case (i, Comparison.Different(example)) => example.showCapture(i, style)
+          case (i, Comparison.Different(example)) => example.showCapture(i, noMatch, style)
           case _                                  => "same"
         (if index == 0 then "Match" else s"Capture $index", value)
       val rows = matches.map(("Matches or not", _)) ++: captures
@@ -119,14 +123,15 @@ object Rx:
   ):
 
     /** Returns whether each of the RegExps matches. */
-    private[Rx] def showMatches: String = show(_ => "match")
+    private[Rx] def showMatches(noMatch: String): String = show(noMatch)(_ => "match")
 
     /** Returns the `i`-th kept capture of each of the RegExps in the style. */
-    private[Rx] def showCapture(i: Int, style: AttackPatternStyle): String =
-      show(_(i).fold("unset")((start, end) => s"${style.literal(input.slice(start, end))} at $start–$end"))
+    private[Rx] def showCapture(i: Int, noMatch: String, style: AttackPatternStyle): String =
+      show(noMatch):
+        _(i).fold("unset")((start, end) => s"${style.literal(input.slice(start, end))} at $start–$end")
 
-    private def show(showMatch: Seq[Option[(Int, Int)]] => String): String =
-      Seq(original, repaired).map(_.fold("no match")(showMatch)).mkString(" -> ")
+    private def show(noMatch: String)(showMatch: Seq[Option[(Int, Int)]] => String): String =
+      Seq(original, repaired).map(_.fold(noMatch)(showMatch)).mkString(" -> ")
 
   private def summaryOf(kept: Seq[Int]): String = (kept.contains(0), kept.exists(_ != 0)) match
     case (true, true)   => "match + captures"

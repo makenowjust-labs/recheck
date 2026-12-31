@@ -147,7 +147,7 @@ A `repaired` one also has the following fields.
     `input` is the shortest input on which they differ, except for a capture that may keep its value, or that is in an iteration that may be empty in Ruby (see [Approximations](#approximations)).
     It is an array of the units instead when a string cannot carry them exactly, as an attack string is.
     `original` and `repaired` are their matches on it: the begin and the end of each kept capture in the order of `kept` (`null` for an unset capture), or `null` for no match.
-    When the usage repeats the search (`match-loop` or `contiguous-match-loop`), every match is compared, and they are the first matches that differ, where `null` means no more matches.
+    When the usage repeats the search (`match-loop` or `contiguous-match-loop`) and `kept` is not empty, every match is compared, and they are the first matches that differ, where `null` means no more matches, which the CLI shows as `no more matches`.
     The positions are in the units of `unitMode`.
   - `unknown` means that the comparison does not support the regular expressions, or that the time runs out before it finishes.
     The regular expressions still match the same on the examples of the repair.

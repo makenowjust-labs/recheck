@@ -86,7 +86,7 @@ class RxSuite extends munit.FunSuite:
   test("Rx.Comparison#toString"):
     val style = AttackPatternStyle.JavaScript(unicode = false)
     assertEquals(
-      Rx.Comparison.Same.toString(Seq(0, 1, 12), Seq(1, 12), style),
+      Rx.Comparison.Same.toString(UsageKind.Match, Seq(0, 1, 12), Seq(1, 12), style),
       """|same (captures only)
          |  Matches or not: same
          |  Match         : not kept
@@ -94,13 +94,13 @@ class RxSuite extends munit.FunSuite:
          |  Capture 12    : same""".stripMargin
     )
     assertEquals(
-      Rx.Comparison.Same.toString(Seq(0), Seq(0), style),
+      Rx.Comparison.Same.toString(UsageKind.Match, Seq(0), Seq(0), style),
       """|same (match)
          |  Matches or not: same
          |  Match         : same""".stripMargin
     )
     assertEquals(
-      Rx.Comparison.Same.toString(Seq(0, 1, 2), Seq(0, 2), style),
+      Rx.Comparison.Same.toString(UsageKind.Match, Seq(0, 1, 2), Seq(0, 2), style),
       """|same (match + captures)
          |  Matches or not: same
          |  Match         : same
@@ -108,13 +108,13 @@ class RxSuite extends munit.FunSuite:
          |  Capture 2     : same""".stripMargin
     )
     assertEquals(
-      Rx.Comparison.Same.toString(Seq.empty, Seq.empty, style),
+      Rx.Comparison.Same.toString(UsageKind.Match, Seq.empty, Seq.empty, style),
       """|same (matches or not only)
          |  Matches or not: same
          |  Match         : not kept""".stripMargin
     )
     assertEquals(
-      Rx.Comparison.Unknown.toString(Seq(0, 1), Seq(0, 1), style),
+      Rx.Comparison.Unknown.toString(UsageKind.Match, Seq(0, 1), Seq(0, 1), style),
       """|unknown (same on the examples)
          |  Matches or not: same
          |  Match         : same
@@ -127,7 +127,7 @@ class RxSuite extends munit.FunSuite:
     val captures =
       Rx.Counterexample(input, Some(Seq(Some((0, 3)), None)), Some(Seq(Some((1, 2)), Some((0, 0)))))
     assertEquals(
-      Rx.Comparison.Different(captures).toString(Seq(0, 1, 2), Seq(0, 2), style),
+      Rx.Comparison.Different(captures).toString(UsageKind.Match, Seq(0, 1, 2), Seq(0, 2), style),
       """|different on 'a\n\\'
          |  Match    : 'a\n\\' at 0–3 -> '\n' at 1–2
          |  Capture 1: not kept
@@ -135,29 +135,56 @@ class RxSuite extends munit.FunSuite:
     )
     val withoutMatch = Rx.Counterexample(input, Some(Seq(Some((0, 1)))), None)
     assertEquals(
-      Rx.Comparison.Different(withoutMatch).toString(Seq(0, 2), Seq(2), style),
+      Rx.Comparison.Different(withoutMatch).toString(UsageKind.Match, Seq(0, 2), Seq(2), style),
       """|different on 'a\n\\'
          |  Matches or not: match -> no match
          |  Match         : not kept
          |  Capture 2     : 'a' at 0–1 -> no match""".stripMargin
     )
+    val onlyMatches = Rx.Counterexample(input, None, Some(Seq.empty))
     assertEquals(
-      Rx.Comparison.Different(Rx.Counterexample(input, None, Some(Seq.empty))).toString(Seq(0), Seq.empty, style),
+      Rx.Comparison.Different(onlyMatches).toString(UsageKind.Match, Seq(0), Seq.empty, style),
       """|different on 'a\n\\'
          |  Matches or not: no match -> match
          |  Match         : not kept""".stripMargin
     )
 
+  test("Rx.Comparison#toString: different in a repeated search"):
+    val style = AttackPatternStyle.JavaScript(unicode = false)
+    val input = UString.from("aa".map(_.toInt))
+    val second = Rx.Counterexample(input, Some(Seq(Some((1, 2)))), None)
+    for usage <- Seq(UsageKind.MatchLoop, UsageKind.ContiguousMatchLoop) do
+      assertEquals(
+        Rx.Comparison.Different(second).toString(usage, Seq(0), Seq(0), style),
+        """|different on 'aa'
+           |  Match: 'a' at 1–2 -> no more matches""".stripMargin
+      )
+      assertEquals(
+        Rx.Comparison.Different(second).toString(usage, Seq(0, 1), Seq(1), style),
+        """|different on 'aa'
+           |  Matches or not: match -> no more matches
+           |  Match         : not kept
+           |  Capture 1     : 'a' at 1–2 -> no more matches""".stripMargin
+      )
+      assertEquals(
+        Rx.Comparison
+          .Different(Rx.Counterexample(input, Some(Seq.empty), None))
+          .toString(usage, Seq(0), Seq.empty, style),
+        """|different on 'aa'
+           |  Matches or not: match -> no match
+           |  Match         : not kept""".stripMargin
+      )
+
   test("Rx.Comparison#toString: a surrogate pair"):
     val pair = Rx.Comparison.Different(Rx.Counterexample(UString(0xd83d, 0xde00), Some(Seq(Some((0, 1)))), None))
     assertEquals(
-      pair.toString(Seq(0), Seq(0), AttackPatternStyle.JavaScript(unicode = false)),
+      pair.toString(UsageKind.Match, Seq(0), Seq(0), AttackPatternStyle.JavaScript(unicode = false)),
       """|different on '😀'
          |  Match: '\uD83D' at 0–1 -> no match""".stripMargin
     )
     // They are two code points in Python, unlike U+1F600.
     assertEquals(
-      pair.toString(Seq(0), Seq(0), AttackPatternStyle.Python(bytes = false)),
+      pair.toString(UsageKind.Match, Seq(0), Seq(0), AttackPatternStyle.Python(bytes = false)),
       """|different on '\ud83d\ude00'
          |  Match: '\ud83d' at 0–1 -> no match""".stripMargin
     )
@@ -165,7 +192,7 @@ class RxSuite extends munit.FunSuite:
   test("Rx.Comparison#toString: bytes"):
     val bytes = Rx.Comparison.Different(Rx.Counterexample(UString(0xe3, 0x81), Some(Seq(Some((0, 1)))), None))
     assertEquals(
-      bytes.toString(Seq(0), Seq(0), AttackPatternStyle.Python(bytes = true)),
+      bytes.toString(UsageKind.Match, Seq(0), Seq(0), AttackPatternStyle.Python(bytes = true)),
       """|different on b'\xe3\x81'
          |  Match: b'\xe3' at 0–1 -> no match""".stripMargin
     )
