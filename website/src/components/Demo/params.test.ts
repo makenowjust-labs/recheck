@@ -1,5 +1,6 @@
 import {
   DIALECT_TITLES,
+  byCategory,
   dialectOf,
   dialectsOf,
   extract,
@@ -156,6 +157,7 @@ describe("paramsOf", () => {
     ]);
     expect(check.filter((name) => !repair.includes(name))).toEqual([
       "timeout",
+      "attackStringCharacteristics",
       "maxRefutedAttackPartSize",
       "maxRefutedAttacks",
       "maxRuntimeAttackStringSize",
@@ -272,6 +274,35 @@ describe("paramsOf", () => {
     expect(names("java")).toContain("dialectUsage");
     expect(names("boost-regex")).toContain("dialectUsage");
     expect(names("perl")).toContain("dialectUsage");
+  });
+});
+
+describe("byCategory", () => {
+  test("groups the parameters without the empty categories", () => {
+    const groups = (mode: Mode) => byCategory(paramsOf(dev, "perl", mode));
+    expect(groups("check").map(([title]) => title)).toEqual([
+      "General",
+      "Runtime-Attack Verification",
+      "Automaton Checker",
+      "Fuzz Checker",
+    ]);
+    expect(groups("repair").map(([title]) => title)).toEqual([
+      "General",
+      "Repair",
+      "Automaton Checker",
+      "Fuzz Checker",
+    ]);
+    const [, general] = groups("check")[0]!;
+    expect(general.map(({ name }) => name)).toEqual([
+      "checker",
+      "logger",
+      "timeout",
+      "dialect",
+      "dialectUsage",
+      "dialectUtf8",
+      "dialectSource",
+      "alphabetRepresentative",
+    ]);
   });
 });
 

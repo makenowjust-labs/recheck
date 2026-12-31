@@ -9,9 +9,10 @@ import Parameters, {
 
 export const toc = [...parametersToc];
 
-`Parameters` is an object type to specify detailed checker behavior.
-It has many parameters.
-But, few parameters are useful to users, and the others are not needed to be set manually.
+The parameters change how `recheck` checks a regular expression.
+The ones in [General](#general) are usually enough.
+To verify the attacks on the real engine, see also [Runtime-Attack Verification](#runtime-attack-verification).
+The defaults of the others suit most regular expressions.
 
 The parameters are defined in [a JSON Schema written in YAML](https://github.com/makenowjust-labs/recheck/blob/main/schema/parameters.schema.yaml).
 The TypeScript type, the Scala class, the Rust struct, the CLI options and the list below are generated from it.

@@ -1,7 +1,7 @@
 import type { Parameters } from "recheck";
 import type { Property, Setting, Variant } from "recheck-parameters";
 
-import { propertiesFor } from "recheck-parameters";
+import { propertiesFor, schema } from "recheck-parameters";
 
 import { isAtLeast } from "./builds";
 
@@ -19,6 +19,8 @@ export type ParamType =
 export type Param = {
   title: string;
   name: string;
+  /** The key of the category in the schema, which is that of `dialect` for its settings. */
+  category: string;
   defaultValue: string | number;
   type: ParamType;
   /** The first release having the parameter, or `null` if every release has it. */
@@ -84,6 +86,7 @@ const settingParams = (property: Property): Param[] => {
       {
         name: settingName(key),
         title: first.title ?? key,
+        category: property["x-category"],
         defaultValue: String(first.default),
         type,
         since: property["x-since"] ?? null,
@@ -104,6 +107,7 @@ const schemaParams: Param[] = propertiesFor("playground").flatMap(
     {
       name,
       title: property.title,
+      category: property["x-category"],
       defaultValue:
         typeof property.default === "number"
           ? property.default
@@ -121,6 +125,7 @@ const schemaParams: Param[] = propertiesFor("playground").flatMap(
 const loggerParam: Param = {
   name: "logger",
   title: "Logger",
+  category: "general",
   defaultValue: "off",
   type: { select: ["on", "off"] },
   since: null,
@@ -129,7 +134,7 @@ const loggerParam: Param = {
   titleByDialect: null,
 };
 
-/** The parameters shown first, in this order; the others follow in the schema order. */
+/** The parameters shown first in their category, in this order; the others follow in the schema order. */
 const FIRST = ["checker", "logger", "timeout", "dialect"];
 
 // The settings of the dialect follow `dialect`.
@@ -204,11 +209,11 @@ const restrictValues = (param: Param, build: Build, dialect: string): Param => {
 /** What a page of the Playground does. */
 export type Mode = "check" | "repair";
 
-/** The names of the parameters that have no effect in each mode. */
-const UNUSED: Record<Mode, RegExp> = {
-  check: /^repair/,
-  repair: /^(?:timeout$|runtimeAttack|maxRuntimeAttack|maxRefuted)/,
-};
+/** Whether the parameter has an effect in the mode. */
+const isUsed = ({ name, category }: Param, mode: Mode): boolean =>
+  mode === "check"
+    ? category !== "repair"
+    : category !== "runtime-attack-verification" && name !== "timeout";
 
 /** The parameters that the build has for the dialect and the mode has a use for, with the values that the build has. */
 export const paramsOf = (
@@ -219,12 +224,21 @@ export const paramsOf = (
   params
     .filter(
       (param) =>
-        !UNUSED[mode].test(param.name) &&
+        isUsed(param, mode) &&
         hasRelease(build, param.since) &&
         hasRelease(build, settingOf(param, dialect)?.["x-since"]) &&
         (param.dialects === null || param.dialects.includes(dialect)),
     )
     .map((param) => restrictValues(param, build, dialect));
+
+/** The parameters by the titles of their categories, without the empty ones. */
+export const byCategory = (params: Param[]): [string, Param[]][] =>
+  Object.entries(schema["x-categories"])
+    .map(([key, { title }]): [string, Param[]] => [
+      title,
+      params.filter(({ category }) => category === key),
+    ])
+    .filter(([, params]) => params.length > 0);
 
 /** The dialects that the build has, in the schema order. */
 export const dialectsOf = (build: Build): string[] => {

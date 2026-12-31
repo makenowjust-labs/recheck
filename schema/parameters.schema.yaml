@@ -12,6 +12,7 @@
 #   `null` means infinite.
 # - `x-cli`: the long option name of the CLI, and `x-cli-metavar` its metavar when it differs from the title.
 # - `x-exclude`: the targets not exposing the parameter (`cli`, `eslint-plugin`, `playground`, `rust`).
+# - `x-category`: the category of the parameter, which is a key of `x-categories`.
 # - `x-since`: the first release having the parameter, so that the Playground hides it on older releases.
 #   A release (e.g. `5.0.0`) includes its prereleases, and a prerelease (e.g. `5.0.0-beta.2`) does not include the earlier
 #   ones.
@@ -19,6 +20,9 @@
 # - `properties` of a parameter of `type: object`: the keys of the map from them to strings, whose default is empty.
 #   The CLI takes an entry as `<key>:<value>` by the option, which is given once for each entry and needs
 #   `x-cli-metavar`.
+#
+# `x-categories` has the title and the description (Markdown) of each category, in the order of the website and the
+# Playground.
 #
 # Annotations of the variants of `dialect` with settings, and of their settings:
 #
@@ -42,9 +46,41 @@ title: "Parameters"
 description: "Parameters is the set of the parameters of the analysis."
 type: object
 additionalProperties: false
+x-categories:
+  general:
+    title: "General"
+    description: "The parameters of every check, which are usually the only ones that you need."
+  runtime-attack-verification:
+    title: "Runtime-Attack Verification"
+    description: |-
+      The parameters of the [runtime-attack verification](/docs/usage/runtime-attack-verification).
+
+      `runtimeAttack` turns it on.
+      Set `runtimeAttackTimeout` and `maxRuntimeAttackStringSize` for your application, since they decide which attacks are confirmed.
+  repair:
+    title: "Repair"
+    description: "The parameters of [Repair](/docs/usage/repair)."
+  automaton-checker:
+    title: "Automaton Checker"
+    description: |-
+      The limits up to which the [automaton checker](/docs/internals/automaton-checker) is used.
+
+      Beyond them, `recheck` uses the fuzz checker by default (see [Choosing the Checker](/docs/internals/how-a-check-works#choosing-the-checker)).
+  fuzz-checker:
+    title: "Fuzz Checker"
+    description: |-
+      The parameters of the [fuzz checker](/docs/internals/fuzz-checker).
+
+      Their descriptions use the following words.
+
+      - A gene string is a string with repetitions that the search changes.
+      - Seeding makes the first gene strings.
+      - Incubation runs the gene strings on the VM to measure their steps.
+      - Acceleration is the memoization of the VM.
 properties:
   accelerationHitRatio:
     title: "Acceleration Hit Ratio"
+    x-category: "fuzz-checker"
     description: |-
       The ratio of the hits to the lookups of the memoization table under which a run of the VM stops the acceleration.
 
@@ -58,6 +94,7 @@ properties:
 
   accelerationMode:
     title: "Acceleration Mode"
+    x-category: "fuzz-checker"
     description: |-
       The acceleration mode of the fuzzing.
 
@@ -75,6 +112,7 @@ properties:
 
   alphabetRepresentative:
     title: "Alphabet Representative"
+    x-category: "general"
     description: |-
       The character that stands for a set of characters in an attack string.
 
@@ -98,6 +136,7 @@ properties:
 
   attackLimit:
     title: "Attack Limit"
+    x-category: "fuzz-checker"
     description: |-
       The upper limit of the VM's steps when the fuzz checker runs an attack string of polynomial growth.
 
@@ -111,6 +150,7 @@ properties:
 
   attackStringCharacteristics:
     title: "Attack String Characteristics"
+    x-category: "runtime-attack-verification"
     description: |-
       The characteristics of an attack string that tell an attack from a refuted one.
 
@@ -139,6 +179,7 @@ properties:
 
   attackTimeout:
     title: "Attack Timeout"
+    x-category: "fuzz-checker"
     description: "The upper limit of matching time on the attack."
     type: [integer, "null"]
     default: 1000
@@ -149,6 +190,7 @@ properties:
 
   boundedWidthRatio:
     title: "Bounded Width Ratio"
+    x-category: "fuzz-checker"
     description: |-
       The ratio to the bounded width of the pattern of the length of the repeated parts beyond which the fuzz checker confirms an attack string.
 
@@ -163,12 +205,13 @@ properties:
 
   checker:
     title: "Checker"
+    x-category: "general"
     description: |-
       The checker to use.
 
-      - `auto` chooses one of the two below by the criteria.
-      - `fuzz` uses the fuzzing with static analysis.
-      - `automaton` uses the algorithm based on automata theory.
+      - `auto` uses the automaton checker if it can decide the complexity, and the fuzz checker otherwise (see [How a Check Works](/docs/internals/how-a-check-works#choosing-the-checker)).
+      - `fuzz` uses only the fuzz checker, which looks for an attack string by running the matching.
+      - `automaton` uses only the automaton checker, which is based on automata theory.
     type: string
     enum: ["auto", "fuzz", "automaton"]
     default: "auto"
@@ -179,6 +222,7 @@ properties:
 
   crossoverSize:
     title: "Crossover Size"
+    x-category: "fuzz-checker"
     description: "The number of crossovers on each generation."
     type: integer
     default: 25
@@ -188,6 +232,7 @@ properties:
 
   dialect:
     title: "Dialect"
+    x-category: "general"
     description: |-
       The regular expression dialect of the pattern, with its settings.
 
@@ -421,6 +466,7 @@ properties:
 
   dynamicSeedingLimit:
     title: "Dynamic Seeding Limit"
+    x-category: "fuzz-checker"
     description: |-
       The upper limit of the VM's steps on dynamic seeding.
 
@@ -433,6 +479,7 @@ properties:
 
   dynamicSeedingTimeout:
     title: "Dynamic Seeding Timeout"
+    x-category: "fuzz-checker"
     description: "The upper limit of matching time on dynamic seeding."
     type: [integer, "null"]
     default: 100
@@ -443,6 +490,7 @@ properties:
 
   exponentialAttackLimit:
     title: "Exponential Attack Limit"
+    x-category: "fuzz-checker"
     description: |-
       The upper limit of the VM's steps when the fuzz checker runs an attack string of exponential growth.
 
@@ -455,6 +503,7 @@ properties:
 
   incubationLimit:
     title: "Incubation Limit"
+    x-category: "fuzz-checker"
     description: |-
       The upper limit of the VM's steps when the fuzz checker runs a gene string on incubation.
 
@@ -467,6 +516,7 @@ properties:
 
   incubationTimeout:
     title: "Incubation Timeout"
+    x-category: "fuzz-checker"
     description: "The upper limit of matching time on incubation."
     type: [integer, "null"]
     default: 250
@@ -477,6 +527,7 @@ properties:
 
   logger:
     title: "Logger"
+    x-category: "general"
     description: |-
       The logger function to record execution traces.
 
@@ -491,6 +542,7 @@ properties:
 
   maxAttackCandidates:
     title: "Max Attack Candidates"
+    x-category: "fuzz-checker"
     description: "The maximum number of attack candidates, the strings whose steps grow more than linearly as they repeat, that each generation collects on fuzzing before the attacks."
     type: integer
     default: 8
@@ -500,6 +552,7 @@ properties:
 
   maxAttackStringSize:
     title: "Max Attack String Size"
+    x-category: "fuzz-checker"
     description: "The maximum length of the attack string on fuzzing."
     type: integer
     default: 300000
@@ -509,6 +562,7 @@ properties:
 
   maxBackReferenceStrings:
     title: "Max Back-Reference Strings"
+    x-category: "automaton-checker"
     description: |-
       The maximum number of strings that the groups referred by back-references match together, up to which the automaton checker expands the back-references.
 
@@ -521,6 +575,7 @@ properties:
 
   maxBoostIteration:
     title: "Max Boost Iteration"
+    x-category: "fuzz-checker"
     description: |-
       The maximum number of times that the fuzz checker boosts an attack candidate.
 
@@ -535,7 +590,8 @@ properties:
 
   maxDFASize:
     title: "Max DFA Size"
-    description: "The maximum size of the DFA to determine which algorithm is used."
+    x-category: "automaton-checker"
+    description: "The maximum size of the DFA up to which the automaton checker is used."
     type: integer
     default: 20000
     x-scala-type: "Int"
@@ -544,6 +600,7 @@ properties:
 
   maxDegree:
     title: "Max Degree"
+    x-category: "fuzz-checker"
     description: "The maximum degree to be considered in fuzzing."
     type: integer
     default: 4
@@ -553,6 +610,7 @@ properties:
 
   maxExtraDegree:
     title: "Max Extra Degree"
+    x-category: "fuzz-checker"
     description: |-
       The maximum number of degrees above `maxDegree` that the fuzz checker tells from the exponential growth.
 
@@ -565,6 +623,7 @@ properties:
 
   maxGeneStringSize:
     title: "Max Gene String Size"
+    x-category: "fuzz-checker"
     description: "The maximum length of the gene string on fuzzing."
     type: integer
     default: 2400
@@ -574,6 +633,7 @@ properties:
 
   maxGenerationSize:
     title: "Max Generation Size"
+    x-category: "fuzz-checker"
     description: "The maximum size of each generation on fuzzing."
     type: integer
     default: 100
@@ -583,6 +643,7 @@ properties:
 
   maxIncubationBoundedWidth:
     title: "Max Incubation Bounded Width"
+    x-category: "fuzz-checker"
     description: |-
       The maximum bounded width of the pattern up to which the fuzz checker measures the growth of a gene string beyond the bounded width on incubation.
 
@@ -596,6 +657,7 @@ properties:
 
   maxInitialGenerationSize:
     title: "Max Initial Generation Size"
+    x-category: "fuzz-checker"
     description: "The maximum size of the initial generation on fuzzing."
     type: integer
     default: 500
@@ -605,6 +667,7 @@ properties:
 
   maxIteration:
     title: "Max Iteration"
+    x-category: "fuzz-checker"
     description: "The maximum number of fuzzing iterations."
     type: integer
     default: 10
@@ -614,7 +677,8 @@ properties:
 
   maxNFASize:
     title: "Max NFA Size"
-    description: "The maximum size of the NFA to determine which algorithm is used, and of the NFA on static seeding."
+    x-category: "automaton-checker"
+    description: "The maximum size of the NFA up to which the automaton checker is used, and that of the NFA on static seeding."
     type: integer
     default: 70000
     x-scala-type: "Int"
@@ -623,7 +687,8 @@ properties:
 
   maxPatternSize:
     title: "Max Pattern Size"
-    description: "The maximum size of the regular expression pattern to determine which algorithm is used."
+    x-category: "automaton-checker"
+    description: "The maximum size of the pattern up to which the automaton checker is used."
     type: integer
     default: 1500
     x-scala-type: "Int"
@@ -632,6 +697,7 @@ properties:
 
   maxRefutedAttackPartSize:
     title: "Max Refuted Attack Part Size"
+    x-category: "runtime-attack-verification"
     description: |-
       The maximum number of the characters of a run of literal characters in the pattern that tell an attack from a refuted one.
 
@@ -647,6 +713,7 @@ properties:
 
   maxRefutedAttacks:
     title: "Max Refuted Attacks"
+    x-category: "runtime-attack-verification"
     description: |-
       The maximum number of attacks that the runtime attacks refute.
 
@@ -660,7 +727,8 @@ properties:
 
   maxRepeatCount:
     title: "Max Repeat Count"
-    description: "The maximum sum of the repeat counts of the repetition quantifiers to determine which algorithm is used."
+    x-category: "automaton-checker"
+    description: "The maximum sum of the repeat counts of the quantifiers up to which the automaton checker is used."
     type: integer
     default: 25
     x-scala-type: "Int"
@@ -669,6 +737,7 @@ properties:
 
   maxRuntimeAttackStringSize:
     title: "Max Runtime Attack String Size"
+    x-category: "runtime-attack-verification"
     description: |-
       The maximum length of the attack string in the diagnostics, which the runtime attack runs.
 
@@ -681,6 +750,7 @@ properties:
 
   maxSimpleRepeatCount:
     title: "Max Simple Repeat Count"
+    x-category: "fuzz-checker"
     description: "The maximum sum of the repeat counts of the repetition quantifiers on static seeding."
     type: integer
     default: 100
@@ -690,6 +760,7 @@ properties:
 
   mutationSize:
     title: "Mutation Size"
+    x-category: "fuzz-checker"
     description: "The number of mutations on each generation."
     type: integer
     default: 50
@@ -699,6 +770,7 @@ properties:
 
   randomSeed:
     title: "Random Seed"
+    x-category: "fuzz-checker"
     description: "The PRNG seed number."
     type: integer
     default: 0
@@ -708,6 +780,7 @@ properties:
 
   repairAttackTimeout:
     title: "Repair Attack Timeout"
+    x-category: "repair"
     description: |-
       The upper limit of matching time on an attack string of the fuzz checker while the repair scores the edits, instead of `attackTimeout`.
 
@@ -724,6 +797,7 @@ properties:
 
   repairTimeout:
     title: "Repair Timeout"
+    x-category: "repair"
     description: |-
       The upper limit of repairing time, instead of `timeout`.
 
@@ -740,6 +814,7 @@ properties:
 
   runtimeAttack:
     title: "Runtime Attack"
+    x-category: "runtime-attack-verification"
     description: |-
       Whether to verify the attack strings by the runtime attack.
 
@@ -754,6 +829,7 @@ properties:
 
   runtimeAttackCommand:
     title: "Runtime Attack Command"
+    x-category: "runtime-attack-verification"
     description: |-
       The command lines of the runtimes of the runtime attack, by the names of the dialects.
 
@@ -784,6 +860,7 @@ properties:
 
   runtimeAttackCompileTimeout:
     title: "Runtime Attack Compile Timeout"
+    x-category: "runtime-attack-verification"
     description: |-
       The upper limit of the time to compile the program of the runtime attack.
 
@@ -801,6 +878,7 @@ properties:
 
   runtimeAttackLimit:
     title: "Runtime Attack Limit"
+    x-category: "runtime-attack-verification"
     description: |-
       The number of steps that the attack string in the diagnostics is sized for.
 
@@ -814,6 +892,7 @@ properties:
 
   runtimeAttackTimeout:
     title: "Runtime Attack Timeout"
+    x-category: "runtime-attack-verification"
     description: |-
       The upper limit of matching time on the runtime attack.
 
@@ -831,6 +910,7 @@ properties:
 
   timeout:
     title: "Timeout"
+    x-category: "general"
     description: |-
       The upper limit of checking time.
 

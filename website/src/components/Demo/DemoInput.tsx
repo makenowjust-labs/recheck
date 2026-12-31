@@ -7,7 +7,16 @@ import Select from '../form/Select';
 import TextArea from '../form/TextArea';
 import { formatBuild } from './builds';
 import styles from './Demo.module.css';
-import { DEFAULT_DIALECT, DIALECT_TITLES, dialectOf, dialectsOf, paramsOf, selectValues, titleOf } from './params';
+import {
+  DEFAULT_DIALECT,
+  DIALECT_TITLES,
+  byCategory,
+  dialectOf,
+  dialectsOf,
+  paramsOf,
+  selectValues,
+  titleOf,
+} from './params';
 
 import type { Build } from './builds';
 import type { Mode, Param } from './params';
@@ -40,20 +49,24 @@ const ParamInput: React.FC<{ param: Param; dialect: string }> = ({ param, dialec
 const DemoParams: React.FC<{ build: Build; mode: Mode }> = ({ build, mode }) => {
   const { watch } = useFormContext();
   const dialect = dialectOf({ dialect: watch('dialect') }, build);
+  const params = paramsOf(build, dialect, mode).filter(({ name }) => name !== 'dialect');
   return (
     <details>
       <summary>Parameters</summary>
 
-      {paramsOf(build, dialect, mode)
-        .filter(({ name }) => name !== 'dialect')
-        .map((param) => (
-          <div className={styles.param} key={param.name}>
-            <h4 className={styles.rowTitle}>
-              {`${titleOf(param, dialect)}${param.type === 'duration' ? ' (ms)' : ''}`}
-            </h4>
-            <ParamInput param={param} dialect={dialect} />
-          </div>
-        ))}
+      {byCategory(params).map(([title, params]) => (
+        <section className={styles.paramCategory} key={title}>
+          <h4 className={styles.paramCategoryTitle}>{title}</h4>
+          {params.map((param) => (
+            <div className={styles.param} key={param.name}>
+              <h5 className={styles.rowTitle}>
+                {`${titleOf(param, dialect)}${param.type === 'duration' ? ' (ms)' : ''}`}
+              </h5>
+              <ParamInput param={param} dialect={dialect} />
+            </div>
+          ))}
+        </section>
+      ))}
     </details>
   );
 };

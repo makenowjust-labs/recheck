@@ -67,9 +67,9 @@ pub struct Parameters {
 
     /// The checker to use.
     ///
-    /// - `auto` chooses one of the two below by the criteria.
-    /// - `fuzz` uses the fuzzing with static analysis.
-    /// - `automaton` uses the algorithm based on automata theory.
+    /// - `auto` uses the automaton checker if it can decide the complexity, and the fuzz checker otherwise (see [How a Check Works](https://makenowjust-labs.github.io/recheck/docs/internals/how-a-check-works#choosing-the-checker)).
+    /// - `fuzz` uses only the fuzz checker, which looks for an attack string by running the matching.
+    /// - `automaton` uses only the automaton checker, which is based on automata theory.
     pub checker: Checker,
 
     /// The number of crossovers on each generation.
@@ -127,7 +127,7 @@ pub struct Parameters {
     /// With `0`, it attacks with the candidates as they are.
     pub max_boost_iteration: i32,
 
-    /// The maximum size of the DFA to determine which algorithm is used.
+    /// The maximum size of the DFA up to which the automaton checker is used.
     #[serde(rename = "maxDFASize")]
     pub max_dfa_size: i32,
 
@@ -157,11 +157,11 @@ pub struct Parameters {
     /// The maximum number of fuzzing iterations.
     pub max_iteration: i32,
 
-    /// The maximum size of the NFA to determine which algorithm is used, and of the NFA on static seeding.
+    /// The maximum size of the NFA up to which the automaton checker is used, and that of the NFA on static seeding.
     #[serde(rename = "maxNFASize")]
     pub max_nfa_size: i32,
 
-    /// The maximum size of the regular expression pattern to determine which algorithm is used.
+    /// The maximum size of the pattern up to which the automaton checker is used.
     pub max_pattern_size: i32,
 
     /// The maximum number of the characters of a run of literal characters in the pattern that tell an attack from a refuted one.
@@ -178,7 +178,7 @@ pub struct Parameters {
     /// With the `auto` checker, when it happens while the fuzz checker looks for another attack after the refuted attacks of the automaton checker, the result is `safe` by the automaton checker.
     pub max_refuted_attacks: i32,
 
-    /// The maximum sum of the repeat counts of the repetition quantifiers to determine which algorithm is used.
+    /// The maximum sum of the repeat counts of the quantifiers up to which the automaton checker is used.
     pub max_repeat_count: i32,
 
     /// The maximum length of the attack string in the diagnostics, which the runtime attack runs.

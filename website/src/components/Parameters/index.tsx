@@ -3,7 +3,7 @@ import Heading from '@theme/Heading';
 import React from 'react';
 
 import { parseMarkdown } from './markdown';
-import { sections } from './schema';
+import { categories } from './schema';
 
 import type { Inline } from './markdown';
 import type { Section } from './schema';
@@ -51,7 +51,7 @@ const Description: React.FC<{ markdown: string }> = ({ markdown }) => (
 
 const ParameterSection: React.FC<{ section: Section }> = ({ section }) => (
   <>
-    <Heading as="h2" id={section.id}>
+    <Heading as="h3" id={section.id}>
       <code>{section.name}</code>
     </Heading>
     <ul>
@@ -79,11 +79,19 @@ const ParameterSection: React.FC<{ section: Section }> = ({ section }) => (
   </>
 );
 
-/** Parameters renders a section of each parameter of the schema, whose headings are in the exported `toc`. */
+/** Parameters renders the parameters of the schema by their categories, whose headings are in the exported `toc`. */
 const Parameters: React.FC = () => (
   <>
-    {sections.map((section) => (
-      <ParameterSection key={section.name} section={section} />
+    {categories.map(({ id, title, description, sections }) => (
+      <React.Fragment key={id}>
+        <Heading as="h2" id={id}>
+          {title}
+        </Heading>
+        <Description markdown={description} />
+        {sections.map((section) => (
+          <ParameterSection key={section.name} section={section} />
+        ))}
+      </React.Fragment>
     ))}
   </>
 );

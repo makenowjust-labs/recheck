@@ -52,6 +52,15 @@
   font-weight: normal;
 }
 
+.paramCategory {
+  margin-top: 1rem;
+}
+
+.paramCategoryTitle {
+  margin: 0;
+  font-size: inherit;
+}
+
 .param {
   display: grid;
   grid-template-columns: 16rem minmax(0, 12rem);

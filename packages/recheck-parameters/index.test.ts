@@ -39,3 +39,14 @@ describe("propertiesFor", () => {
     ]);
   });
 });
+
+describe("x-categories", () => {
+  test("has the category of every parameter, and no unused one", () => {
+    const used = Object.values(schema.properties).map(
+      (property) => property["x-category"],
+    );
+    expect([...new Set(used)].sort()).toEqual(
+      Object.keys(schema["x-categories"]).sort(),
+    );
+  });
+});

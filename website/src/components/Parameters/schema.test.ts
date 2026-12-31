@@ -1,4 +1,6 @@
-import { sections, toc } from "./schema";
+import { categories, toc } from "./schema";
+
+const sections = categories.flatMap(({ sections }) => sections);
 
 describe("sections", () => {
   test("follow the schema with stable anchors", () => {
@@ -17,9 +19,14 @@ describe("sections", () => {
     expect(toc).toContainEqual({
       value: "<code>runtimeAttackTimeout</code>",
       id: "runtimeattacktimeout",
-      level: 2,
+      level: 3,
     });
-    expect(toc.map(({ id }) => id)).toEqual(sections.map(({ id }) => id));
+    expect(toc.map(({ id }) => id)).toEqual(
+      categories.flatMap(({ id, sections }) => [
+        id,
+        ...sections.map(({ id }) => id),
+      ]),
+    );
   });
 
   test("show the dialect as a name or an object", () => {
