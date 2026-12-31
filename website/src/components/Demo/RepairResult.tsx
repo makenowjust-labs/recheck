@@ -73,16 +73,10 @@ const checkUrlOf = ({ build, params }: RepairSnapshot, repaired: string): string
   `/playground/#${encode({ v: 1, build, input: repaired, params }, 'input')}`;
 
 const RepairRows: React.FC<{ snapshot: RepairSnapshot }> = ({ snapshot }) => {
-  const { input, keep, result, time } = snapshot;
+  const { input, keep, result } = snapshot;
   const rows = [
-    <Row title="Input" key="input">
-      <pre>{input}</pre>
-    </Row>,
     <Row title="Keep" key="keep">
       <p>{KEEP_LABELS[keep]}</p>
-    </Row>,
-    <Row title="Time" key="time">
-      <p>{(time / 1000).toFixed(2)} s</p>
     </Row>,
   ];
   switch (result.status) {
@@ -205,8 +199,18 @@ type Props = {
 };
 
 const RepairResult: React.FC<Props> = ({ recorded = false, snapshot, log, permalink, children }) => (
-  <ResultCard recorded={recorded} build={snapshot?.build ?? null} date={snapshot?.date ?? null}>
+  <ResultCard
+    recorded={recorded}
+    build={snapshot?.build ?? null}
+    time={snapshot?.time ?? 0}
+    date={snapshot?.date ?? null}
+  >
     {children}
+    {recorded && snapshot !== null ? (
+      <Row title="Input">
+        <pre>{snapshot.input}</pre>
+      </Row>
+    ) : null}
     {snapshot === null ? <Loading /> : <RepairRows snapshot={snapshot} />}
     {snapshot !== null && permalink !== null ? (
       <Row title="Permalink">

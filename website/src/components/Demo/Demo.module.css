@@ -37,6 +37,59 @@
   }
 }
 
+.cardHeading {
+  font-size: 1rem;
+}
+
+.cardBody {
+  font-size: 0.875rem;
+}
+
+.rowTitle {
+  margin: 0;
+  color: var(--ifm-color-emphasis-700);
+  font-size: inherit;
+  font-weight: normal;
+}
+
+.param {
+  display: grid;
+  grid-template-columns: 16rem minmax(0, 12rem);
+  align-items: center;
+  gap: 0.125rem 1rem;
+  margin-top: 0.5rem;
+}
+
+.resultRow {
+  display: grid;
+  grid-template-columns: 7rem minmax(0, 1fr);
+  align-items: baseline;
+  gap: 0.125rem 1rem;
+}
+
+.resultRow + .resultRow {
+  margin-top: 0.5rem;
+}
+
+.resultValue {
+  --ifm-pre-padding: 0.5rem 0.75rem;
+
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.resultValue > * {
+  margin-bottom: 0;
+}
+
+@media (max-width: 576px) {
+  .param,
+  .resultRow {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 .demoResultLog {
   max-height: 10em;
   overflow-y: auto;

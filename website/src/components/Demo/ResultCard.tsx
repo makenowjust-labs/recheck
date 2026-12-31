@@ -6,11 +6,9 @@ import styles from './Demo.module.css';
 import type { Build } from './builds';
 
 export const Row: React.FC<{ title: string; children?: React.ReactNode }> = ({ title, children }) => (
-  <div className="row">
-    <div className="col col--3">
-      <h4>{title}</h4>
-    </div>
-    <div className="col col--9">{children}</div>
+  <div className={styles.resultRow}>
+    <h4 className={styles.rowTitle}>{title}</h4>
+    <div className={styles.resultValue}>{children}</div>
   </div>
 );
 
@@ -74,14 +72,16 @@ type Props = {
   recorded: boolean;
   /** The build that produced the result, or `null` while it runs. */
   build: Build | null;
+  /** The time of the run in milliseconds. */
+  time: number;
   date: string | null;
   children: React.ReactNode;
 };
 
-const ResultCard: React.FC<Props> = ({ recorded, build, date, children }) => (
+const ResultCard: React.FC<Props> = ({ recorded, build, time, date, children }) => (
   <div className="card margin-vert--lg">
     <div className="card__header">
-      <h3>
+      <h3 className={styles.cardHeading}>
         Result{' '}
         {recorded ? (
           <span className="badge badge--secondary" title="Shown from the permalink">
@@ -90,12 +90,10 @@ const ResultCard: React.FC<Props> = ({ recorded, build, date, children }) => (
         ) : null}
       </h3>
     </div>
-    <div className="card__body">
-      <div className="container">{children}</div>
-    </div>
+    <div className={`card__body ${styles.cardBody}`}>{children}</div>
     {build !== null ? (
       <div className={`card__footer ${styles.demoResultMeta}`}>
-        recheck {formatBuild(build)}
+        recheck {formatBuild(build)} · {(time / 1000).toFixed(2)} s
         {date !== null ? ` · ${new Date(date).toLocaleString()}` : null}
       </div>
     ) : null}

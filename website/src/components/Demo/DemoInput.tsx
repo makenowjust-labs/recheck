@@ -44,20 +44,16 @@ const DemoParams: React.FC<{ build: Build; mode: Mode }> = ({ build, mode }) => 
     <details>
       <summary>Parameters</summary>
 
-      <div className="container">
-        {paramsOf(build, dialect, mode)
-          .filter(({ name }) => name !== 'dialect')
-          .map((param) => (
-            <div className="row margin-vert--sm" key={param.name}>
-              <div className="col col--3">
-                <h4>{`${titleOf(param, dialect)}${param.type === 'duration' ? ' (ms)' : ''}`}</h4>
-              </div>
-              <div className="col col--2 col--offset-1">
-                <ParamInput param={param} dialect={dialect} />
-              </div>
-            </div>
-          ))}
-      </div>
+      {paramsOf(build, dialect, mode)
+        .filter(({ name }) => name !== 'dialect')
+        .map((param) => (
+          <div className={styles.param} key={param.name}>
+            <h4 className={styles.rowTitle}>
+              {`${titleOf(param, dialect)}${param.type === 'duration' ? ' (ms)' : ''}`}
+            </h4>
+            <ParamInput param={param} dialect={dialect} />
+          </div>
+        ))}
     </details>
   );
 };
@@ -161,48 +157,38 @@ const DemoInput: React.FC<Props> = ({
 }) => (
   <div className="card margin-vert--lg">
     <div className="card__header">
-      <h3>RegExp</h3>
+      <h3 className={styles.cardHeading}>RegExp</h3>
     </div>
-    <div className="card__body">
-      <div className="container">
-        <div className="row row--no-gutters margin-top-sm">
-          <div className="col col--12">
-            <TextArea name="input" defaultValue="/^(a|a)*$/" placeholder="/^(a|a)*$/" />
-          </div>
+    <div className={`card__body ${styles.cardBody}`}>
+      <TextArea name="input" defaultValue="/^(a|a)*$/" placeholder="/^(a|a)*$/" />
+
+      <DemoDialect build={build} disabled={running} />
+      {children}
+
+      <div className={`margin-vert--sm ${styles.actions}`}>
+        <LocalNote />
+        <div className={styles.version}>
+          <Select
+            name="version"
+            values={builds.map(formatBuild)}
+            defaultValue={formatBuild(defaultBuild)}
+            aria-label="recheck version"
+            disabled={running}
+          />
         </div>
-
-        <DemoDialect build={build} disabled={running} />
-        {children}
-
-        <div className={`margin-top--sm ${styles.actions}`}>
-          <LocalNote />
-          <div className={styles.version}>
-            <Select
-              name="version"
-              values={builds.map(formatBuild)}
-              defaultValue={formatBuild(defaultBuild)}
-              aria-label="recheck version"
-              disabled={running}
-            />
-          </div>
-          <div>
-            {running ? (
-              <button className="button button--secondary" onClick={() => cancel()}>
-                Cancel
-              </button>
-            ) : null}
-            <button className="button button--primary" onClick={() => run()} disabled={running}>
-              {action}
+        <div>
+          {running ? (
+            <button className="button button--secondary" onClick={() => cancel()}>
+              Cancel
             </button>
-          </div>
-        </div>
-
-        <div className="row margin-top--sm row--no-gutters">
-          <div className="col col--12">
-            <DemoParams build={build} mode={mode} />
-          </div>
+          ) : null}
+          <button className="button button--primary" onClick={() => run()} disabled={running}>
+            {action}
+          </button>
         </div>
       </div>
+
+      <DemoParams build={build} mode={mode} />
     </div>
   </div>
 );
