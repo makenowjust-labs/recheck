@@ -215,7 +215,7 @@ private[repair] final class RepairSearch(
           maxDFASize = params.maxDFASize,
           maxNFASize = params.maxNFASize
         )
-        .fold(Rx.Comparison.Equivalent): input =>
+        .fold(Rx.Comparison.Same): input =>
           ctx.log("repair: matches on the counterexample")
           val options = Interpreter.Options(limit = Int.MaxValue, accelerationHitRatio = params.accelerationHitRatio)
           differenceOn(

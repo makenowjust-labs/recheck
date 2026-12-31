@@ -552,13 +552,14 @@ class CodecSuite extends munit.FunSuite:
           UsageKind.MatchLoop,
           "^(a+)$",
           linear,
+          Seq(0, 1, 2),
           Seq(0, 1),
           comparison,
           isTimeout = true
         )
       )
     assertEquals(
-      repaired(Rx.Comparison.Equivalent),
+      repaired(Rx.Comparison.Same),
       Json.obj(
         "source" := "^(a+)+$",
         "flags" := "g",
@@ -568,8 +569,9 @@ class CodecSuite extends munit.FunSuite:
         "status" := "repaired",
         "repaired" := "^(a+)$",
         "complexity" := (AttackComplexity.Linear: AttackComplexity),
+        "requested" := Seq(0, 1, 2),
         "kept" := Seq(0, 1),
-        "comparison" := Json.obj("kind" := "equivalent"),
+        "comparison" := Json.obj("kind" := "same"),
         "isTimeout" := true
       )
     )
@@ -591,7 +593,7 @@ class CodecSuite extends munit.FunSuite:
     )
     val s = "\ud800"
     val lone =
-      Rx.Repaired(s, "", js, UnitMode.UTF16, UsageKind.Match, s, linear, Seq.empty, Rx.Comparison.Equivalent, false)
+      Rx.Repaired(s, "", js, UnitMode.UTF16, UsageKind.Match, s, linear, Nil, Nil, Rx.Comparison.Same, false)
     assertEquals(encodeRx(lone).hcursor.get[Json]("repaired"), Right(Json.arr(Json.fromInt(0xd800))))
     for rx <- Seq(Rx.Safe(s, "", js), lone, Rx.Unknown(s, "", js, None))
     do assertEquals(encodeRx(rx).hcursor.get[Json]("source"), Right(Json.arr(Json.fromInt(0xd800))))
@@ -601,7 +603,7 @@ class CodecSuite extends munit.FunSuite:
     val counterexample =
       Rx.Counterexample(UString(0x61, 0xff), Some(Seq(Some((0, 2)), None)), Some(Seq(Some((2, 2)), Some((1, 2)))))
     val comparisons = Seq(
-      Rx.Comparison.Equivalent,
+      Rx.Comparison.Same,
       Rx.Comparison.Different(counterexample),
       Rx.Comparison.Different(counterexample.copy(repaired = None)),
       Rx.Comparison.Unknown
@@ -620,6 +622,7 @@ class CodecSuite extends munit.FunSuite:
         UsageKind.FullMatch,
         "\ud800",
         complexity,
+        Seq(0, 1, 2),
         Seq(0, 1),
         comparison,
         isTimeout
@@ -668,6 +671,7 @@ class CodecSuite extends munit.FunSuite:
           UsageKind.Match,
           "b",
           AttackComplexity.Linear,
+          kept,
           kept,
           Rx.Comparison.Different(counterexample),
           isTimeout = false

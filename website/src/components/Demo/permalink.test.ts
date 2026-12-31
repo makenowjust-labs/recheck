@@ -65,7 +65,7 @@ const repaired: RepairSnapshot = {
     repaired: "^(a)*$",
     complexity: { type: "linear", summary: "linear" },
     kept: [0],
-    comparison: { kind: "equivalent" },
+    comparison: { kind: "same" },
     isTimeout: false,
   },
   time: 34,
@@ -387,6 +387,7 @@ describe("makeRepairSnapshot", () => {
       status: "repaired",
       repaired: "^(a)*$",
       complexity: { type: "linear", summary: "linear", isFuzz: false },
+      requested: [0, 1],
       kept: [0, 1],
       comparison: {
         kind: "different",
@@ -569,7 +570,7 @@ describe("differencesOfRepairs", () => {
     repaired: "^(a)*$",
     complexity: { type: "linear", summary: "linear" },
     kept: [0, 1],
-    comparison: { kind: "equivalent" },
+    comparison: { kind: "same" },
     isTimeout: false,
   } as const satisfies RxSnapshot;
 

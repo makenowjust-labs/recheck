@@ -499,7 +499,19 @@ given encodeRx: Encoder[Rx] with
         "dialect" := dialect,
         "status" := "safe"
       )
-    case Rx.Repaired(source, flags, dialect, unitMode, usage, repaired, complexity, kept, comparison, isTimeout) =>
+    case Rx.Repaired(
+          source,
+          flags,
+          dialect,
+          unitMode,
+          usage,
+          repaired,
+          complexity,
+          requested,
+          kept,
+          comparison,
+          isTimeout
+        ) =>
       Json.obj(
         "source" -> encodeString(source),
         "flags" -> encodeString(flags),
@@ -509,6 +521,7 @@ given encodeRx: Encoder[Rx] with
         "status" := "repaired",
         "repaired" -> encodeString(repaired),
         "complexity" := complexity,
+        "requested" := requested,
         "kept" := kept,
         "comparison" -> encodeComparison(unitMode)(comparison),
         "isTimeout" := isTimeout
@@ -542,11 +555,23 @@ given decodeRx: Decoder[Rx] with
             usage <- c.get[UsageKind]("usage")
             repaired <- c.get("repaired")(using decodeString)
             complexity <- c.get[AttackComplexity]("complexity")
+            requested <- c.get[Seq[Int]]("requested")
             kept <- c.get[Seq[Int]]("kept")
             comparison <- c.get("comparison")(using decodeComparison(unitMode, kept.size))
             isTimeout <- c.get[Boolean]("isTimeout")
-          yield Rx
-            .Repaired(source, flags, dialect, unitMode, usage, repaired, complexity, kept, comparison, isTimeout)
+          yield Rx.Repaired(
+            source,
+            flags,
+            dialect,
+            unitMode,
+            usage,
+            repaired,
+            complexity,
+            requested,
+            kept,
+            comparison,
+            isTimeout
+          )
         case "unknown" =>
           for
             source <- c.get("source")(using decodeString)
@@ -564,7 +589,7 @@ def encodeComparison(unitMode: UnitMode): Encoder[Rx.Comparison] =
   given Encoder[(Int, Int)] = (span: (Int, Int)) => Seq(span._1, span._2).asJson
   (c: Rx.Comparison) =>
     c match
-      case Rx.Comparison.Equivalent                                              => Json.obj("kind" := "equivalent")
+      case Rx.Comparison.Same                                                    => Json.obj("kind" := "same")
       case Rx.Comparison.Different(Rx.Counterexample(input, original, repaired)) =>
         Json.obj("kind" := "different", "input" := input, "original" := original, "repaired" := repaired)
       case Rx.Comparison.Unknown => Json.obj("kind" := "unknown")
@@ -586,8 +611,8 @@ def decodeComparison(unitMode: UnitMode, keptSize: Int): Decoder[Rx.Comparison] 
 
   c.get[String]("kind")
     .flatMap:
-      case "equivalent" => Right(Rx.Comparison.Equivalent)
-      case "different"  =>
+      case "same"      => Right(Rx.Comparison.Same)
+      case "different" =>
         for
           input <- c.get("input")(using decodeUString(unitMode))
           original <- c.get("original")(using decodeMatch(input))

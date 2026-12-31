@@ -106,7 +106,7 @@ export type RxSnapshot =
       complexity: { type: string; summary: string };
       kept: number[];
       comparison:
-        | { kind: "equivalent" }
+        | { kind: "same" }
         | { kind: "unknown" }
         | {
             kind: "different";

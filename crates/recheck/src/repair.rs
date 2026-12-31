@@ -127,6 +127,8 @@ pub struct RepairedRx {
     pub repaired: RepairedSource,
     /// The complexity of the repaired pattern.
     pub complexity: Complexity,
+    /// The numbers of the captures that [`Keep`] asks for in the original pattern, where `0` is the match.
+    pub requested: Vec<usize>,
     /// The numbers of the kept captures in the original pattern, where `0` is the match.
     pub kept: Vec<usize>,
     pub comparison: Comparison,
@@ -178,7 +180,7 @@ pub enum Complexity {
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum Comparison {
-    Equivalent,
+    Same,
     Different(Counterexample),
     /// The comparison does not support the patterns, or does not finish.
     Unknown,

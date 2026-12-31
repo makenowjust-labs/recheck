@@ -43,7 +43,7 @@ class RepairSearchSuite extends munit.FunSuite:
   def repaired(
       source: String,
       dialect: Dialect = Dialect.JavaScript(),
-      comparison: Comparison = Comparison.Equivalent,
+      comparison: Comparison = Comparison.Same,
       captures: Option[Seq[Int]] = None
   ): Result =
     val pattern = Repair.Pattern.parse(source, "", dialect)
@@ -61,7 +61,7 @@ class RepairSearchSuite extends munit.FunSuite:
       source: String,
       expected: String,
       dialect: Dialect = Dialect.JavaScript(),
-      comparison: Comparison = Comparison.Equivalent,
+      comparison: Comparison = Comparison.Same,
       captures: Option[Seq[Int]] = None,
       indices: Option[Seq[Int]] = None,
       params: Parameters = Parameters()
@@ -189,7 +189,7 @@ class RepairSearchSuite extends munit.FunSuite:
       case Result.Repaired(repaired, _, _: AttackComplexity.Safe, comparison) =>
         val other = s"(?:(?!$stop).)"
         assertEquals(repaired.source, s"(?:(?:$stop)[)]*+;?((?:\\s|~|!|\\|\\|)*+$other?(?:$other*=.*)))")
-        assertEquals(comparison, Comparison.Equivalent)
+        assertEquals(comparison, Comparison.Same)
       case result => fail(s"unexpected result: $result")
 
   test("RepairSearch#run:the outage of Cloudflare without the match in JavaScript"):
@@ -200,7 +200,7 @@ class RepairSearchSuite extends munit.FunSuite:
         val other = s"(?:(?!$stop).)"
         val signs = "(?:\\s|~|!|\\|\\|)*(?!\\s|~|!|\\|\\|)"
         assertEquals(repaired.source, s"(?:(?:$stop)[)]*(?![)]);?($signs$other?(?:$other*=.*)))")
-        assertEquals(comparison, Comparison.Equivalent)
+        assertEquals(comparison, Comparison.Same)
       case result => fail(s"unexpected result: $result")
 
   // The repair removes the first capture, so the second one is the first after it.
@@ -294,7 +294,7 @@ class RepairSearchSuite extends munit.FunSuite:
         Repair.Pattern.parse("((\\r\\n|\\r(?!\\n)|\\n)+) *$", "", Dialect.JavaScript()),
         Seq(0, 1, 2),
         AttackComplexity.Polynomial(2, false),
-        Comparison.Equivalent
+        Comparison.Same
       )
     )
 
@@ -434,7 +434,7 @@ class RepairSearchSuite extends munit.FunSuite:
     // It stays, though it is not kept.
     search("^([a-z]+\\s?)*(;)?(?(2)x|y)$", Dialect.PCRE(), captures = Some(Seq(2))) match
       case Result.Repaired(_, indices, _, comparison) =>
-        assertEquals((indices, comparison), (Seq(2), Comparison.Equivalent))
+        assertEquals((indices, comparison), (Seq(2), Comparison.Same))
       case result => fail(result.toString)
 
   testRepaired(
