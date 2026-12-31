@@ -64,6 +64,20 @@ const runtimes = () => {
   );
 };
 
+const docsLinks = [
+  { label: "Introduction", to: "/docs/intro" },
+  { label: "Case Studies", to: "/docs/case-studies" },
+  { label: "Internals", to: "/docs/internals" },
+];
+
+const usageLinks = [
+  { label: "As JavaScript Library", to: "/docs/usage/as-javascript-library" },
+  { label: "As Scala Library", to: "/docs/usage/as-scala-library" },
+  { label: "As Rust Library", to: "/docs/usage/as-rust-library" },
+  { label: "As ESLint Plugin", to: "/docs/usage/as-eslint-plugin" },
+  { label: "As CLI", to: "/docs/usage/as-cli" },
+];
+
 /** @type {import('@docusaurus/types').Config} */
 const config = {
   title: "recheck",
@@ -128,27 +142,16 @@ const config = {
             position: "left",
             label: "Docs",
             activeClassName: "navbar__link--active",
-            activeBaseRegex: "/docs/",
-            items: [
-              {
-                to: "/docs/intro",
-                label: "Introduction",
-              },
-              {
-                to: "/docs/case-studies",
-                label: "Case Studies",
-              },
-              {
-                to: "/docs/category/usage",
-                label: "Usage",
-                activeBaseRegex: "/docs/(category/)?usage",
-              },
-              {
-                to: "/docs/category/internals",
-                label: "Internals",
-                activeBaseRegex: "/docs/(category/)?internals",
-              },
-            ],
+            activeBaseRegex: "/docs/(intro|case-studies|internals)",
+            items: docsLinks,
+          },
+          {
+            type: "dropdown",
+            to: "/docs/usage",
+            position: "left",
+            label: "Usage",
+            activeClassName: "navbar__link--active",
+            items: usageLinks,
           },
           {
             type: "dropdown",
@@ -186,27 +189,22 @@ const config = {
         links: [
           {
             title: "Docs",
-            items: [
-              {
-                label: "Introduction",
-                to: "/docs/intro",
-              },
-              {
-                label: "Usage",
-                to: "/docs/category/usage",
-              },
-              {
-                label: "Internals",
-                to: "/docs/category/internals",
-              },
-            ],
+            items: docsLinks,
           },
           {
-            title: "Try",
+            title: "Usage",
+            items: usageLinks,
+          },
+          {
+            title: "Playground",
             items: [
               {
-                label: "Playground",
-                to: "/playground",
+                label: "Check",
+                to: "/playground/",
+              },
+              {
+                label: "Repair",
+                to: "/playground/repair/",
               },
             ],
           },
@@ -218,8 +216,8 @@ const config = {
                 href: "https://github.com/makenowjust-labs/recheck",
               },
               {
-                label: "Labs",
-                href: "https://github.com/makenowjust-labs",
+                label: "@makenowjust",
+                href: "https://github.com/makenowjust",
               },
             ],
           },

@@ -30,7 +30,7 @@ const FEATURES: Feature[] = [
         by fuzzing instead.
       </>
     ),
-    link: { label: 'Internals', to: '/docs/category/internals' },
+    link: { label: 'Internals', to: '/docs/internals' },
   },
   {
     title: 'Confirmed on the real engine',

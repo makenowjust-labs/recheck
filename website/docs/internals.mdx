@@ -1,0 +1,16 @@
+---
+id: internals
+title: Internals
+---
+
+These pages explain how `recheck` finds slow regular expressions.
+You don't need to read them to use `recheck`.
+They are for those who want to know why a result is what it is, or how the algorithms work.
+
+Start with the first page, and read the others as you need them.
+
+1. [How a Check Works](internals/how-a-check-works.mdx): the steps of a check, which of the two checkers `recheck` chooses, and how sure the result is.
+2. [Automaton Checker](internals/automaton-checker.mdx): how `recheck` finds the complexity of the matching with automata theory.
+3. [Fuzz Checker](internals/fuzz-checker.mdx): how `recheck` searches for an attack string by running the matching.
+   It uses some terms of the automaton checker.
+4. [How a Repair Works](internals/how-a-repair-works.mdx): how `recheck` looks for a safe regular expression close to a vulnerable one, which is an experimental feature.

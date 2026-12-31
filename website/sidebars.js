@@ -9,7 +9,8 @@ const sidebars = {
       type: "category",
       label: "Usage",
       link: {
-        type: "generated-index",
+        type: "doc",
+        id: "usage",
       },
       collapsed: false,
       items: [
@@ -48,7 +49,8 @@ const sidebars = {
       type: "category",
       label: "Internals",
       link: {
-        type: "generated-index",
+        type: "doc",
+        id: "internals",
       },
       items: [
         "internals/how-a-check-works",
