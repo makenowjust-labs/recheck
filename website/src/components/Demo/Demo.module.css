@@ -80,8 +80,14 @@
   margin-top: 0.5rem;
 }
 
+.resultRow .details {
+  margin-left: 0.375rem;
+  vertical-align: text-bottom;
+}
+
 .resultValue {
   --ifm-pre-padding: 0.5rem 0.75rem;
+  --ifm-table-cell-padding: 0.375rem 0.75rem;
 
   display: flex;
   flex-direction: column;
@@ -120,6 +126,13 @@
   grid-template-columns: repeat(auto-fill, minmax(min(16rem, 100%), 1fr));
   gap: 0.75rem 1rem;
   margin: 0.75rem 0 1rem;
+}
+
+.fieldRow {
+  display: grid;
+  grid-template-columns: subgrid;
+  grid-column: 1 / -1;
+  row-gap: 0.75rem;
 }
 
 .fieldTitle {

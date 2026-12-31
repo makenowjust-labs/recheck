@@ -64,6 +64,7 @@ const repaired: RepairSnapshot = {
     status: "repaired",
     repaired: "^(a)*$",
     complexity: { type: "linear", summary: "linear" },
+    unitMode: "utf16",
     kept: [0],
     comparison: { kind: "same" },
     isTimeout: false,
@@ -412,6 +413,9 @@ describe("makeRepairSnapshot", () => {
         repaired: "^(a)*$",
         changes: [{ start: 3, end: 5, text: "" }],
         complexity: { type: "linear", summary: "linear" },
+        unitMode: "utf16",
+        usage: "match",
+        requested: [0, 1],
         kept: [0, 1],
         comparison: {
           kind: "different",
@@ -574,6 +578,7 @@ describe("differencesOfRepairs", () => {
     status: "repaired",
     repaired: "^(a)*$",
     complexity: { type: "linear", summary: "linear" },
+    unitMode: "utf16",
     kept: [0, 1],
     comparison: { kind: "same" },
     isTimeout: false,
@@ -585,7 +590,7 @@ describe("differencesOfRepairs", () => {
     expect(differences({})).toEqual([]);
     expect(differences({ isTimeout: true })).toEqual(["Status"]);
     expect(differences({ repaired: "^a*$" })).toEqual(["Repaired"]);
-    expect(differences({ kept: [0] })).toEqual(["Kept"]);
+    expect(differences({ kept: [0] })).toEqual(["Comparison"]);
     expect(
       differences({
         complexity: { type: "polynomial", summary: "2nd degree polynomial" },

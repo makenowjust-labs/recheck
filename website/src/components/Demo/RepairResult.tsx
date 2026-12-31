@@ -2,6 +2,7 @@ import Link from '@docusaurus/Link';
 import React from 'react';
 
 import Highlight from '../Highlight';
+import { comparisonTable, describeSame, formatInput, keepsRequested } from './comparison';
 import styles from './Demo.module.css';
 import { diffOf } from './edits';
 import { describeKeep } from './keep';
@@ -9,56 +10,46 @@ import { extract } from './params';
 import { encode } from './permalink';
 import ResultCard, { Badge, CopyButton, Loading, LogRow, Permalink, Row } from './ResultCard';
 
-import type { Match } from 'recheck';
-import type { RepairSnapshot } from './permalink';
+import type { RepairSnapshot, RxSnapshot } from './permalink';
 
-// A string input is shown as a JSON string, which escapes the control characters, and units as code points.
-const formatInput = (input: string | number[]): string =>
-  typeof input === 'string'
-    ? JSON.stringify(input)
-    : `[${input.map((u) => `0x${u.toString(16).toUpperCase()}`).join(', ')}]`;
-
-const formatCapture = (capture: [number, number] | null): string =>
-  capture === null ? 'unset' : `${capture[0]}–${capture[1]}`;
-
-// The range of the match is known only when it is kept, and comes first then.
-const formatMatch = (kept: number[], match: Match | null): string =>
-  match === null ? 'no match' : kept[0] === 0 ? formatCapture(match[0] ?? null) : 'match';
-
-const captureName = (index: number): string => (index === 0 ? 'Match' : `Capture ${index}`);
-
-const MatchTable: React.FC<{ kept: number[]; original: Match | null; repaired: Match | null }> = ({
-  kept,
-  original,
-  repaired,
-}) => (
-  <table>
-    <thead>
-      <tr>
-        <th />
-        <th>Original</th>
-        <th>Repaired</th>
-      </tr>
-    </thead>
-    <tbody>
-      {original === null || repaired === null ? (
-        <tr>
-          <td>Match</td>
-          <td>{formatMatch(kept, original)}</td>
-          <td>{formatMatch(kept, repaired)}</td>
-        </tr>
+const Comparison: React.FC<{ result: Extract<RxSnapshot, { status: 'repaired' }> }> = ({ result }) => {
+  const { comparison } = result;
+  const { columns, rows } = comparisonTable(result);
+  return (
+    <Row title="Comparison" details={{ to: '/docs/usage/repair#result', name: 'Comparison' }}>
+      {comparison.kind === 'different' ? (
+        <>
+          <Badge kind="warning">different</Badge>
+          <pre>{formatInput(comparison.input)}</pre>
+        </>
+      ) : comparison.kind === 'unknown' ? (
+        <Badge kind="secondary">unknown</Badge>
       ) : (
-        kept.map((index, i) => (
-          <tr key={index}>
-            <td>{captureName(index)}</td>
-            <td>{formatCapture(original[i] ?? null)}</td>
-            <td>{formatCapture(repaired[i] ?? null)}</td>
-          </tr>
-        ))
+        <Badge kind={keepsRequested(result) ? 'success' : 'warning'}>{describeSame(result.kept)}</Badge>
       )}
-    </tbody>
-  </table>
-);
+      <table>
+        <thead>
+          <tr>
+            <th />
+            {columns.map((column) => (
+              <th key={column}>{column}</th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map(({ title, cells }) => (
+            <tr key={title}>
+              <td>{title}</td>
+              {columns.map((column, i) => (
+                <td key={column}>{cells[i]}</td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </Row>
+  );
+};
 
 const complexityKind = (type: string): string =>
   type === 'exponential' ? 'danger' : type === 'polynomial' ? 'warning' : 'success';
@@ -119,7 +110,6 @@ const RepairRows: React.FC<{ snapshot: RepairSnapshot }> = ({ snapshot }) => {
       const { source, flags } = extract(input) ?? { source: '', flags: '' };
       const repaired = `/${result.repaired}/${flags}`;
       const diff = result.changes === undefined ? null : diffOf(source, result.changes);
-      const { comparison } = result;
       rows.push(
         <Row title="Status" key="status">
           <Badge kind="success">repaired</Badge>
@@ -150,32 +140,10 @@ const RepairRows: React.FC<{ snapshot: RepairSnapshot }> = ({ snapshot }) => {
                 />
               </Row>,
             ]),
-        <Row title="Kept" key="kept">
-          <p>{result.kept.length === 0 ? 'Only whether it matches' : result.kept.map(captureName).join(', ')}</p>
-        </Row>,
         <Row title="Complexity" key="complexity">
           <Badge kind={complexityKind(result.complexity.type)}>{result.complexity.summary}</Badge>
         </Row>,
-        <Row title="Comparison" key="comparison">
-          {comparison.kind === 'same' ? (
-            <>
-              <Badge kind="success">same</Badge>
-              <p>It matches the same as the original on every input, with the same kept captures.</p>
-            </>
-          ) : comparison.kind === 'unknown' ? (
-            <>
-              <Badge kind="secondary">unknown</Badge>
-              <p>The comparison does not support these regular expressions, or the time ran out before it finished.</p>
-            </>
-          ) : (
-            <>
-              <Badge kind="warning">different</Badge>
-              <p>They match differently on the input below, the shortest such input. Read it before you replace the original.</p>
-              <pre>{formatInput(comparison.input)}</pre>
-              <MatchTable kept={result.kept} original={comparison.original} repaired={comparison.repaired} />
-            </>
-          )}
-        </Row>,
+        <Comparison result={result} key="comparison" />,
       );
       break;
     }

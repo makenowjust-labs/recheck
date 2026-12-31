@@ -31,6 +31,8 @@ export type Runner<M extends Mode> = {
   builds: Build[];
   /** Returns the form values that only this page has, or their defaults without a snapshot. */
   ownValues?: (snapshot: Snapshots[M] | null) => Record<string, string>;
+  /** Whether the values that only this page has request the same as the snapshot. */
+  sameOwnRequest?: (snapshot: Snapshots[M], values: FormRecord) => boolean;
   /** Runs before the build is loaded. */
   onStart?: () => void;
   run: (
@@ -68,7 +70,12 @@ export type Run<M extends Mode> = {
 
 /** Runs recheck on the form of a page until the user cancels it or leaves the page. */
 export const useRun = <M extends Mode>(runner: Runner<M>): Run<M> => {
-  const { mode, builds, ownValues = () => ({}) } = runner;
+  const {
+    mode,
+    builds,
+    ownValues = () => ({}),
+    sameOwnRequest = () => true,
+  } = runner;
   const defaultBuild = builds[0]!;
 
   const methods = useForm();
@@ -111,9 +118,7 @@ export const useRun = <M extends Mode>(runner: Runner<M>): Run<M> => {
     { build, input, params, values }: RunRequest,
   ): boolean =>
     sameRequest(snapshot, input, params, build, mode) &&
-    Object.entries(ownValues(snapshot)).every(
-      ([name, value]) => value === String(values[name]),
-    );
+    sameOwnRequest(snapshot, values);
 
   const execute = async (values: FormRecord): Promise<void> => {
     const input = String(values["input"]);

@@ -1,4 +1,4 @@
-import { CAPTURES, describeKeep, keepOf, keepValues } from "./keep";
+import { CAPTURES, describeKeep, keepOf, keepValues, sameKeep } from "./keep";
 
 import type { Keep } from "./permalink";
 
@@ -24,6 +24,21 @@ describe("keepValues", () => {
       expect(keepOf(keepValues(keep))).toEqual(keep);
     },
   );
+});
+
+describe("sameKeep", () => {
+  test("ignores how the captures are written", () => {
+    const same = (keep: Keep, values: Record<string, unknown>) =>
+      sameKeep(keep, keepOf(values));
+    expect(same(["end", 3], { keep: CAPTURES, keepCaptures: "end,3" })).toBe(
+      true,
+    );
+    expect(same(["end", 3], { keep: CAPTURES, keepCaptures: "end" })).toBe(
+      false,
+    );
+    expect(same("all", { keep: "all", keepCaptures: "2" })).toBe(true);
+    expect(same("all", { keep: "named" })).toBe(false);
+  });
 });
 
 describe("describeKeep", () => {

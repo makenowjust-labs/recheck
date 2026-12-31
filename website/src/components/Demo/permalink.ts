@@ -14,7 +14,9 @@ import type {
   RefutedAttack,
   RuntimeAttack,
   Rx,
+  UnitMode,
   UpperBound,
+  Usage,
   Warning,
 } from "recheck";
 import type { Build } from "./builds";
@@ -109,6 +111,9 @@ export type RxSnapshot =
       repaired: string;
       changes?: Change[];
       complexity: { type: string; summary: string };
+      unitMode?: UnitMode;
+      usage?: Usage;
+      requested?: number[];
       kept: number[];
       comparison:
         | { kind: "same" }
@@ -307,6 +312,9 @@ const makeSnapshotRx = (result: Rx | InvalidInput): RxSnapshot => {
           type: result.complexity.type,
           summary: result.complexity.summary,
         },
+        unitMode: result.unitMode,
+        usage: result.usage,
+        requested: result.requested,
         kept: result.kept,
         comparison: result.comparison,
         isTimeout: result.isTimeout,
@@ -386,11 +394,11 @@ export const differencesOfRepairs = (
     return [
       ...(recorded.isTimeout === current.isTimeout ? [] : ["Status"]),
       ...(recorded.repaired === current.repaired ? [] : ["Repaired"]),
-      ...(recorded.kept.join() === current.kept.join() ? [] : ["Kept"]),
       ...(recorded.complexity.summary === current.complexity.summary
         ? []
         : ["Complexity"]),
-      ...(sameComparison(recorded.comparison, current.comparison)
+      ...(recorded.kept.join() === current.kept.join() &&
+      sameComparison(recorded.comparison, current.comparison)
         ? []
         : ["Comparison"]),
     ];

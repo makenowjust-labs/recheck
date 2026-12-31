@@ -2,12 +2,23 @@ import React from 'react';
 
 import { formatBuild } from './builds';
 import styles from './Demo.module.css';
+import { DetailsLink } from './Field';
 
 import type { Build } from './builds';
 
-export const Row: React.FC<{ title: string; children?: React.ReactNode }> = ({ title, children }) => (
+type RowProps = {
+  title: string;
+  /** The page on the row, whose name is for the screen readers. */
+  details?: { to: string; name: string };
+  children?: React.ReactNode;
+};
+
+export const Row: React.FC<RowProps> = ({ title, details, children }) => (
   <div className={styles.resultRow}>
-    <h4 className={styles.rowTitle}>{title}</h4>
+    <h4 className={styles.rowTitle}>
+      {title}
+      {details === undefined ? null : <DetailsLink {...details} />}
+    </h4>
     <div className={styles.resultValue}>{children}</div>
   </div>
 );

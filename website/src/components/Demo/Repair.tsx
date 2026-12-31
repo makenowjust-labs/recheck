@@ -6,10 +6,11 @@ import { FormProvider } from 'react-hook-form';
 import Select from '../form/Select';
 import TextInput from '../form/TextInput';
 import { availableBuilds, isAtLeast } from './builds';
+import styles from './Demo.module.css';
 import DemoAlerts from './DemoAlerts';
 import DemoInput from './DemoInput';
 import Field from './Field';
-import { CAPTURES, KEEP_LABELS, keepOf, keepValues } from './keep';
+import { CAPTURES, KEEP_LABELS, keepOf, keepValues, sameKeep } from './keep';
 import { differencesOfRepairs, makeRepairSnapshot } from './permalink';
 import RepairResult from './RepairResult';
 import Timeout from './Timeout';
@@ -32,6 +33,7 @@ const Repair: React.FC = () => {
       mode: 'repair',
       builds,
       ownValues: (snapshot) => keepValues(snapshot?.keep ?? 'all'),
+      sameOwnRequest: (snapshot, values) => sameKeep(snapshot.keep, keepOf(values)),
       onStart: clearLog,
       run: (checker, { source, flags }, { params, values }, signal) =>
         checker.repair!(source, flags, { ...params, keep: keepOf(values), logger: loggerOf(params), signal }),
@@ -57,28 +59,30 @@ const Repair: React.FC = () => {
           build={build}
           defaultBuild={defaultBuild}
         >
-          <Field id="keep" title="Keep" details={{ to: '/docs/usage/repair', name: 'Repair' }}>
-            <Select
-              id="keep"
-              name="keep"
-              values={Object.keys(KEEP_LABELS)}
-              labels={KEEP_LABELS}
-              defaultValue="all"
-              disabled={running}
-            />
-          </Field>
-          {methods.watch('keep') === CAPTURES ? (
-            <Field id="keepCaptures" title="Captures (numbers or names)">
-              <TextInput
-                id="keepCaptures"
-                name="keepCaptures"
-                defaultValue={keepValues('all').keepCaptures}
-                placeholder="1, year"
+          <Timeout build={build} mode="repair" running={running} />
+          <div className={styles.fieldRow}>
+            <Field id="keep" title="Keep" details={{ to: '/docs/usage/repair', name: 'Repair' }}>
+              <Select
+                id="keep"
+                name="keep"
+                values={Object.keys(KEEP_LABELS)}
+                labels={KEEP_LABELS}
+                defaultValue="all"
                 disabled={running}
               />
             </Field>
-          ) : null}
-          <Timeout build={build} mode="repair" running={running} />
+            {methods.watch('keep') === CAPTURES ? (
+              <Field id="keepCaptures" title="Captures (numbers or names)">
+                <TextInput
+                  id="keepCaptures"
+                  name="keepCaptures"
+                  defaultValue={keepValues('all').keepCaptures}
+                  placeholder="1, year"
+                  disabled={running}
+                />
+              </Field>
+            ) : null}
+          </div>
         </DemoInput>
 
         {!running && current === null && recorded === null ? (

@@ -436,6 +436,13 @@ test("keeps the captures that the user lists", async ({ page }) => {
     page.getByText("The result matches the recorded one."),
   ).toBeVisible();
 
+  // How the captures are written does not matter.
+  await captures.fill("end,3");
+  await repair(page);
+  await expect(
+    page.getByText("The result matches the recorded one."),
+  ).toBeVisible();
+
   await captures.fill("missing");
   await repair(page);
   await expect(page.getByText("invalid-keep")).toBeVisible();
@@ -473,6 +480,7 @@ test("shows only whether it matches when the match is not kept", async ({
       status: "repaired",
       repaired: "^\\{\\s*([^;\\s][^;]*)\\}$",
       complexity: { type: "linear", summary: "linear" },
+      unitMode: "utf16",
       kept: [],
       comparison: {
         kind: "different",
@@ -487,9 +495,12 @@ test("shows only whether it matches when the match is not kept", async ({
   };
   await page.goto(`playground/repair/#${encode(recorded, "repair")}`);
   await expect(page.locator(".card__body table td")).toHaveText([
-    "Match",
+    "Matches or not",
     "match",
     "no match",
+    "Match",
+    "not kept",
+    "not kept",
   ]);
 });
 
@@ -507,6 +518,7 @@ test("tells that the time ran out before the repair finished", async ({
       status: "repaired",
       repaired: "^(a+)(b+)+$",
       complexity: { type: "exponential", summary: "exponential" },
+      unitMode: "utf16",
       kept: [0, 1, 2],
       comparison: { kind: "unknown" },
       isTimeout: true,

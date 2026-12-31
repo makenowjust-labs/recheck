@@ -34,6 +34,9 @@ export const keepValues = (
     ? { keep: CAPTURES, keepCaptures: keep.join(", ") }
     : { keep, keepCaptures: "1" };
 
+export const sameKeep = (a: Keep, b: Keep): boolean =>
+  JSON.stringify(a) === JSON.stringify(b);
+
 /** Returns the value of `keep` with what it means. */
 export const describeKeep = (keep: Keep): string =>
   Array.isArray(keep)
