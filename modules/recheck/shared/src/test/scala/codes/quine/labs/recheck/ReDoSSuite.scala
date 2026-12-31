@@ -7,6 +7,7 @@ import codes.quine.labs.recheck.context.Context
 import codes.quine.labs.recheck.diagnostics.AttackComplexity
 import codes.quine.labs.recheck.diagnostics.AttackPattern
 import codes.quine.labs.recheck.diagnostics.Diagnostics
+import codes.quine.labs.recheck.diagnostics.Warning
 import codes.quine.labs.recheck.parameters.Checker
 import codes.quine.labs.recheck.parameters.Parameters
 import codes.quine.labs.recheck.repair.Keep
@@ -491,6 +492,34 @@ class ReDoSSuite extends munit.FunSuite with SnapshotHelper:
 
     assertEquals(complexity("^abcdef(?:a|a)*$"), Some(AttackComplexity.Safe(false)))
     assertEquals(complexity("^abcdefa*$"), Some(AttackComplexity.Linear))
+
+  test("ReDoS.check: the warning of an attack string that is too long"):
+    def warnings(source: String, checker: Checker, maxSize: Int): Seq[Warning] =
+      ReDoS.check(source, "", params.copy(checker = checker, maxRuntimeAttackStringSize = maxSize)) match
+        case d: Diagnostics.Safe       => d.warnings
+        case d: Diagnostics.Vulnerable => d.warnings
+        case d: Diagnostics.Unknown    => fail(s"Unexpected: $d")
+
+    for (checker, last) <- Seq(Checker.Auto -> "c", Checker.Automaton -> "c", Checker.Fuzz -> "e") do
+      val string = s"'abcdef' + 'a'.repeat(31) + '$last'"
+      val message = s"The attack string $string (length: 38) is longer than maxRuntimeAttackStringSize"
+      assertEquals(warnings("^abcdef(?:a|a)*$", checker, 3), Seq(Warning.AttackStringTooLong(message)))
+      assertEquals(warnings("^abcdef(?:a|a)*$", checker, 20), Seq.empty)
+    assertEquals(warnings("^abcdefa*$", Checker.Auto, 3), Seq.empty)
+
+  test("ReDoS.check: the warning of a pattern that the runtime attack does not support"):
+    def check(source: String, runtimeAttack: Boolean): Diagnostics =
+      ReDoS.check(source, "", params.copy(dialect = Perl(), runtimeAttack = runtimeAttack))
+
+    check("^(a|a)*$x", runtimeAttack = true) match
+      case d: Diagnostics.Vulnerable =>
+        val message = "The pattern cannot be a Perl regex literal, which would interpolate a variable or run code"
+        assertEquals(d.runtimeAttack, None)
+        assertEquals(d.warnings, Seq(Warning.RuntimeAttackUnsupported(message)))
+      case d => fail(s"Unexpected: $d")
+    check("^(a|a)*$x", runtimeAttack = false) match
+      case d: Diagnostics.Vulnerable => assertEquals(d.warnings, Seq.empty)
+      case d                         => fail(s"Unexpected: $d")
 
   val MaxNestingDepth: Int = Parser.MaxNestingDepth
 

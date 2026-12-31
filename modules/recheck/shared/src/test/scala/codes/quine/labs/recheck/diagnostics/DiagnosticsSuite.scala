@@ -320,6 +320,46 @@ class DiagnosticsSuite extends munit.FunSuite:
           |- Complexity: linear""".stripMargin
     )
 
+  test("Diagnostics#format: warnings"):
+    val warnings = Seq(Warning.RuntimeAttackUnsupported("foo"), Warning.AttackStringTooLong("bar"))
+    val section =
+      """|
+         |
+         |Warnings:
+         |- runtime attack unsupported (foo)
+         |- attack string too long (bar)""".stripMargin
+    val dialect = Diagnostics.Dialect.JavaScript
+    val vulnerable = Diagnostics.Vulnerable(
+      "a*a*$",
+      "",
+      dialect,
+      UnitMode.UTF16,
+      UsageKind.Match,
+      refutedAttack.complexity,
+      refutedAttack.attack,
+      Hotspot.empty,
+      None,
+      Seq(refutedAttack),
+      Diagnostics.Checker.Automaton
+    )
+    val safe = Diagnostics.Safe(
+      "a*a*$",
+      "",
+      dialect,
+      UnitMode.UTF16,
+      UsageKind.Match,
+      AttackComplexity.Safe(true),
+      Seq(refutedAttack),
+      Diagnostics.Checker.Fuzz
+    )
+    val unknown = Diagnostics.Unknown("a", "", dialect, None, None, Diagnostics.ErrorKind.Timeout, Seq.empty, None)
+    for (without, d) <- Seq[(Diagnostics, Diagnostics)](
+        vulnerable -> vulnerable.copy(warnings = warnings),
+        safe -> safe.copy(warnings = warnings),
+        unknown -> unknown.copy(warnings = warnings)
+      )
+    do assertEquals(d.format(color = false), without.format(color = false) + section)
+
   test("Diagnostics#format: without the color"):
     assertEquals(
       Diagnostics

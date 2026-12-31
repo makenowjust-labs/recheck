@@ -11,6 +11,7 @@ import codes.quine.labs.recheck.diagnostics.AttackComplexity
 import codes.quine.labs.recheck.diagnostics.AttackPattern
 import codes.quine.labs.recheck.diagnostics.Diagnostics
 import codes.quine.labs.recheck.diagnostics.DiagnosticsState
+import codes.quine.labs.recheck.diagnostics.Warning
 import codes.quine.labs.recheck.exception.UnsupportedException
 import codes.quine.labs.recheck.fuzz.Attacker
 import codes.quine.labs.recheck.fuzz.FuzzChecker
@@ -41,7 +42,7 @@ private[recheck] object CheckerRunner:
   )(using ctx: Context): RuntimeAttacker =
     val execute = (attack: AttackPattern) =>
       if params.runtimeAttack then
-        RuntimeAttackExecutor.execute(
+        val result = RuntimeAttackExecutor.execute(
           source,
           flags,
           params.dialect,
@@ -52,6 +53,8 @@ private[recheck] object CheckerRunner:
           runtimeAttackCompileTimeout = params.runtimeAttackCompileTimeout,
           runtimeAttackTimeout = params.runtimeAttackTimeout
         )
+        for reason <- result.left do state.warnings += Warning.RuntimeAttackUnsupported(reason)
+        result.toOption
       else None
     new RuntimeAttacker(
       state,

@@ -647,7 +647,10 @@ properties:
 
   maxRuntimeAttackStringSize:
     title: "Max Runtime Attack String Size"
-    description: "The maximum length of the attack string in the diagnostics, which the runtime attack runs."
+    description: |-
+      The maximum length of the attack string in the diagnostics, which the runtime attack runs.
+
+      An attack whose string is longer even without its repetitions is left out, and the diagnostics have the `attack-string-too-long` warning.
     type: integer
     default: 300000
     x-scala-type: "Int"
@@ -720,7 +723,7 @@ properties:
 
       The runtime attack runs the attack string on the real engine of the dialect (see [Runtime-Attack Verification](/docs/usage/runtime-attack-verification)).
       An attack string that the engine matches within `runtimeAttackTimeout` is refuted: it is recorded in `refutedAttacks` of the diagnostics, and the checking goes on.
-      The runtime attack is skipped where the runtime cannot run (e.g. with the `pure` backend of the JavaScript library).
+      Where the runtime cannot run (e.g. with the `pure` backend of the JavaScript library), the result is `unknown` with the `unexpected` error when there is an attack string to verify.
     type: boolean
     default: false
     x-scala-type: "Boolean"

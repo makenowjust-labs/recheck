@@ -44,7 +44,7 @@ With the `--json` option, the command shows the diagnostics in JSON.
 
 ```console
 $ recheck --json '/^a$/'
-{"source":"^a$","flags":"","dialect":{"name":"javascript"},"unitMode":"utf16","usage":"match","status":"safe","complexity":{"type":"safe","summary":"safe","isFuzz":false},"upperBound":null,"refutedAttacks":[],"checker":"automaton"}
+{"source":"^a$","flags":"","dialect":{"name":"javascript"},"unitMode":"utf16","usage":"match","status":"safe","complexity":{"type":"safe","summary":"safe","isFuzz":false},"upperBound":null,"refutedAttacks":[],"warnings":[],"checker":"automaton"}
 ```
 
 `source`, `flags` and the `message` of `error` are arrays of UTF-16 code units instead when they have a lone surrogate, which JSON in UTF-8 cannot carry.

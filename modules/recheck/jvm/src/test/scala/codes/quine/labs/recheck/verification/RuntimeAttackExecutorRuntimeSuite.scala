@@ -53,7 +53,7 @@ class RuntimeAttackExecutorRuntimeSuite extends munit.FunSuite with RuntimeHelpe
       runtimeAttackCompileTimeout = Duration.Inf,
       runtimeAttackTimeout = timeout
     )
-    runtimeAttack.get
+    runtimeAttack.fold(fail(_), identity)
 
   /** Creates a shell script in a new directory with a space in its name. */
   def script(name: String, body: String): Path =

@@ -133,7 +133,7 @@ object ReDoS:
     * When every attack of the automaton checker is refuted or too long, the fuzz checker looks for another attack.
     * Those attacks are its upper bound and its seeds (see [[FuzzChecker.check]]). If it does not finish, for the time
     * or for the limit of the refuted attacks, the result is the safe diagnostics of the automaton checker, with the
-    * attacks refuted by then.
+    * attacks refuted by then and the warnings.
     */
   private def checkAuto(
       ir: IRPattern,
@@ -158,6 +158,6 @@ object ReDoS:
           catch case ex: ReDoSException => state.unknown(ex)
         if isUnfinished(retried) then
           ctx.log("auto: the fuzz checker did not finish")
-          safe.copy(refutedAttacks = state.refutedAttacks.toSeq)
+          safe.copy(refutedAttacks = state.refutedAttacks.toSeq, warnings = state.warnings.toSeq)
         else retried
       case _ => diagnostics
