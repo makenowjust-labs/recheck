@@ -39,12 +39,16 @@ const RefutedAttacksRow: React.FC<{ refutedAttacks: RefutedAttackSnapshot[] }> =
   </Row>
 );
 
-const WarningsRow: React.FC<{ warnings: WarningSnapshot[] }> = ({ warnings }) => (
-  <Row title="Warnings">
-    {warnings.map(({ message }, index) => (
-      <p key={index}>{message}</p>
+/** The alert of what the checking could not do, with the titles that the CLI shows. */
+const Warnings: React.FC<{ warnings: WarningSnapshot[] }> = ({ warnings }) => (
+  <div className="alert alert--warning margin-bottom--md">
+    {warnings.map(({ kind, message }, index) => (
+      <p className="margin-bottom--sm" key={index}>
+        <strong>{kind.replaceAll('-', ' ')}</strong>: {message}
+      </p>
     ))}
-  </Row>
+    <Link to="/docs/usage/diagnostics#warnings">What the warnings mean</Link>
+  </div>
 );
 
 /** The rows of what the diagnostics tell. */
@@ -144,9 +148,6 @@ export const DiagnosticsRows: React.FC<{
   if (result.status !== 'invalid' && result.refutedAttacks !== undefined) {
     rows.push(<RefutedAttacksRow refutedAttacks={result.refutedAttacks} key="refuted-attacks" />);
   }
-  if (result.status !== 'invalid' && result.warnings !== undefined) {
-    rows.push(<WarningsRow warnings={result.warnings} key="warnings" />);
-  }
   return <>{rows}</>;
 };
 
@@ -199,6 +200,7 @@ const DemoResult: React.FC<Props> = ({
       <Loading />
     ) : (
       <>
+        {result.status !== 'invalid' && result.warnings !== undefined ? <Warnings warnings={result.warnings} /> : null}
         {recorded ? (
           <Row title="Input">
             <pre>{result.status === 'invalid' ? result.input : `/${result.source}/${result.flags}`}</pre>

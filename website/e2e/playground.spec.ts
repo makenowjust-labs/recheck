@@ -269,6 +269,30 @@ test("runs the attacks on the engine of the browser", async ({ page }) => {
   ).toBeVisible();
 });
 
+test("warns of an attack that is left out", async ({ page }) => {
+  await open(page);
+  const version = page.getByLabel("recheck version");
+  const bundled = (await version.locator("option").allTextContents()).at(-1)!;
+  await version.selectOption(bundled);
+  await verify(page).check();
+  await page.getByText("Other parameters", { exact: true }).click();
+  await page.locator('input[name="maxRuntimeAttackStringSize"]').fill("1");
+  await input(page).fill("/^xyz(a|a)*$/");
+  await check(page);
+  const warning = page.locator(".card__body .alert--warning");
+  await expect(warning).toContainText("attack string too long: ");
+  await expect(warning.getByRole("link")).toHaveAttribute(
+    "href",
+    /\/docs\/usage\/diagnostics\/?#warnings$/,
+  );
+
+  // The permalink records the warning.
+  await page.reload();
+  await waitForReady(page);
+  await expect(resultTitles(page)).toContainText("recorded");
+  await expect(warning).toContainText("attack string too long: ");
+});
+
 test("runs the attacks on the WASI runtimes of the site", async ({ page }) => {
   await open(page);
   const version = page.getByLabel("recheck version");
