@@ -155,7 +155,8 @@ fn format() {
     let json = repair(r"^\{\s*([^;]+?)\s*\}$", "", &Parameters::default()).unwrap();
     let text = json.format().unwrap();
     assert!(text.contains(r"Input     : /^\{\s*([^;]+?)\s*\}$/"));
-    assert!(text.contains(r"different on '{\t}' (original: ['{\t}' at 0–3, '\t' at 1–2]"));
+    assert!(text.contains(r"different on '{\t}'"));
+    assert!(text.contains(r"Capture 1: '\t' at 1–2 -> no match"));
 }
 
 #[test]
