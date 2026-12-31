@@ -181,7 +181,8 @@ mod tests {
             r#"{{
                 "source": "😀a", "flags": "", "dialect": {{"name": "javascript"}}, "status": "vulnerable",
                 "unitMode": "{unit_mode}", "usage": "match", {attack}, "hotspot": {hotspot},
-                "runtimeAttack": null, "upperBound": null, "refutedAttacks": [], "checker": "automaton"
+                "runtimeAttack": null, "upperBound": null, "refutedAttacks": [], "warnings": [],
+                "checker": "automaton"
             }}"#
         );
         serde_json::from_str::<Diagnostics>(&json).is_ok()
@@ -299,7 +300,7 @@ mod tests {
                 r#"{{
                     "source": "a", "flags": "", "dialect": {{"name": "javascript"}}, "status": "unknown",
                     "unitMode": "utf16", "usage": "match", "error": {{"kind": "runtime-attacks-refuted"}},
-                    "upperBound": null, "checker": "automaton",
+                    "upperBound": null, "warnings": [], "checker": "automaton",
                     "refutedAttacks": [{{
                         {attack}, "hotspot": [{{"start": 0, "end": {end}, "temperature": "hot"}}],
                         "runtimeAttack": {{

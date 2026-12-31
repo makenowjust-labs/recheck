@@ -106,6 +106,7 @@ describe("makeSnapshot", () => {
       runtimeAttack: null,
       upperBound: null,
       refutedAttacks: [],
+      warnings: [],
     };
     expect(snapshot("/^(a|a)*$/", diagnostics)).toEqual(vulnerable);
   });
@@ -129,6 +130,7 @@ describe("makeSnapshot", () => {
         hotspot: [{ start: 2, end: 3, temperature: "hot" }],
       },
       refutedAttacks: [],
+      warnings: [],
     };
     expect(snapshot("/^(a|aa)\\1*$/", diagnostics).result).toEqual({
       status: "safe",
@@ -154,6 +156,7 @@ describe("makeSnapshot", () => {
       complexity: { type: "safe", summary: "safe", isFuzz: false },
       upperBound: null,
       refutedAttacks: [],
+      warnings: [],
     } satisfies Diagnostics;
     expect(snapshot("/a/", older as unknown as Diagnostics)).toEqual(safe);
   });
@@ -199,6 +202,7 @@ describe("makeSnapshot", () => {
       refutedAttacks: [
         { complexity, attack, hotspot: [], runtimeAttack: refuted },
       ],
+      warnings: [],
     };
     expect(snapshot("/^(a|a)*$/", diagnostics).result).toMatchObject({
       runtimeAttack: {
@@ -252,6 +256,7 @@ describe("makeSnapshot", () => {
       runtimeAttack: null,
       upperBound: null,
       refutedAttacks: [],
+      warnings: [],
     } satisfies Diagnostics;
     expect(snapshot("/^(a|a)*$/", older as unknown as Diagnostics)).toEqual(
       vulnerable,
@@ -270,8 +275,30 @@ describe("makeSnapshot", () => {
       complexity: { type: "safe", summary: "safe", isFuzz: false },
       upperBound: null,
       refutedAttacks: [],
+      warnings: [],
     };
     expect(snapshot("/a/", diagnostics)).toEqual(safe);
+  });
+
+  test("keeps the warnings, which the diagnostics of an older release lack", () => {
+    const { warnings, ...older } = {
+      source: "a",
+      flags: "",
+      dialect: { name: "javascript" },
+      unitMode: "utf16",
+      usage: "match",
+      status: "safe",
+      checker: "automaton",
+      complexity: { type: "safe", summary: "safe", isFuzz: false },
+      upperBound: null,
+      refutedAttacks: [],
+      warnings: [{ kind: "attack-string-too-long", message: "foo" }],
+    } satisfies Diagnostics;
+    expect(snapshot("/a/", { ...older, warnings }).result).toEqual({
+      ...safe.result,
+      warnings,
+    });
+    expect(snapshot("/a/", older as unknown as Diagnostics)).toEqual(safe);
   });
 
   test("keeps the input of an invalid request", () => {
@@ -292,6 +319,7 @@ describe("makeSnapshot", () => {
       error: { kind: "timeout" },
       upperBound: null,
       refutedAttacks: [],
+      warnings: [],
     };
     expect(snapshot("/a/", unknown).result).toEqual({
       status: "unknown",

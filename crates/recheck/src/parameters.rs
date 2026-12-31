@@ -182,6 +182,8 @@ pub struct Parameters {
     pub max_repeat_count: i32,
 
     /// The maximum length of the attack string in the diagnostics, which the runtime attack runs.
+    ///
+    /// An attack whose string is longer even without its repetitions is left out, and the diagnostics have the `attack-string-too-long` warning.
     pub max_runtime_attack_string_size: i32,
 
     /// The maximum sum of the repeat counts of the repetition quantifiers on static seeding.
@@ -217,7 +219,7 @@ pub struct Parameters {
     ///
     /// The runtime attack runs the attack string on the real engine of the dialect (see [Runtime-Attack Verification](https://makenowjust-labs.github.io/recheck/docs/usage/runtime-attack-verification)).
     /// An attack string that the engine matches within [`runtime_attack_timeout`](Self::runtime_attack_timeout) is refuted: it is recorded in `refutedAttacks` of the diagnostics, and the checking goes on.
-    /// The runtime attack is skipped where the runtime cannot run (e.g. with the `pure` backend of the JavaScript library).
+    /// Where the runtime cannot run (e.g. with the `pure` backend of the JavaScript library), the result is `unknown` with the `unexpected` error when there is an attack string to verify.
     pub runtime_attack: bool,
 
     /// The command lines of the runtimes of the runtime attack, by the names of the dialects.

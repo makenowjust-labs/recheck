@@ -27,6 +27,7 @@ Every `Diagnostics` has the following fields.
 - `usage` is the usage that the pattern is checked for, which is never `auto` (see [Usage of the Pattern](dialects.mdx#usage-of-the-pattern)).
   It is `null` in `unknown` diagnostics when the error happened on parsing the pattern.
 - `checker` is a checker type to be used (one of `fuzz` and `automaton`).
+- `warnings` lists what the checking could not do as the parameters tell (see [Warnings](#warnings)).
 
 ## Status
 
@@ -123,6 +124,18 @@ These fields record the [runtime-attack verification](runtime-attack-verificatio
 
 The diagnostics of every status have the `refutedAttacks` field, which lists the attacks that the runtime-attack verification refuted, in the order of the checking.
 Each element has the `complexity`, `attack`, `hotspot` and `runtimeAttack` fields of the refuted attack, which are the same as those of `vulnerable` diagnostics.
+
+## Warnings
+
+A warning tells that the checking finished without a part of what the parameters tell, so read the result with it in mind.
+The diagnostics of every status have the `warnings` field, which lists the warnings, and is empty in most cases.
+Each element has `message`, and its `kind` is one of the following.
+
+- `runtime-attack-unsupported` means that the runtime attack is not run, since it does not support the pattern (see [Unsupported Patterns](runtime-attack-verification.mdx#unsupported-patterns)).
+  The attack string of `vulnerable` diagnostics is not verified, and `runtimeAttack` is `null`.
+- `attack-string-too-long` means that an attack is left out, since its string is longer than [`maxRuntimeAttackStringSize`](parameters.mdx#maxruntimeattackstringsize) even without its repetitions.
+  The `message` has the first such attack string and its length.
+  A pattern with `safe` diagnostics may be vulnerable to a longer string.
 
 ## Hotspot
 

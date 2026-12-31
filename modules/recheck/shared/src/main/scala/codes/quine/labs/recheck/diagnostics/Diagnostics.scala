@@ -38,7 +38,8 @@ object Diagnostics:
       complexity: AttackComplexity.Safe,
       refutedAttacks: Seq[RefutedAttack],
       checker: Checker,
-      upperBound: Option[UpperBound] = None
+      upperBound: Option[UpperBound] = None,
+      warnings: Seq[Warning] = Seq.empty
   ) extends Diagnostics:
 
     protected def show(color: Boolean): String =
@@ -51,7 +52,7 @@ object Diagnostics:
         s"Checker   : $checker"
       )
       lines.mkString("\n") + showUpperBound(source, flags, upperBound, color) +
-        showRefutedAttacks(dialect, unitMode, refutedAttacks)
+        showRefutedAttacks(dialect, unitMode, refutedAttacks) + showWarnings(warnings)
 
   /** Vulnerable is the type of the diagnostics with the attack string that the checking found. */
   final case class Vulnerable(
@@ -66,7 +67,8 @@ object Diagnostics:
       runtimeAttack: Option[RuntimeAttack],
       refutedAttacks: Seq[RefutedAttack],
       checker: Checker,
-      upperBound: Option[UpperBound] = None
+      upperBound: Option[UpperBound] = None,
+      warnings: Seq[Warning] = Seq.empty
   ) extends Diagnostics:
 
     protected def show(color: Boolean): String =
@@ -80,7 +82,7 @@ object Diagnostics:
         s"Hotspot       : ${showHotspot(source, flags, hotspot, color)}"
       ) ++ runtimeAttack.map(r => s"Runtime attack: $r") :+ s"Checker       : $checker"
       lines.mkString("\n") + showUpperBound(source, flags, upperBound, color) +
-        showRefutedAttacks(dialect, unitMode, refutedAttacks)
+        showRefutedAttacks(dialect, unitMode, refutedAttacks) + showWarnings(warnings)
 
   /** Unknown is the type of the diagnostics of a checking that could not finish because of an error. */
   final case class Unknown(
@@ -94,7 +96,8 @@ object Diagnostics:
       error: ErrorKind,
       refutedAttacks: Seq[RefutedAttack],
       checker: Option[Checker],
-      upperBound: Option[UpperBound] = None
+      upperBound: Option[UpperBound] = None,
+      warnings: Seq[Warning] = Seq.empty
   ) extends Diagnostics:
 
     require(refutedAttacks.isEmpty || unitMode.isDefined, "refuted attacks without the unit mode")
@@ -109,7 +112,7 @@ object Diagnostics:
         s"Checker: ${checker.map(_.toString).getOrElse("(none)")}"
       )
       lines.mkString("\n") + showUpperBound(source, flags, upperBound, color) +
-        unitMode.fold("")(showRefutedAttacks(dialect, _, refutedAttacks))
+        unitMode.fold("")(showRefutedAttacks(dialect, _, refutedAttacks)) + showWarnings(warnings)
 
   private def showHotspot(source: String, flags: String, hotspot: Hotspot, color: Boolean): String =
     s"/${if color then hotspot.highlight(source) else source}/$flags"
@@ -140,6 +143,10 @@ object Diagnostics:
           s"  Runtime attack: ${r.runtimeAttack}"
         )
       lines.mkString("\n\nRefuted attacks:\n", "\n", "")
+
+  /** Returns the section listing the warnings after a blank line, or an empty string if there is none. */
+  private def showWarnings(warnings: Seq[Warning]): String =
+    if warnings.isEmpty then "" else warnings.map(w => s"- $w").mkString("\n\nWarnings:\n", "\n", "")
 
   /** Returns the dialect with its settings on one line (e.g. `python (type: str)`). */
   private def showDialect(dialect: Dialect): String =

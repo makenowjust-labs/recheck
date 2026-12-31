@@ -13,6 +13,7 @@ import codes.quine.labs.recheck.diagnostics.Hotspot.*
 import codes.quine.labs.recheck.diagnostics.RefutedAttack
 import codes.quine.labs.recheck.diagnostics.RuntimeAttack
 import codes.quine.labs.recheck.diagnostics.RuntimeAttackResult
+import codes.quine.labs.recheck.diagnostics.Warning
 import codes.quine.labs.recheck.exception.RuntimeAttacksRefutedException
 import codes.quine.labs.recheck.parameters.AttackStringCharacteristics
 import codes.quine.labs.recheck.parameters.Parameters
@@ -130,6 +131,17 @@ class RuntimeAttackerSuite extends munit.FunSuite:
     // An attack string that is too long is not run, and it is not refuted.
     assertEquals(outcomeOf(AttackPattern(Seq.empty, UnitMode.UTF16.decode("a" * 11), 1)), (Outcome.TooLong, Seq.empty))
     assertEquals(outcomeOf(attackOf("a" * 11, "a", "", 1)), (Outcome.TooLong, Seq.empty))
+
+  test("RuntimeAttacker#attack: the warning of the attack strings that are too long"):
+    val (state, attacker) = runtimeAttackerOf(Seq(None))
+    attack(attacker, 2)
+    assertEquals(state.warnings.toSeq, Seq.empty)
+    // Only the first one gives the warning, whose string has the repetitions that the runtime needs.
+    for size <- Seq(11, 12) do
+      attacker.attack(AttackComplexity.Exponential(false), attackOf("b" * size, "a", "", 1), hotspot)
+    val message =
+      "The attack string 'bbbbbbbbbbb' + 'a'.repeat(31) (length: 42) is longer than maxRuntimeAttackStringSize"
+    assertEquals(state.warnings.toSeq, Seq(Warning.AttackStringTooLong(message)))
 
   test("RuntimeAttacker.characteristicSets"):
     def setsOf(source: String, characteristics: AttackStringCharacteristics): Seq[CharSet] =

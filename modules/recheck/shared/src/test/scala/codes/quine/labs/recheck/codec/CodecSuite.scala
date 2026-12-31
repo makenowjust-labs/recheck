@@ -18,6 +18,7 @@ import codes.quine.labs.recheck.diagnostics.RefutedAttack
 import codes.quine.labs.recheck.diagnostics.RuntimeAttack
 import codes.quine.labs.recheck.diagnostics.RuntimeAttackResult
 import codes.quine.labs.recheck.diagnostics.UpperBound
+import codes.quine.labs.recheck.diagnostics.Warning
 import codes.quine.labs.recheck.parameters.AccelerationMode
 import codes.quine.labs.recheck.parameters.AlphabetRepresentative
 import codes.quine.labs.recheck.parameters.AttackStringCharacteristics
@@ -65,6 +66,7 @@ class CodecSuite extends munit.FunSuite:
         "complexity" := AttackComplexity.Linear.asInstanceOf[AttackComplexity],
         "upperBound" := Json.Null,
         "refutedAttacks" := Json.arr(),
+        "warnings" := Json.arr(),
         "checker" := Diagnostics.Checker.Fuzz
       )
     )
@@ -153,6 +155,7 @@ class CodecSuite extends munit.FunSuite:
         "runtimeAttack" := Json.Null,
         "upperBound" := Json.Null,
         "refutedAttacks" := Json.arr(),
+        "warnings" := Json.arr(),
         "checker" := Diagnostics.Checker.Automaton
       )
     )
@@ -199,6 +202,7 @@ class CodecSuite extends munit.FunSuite:
         "error" := ErrorKind.InvalidRegExp("unknown flag").asInstanceOf[ErrorKind],
         "upperBound" := Json.Null,
         "refutedAttacks" := Json.arr(),
+        "warnings" := Json.arr(),
         "checker" := None
       )
     )
@@ -213,7 +217,8 @@ class CodecSuite extends munit.FunSuite:
           ErrorKind.RuntimeAttacksRefuted,
           Seq(refutedAttack),
           Some(Diagnostics.Checker.Fuzz),
-          Some(upperBound)
+          Some(upperBound),
+          Seq(Warning.AttackStringTooLong("foo"))
         )
       ),
       Json.obj(
@@ -228,6 +233,7 @@ class CodecSuite extends munit.FunSuite:
         "refutedAttacks" := Json.arr(
           encodeRefutedAttack(Diagnostics.Dialect.JavaScript, UnitMode.UTF16)(refutedAttack)
         ),
+        "warnings" := Json.arr(Json.obj("kind" := "attack-string-too-long", "message" := "foo")),
         "checker" := "fuzz"
       )
     )
@@ -272,7 +278,8 @@ class CodecSuite extends munit.FunSuite:
           AttackComplexity.Safe(true),
           Seq(refutedAttack),
           Diagnostics.Checker.Fuzz,
-          Some(upperBound)
+          Some(upperBound),
+          Seq(Warning.AttackStringTooLong("foo"))
         ),
         Diagnostics.Vulnerable(
           "\ud800(a|a)*$",
@@ -286,7 +293,8 @@ class CodecSuite extends munit.FunSuite:
           Some(RuntimeAttack("python 3.15.0", Duration.Inf, RuntimeAttackResult.Timeout)),
           Seq(refutedAttack),
           Diagnostics.Checker.Automaton,
-          Some(UpperBound(AttackComplexity.Linear, Hotspot.empty))
+          Some(UpperBound(AttackComplexity.Linear, Hotspot.empty)),
+          Seq(Warning.RuntimeAttackUnsupported("foo"), Warning.AttackStringTooLong("bar"))
         ),
         Diagnostics.Unknown(
           "a*a*!",
@@ -297,7 +305,8 @@ class CodecSuite extends munit.FunSuite:
           ErrorKind.RuntimeAttacksRefuted,
           Seq(refutedAttack),
           Some(Diagnostics.Checker.Fuzz),
-          Some(upperBound)
+          Some(upperBound),
+          Seq(Warning.RuntimeAttackUnsupported("foo"))
         ),
         Diagnostics.Unknown("(", "", python, None, None, ErrorKind.InvalidRegExp("foo"), Seq.empty, None)
       )
@@ -317,6 +326,21 @@ class CodecSuite extends munit.FunSuite:
     val json = encodeDiagnostics(diagnostics)
     assertEquals(json.hcursor.get[Json]("flags"), Right(Json.arr(Json.fromInt(0xd800))))
     assertEquals(decodeDiagnostics.decodeJson(json), Right(diagnostics))
+
+  test("codec.encodeWarning"):
+    assertEquals(
+      encodeWarning(Warning.RuntimeAttackUnsupported("foo")),
+      Json.obj("kind" := "runtime-attack-unsupported", "message" := "foo")
+    )
+    assertEquals(
+      encodeWarning(Warning.AttackStringTooLong("foo")),
+      Json.obj("kind" := "attack-string-too-long", "message" := "foo")
+    )
+
+  test("codec.decodeWarning"):
+    for warning <- Seq(Warning.RuntimeAttackUnsupported("foo"), Warning.AttackStringTooLong("foo"))
+    do assertEquals(decodeWarning.decodeJson(encodeWarning(warning)), Right(warning))
+    assertEquals(decodeWarning.decodeJson(Json.obj("kind" := "foo")).left.map(_.message), Left("Unknown warning: foo"))
 
   test("codec.encodeRefutedAttack"):
     assertEquals(

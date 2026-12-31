@@ -5,11 +5,13 @@ import scala.collection.mutable
 import codes.quine.labs.recheck.context.Context
 import codes.quine.labs.recheck.diagnostics.AttackComplexity
 import codes.quine.labs.recheck.diagnostics.AttackPattern
+import codes.quine.labs.recheck.diagnostics.AttackPatternStyle
 import codes.quine.labs.recheck.diagnostics.Diagnostics
 import codes.quine.labs.recheck.diagnostics.DiagnosticsState
 import codes.quine.labs.recheck.diagnostics.Hotspot
 import codes.quine.labs.recheck.diagnostics.RefutedAttack
 import codes.quine.labs.recheck.diagnostics.RuntimeAttack
+import codes.quine.labs.recheck.diagnostics.Warning
 import codes.quine.labs.recheck.exception.RuntimeAttacksRefutedException
 import codes.quine.labs.recheck.parameters.AttackStringCharacteristics
 import codes.quine.labs.recheck.verification.RuntimeAttacker.*
@@ -35,6 +37,9 @@ final class RuntimeAttacker(
   /** The keys of the attacks that the runtime refuted. */
   private val refutedKeys: mutable.Set[AttackKey] = mutable.Set.empty
 
+  /** Whether the state has the warning of an attack string that is too long, which only the first one gives. */
+  private var warnedTooLong: Boolean = false
+
   /** Whether an attack of the complexity, the string and the hotspot is the same as a refuted one (see [[AttackKey]]).
     */
   def isRefuted(complexity: AttackComplexity.Vulnerable, attack: AttackPattern, hotspot: Hotspot): Boolean =
@@ -45,6 +50,13 @@ final class RuntimeAttacker(
     val adjusted = attack.adjust(complexity, unitMode, limit, maxSize)
     if adjusted.size > maxSize then
       ctx.log("runtime attack: skip an attack string that is too long")
+      if !warnedTooLong then
+        warnedTooLong = true
+        val needed = attack.adjust(complexity, unitMode, limit, Int.MaxValue)
+        val string = needed.toString(AttackPatternStyle.of(state.dialect, unitMode))
+        state.warnings += Warning.AttackStringTooLong(
+          s"The attack string $string (length: ${needed.size}) is longer than maxRuntimeAttackStringSize"
+        )
       return Outcome.TooLong
 
     val key = AttackKey(complexity, adjusted, hotspot, readStarts, sets)

@@ -30,7 +30,9 @@ class DiagnosticsStateSuite extends munit.FunSuite:
   val upperBound: UpperBound =
     UpperBound(AttackComplexity.Exponential(false), Hotspot(Seq(Hotspot.Spot(1, 2, Hotspot.Hot))))
 
-  /** Returns the state of a checking by the fuzz checker with a refuted attack and an upper bound. */
+  val warning: Warning = Warning.AttackStringTooLong("foo")
+
+  /** Returns the state of a checking by the fuzz checker with a refuted attack, an upper bound and a warning. */
   def fuzzState(): DiagnosticsState =
     val state = new DiagnosticsState("a", "i", Diagnostics.Dialect.JavaScript)
     state.unitMode = Some(UnitMode.UTF16)
@@ -38,6 +40,7 @@ class DiagnosticsStateSuite extends munit.FunSuite:
     state.checker = Some(Diagnostics.Checker.Fuzz)
     state.upperBound = Some(upperBound)
     state.refutedAttacks += refutedAttack
+    state.warnings += warning
     state
 
   test("DiagnosticsState#safe"):
@@ -52,7 +55,8 @@ class DiagnosticsStateSuite extends munit.FunSuite:
         AttackComplexity.Safe(true),
         Seq(refutedAttack),
         Diagnostics.Checker.Fuzz,
-        Some(upperBound)
+        Some(upperBound),
+        Seq(warning)
       )
     )
 
@@ -71,7 +75,8 @@ class DiagnosticsStateSuite extends munit.FunSuite:
         None,
         Seq(refutedAttack),
         Diagnostics.Checker.Fuzz,
-        Some(upperBound)
+        Some(upperBound),
+        Seq(warning)
       )
     )
 
@@ -86,7 +91,8 @@ class DiagnosticsStateSuite extends munit.FunSuite:
         error,
         Seq(refutedAttack),
         Some(Diagnostics.Checker.Fuzz),
-        Some(upperBound)
+        Some(upperBound),
+        Seq(warning)
       )
 
     val errors = Seq[(ReDoSException, Diagnostics.ErrorKind)](
