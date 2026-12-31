@@ -49,13 +49,13 @@ char *recheck_diagnostics_format(const char *diagnostics, int color);
 /* Repairs the pattern of the request, and returns the response as `recheck_check` does.
  *
  * The request may also have `"keep"`, which tells what the repair keeps of the matches: `"all"` (the default),
- * `"named"`, `"match-range"`, `"match"`, or an array of capture numbers and names. `repaired` of the result is also an
- * array of UTF-16 code units when it has a lone surrogate. */
+ * `"named"`, `"match-range"`, `"match"`, or an array of capture numbers and names. `repaired` of the result and `text` of
+ * its edits are also arrays of UTF-16 code units when they have a lone surrogate. */
 char *recheck_repair(const char *request, recheck_token token, recheck_logger logger, void *data);
 
 /* Formats the `result` of `recheck_repair` as the CLI shows it, and returns the response as `recheck_diagnostics_format`
- * does. */
-char *recheck_rx_format(const char *rx);
+ * does. The text has the line of the diff highlighted by escape sequences unless `color` is zero. */
+char *recheck_rx_format(const char *rx, int color);
 
 void recheck_free(char *response);
 

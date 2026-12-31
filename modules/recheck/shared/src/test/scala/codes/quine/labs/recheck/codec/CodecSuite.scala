@@ -551,6 +551,7 @@ class CodecSuite extends munit.FunSuite:
           UnitMode.UTF16,
           UsageKind.MatchLoop,
           "^(a+)$",
+          Seq(Rx.Edit(Seq(Rx.Change(5, 6, "")))),
           linear,
           Seq(0, 1, 2),
           Seq(0, 1),
@@ -568,6 +569,7 @@ class CodecSuite extends munit.FunSuite:
         "usage" := "match-loop",
         "status" := "repaired",
         "repaired" := "^(a+)$",
+        "edits" := Seq(Json.obj("changes" := Seq(Json.obj("start" := 5, "end" := 6, "text" := "")))),
         "complexity" := (AttackComplexity.Linear: AttackComplexity),
         "requested" := Seq(0, 1, 2),
         "kept" := Seq(0, 1),
@@ -593,8 +595,10 @@ class CodecSuite extends munit.FunSuite:
     )
     val s = "\ud800"
     val lone =
-      Rx.Repaired(s, "", js, UnitMode.UTF16, UsageKind.Match, s, linear, Nil, Nil, Rx.Comparison.Same, false)
+      Rx.Repaired(s, "", js, UnitMode.UTF16, UsageKind.Match, s, Nil, linear, Nil, Nil, Rx.Comparison.Same, false)
     assertEquals(encodeRx(lone).hcursor.get[Json]("repaired"), Right(Json.arr(Json.fromInt(0xd800))))
+    val change = encodeEdit(Rx.Edit(Seq(Rx.Change(0, 1, s)))).hcursor.downField("changes").downArray
+    assertEquals(change.get[Json]("text"), Right(Json.arr(Json.fromInt(0xd800))))
     for rx <- Seq(Rx.Safe(s, "", js), lone, Rx.Unknown(s, "", js, None))
     do assertEquals(encodeRx(rx).hcursor.get[Json]("source"), Right(Json.arr(Json.fromInt(0xd800))))
 
@@ -621,6 +625,7 @@ class CodecSuite extends munit.FunSuite:
         UnitMode.Byte,
         UsageKind.FullMatch,
         "\ud800",
+        Seq(Rx.Edit(Seq(Rx.Change(0, 1, "\ud800"), Rx.Change(2, 6, ""))), Rx.Edit(Seq(Rx.Change(1, 2, "")))),
         complexity,
         Seq(0, 1, 2),
         Seq(0, 1),
@@ -640,6 +645,27 @@ class CodecSuite extends munit.FunSuite:
     val json = encodeRx(rx)
     assertEquals(json.hcursor.get[Json]("flags"), Right(Json.arr(Json.fromInt(0xd800))))
     assertEquals(decodeRx.decodeJson(json), Right(rx))
+
+  test("codec.decodeEdits"):
+    def decode(edits: Seq[(Int, Int, String)]*): Either[String, Seq[Rx.Edit]] =
+      val json = edits.map(changes => encodeEdit(Rx.Edit(changes.map(Rx.Change(_, _, _))))).asJson
+      decodeEdits("abc", "ac").decodeJson(json).left.map(_.message)
+
+    assertEquals(decode(Seq((1, 2, ""))), Right(Seq(Rx.Edit(Seq(Rx.Change(1, 2, ""))))))
+    // The positions of an edit are in the source after the edits before it.
+    assert(clue(decode(Seq((3, 3, "d")), Seq((1, 2, ""), (3, 4, "")))).isRight)
+    val invalid = Seq(
+      Seq(Seq((-1, 1, ""))),
+      Seq(Seq((2, 1, ""))),
+      Seq(Seq((1, 4, ""))),
+      Seq(Seq((1, 2, ""), (0, 1, ""))),
+      Seq(Seq((0, 2, ""), (1, 3, ""))),
+      Seq(Seq((1, 2, "")), Seq((2, 3, "")))
+    )
+    for edits <- invalid do
+      assertEquals(decode(edits*), Left("Changes out of the source or not in the order"), clue(edits))
+    for edits <- Seq(Seq.empty, Seq(Seq((0, 1, "")))) do
+      assertEquals(decode(edits*), Left("Edits that do not make the repaired source"), clue(edits))
 
   test("codec.decodeComparison"):
     def decode(json: Json): Either[String, Rx.Comparison] =
@@ -670,6 +696,7 @@ class CodecSuite extends munit.FunSuite:
           UnitMode.UTF16,
           UsageKind.Match,
           "b",
+          Seq(Rx.Edit(Seq(Rx.Change(0, 1, "b")))),
           AttackComplexity.Linear,
           kept,
           kept,

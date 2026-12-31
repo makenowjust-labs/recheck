@@ -16,13 +16,17 @@ class RepairSuite extends munit.FunSuite:
 
   /** Returns the sources of the patterns that the candidates around every atom of the source make, which keep the range
     * of the match with `keepsMatch`.
+    *
+    * It checks that the edit of each pattern makes its source.
     */
   def edited(source: String, dialect: Dialect, flags: String = "", keepsMatch: Boolean = true): Seq[String] =
     val pattern = Repair.Pattern.parse(source, flags, dialect)
     pattern
       .candidates(Set(SourceLocation(0, source.length)), if keepsMatch then Set(0) else Set.empty)
       .flatMap(candidate => pattern.edited(candidate.node))
-      .map(_.source)
+      .map: edited =>
+        assertEquals(edited.edits.map(_(source)), Seq(edited.source))
+        edited.source
 
   test("Repair.run: no search after a safe one"):
     val keeps = mutable.Buffer.empty[String]
@@ -35,8 +39,22 @@ class RepairSuite extends munit.FunSuite:
 
   test("Repair.run: split surrogate pair"):
     Repair.run("^😀*\\ude00*\\ude00*$", "", Parameters(), Keep.All) match
-      case rx: Rx.Repaired => assertEquals(rx.repaired, "^😀*(?!\\uDE00)\\ude00*\\ude00*$")
-      case rx              => fail(s"not repaired: $rx")
+      case rx: Rx.Repaired =>
+        assertEquals(rx.repaired, "^😀*(?!\\uDE00)\\ude00*\\ude00*$")
+        assertEquals(rx.edits, Seq(Rx.Edit(Seq(Rx.Change(4, 4, "(?!\\uDE00)")))))
+      case rx => fail(s"not repaired: $rx")
+
+  test("Repair.run: escapes of lone surrogates after several edits"):
+    val source = "^(a+)+\ude00(b+)+$"
+    Repair.run(source, "", Parameters(), Keep.All) match
+      case rx: Rx.Repaired =>
+        assertEquals(rx.repaired, "^(a+)\\uDE00(b+)$")
+        // The first edit has the source as it is, and only the last one escapes it.
+        assertEquals(
+          rx.edits,
+          Seq(Rx.Edit(Seq(Rx.Change(11, 12, ""))), Rx.Edit(Seq(Rx.Change(5, 7, "\\uDE00"))))
+        )
+      case rx => fail(s"not repaired: $rx")
 
   test("Repair.run: timeout while keeping less without an earlier repair"):
     var ctx: Context = null

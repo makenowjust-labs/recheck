@@ -563,6 +563,8 @@ class ReDoSSuite extends munit.FunSuite with SnapshotHelper:
 
   test("ReDoS.repair"):
     val js = Diagnostics.Dialect.JavaScript
+    def edit(changes: (Int, Int, String)*): Rx.Edit = Rx.Edit(changes.map(Rx.Change(_, _, _)))
+
     assertEquals(ReDoS.repair("^a+$", ""), Rx.Safe("^a+$", "", js))
     assertEquals(
       ReDoS.repair("^(a+)+$", ""),
@@ -573,6 +575,7 @@ class ReDoSSuite extends munit.FunSuite with SnapshotHelper:
         UnitMode.UTF16,
         UsageKind.Match,
         "^(a+)$",
+        Seq(edit((5, 6, ""))),
         AttackComplexity.Linear,
         Seq(0, 1),
         Seq(0, 1),
@@ -590,6 +593,7 @@ class ReDoSSuite extends munit.FunSuite with SnapshotHelper:
         UnitMode.UTF16CodePoint,
         UsageKind.Match,
         "^(\\d++).(\\d+)$",
+        Seq(edit((5, 5, "+"))),
         AttackComplexity.Linear,
         Seq(0, 1, 2),
         Seq(0, 1, 2),
@@ -616,6 +620,7 @@ class ReDoSSuite extends munit.FunSuite with SnapshotHelper:
         UnitMode.UTF16CodePoint,
         UsageKind.Match,
         "(?<=(a??)(a|aa))b*$",
+        Seq(edit((16, 19, ""), (20, 23, ""))),
         AttackComplexity.Linear,
         Seq(0, 1, 2),
         Seq(0, 1, 2),
@@ -641,6 +646,7 @@ class ReDoSSuite extends munit.FunSuite with SnapshotHelper:
         UnitMode.UTF16,
         UsageKind.Match,
         "^(?:\\s*x(?:\\s*x)*\\s*)?(a)+$",
+        Seq(edit((13, 16, "")), edit((1, 2, "(?:"), (6, 6, "(?:\\s*x)*"), (10, 11, "?"))),
         AttackComplexity.Linear,
         Seq(0, 2),
         Seq(0, 2),
@@ -729,6 +735,7 @@ class ReDoSSuite extends munit.FunSuite with SnapshotHelper:
         UnitMode.UTF16,
         UsageKind.Match,
         "(?<!.)(?:(?!<!--).)*<!--.*?-->",
+        Seq(Rx.Edit(Seq(Rx.Change(0, 0, "(?<!.)(?:(?!<!--).)*")))),
         AttackComplexity.Linear,
         Seq(0),
         Seq.empty,

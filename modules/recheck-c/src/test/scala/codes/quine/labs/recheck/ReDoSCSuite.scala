@@ -18,7 +18,8 @@ class ReDoSCSuite extends munit.FunSuite:
   def formatDiagnostics(diagnostics: String, color: Boolean): HCursor =
     read(Zone(ReDoSC.formatDiagnostics(toCString(diagnostics), if color then 1 else 0)))
 
-  def formatRx(rx: String): HCursor = read(Zone(ReDoSC.formatRx(toCString(rx))))
+  def formatRx(rx: String, color: Boolean): HCursor =
+    read(Zone(ReDoSC.formatRx(toCString(rx), if color then 1 else 0)))
 
   private def read(response: CString): HCursor =
     try parse(fromCString(response)).fold(throw _, _.hcursor)
@@ -132,5 +133,7 @@ class ReDoSCSuite extends munit.FunSuite:
   test("ReDoSC.formatRx"):
     val json =
       repair("""{"source": "^(a+)+$", "flags": "", "params": {}}""").get[Json]("result").fold(throw _, identity)
-    assertEquals(formatRx(json.noSpaces).get[String]("result"), Right(ReDoS.repair("^(a+)+$", "").toString))
-    assert(clue(formatRx("{}").downField("error").get[String]("message")).isRight)
+    val rx = ReDoS.repair("^(a+)+$", "")
+    for color <- Seq(false, true) do
+      assertEquals(formatRx(json.noSpaces, color).get[String]("result"), Right(rx.format(color)))
+    assert(clue(formatRx("{}", false).downField("error").get[String]("message")).isRight)

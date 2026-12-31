@@ -93,8 +93,8 @@ object ReDoSC:
 
   /** Formats the `Rx` in JSON as the CLI shows it, and returns the response, which [[free]] frees. */
   @exported("recheck_rx_format")
-  def formatRx(rx: CString): CString =
-    respond(decode[Rx](fromCString(rx, StandardCharsets.UTF_8)).map(_.toString.asJson))
+  def formatRx(rx: CString, color: CInt): CString =
+    respond(decode[Rx](fromCString(rx, StandardCharsets.UTF_8)).map(_.format(color != 0).asJson))
 
   @exported("recheck_free")
   def free(response: CString): Unit = stdlib.free(response)

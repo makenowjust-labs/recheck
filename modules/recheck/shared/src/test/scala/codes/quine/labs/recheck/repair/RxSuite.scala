@@ -1,6 +1,8 @@
 package codes.quine.labs.recheck
 package repair
 
+import scala.io.AnsiColor.*
+
 import codes.quine.labs.recheck.diagnostics.AttackComplexity
 import codes.quine.labs.recheck.diagnostics.AttackPatternStyle
 import codes.quine.labs.recheck.diagnostics.Diagnostics.Dialect
@@ -19,7 +21,7 @@ class RxSuite extends munit.FunSuite:
          |Status : safe""".stripMargin
     )
 
-  test("Rx.Repaired#toString"):
+  test("Rx.Repaired#format"):
     val repaired = Rx.Repaired(
       "^(a+)+$",
       "",
@@ -27,6 +29,7 @@ class RxSuite extends munit.FunSuite:
       UnitMode.UTF16,
       UsageKind.Match,
       "^(a+)$",
+      Seq(Rx.Edit(Seq(Rx.Change(5, 6, "")))),
       AttackComplexity.Linear,
       Seq(0, 1),
       Seq(0, 1),
@@ -34,7 +37,7 @@ class RxSuite extends munit.FunSuite:
       isTimeout = false
     )
     assertEquals(
-      repaired.toString,
+      repaired.format(color = false),
       """|Input     : /^(a+)+$/
          |Dialect   : javascript
          |Usage     : match
@@ -47,9 +50,73 @@ class RxSuite extends munit.FunSuite:
          |  Capture 1     : same""".stripMargin
     )
     assert(repaired.copy(isTimeout = true).toString.contains("Status    : repaired (timeout)\n"))
-    val surrogates = repaired.copy(source = "^(?:\ud800+)+$", flags = "u", repaired = "^\ud800+$").toString
-    assert(surrogates.startsWith("Input     : /^(?:\\uD800+)+$/u\n"))
-    assert(surrogates.contains("Repaired  : /^\\uD800+$/u\n"))
+    val surrogates = repaired.copy(
+      source = "^(?:\ud800+)+$",
+      flags = "u",
+      repaired = "^\ud800+$",
+      edits = Seq(Rx.Edit(Seq(Rx.Change(1, 4, ""), Rx.Change(6, 8, ""))))
+    )
+    for color <- Seq(false, true) do
+      assert(surrogates.format(color).startsWith("Input     : /^(?:\\uD800+)+$/u\n"))
+      assert(surrogates.format(color).contains("Repaired  : /^\\uD800+$/u\n"))
+    assert(surrogates.toString.contains(s"\nDiff      : /^$RED_B(?:$RESET\\uD800+$RED_B)+$RESET$$/u\n"))
+
+  test("Rx.Repaired#toString: the diff"):
+    val repaired = Rx.Repaired(
+      "x.*y(a|a)*",
+      "g",
+      Dialect.JavaScript,
+      UnitMode.UTF16,
+      UsageKind.MatchLoop,
+      "x(?:(?!y).)*y(a)*",
+      Seq(
+        Rx.Edit(Seq(Rx.Change(6, 8, ""), Rx.Change(10, 10, "+"))),
+        // It also removes what the first one adds.
+        Rx.Edit(Seq(Rx.Change(1, 1, "(?:(?!y)"), Rx.Change(2, 2, ")"), Rx.Change(8, 9, "")))
+      ),
+      AttackComplexity.Linear,
+      Seq(0),
+      Seq(0),
+      Rx.Comparison.Same,
+      isTimeout = false
+    )
+    val diff = s"x$GREEN_B(?:(?!y)$RESET.$GREEN_B)$RESET*y(a$RED_B|a$RESET)*"
+    assertEquals(
+      repaired.toString,
+      s"""|Input     : /x.*y(a|a)*/g
+          |Dialect   : javascript
+          |Usage     : match-loop
+          |Status    : repaired
+          |Repaired  : /x(?:(?!y).)*y(a)*/g
+          |Diff      : /$diff/g
+          |Complexity: linear
+          |Comparison: same (match)
+          |  Matches or not: same
+          |  Match         : same""".stripMargin
+    )
+    val replaced = repaired.copy(
+      source = "a[^b]c",
+      repaired = "a[^bd]?",
+      edits = Seq(Rx.Edit(Seq(Rx.Change(4, 6, "d]?"))))
+    )
+    assert(clue(replaced.toString).contains(s"\nDiff      : /a[^b$RED_B]c$RESET${GREEN_B}d]?$RESET/g\n"))
+
+  test("Rx.Edit#apply"):
+    val edit = Rx.Edit(Seq(Rx.Change(0, 1, "xy"), Rx.Change(2, 2, "z"), Rx.Change(3, 5, "")))
+    assertEquals(edit("abcde"), "xybzc")
+    assertEquals(Rx.Edit(Seq.empty)("abc"), "abc")
+
+  test("Rx.Edit.compose"):
+    def compose(source: String, edits: Seq[(Int, Int, String)]*): Seq[(Int, Int, String)] =
+      val composed = Rx.Edit.compose(source, edits.map(changes => Rx.Edit(changes.map(Rx.Change(_, _, _)))))
+      composed.changes.map(change => (change.start, change.end, change.text))
+
+    assertEquals(compose("abc"), Seq.empty)
+    assertEquals(compose("abc", Seq((0, 1, "x")), Seq((2, 3, ""))), Seq((0, 1, "x"), (2, 3, "")))
+    // The second edit removes a part of what the first one adds, and what is after it.
+    assertEquals(compose("abc", Seq((1, 1, "xyz")), Seq((2, 5, ""))), Seq((1, 2, "x")))
+    // The second edit removes all that the first one adds.
+    assertEquals(compose("abc", Seq((1, 1, "x")), Seq((1, 2, ""))), Seq.empty)
 
   test("Rx.Unknown#toString"):
     assertEquals(
@@ -70,6 +137,7 @@ class RxSuite extends munit.FunSuite:
       UnitMode.UTF16,
       UsageKind.Match,
       "^(a)+$\n|b",
+      Seq(Rx.Edit(Seq(Rx.Change(3, 4, "")))),
       AttackComplexity.Linear,
       Seq(0),
       Seq(0),
@@ -78,6 +146,7 @@ class RxSuite extends munit.FunSuite:
     )
     assert(clue(repaired.toString).startsWith("Input     : /^(a+)+$\n|b/\n"))
     assert(clue(repaired.toString).contains("Repaired  : /^(a)+$\n|b/\n"))
+    assert(clue(repaired.toString).contains(s"Diff      : /^(a$RED_B+$RESET)+$$\n|b/\n"))
     assert(clue(Rx.Safe(source, "", Dialect.JavaScript).toString).startsWith("Input  : /^(a+)+$\n|b/\n"))
     val unknown = Rx.Unknown(source, "", Dialect.JavaScript, Some(ErrorKind.Unexpected("a\n|b")))
     assert(clue(unknown.toString).startsWith("Input  : /^(a+)+$\n|b/\n"))
