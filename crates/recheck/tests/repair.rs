@@ -18,7 +18,7 @@ fn unknown(json: RxJson) -> UnknownRx {
 
 #[test]
 fn safe() {
-    let json = repair("^あ$", "i", &Parameters::default()).unwrap();
+    let json = repair("^あ$", "i", &RepairParameters::default()).unwrap();
     let Rx::Safe(rx) = json.parse().unwrap() else {
         panic!("{json}")
     };
@@ -29,7 +29,7 @@ fn safe() {
 
 #[test]
 fn equivalent() {
-    let rx = repaired(repair("^(a+)+$", "", &Parameters::default()).unwrap());
+    let rx = repaired(repair("^(a+)+$", "", &RepairParameters::default()).unwrap());
     assert_eq!(rx.source, "^(a+)+$");
     assert_eq!(rx.unit_mode, UnitMode::Utf16);
     assert_eq!(rx.usage, Usage::Match);
@@ -46,7 +46,7 @@ fn equivalent() {
 #[test]
 fn different() {
     let source = r"^\{\s*([^;]+?)\s*\}$";
-    let rx = repaired(repair(source, "", &Parameters::default()).unwrap());
+    let rx = repaired(repair(source, "", &RepairParameters::default()).unwrap());
     let Comparison::Different(counterexample) = rx.comparison else {
         panic!("{:?}", rx.comparison)
     };
@@ -57,35 +57,41 @@ fn different() {
 
 #[test]
 fn keep() {
-    let params = Parameters::default();
-    let mut builder = RepairBuilder::new(&params).keep(Keep::MatchRange);
-    let rx = repaired(builder.repair("^(a+)+$", "").unwrap());
+    let params = RepairParameters {
+        keep: Keep::MatchRange,
+        ..Default::default()
+    };
+    let rx = repaired(repair("^(a+)+$", "", &params).unwrap());
     assert_eq!(rx.repaired.as_str(), Some("^(a)+$"));
     assert_eq!(rx.kept, [0]);
 }
 
 #[test]
 fn keep_captures() {
-    let params = Parameters::default();
     let source = "^(a+)+(b)(?<c>c)$";
     for (captures, kept) in [(vec![2.into()], [0, 2]), (vec!["c".into()], [0, 3])] {
-        let mut builder = RepairBuilder::new(&params).keep(Keep::Captures(captures));
-        assert_eq!(repaired(builder.repair(source, "").unwrap()).kept, kept);
+        let params = RepairParameters {
+            keep: Keep::Captures(captures),
+            ..Default::default()
+        };
+        assert_eq!(repaired(repair(source, "", &params).unwrap()).kept, kept);
     }
 }
 
 #[test]
 fn invalid_keep() {
-    let params = Parameters::default();
-    let mut builder = RepairBuilder::new(&params).keep(Keep::Captures(vec![2.into()]));
-    let rx = unknown(builder.repair("^(a+)+$", "").unwrap());
+    let params = RepairParameters {
+        keep: Keep::Captures(vec![2.into()]),
+        ..Default::default()
+    };
+    let rx = unknown(repair("^(a+)+$", "", &params).unwrap());
     assert!(matches!(rx.error, Some(ErrorKind::InvalidKeep { .. })));
 }
 
 #[test]
 fn split_surrogate_pair() {
     let source = r"^😀*\ude00*\ude00*$";
-    let json = repair(source, "", &Parameters::default()).unwrap();
+    let json = repair(source, "", &RepairParameters::default()).unwrap();
     let expected = r"^😀*(?!\uDE00)\ude00*\ude00*$";
     let text = json.format().unwrap();
     assert!(text.contains(&format!("Repaired  : /{expected}/")));
@@ -94,7 +100,7 @@ fn split_surrogate_pair() {
 
 #[test]
 fn units_of_repaired_source() {
-    let json = repair("^(?:a+)+$", "u", &Parameters::default()).unwrap();
+    let json = repair("^(?:a+)+$", "u", &RepairParameters::default()).unwrap();
     let units = json.as_str().replace(r#""^a+$""#, "[94,55296,43,36]");
     let json: RxJson = units.parse().unwrap();
     let text = json.format().unwrap();
@@ -106,7 +112,7 @@ fn units_of_repaired_source() {
 
 #[test]
 fn json() {
-    let json = repair("^(a+)+$", "", &Parameters::default()).unwrap();
+    let json = repair("^(a+)+$", "", &RepairParameters::default()).unwrap();
     let saved: RxJson = json.to_string().parse().unwrap();
     assert_eq!(saved.as_str(), json.as_str());
     assert_eq!(saved.parse().unwrap(), json.parse().unwrap());
@@ -114,7 +120,7 @@ fn json() {
 
 #[test]
 fn status() {
-    let params = Parameters::default();
+    let params = RepairParameters::default();
     for (source, status) in [
         ("^a$", RxStatus::Safe),
         ("^(a+)+$", RxStatus::Repaired),
@@ -136,7 +142,7 @@ fn invalid_json() {
 
 #[test]
 fn capture_out_of_input() {
-    let json = repair(r"^\{\s*([^;]+?)\s*\}$", "", &Parameters::default()).unwrap();
+    let json = repair(r"^\{\s*([^;]+?)\s*\}$", "", &RepairParameters::default()).unwrap();
     let json: RxJson = json.as_str().replace("[0,3]", "[0,4]").parse().unwrap();
     assert!(matches!(json.parse(), Err(Error::Json(_))));
     assert!(matches!(json.format(), Err(Error::Library(_))));
@@ -144,15 +150,17 @@ fn capture_out_of_input() {
 
 #[test]
 fn large_capture_number() {
-    let params = Parameters::default();
-    let mut builder = RepairBuilder::new(&params).keep(Keep::Captures(vec![usize::MAX.into()]));
-    let rx = unknown(builder.repair("^(a+)+$", "").unwrap());
+    let params = RepairParameters {
+        keep: Keep::Captures(vec![usize::MAX.into()]),
+        ..Default::default()
+    };
+    let rx = unknown(repair("^(a+)+$", "", &params).unwrap());
     assert!(matches!(rx.error, Some(ErrorKind::InvalidKeep { .. })));
 }
 
 #[test]
 fn format() {
-    let json = repair(r"^\{\s*([^;]+?)\s*\}$", "", &Parameters::default()).unwrap();
+    let json = repair(r"^\{\s*([^;]+?)\s*\}$", "", &RepairParameters::default()).unwrap();
     let text = json.format().unwrap();
     assert!(text.contains(r"Input     : /^\{\s*([^;]+?)\s*\}$/"));
     assert!(text.contains(r"different on '{\t}' (original: ['{\t}' at 0–3, '\t' at 1–2]"));
@@ -160,8 +168,11 @@ fn format() {
 
 #[test]
 fn timeout() {
-    let params = Parameters {
-        repair_timeout: Some(Duration::ZERO),
+    let params = RepairParameters {
+        parameters: Parameters {
+            repair_timeout: Some(Duration::ZERO),
+            ..Default::default()
+        },
         ..Default::default()
     };
     let rx = unknown(repair("^(a+)+$", "", &params).unwrap());
@@ -170,7 +181,7 @@ fn timeout() {
 
 #[test]
 fn cancel_in_logger() {
-    let params = Parameters::default();
+    let params = RepairParameters::default();
     let token = CancellationToken::new();
     let json = RepairBuilder::new(&params)
         .token(&token)

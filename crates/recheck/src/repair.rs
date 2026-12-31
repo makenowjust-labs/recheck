@@ -3,9 +3,29 @@ use std::ops::Range;
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    AttackString, Dialect, ErrorKind, SafeComplexity, UnitMode, Usage, VulnerableComplexity,
+    AttackString, Dialect, ErrorKind, Parameters, SafeComplexity, UnitMode, Usage,
+    VulnerableComplexity,
 };
 use crate::{codec, validation};
+
+/// The parameters of [`repair`](crate::repair).
+///
+/// ```
+/// # use recheck::{Keep, RepairParameters, repair};
+/// let params = RepairParameters {
+///     keep: Keep::MatchRange,
+///     ..Default::default()
+/// };
+/// let json = repair("^(a+)+$", "", &params)?;
+/// # Ok::<(), recheck::Error>(())
+/// ```
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct RepairParameters {
+    /// The parameters of the analysis.
+    pub parameters: Parameters,
+    /// What the repair keeps of the matches.
+    pub keep: Keep,
+}
 
 /// What a repair keeps of the matches, besides whether the pattern matches.
 ///

@@ -74,8 +74,8 @@ pub enum Status {
 /// [`Rx`] in JSON, which is the same as the output of `recheck repair --json`.
 ///
 /// ```
-/// # use recheck::{Parameters, RxJson, RxStatus, repair};
-/// let json = repair("^(a+)+$", "", &Parameters::default())?;
+/// # use recheck::{RepairParameters, RxJson, RxStatus, repair};
+/// let json = repair("^(a+)+$", "", &RepairParameters::default())?;
 /// assert_eq!(json.status()?, RxStatus::Repaired);
 /// println!("{}", json.format()?);
 /// let rx = json.parse()?;
