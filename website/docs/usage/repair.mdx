@@ -6,12 +6,20 @@ title: Repair
 import Tabs from "@theme/Tabs";
 import TabItem from "@theme/TabItem";
 
+:::caution
+
+Repair is an experimental feature, so its API and its results may change.
+
+:::
+
 `repair` suggests a better regular expression for a vulnerable one.
-It edits the regular expression around the hotspot that the checker finds, and takes only the edits that keep the matches on examples made from the original one.
+It edits the regular expression around the hotspot, and takes only the edits that keep the matches on examples, which it makes from the original one.
 The examples do not cover every input, so the repaired regular expression may match differently on others.
-The result `Rx` has the repaired regular expression, its complexity, and how its matches compare with the original ones, with an input on which they differ if they do.
-Read the comparison before you replace the original regular expression.
-[How a Repair Works](../internals/how-a-repair-works.mdx) explains the edits and the examples.
+So the result also tells whether the two regular expressions match the same on all inputs, with an input on which they differ if they don't.
+This comparison is `unknown` for some regular expressions (see [Approximations](#approximations)).
+Read this comparison before you replace the original regular expression.
+
+[How a Repair Works](../internals/how-a-repair-works.mdx) explains the examples, the edits and the comparison.
 
 ## Usage
 
@@ -104,7 +112,7 @@ To see which edits it tries while it runs, turn on Logger in Parameters.
 | `"match"`                              | `Keep.Match`                    | `Keep::Match`                                   | Only whether it matches.                   |
 | `[1, "year"]` (`--keep=1,year` in CLI) | `Keep.Captures(Seq(1, "year"))` | `Keep::Captures(vec![1.into(), "year".into()])` | The range of the match and these captures. |
 
-The captures that a back-reference or a conditional refers to are kept always.
+The captures that a back-reference or a conditional refers to are always kept.
 When no safe repair keeps what `keep` tells, the repair keeps less, in this order: the captures without the range of the match, the range of the match without the captures, and then only whether it matches.
 `kept` of the result tells what it keeps, and `requested` tells what `keep` asks for.
 For example, `/<!--(.*?)-->/` is repaired as `/(?<!.)(?:(?!<!--).)*<!--(.*?)-->/`, whose match starts at the beginning of the line, so `kept` has the capture `1` but not the match.
@@ -114,10 +122,7 @@ An edit may remove a capture that is not kept, so the later captures may have sm
 
 ## Result
 
-`Rx` has three statuses.
-
-The repair checks the regular expressions as `check` does with the same parameters, except runtime-attack verification, so a safe repair is one that `check` finds safe.
-While it tries the edits, it runs the fuzz checker with smaller generations and [`repairAttackTimeout`](parameters.mdx#repairattacktimeout) for an attack, and it checks the result with the parameters as they are.
+The result is called `Rx`, and its `status` is one of the following.
 
 - `safe` means that the checker finds the regular expression safe, so it needs no repair.
 - `repaired` means that the repair found a better regular expression.
@@ -126,9 +131,11 @@ While it tries the edits, it runs the fuzz checker with smaller generations and 
   The `kind` of the error is one of `timeout`, `cancel`, `unsupported`, `invalid`, `invalid-keep` and `unexpected`.
   A regular expression that the checker does not support (e.g. one with a recursion) is `unknown` with an `unsupported` error.
 
+The repair checks the regular expressions as `check` does with the same parameters, but without the runtime-attack verification.
+
 Every `Rx` has `source`, `flags` and `dialect` as [`Diagnostics`](diagnostics.mdx#common-fields) has.
 In Rust, the names of the fields are in snake case, `null` is `None`, and the begin and the end of a capture are a `Range`.
-A `repaired` one also has the following fields.
+A `repaired` result also has the following fields.
 
 - `repaired` is the source of the repaired regular expression, whose flags are the same.
   The parts that the repair does not edit stay as written.
@@ -206,6 +213,8 @@ Diff      :
 
 ## Approximations
 
+- The comparison is `unknown` when the usage is `match-loop` or `contiguous-match-loop` (see [Usage of the Pattern](dialects.mdx#usage-of-the-pattern)), as for a JavaScript pattern with the `g` flag.
+  With the `match` usage, the first matches are compared, but the repair considers only one search too.
 - The comparison is `unknown` when a kept capture is in a nested look-behind (e.g. `(?<=a(?<=(b)))`), or in a look-behind that the engine matches forward from several starts (e.g. Java's `(?<=(a??)(a|aa))`), which may set other captures than matching it backward.
   It is `unknown` also when `\K` is in a positive look-around and the match is kept, since Ruby reports a start after the end as the end.
 - When the usage repeats the search and only captures are kept, the matches may end at different positions with the same captures.
