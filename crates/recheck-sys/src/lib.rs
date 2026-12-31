@@ -44,14 +44,14 @@ unsafe extern "C" {
 
     /// Formats diagnostics as the CLI shows them, and returns the response, which [`recheck_free`] frees, or null without memory.
     ///
-    /// It takes the `result` of [`recheck_check`], and `result` of its response is the text, which highlights the hotspots by escape sequences unless `color` is zero.
+    /// It takes the `result` of [`recheck_check`], and `result` of its response is the text, which highlights the hotspots by escape sequences, or lists their spots if `color` is zero.
     /// The response has `error` for invalid diagnostics.
     pub fn recheck_diagnostics_format(diagnostics: *const c_char, color: c_int) -> *mut c_char;
 
     /// Repairs the pattern of the request, and returns the response as [`recheck_check`] does.
     ///
     /// The request may also have `"keep"`, which tells what the repair keeps of the matches: `"all"` (the default), `"named"`, `"match-range"`, `"match"`, or an array of capture numbers and names.
-    /// `repaired` of the result is also an array of UTF-16 code units when it has a lone surrogate.
+    /// `repaired` of the result and `text` of its edits are also arrays of UTF-16 code units when they have a lone surrogate.
     pub fn recheck_repair(
         request: *const c_char,
         token: u64,
@@ -60,7 +60,9 @@ unsafe extern "C" {
     ) -> *mut c_char;
 
     /// Formats the `result` of [`recheck_repair`] as the CLI shows it, and returns the response as [`recheck_diagnostics_format`] does.
-    pub fn recheck_rx_format(rx: *const c_char) -> *mut c_char;
+    ///
+    /// The text highlights the diff by escape sequences, or lists its changes if `color` is zero.
+    pub fn recheck_rx_format(rx: *const c_char, color: c_int) -> *mut c_char;
 
     pub fn recheck_free(response: *mut c_char);
 }

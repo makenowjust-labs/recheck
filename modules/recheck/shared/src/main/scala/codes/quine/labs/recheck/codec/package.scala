@@ -506,6 +506,7 @@ given encodeRx: Encoder[Rx] with
           unitMode,
           usage,
           repaired,
+          edits,
           complexity,
           requested,
           kept,
@@ -520,6 +521,7 @@ given encodeRx: Encoder[Rx] with
         "usage" := usage,
         "status" := "repaired",
         "repaired" -> encodeString(repaired),
+        "edits" := edits,
         "complexity" := complexity,
         "requested" := requested,
         "kept" := kept,
@@ -554,6 +556,7 @@ given decodeRx: Decoder[Rx] with
             unitMode <- c.get[UnitMode]("unitMode")
             usage <- c.get[UsageKind]("usage")
             repaired <- c.get("repaired")(using decodeString)
+            edits <- c.get("edits")(using decodeEdits(source, repaired))
             complexity <- c.get[AttackComplexity]("complexity")
             requested <- c.get[Seq[Int]]("requested")
             kept <- c.get[Seq[Int]]("kept")
@@ -566,6 +569,7 @@ given decodeRx: Decoder[Rx] with
             unitMode,
             usage,
             repaired,
+            edits,
             complexity,
             requested,
             kept,
@@ -580,6 +584,37 @@ given decodeRx: Decoder[Rx] with
             error <- c.get[Option[ErrorKind]]("error")
           yield Rx.Unknown(source, flags, dialect, error)
         case status => Left(DecodingFailure(s"Unknown status: $status", c.history))
+
+/** An `Encoder` for `Rx.Edit`. */
+given encodeEdit: Encoder[Rx.Edit] with
+  def apply(edit: Rx.Edit): Json =
+    val changes = edit.changes.map:
+      case Rx.Change(start, end, text) => Json.obj("start" := start, "end" := end, "text" -> encodeString(text))
+    Json.obj("changes" := changes)
+
+/** Returns a `Decoder` for the edits that make the repaired source from the original one in turn, which is the inverse
+  * of [[encodeEdit]] for each of them.
+  *
+  * It rejects a change out of the source before its edit, changes not in the order, and edits that make another source.
+  */
+def decodeEdits(source: String, repaired: String): Decoder[Seq[Rx.Edit]] =
+  given Decoder[Rx.Change] = (c: HCursor) =>
+    for
+      start <- c.get[Int]("start")
+      end <- c.get[Int]("end")
+      text <- c.get("text")(using decodeString)
+    yield Rx.Change(start, end, text)
+  given Decoder[Rx.Edit] = (c: HCursor) => c.get[Seq[Rx.Change]]("changes").map(Rx.Edit(_))
+
+  def applied(source: String, edit: Rx.Edit): Either[String, String] =
+    val positions = 0 +: edit.changes.flatMap(change => Seq(change.start, change.end)) :+ source.length
+    val isValid = positions.zip(positions.drop(1)).forall(_ <= _)
+    Either.cond(isValid, edit(source), "Changes out of the source or not in the order")
+
+  Decoder[Seq[Rx.Edit]].emap: edits =>
+    edits
+      .foldLeft[Either[String, String]](Right(source))((s, edit) => s.flatMap(applied(_, edit)))
+      .flatMap(s => Either.cond(s == repaired, edits, "Edits that do not make the repaired source"))
 
 /** Returns an `Encoder` for `Rx.Comparison` of the unit mode, where a match is the pairs of the begin and the end of
   * the kept captures, or `null` for an unset one, or `null` for no match.

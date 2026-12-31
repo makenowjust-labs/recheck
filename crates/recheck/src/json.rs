@@ -40,7 +40,7 @@ impl DiagnosticsJson {
         serde_json::from_str(self.as_str()).map_err(Error::Json)
     }
 
-    /// Returns the text that the CLI shows, which highlights the hotspots by escape sequences if `color` is `true`.
+    /// Returns the text that the CLI shows, which highlights the hotspots by escape sequences if `color` is `true`, and lists their spots otherwise.
     pub fn format(&self, color: bool) -> Result<String, Error> {
         let json = CString::new(self.as_str()).expect("JSON has no NUL");
         library::format_diagnostics(&json, color)
@@ -77,7 +77,7 @@ pub enum Status {
 /// # use recheck::{RepairParameters, RxJson, RxStatus, repair};
 /// let json = repair("^(a+)+$", "", &RepairParameters::default())?;
 /// assert_eq!(json.status()?, RxStatus::Repaired);
-/// println!("{}", json.format()?);
+/// println!("{}", json.format(false)?);
 /// let rx = json.parse()?;
 ///
 /// let saved = json.to_string();
@@ -102,10 +102,10 @@ impl RxJson {
         serde_json::from_str(self.as_str()).map_err(Error::Json)
     }
 
-    /// Returns the text that the CLI shows.
-    pub fn format(&self) -> Result<String, Error> {
+    /// Returns the text that the CLI shows, which highlights the diff by escape sequences if `color` is `true`, and lists its changes otherwise.
+    pub fn format(&self, color: bool) -> Result<String, Error> {
         let json = CString::new(self.as_str()).expect("JSON has no NUL");
-        library::format_rx(&json)
+        library::format_rx(&json, color)
     }
 }
 

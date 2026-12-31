@@ -24,6 +24,8 @@ class RepairSearchSuite extends munit.FunSuite:
 
   /** Searches for a repair keeping the captures (by default, the whole match and every capture), and drops the
     * complexity of a safe one.
+    *
+    * It checks that the edits make the repaired source.
     */
   def search(
       source: String,
@@ -35,8 +37,10 @@ class RepairSearchSuite extends munit.FunSuite:
     val original = Repair.Pattern.parse(source, "", dialect)
     val kept = captures.getOrElse(0 to original.ir.captureCount)
     RepairSearch(original, kept, searchParams, RepairCache(searchParams)).run() match
-      case Result.Repaired(repaired, indices, _: AttackComplexity.Safe, comparison) =>
-        Result.Repaired(repaired, indices, AttackComplexity.Linear, comparison)
+      case Result.Repaired(repaired, indices, complexity, comparison) =>
+        assertEquals(repaired.edits.foldLeft(source)((s, edit) => edit(s)), repaired.source)
+        val isSafe = complexity.isInstanceOf[AttackComplexity.Safe]
+        Result.Repaired(repaired, indices, if isSafe then AttackComplexity.Linear else complexity, comparison)
       case result => result
 
   /** Returns the result of a safe repair to the source, keeping the captures (by default, all of it). */

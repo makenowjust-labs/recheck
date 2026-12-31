@@ -146,7 +146,7 @@ It shows where the matching time explodes, so it is where to look at when fixing
 It is a list of spots, and each spot has the following fields.
 
 - `start` and `end` are the range of the spot in `source`, counted in UTF-16 code units, where `end` is exclusive.
-  In Rust, they are `range` in bytes instead.
+  In Rust, the `utf16_range` method returns the range, and the `byte_range` method returns it in bytes.
 - `temperature` is `hot`, `warm` or `cold`.
   A `hot` spot is a part in a loop that the matching repeats on the repeated parts of the attack string, which causes the explosion.
   A `warm` spot is a part between two such loops on the same repeated part, which the matching runs each time it goes from one loop to the other.

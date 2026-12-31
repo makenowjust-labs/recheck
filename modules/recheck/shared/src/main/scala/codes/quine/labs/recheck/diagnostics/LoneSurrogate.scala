@@ -11,12 +11,20 @@ private[recheck] object LoneSurrogate:
     */
   def escape(s: String): String =
     val sb = new java.lang.StringBuilder(s.length)
+    val rest = escapesOf(s).foldLeft(0):
+      case (start, (i, escape)) =>
+        sb.append(s, start, i).append(escape)
+        i + 1
+    sb.append(s, rest, s.length).toString
+
+  /** Returns the index of each lone surrogate in the text with what [[escape]] replaces it by. */
+  def escapesOf(s: String): Seq[(Int, String)] =
+    val escapes = Seq.newBuilder[(Int, String)]
     var isEscaped = false
     var i = 0
     while i < s.length do
       val c = s.codePointAt(i)
-      if UTF16Encoding.isSurrogate(c) then sb.append(if isEscaped then "" else "\\").append(f"u$c%04X")
-      else sb.appendCodePoint(c)
+      if UTF16Encoding.isSurrogate(c) then escapes += ((i, (if isEscaped then "" else "\\") + f"u$c%04X"))
       isEscaped = c == '\\' && !isEscaped
       i += Character.charCount(c)
-    sb.toString
+    escapes.result()

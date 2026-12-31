@@ -14,6 +14,11 @@ class HotspotSuite extends munit.FunSuite:
     assertEquals(Hotspot(Seq(Hotspot.Spot(1, 2, Hotspot.Hot))).highlight("😀*"), s"\\uD83D$RED_B\\uDE00$RESET*")
     assertEquals(Hotspot(Seq(Hotspot.Spot(0, 1, Hotspot.Hot))).highlight("😀*"), s"$RED_B\\uD83D$RESET\\uDE00*")
 
+  test("Hotspot#describe"):
+    val hotspot =
+      Hotspot(Seq(Hotspot.Spot(0, 2, Hotspot.Cold), Hotspot.Spot(3, 4, Hotspot.Hot), Hotspot.Spot(4, 6, Hotspot.Warm)))
+    assertEquals(hotspot.describe("😀(a\\w)"), Seq("0–2: cold `😀`", "3–4: hot `a`", "4–6: warm `\\w`"))
+
   test("Hotspot.apply"):
     val hotspot = Hotspot(
       Seq(

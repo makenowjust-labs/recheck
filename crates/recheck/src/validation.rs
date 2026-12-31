@@ -1,8 +1,8 @@
 //! The checks of the values that depend on others in JSON, which the library also does on formatting.
 
 use crate::{
-    AttackPattern, AttackString, Comparison, Diagnostics, Hotspot, RefutedAttack, Rx, UnitMode,
-    UpperBound,
+    AttackPattern, AttackString, Comparison, Diagnostics, Edit, Hotspot, RefutedAttack,
+    RepairedSource, Rx, UnitMode, UpperBound,
 };
 
 type Result<T = ()> = std::result::Result<T, String>;
@@ -31,6 +31,7 @@ pub(crate) fn validate_diagnostics(diagnostics: &Diagnostics) -> Result {
 
 pub(crate) fn validate_rx(rx: &Rx) -> Result {
     let Rx::Repaired(rx) = rx else { return Ok(()) };
+    validate_edits(&rx.edits, &rx.source)?;
     let Comparison::Different(counterexample) = &rx.comparison else {
         return Ok(());
     };
@@ -54,6 +55,34 @@ pub(crate) fn validate_rx(rx: &Rx) -> Result {
         }
     }
     Ok(())
+}
+
+/// Checks that the changes of each edit are in the source before it, in the order.
+fn validate_edits(edits: &[Edit], source: &str) -> Result {
+    let mut length = source.encode_utf16().count();
+    for edit in edits {
+        let (mut position, mut edited) = (0, 0);
+        for change in &edit.changes {
+            let range = change.utf16_range();
+            if range.start < position || range.start > range.end || range.end > length {
+                return Err(format!(
+                    "change out of the source or not in the order: {}-{}",
+                    range.start, range.end
+                ));
+            }
+            edited += range.start - position + utf16_length(&change.text);
+            position = range.end;
+        }
+        length = edited + length - position;
+    }
+    Ok(())
+}
+
+fn utf16_length(source: &RepairedSource) -> usize {
+    match source {
+        RepairedSource::Text(text) => text.encode_utf16().count(),
+        RepairedSource::Units(units) => units.len(),
+    }
 }
 
 fn validate_upper_bound(upper_bound: &Option<UpperBound>, source: &str) -> Result {
@@ -163,13 +192,19 @@ mod tests {
     use crate::{Diagnostics, Rx};
 
     fn is_valid_rx(unit_mode: &str, input: &str, original: &str) -> bool {
+        let comparison = format!(
+            r#"{{"kind": "different", "input": {input}, "original": {original}, "repaired": null}}"#
+        );
+        parses_rx(unit_mode, "[]", &comparison)
+    }
+
+    fn parses_rx(unit_mode: &str, edits: &str, comparison: &str) -> bool {
         let json = format!(
             r#"{{
-                "source": "a", "flags": "", "dialect": {{"name": "javascript"}}, "status": "repaired",
-                "unitMode": "{unit_mode}", "usage": "match", "repaired": "a",
+                "source": "😀a", "flags": "", "dialect": {{"name": "javascript"}}, "status": "repaired",
+                "unitMode": "{unit_mode}", "usage": "match", "repaired": "a", "edits": {edits},
                 "complexity": {{"type": "linear", "summary": "linear", "isFuzz": false}},
-                "requested": [0], "kept": [0], "isTimeout": false,
-                "comparison": {{"kind": "different", "input": {input}, "original": {original}, "repaired": null}}
+                "requested": [0], "kept": [0], "isTimeout": false, "comparison": {comparison}
             }}"#
         );
         serde_json::from_str::<Rx>(&json).is_ok()
@@ -196,6 +231,49 @@ mod tests {
                 "suffix": {suffix}, "base": 1, "string": "", "pattern": ""
             }}"#
         )
+    }
+
+    #[test]
+    fn changes_in_source() {
+        let change = |start: usize, end: usize, text: &str| {
+            format!(r#"{{"start": {start}, "end": {end}, "text": {text}}}"#)
+        };
+        for (edits, expected) in [
+            (
+                vec![vec![change(0, 2, r#""""#), change(2, 3, r#""""#)]],
+                true,
+            ),
+            (vec![vec![change(3, 3, r#""""#)]], true),
+            (vec![vec![change(3, 4, r#""""#)]], false),
+            (vec![vec![change(2, 1, r#""""#)]], false),
+            (
+                vec![vec![change(2, 3, r#""""#), change(0, 1, r#""""#)]],
+                false,
+            ),
+            // The positions of an edit are in the source after the edits before it.
+            (
+                vec![
+                    vec![change(0, 1, r#""😀""#), change(1, 2, "[97, 55296]")],
+                    vec![change(4, 5, r#""""#)],
+                ],
+                true,
+            ),
+            (
+                vec![vec![change(0, 2, r#""""#)], vec![change(1, 2, r#""""#)]],
+                false,
+            ),
+        ] {
+            let edits: Vec<_> = edits
+                .iter()
+                .map(|changes| format!(r#"{{"changes": [{}]}}"#, changes.join(",")))
+                .collect();
+            let edits = format!("[{}]", edits.join(","));
+            assert_eq!(
+                parses_rx("utf16", &edits, r#"{"kind": "same"}"#),
+                expected,
+                "{edits}"
+            );
+        }
     }
 
     #[test]

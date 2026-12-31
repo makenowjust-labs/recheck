@@ -67,14 +67,16 @@ private[recheck] object Repair:
         val isTimeout = ctx.isOverdue
         if isTimeout then ctx.log("repair: timeout")
         val unitMode = original.ir.unitMode
+        // An edit may split a surrogate pair of the source, whose halves are two characters in `UTF16`.
+        val edits = if unitMode == UnitMode.UTF16 then escaped(source, repaired) else repaired.edits
         Rx.Repaired(
           source,
           flags,
           dialect,
           unitMode,
           original.usage,
-          // An edit may split a surrogate pair of the source, whose halves are two characters in `UTF16`.
-          if unitMode == UnitMode.UTF16 then LoneSurrogate.escape(repaired.source) else repaired.source,
+          edits.foldLeft(source)((s, edit) => edit(s)),
+          edits,
           complexity,
           requested,
           kept,
@@ -82,16 +84,34 @@ private[recheck] object Repair:
           isTimeout
         )
 
-  /** Pattern is a pattern parsed in the dialect, with its syntax tree for the edits and its IR for the checks.
+  /** Returns the edits of the repaired pattern, the last of which also escapes the lone surrogates. */
+  private def escaped(source: String, repaired: Pattern): Seq[Rx.Edit] =
+    val escapes = LoneSurrogate.escapesOf(repaired.source).map((i, escape) => Rx.Change(i, i + 1, escape))
+    if escapes.isEmpty then repaired.edits
+    else
+      val before = repaired.edits.init
+      val last = Rx.Edit.compose(
+        before.foldLeft(source)((s, edit) => edit(s)),
+        Seq(repaired.edits.last, Rx.Edit(escapes))
+      )
+      before :+ last
+
+  /** Pattern is a pattern parsed in the dialect, with its syntax tree for the edits and its IR for the checks, and the
+    * pattern that an edit makes it from with the edited tree, if any.
     *
-    * The source, the flags and the dialect decide the rest, so the equality of patterns compares only them.
+    * The source, the flags and the dialect decide what it matches, so the equality of patterns compares only them.
     */
   final case class Pattern(source: String, flags: String, dialect: Dialect)(
       val flagSet: FlagSet,
       val parsed: ParseResult,
       val ir: IRPattern,
-      val usage: UsageKind
+      val usage: UsageKind,
+      origin: Option[(Pattern, NodeData)]
   ):
+
+    /** The edits that make the source in turn from the one of the pattern that no edit makes. */
+    def edits: Seq[Rx.Edit] =
+      origin.fold(Seq.empty)((pattern, node) => pattern.edits :+ ChangeFinder.find(pattern.parsed.root.green, node))
 
     /** The IR of the pattern with a repeated search, unless the usage already repeats it or matches only at a position.
       */
@@ -132,7 +152,7 @@ private[recheck] object Repair:
           .headOption
 
     private def parseEdited(node: NodeData)(using ctx: Context): Option[Pattern] =
-      try Some(Pattern.parse(Printer.print(node), flags, dialect))
+      try Some(Pattern.parse(Printer.print(node), flags, dialect, Some((this, node))))
       catch case _: UnsupportedException => None
 
     private def hasCaseCommand(green: Green): Boolean =
@@ -141,6 +161,8 @@ private[recheck] object Repair:
   object Pattern:
 
     /** Parses the source, throwing the exceptions of [[PatternParser]]. */
-    def parse(source: String, flags: String, dialect: Dialect)(using ctx: Context): Pattern =
+    def parse(source: String, flags: String, dialect: Dialect, origin: Option[(Pattern, NodeData)] = None)(using
+        ctx: Context
+    ): Pattern =
       val (flagSet, parsed, IRBuildResult(ir, usage)) = PatternParser.parse(source, flags, dialect)
-      Pattern(source, flags, dialect)(flagSet, parsed, ir, usage)
+      Pattern(source, flags, dialect)(flagSet, parsed, ir, usage, origin)

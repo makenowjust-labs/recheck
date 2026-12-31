@@ -24,6 +24,7 @@ Dialect   : javascript
 Usage     : match
 Status    : repaired
 Repaired  : /^(\w+(?!\w)\s?)+$/
+Diff      : /^(\w+(?!\w)\s?)+$/
 Complexity: linear
 Comparison: same (match + captures)
   Matches or not: same
@@ -78,6 +79,7 @@ if let Rx::Repaired(rx) = repair(r"^(\w+\s?)+$", "", &params)?.parse()? {
 It returns `RxJson`, whose `parse` method returns `Rx`.
 `RepairBuilder` takes a token and a logger as `CheckBuilder` does (see [Cancel](as-rust-library.mdx#cancel)).
 `as_str` of `rx.repaired` returns `None` only for JSON that another library makes from a source with a lone surrogate, which a string in Rust cannot carry, and then `rx.repaired` is `RepairedSource::Units` of UTF-16 code units.
+So is the `text` of a change in `rx.edits` (see [Edits](#edits)).
 
 </TabItem>
 </Tabs>
@@ -130,6 +132,7 @@ A `repaired` one also has the following fields.
 - `repaired` is the source of the repaired regular expression, whose flags are the same.
   The parts that the repair does not edit stay as written.
   When an edit changes what a quoting or case command covers, the command may be written as applied (e.g. `\Q(b\E` as `\(b`, and Perl's `\Uab\E` as `AB`).
+- `edits` is the edits that make the repaired regular expression from the original one in turn (see [Edits](#edits)).
 - `complexity` is the complexity of the repaired regular expression (see [Complexity](diagnostics.mdx#complexity)).
   It is safe unless no edit makes the regular expression safe (e.g. an exponential one repaired into a quadratic one), or the time runs out first.
 - `requested` is the numbers of the captures that `keep` asks for in the original regular expression, where `0` is the match.
@@ -154,6 +157,51 @@ A `repaired` one also has the following fields.
 - `isTimeout` tells whether the time ran out before the repair finished.
   If it is `true`, a longer `repairTimeout` may give a better regular expression, or one that keeps more.
   The CLI shows it as `Status    : repaired (timeout)`.
+
+### Edits
+
+An edit has `changes`, which it makes at once.
+They are in the order of their positions, and do not overlap.
+Each change has the following fields.
+
+- `start` and `end` are the range of the part that the change replaces, counted in UTF-16 code units, where `end` is exclusive.
+  They are the positions in the source just before the edit: in the original source for the first edit, and in the source after the first edit for the second one.
+  In Rust, the `utf16_range` method returns the range.
+- `text` is what replaces the part.
+  It is empty when the change only removes the part, and `start` and `end` are the same when the change only adds the text.
+
+For example, `/foo[a-z]*bar/` is repaired as `/foo(?:(?!foo)[a-z])*bar/` by an edit of two changes.
+
+```json
+[
+  {
+    "changes": [
+      { "start": 3, "end": 3, "text": "(?:(?!foo)" },
+      { "start": 8, "end": 8, "text": ")" }
+    ]
+  }
+]
+```
+
+`/^(a+)+c(b+)+$/` is repaired as `/^(a+)c(b+)$/` by two edits.
+
+```json
+[
+  { "changes": [{ "start": 11, "end": 12, "text": "" }] },
+  { "changes": [{ "start": 5, "end": 6, "text": "" }] }
+]
+```
+
+The CLI and the Playground show all the edits together in `Diff`: what they remove from the original regular expression has a red background, and what they add has a green one.
+What an edit adds and a later one removes is not in it.
+In Rust and Scala, `format` without colors lists the changes instead, whose positions are all in the original regular expression.
+For example, it shows the ones of `/foo[a-z]*bar/` as follows.
+
+```
+Diff      :
+  3: add `(?:(?!foo)`
+  8: add `)`
+```
 
 ## Approximations
 

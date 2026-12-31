@@ -13,7 +13,8 @@ class CandidateFinderSuite extends munit.FunSuite:
   /** Returns the sources of the candidates around every atom of the source with the removed captures and whether each
     * is a fallback, keeping all the captures unless `kept` is given.
     *
-    * It checks that each source reads back as the edited tree, which is in the shape that the parser makes.
+    * It checks that each source reads back as the edited tree, which is in the shape that the parser makes, and that
+    * the changes of the edit make it.
     */
   def find(
       source: String,
@@ -28,6 +29,7 @@ class CandidateFinderSuite extends munit.FunSuite:
       .map: candidate =>
         val edited = Printer.print(candidate.node)
         assertEquals(Repair.Pattern.parse(edited, flags, dialect).parsed.root.green, candidate.node, edited)
+        assertEquals(ChangeFinder.find(pattern.parsed.root.green, candidate.node)(source), edited)
         val indices = pattern.ir.captureGroups.map(group => group.loc -> group.index).toMap
         (edited, candidate.removedCaptures.map(indices), candidate.isFallback)
 

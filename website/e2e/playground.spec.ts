@@ -389,6 +389,8 @@ test("repairs a regular expression and records a permalink", async ({
   await repair(page);
   await expect(page.locator(".badge", { hasText: "repaired" })).toBeVisible();
   await expect(page.locator(".badge", { hasText: "same" })).toBeVisible();
+  const removed = page.locator('[class*="removed"]');
+  await expect(removed).toHaveText(["(", "|a)"]);
   expect(new URL(page.url()).hash).toMatch(/^#repair=/);
 
   // The permalink restores the repair.
@@ -398,6 +400,7 @@ test("repairs a regular expression and records a permalink", async ({
   await expect(input(page)).toHaveValue("/^(a|a)*$/i");
   await expect(page.getByLabel("Keep")).toHaveValue("match-range");
   await expect(page.locator(".badge", { hasText: "repaired" })).toBeVisible();
+  await expect(removed).toHaveText(["(", "|a)"]);
 
   const recordedUrl = page.url();
   await repair(page);

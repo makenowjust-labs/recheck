@@ -232,10 +232,10 @@ pub(crate) fn format_diagnostics(json: &CStr, color: bool) -> Result<String, Err
     }
 }
 
-pub(crate) fn format_rx(json: &CStr) -> Result<String, Error> {
+pub(crate) fn format_rx(json: &CStr, color: bool) -> Result<String, Error> {
     initialize();
     // SAFETY: The runtime is initialized.
-    unsafe { read(recheck_sys::recheck_rx_format(json.as_ptr())) }
+    unsafe { read(recheck_sys::recheck_rx_format(json.as_ptr(), color.into())) }
 }
 
 /// Reads the response, and frees it.

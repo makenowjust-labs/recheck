@@ -141,7 +141,10 @@ fn json() {
     assert_eq!(saved.parse().unwrap(), json.parse().unwrap());
 
     let text = saved.format(false).unwrap();
-    assert!(text.contains(&format!("Hotspot       : /{source}/u")));
+    assert!(text.contains(&format!("Input         : /{source}/u")));
+    assert!(
+        text.contains("Hotspot       :\n  1–4: cold `あ😀`\n  7–8: hot `a`\n  9–10: hot `a`\n")
+    );
     assert!(!text.contains('\x1b'));
     assert!(saved.format(true).unwrap().contains('\x1b'));
 }
