@@ -50,10 +50,10 @@ const Usage: React.FC = () => {
           language or tool.
         </p>
         <Tabs>
-          <TabItem value="javascript" label="JavaScript">
-            <CodeBlock language="console">$ npm install recheck</CodeBlock>
-            <CodeBlock language="tsx">{JAVASCRIPT}</CodeBlock>
-            <PageLink to="/docs/usage/as-javascript-library">As JavaScript Library</PageLink>
+          <TabItem value="cli" label="CLI">
+            <CodeBlock language="console">$ brew install makenowjust-labs/recheck/recheck</CodeBlock>
+            <CodeBlock language="console">{CLI}</CodeBlock>
+            <PageLink to="/docs/usage/as-cli">As CLI</PageLink>
           </TabItem>
           <TabItem value="scala" label="Scala">
             <CodeBlock language="scala" title="build.sbt">
@@ -61,6 +61,11 @@ const Usage: React.FC = () => {
             </CodeBlock>
             <CodeBlock language="scala">{SCALA}</CodeBlock>
             <PageLink to="/docs/usage/as-scala-library">As Scala Library</PageLink>
+          </TabItem>
+          <TabItem value="javascript" label="JavaScript">
+            <CodeBlock language="console">$ npm install recheck</CodeBlock>
+            <CodeBlock language="tsx">{JAVASCRIPT}</CodeBlock>
+            <PageLink to="/docs/usage/as-javascript-library">As JavaScript Library</PageLink>
           </TabItem>
           <TabItem value="rust" label="Rust">
             <CodeBlock language="console">$ cargo add recheck</CodeBlock>
@@ -73,11 +78,6 @@ const Usage: React.FC = () => {
               {ESLINT_CONFIG}
             </CodeBlock>
             <PageLink to="/docs/usage/as-eslint-plugin">As ESLint Plugin</PageLink>
-          </TabItem>
-          <TabItem value="cli" label="CLI">
-            <CodeBlock language="console">$ brew install makenowjust-labs/recheck/recheck</CodeBlock>
-            <CodeBlock language="console">{CLI}</CodeBlock>
-            <PageLink to="/docs/usage/as-cli">As CLI</PageLink>
           </TabItem>
         </Tabs>
       </div>

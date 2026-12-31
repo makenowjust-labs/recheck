@@ -14,11 +14,11 @@ const sidebars = {
       },
       collapsed: false,
       items: [
-        "usage/as-javascript-library",
+        "usage/as-cli",
         "usage/as-scala-library",
+        "usage/as-javascript-library",
         "usage/as-rust-library",
         "usage/as-eslint-plugin",
-        "usage/as-cli",
         {
           type: "category",
           label: "Dialects",

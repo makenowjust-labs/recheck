@@ -71,11 +71,11 @@ const docsLinks = [
 ];
 
 const usageLinks = [
-  { label: "As JavaScript Library", to: "/docs/usage/as-javascript-library" },
+  { label: "As CLI", to: "/docs/usage/as-cli" },
   { label: "As Scala Library", to: "/docs/usage/as-scala-library" },
+  { label: "As JavaScript Library", to: "/docs/usage/as-javascript-library" },
   { label: "As Rust Library", to: "/docs/usage/as-rust-library" },
   { label: "As ESLint Plugin", to: "/docs/usage/as-eslint-plugin" },
-  { label: "As CLI", to: "/docs/usage/as-cli" },
 ];
 
 /** @type {import('@docusaurus/types').Config} */
