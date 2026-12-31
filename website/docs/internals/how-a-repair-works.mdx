@@ -190,8 +190,8 @@ The studies on repairing vulnerable regular expressions differ in what they keep
   FlashRegex [@li-2020] and Chida and Terauchi [-@chida-2022] synthesize a regular expression that is consistent with the examples and satisfies a condition that prevents ReDoS.
   Chida and Terauchi [-@chida-2023] also dealt with the examples of captures, though for repairing wrong regular expressions and not slow ones.
 - **Tests given by the user, and no new matches.**
-  RegexScalpel [@li-2022] finds the vulnerable part of a regular expression, and fixes it by the repair patterns for the type of the vulnerability.
-  The fixed regular expression passes the tests, and its language is a subset of the original one.
+  RegexScalpel [@li-2022] finds the vulnerable part of a regular expression, and repairs it by the repair patterns for the type of the vulnerability.
+  The repaired regular expression passes the tests, and its language is a subset of the original one.
   That is, it may reject a string that the original accepts, but never accepts a string that the original rejects.
 - **The structure for developers.**
   Hassan et al. [-@hassan-2023] studied how developers fix regular expressions, and proposed fix strategies for each anti-pattern.
@@ -202,7 +202,7 @@ They are different in the following points.
 - `recheck` makes the examples from the original regular expression, so the user doesn't need to give tests.
 - `recheck` keeps the captures too, if it can.
 - `recheck` doesn't require the language to be a subset of the original one.
-  The fixed regular expression may differ from the original in either direction, so `recheck` compares them on all inputs if it can, and shows an input on which they differ.
+  The repaired regular expression may differ from the original in either direction, so `recheck` compares them on all inputs if it can, and shows an input on which they differ.
 
 ## References
 
