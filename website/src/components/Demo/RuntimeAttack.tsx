@@ -41,7 +41,7 @@ const RuntimeAttack: React.FC<Props> = ({ build, dialects, running }) => {
       <div className={styles.runtimeAttackSwitch}>
         <Checkbox id="runtimeAttack" name="runtimeAttack" disabled={running || unavailable !== null} />
         <label htmlFor="runtimeAttack">Verify the attacks on the real engine</label>
-        <DetailsLink to="/docs/usage/runtime-attack-verification" name="Runtime-Attack Verification" />
+        <DetailsLink to="/docs/diagnostics/runtime-attack-verification" name="Runtime-Attack Verification" />
       </div>
       {unavailable !== null ? (
         <span className={styles.runtimeAttackNote}>{unavailable}</span>

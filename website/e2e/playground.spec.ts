@@ -283,7 +283,7 @@ test("warns of an attack that is left out", async ({ page }) => {
   await expect(warning).toContainText("attack string too long: ");
   await expect(warning.getByRole("link")).toHaveAttribute(
     "href",
-    /\/docs\/usage\/diagnostics\/?#warnings$/,
+    /\/docs\/diagnostics\/?#warnings$/,
   );
 
   // The permalink records the warning.
@@ -353,7 +353,7 @@ test("shows the parameters of the selected dialect", async ({ page }) => {
 
   await expect(
     page.getByRole("link", { name: "Details of javascript" }),
-  ).toHaveAttribute("href", "/recheck/docs/usage/dialects/javascript/");
+  ).toHaveAttribute("href", "/recheck/docs/dialects/javascript/");
 
   await expect(
     page.getByRole("link", { name: "Details of javascript" }),
@@ -362,7 +362,7 @@ test("shows the parameters of the selected dialect", async ({ page }) => {
   await select("dialect").selectOption("perl");
   await expect(
     page.getByRole("link", { name: "Details of perl" }),
-  ).toHaveAttribute("href", "/recheck/docs/usage/dialects/perl/");
+  ).toHaveAttribute("href", "/recheck/docs/dialects/perl/");
   await expect(verify(page)).toBeDisabled();
   await expect(
     page.getByText("The Playground has no engine for Perl."),

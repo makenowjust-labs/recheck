@@ -10,7 +10,7 @@ It is not a final verdict on whether the regular expression is a threat.
 It is the evidence for judging the ReDoS risk: whether an attack string was found, the estimated complexity, the attack string itself, and how they were found.
 Whether a finding matters depends on how the regular expression is used, e.g. how long an input can reach it and which engine runs it.
 `recheck` cannot know this, so it gives you the evidence, and this page describes how to read it.
-A tool using `recheck` can also decide by a rule, as the [ESLint plugin](as-eslint-plugin.mdx) does by its options.
+A tool using `recheck` can also decide by a rule, as the [ESLint plugin](interfaces/eslint-plugin.mdx) does by its options.
 
 `Diagnostics` is an object in TypeScript, a sealed class in Scala, and an `enum` in Rust.
 They have the same information, and this page describes it by the names in TypeScript and JSON.
@@ -26,7 +26,7 @@ Every `Diagnostics` has the following fields.
   It is `null` in `unknown` diagnostics when the error happened on parsing the pattern.
 - `usage` is the usage that the pattern is checked for, which is never `auto` (see [Usage of the Pattern](dialects.mdx#usage-of-the-pattern)).
   It is `null` in `unknown` diagnostics when the error happened on parsing the pattern.
-- `checker` is the checker that gave the result, `automaton` or `fuzz` (see [How a Check Works](../internals/how-a-check-works.mdx)).
+- `checker` is the checker that gave the result, `automaton` or `fuzz` (see [How a Check Works](internals/how-a-check-works.mdx)).
   `unknown` diagnostics don't have it when the error happened before a checker started.
 - `warnings` lists what the checking could not do as the parameters tell (see [Warnings](#warnings)).
 
@@ -41,7 +41,7 @@ Every `Diagnostics` has the following fields.
 - `unknown` means that the checking could not finish (timeout, cancel, or error), so it gives no evidence either way.
   The `error` field has the reason, whose `kind` is one of `timeout`, `cancel`, `unsupported`, `invalid`, `runtime-attacks-refuted` (see [Runtime-Attack Verification](#runtime-attack-verification)) and `unexpected`.
 
-[How Sure the Result Is](../internals/how-a-check-works.mdx#how-sure-the-result-is) explains what is known from each result.
+[How Sure the Result Is](internals/how-a-check-works.mdx#how-sure-the-result-is) explains what is known from each result.
 
 ## Complexity
 
@@ -64,7 +64,7 @@ A polynomial one needs a longer input, so a limit on the length may be enough, d
 ## Upper Bound
 
 The upper bound is a complexity that the matching time of the regular expression never exceeds.
-The fuzz checker finds it before fuzzing (see [Fuzz Checker](../internals/fuzz-checker.mdx#upper-bound)).
+The fuzz checker finds it before fuzzing (see [Fuzz Checker](internals/fuzz-checker.mdx#upper-bound)).
 The `upperBound` field has it, or is `null` if there is none.
 
 - `complexity` is `linear`, `polynomial` or `exponential`.
@@ -109,11 +109,11 @@ In TypeScript and JSON, a string of `attack` (and of the attacks in `refutedAtta
 This happens with a surrogate code point in `utf16-code-point`, `code-point` or `scalar-value`, a lone surrogate in `utf16`, and a byte above `0x7F` in `byte`.
 
 The real engine may match the attack string fast because of its optimizations.
-The [runtime-attack verification](runtime-attack-verification.mdx) checks this on the real engine.
+The [runtime-attack verification](diagnostics/runtime-attack-verification.mdx) checks this on the real engine.
 
 ## Runtime-Attack Verification
 
-These fields record the [runtime-attack verification](runtime-attack-verification.mdx).
+These fields record the [runtime-attack verification](diagnostics/runtime-attack-verification.mdx).
 
 `vulnerable` diagnostics have the `runtimeAttack` field, which records the runtime attack of the attack string, or is `null` if it is not run.
 
@@ -135,7 +135,7 @@ A warning tells that the checking finished without a part of what the parameters
 The diagnostics of every status have the `warnings` field, which lists the warnings, and is empty in most cases.
 Each element has `message`, and its `kind` is one of the following.
 
-- `runtime-attack-unsupported` means that the runtime attack is not run, since it does not support the pattern (see [Unsupported Patterns](runtime-attack-verification.mdx#unsupported-patterns)).
+- `runtime-attack-unsupported` means that the runtime attack is not run, since it does not support the pattern (see [Unsupported Patterns](diagnostics/runtime-attack-verification.mdx#unsupported-patterns)).
   The attack string of `vulnerable` diagnostics is not verified, and `runtimeAttack` is `null`.
 - `attack-string-too-long` means that an attack is left out, since its string is longer than [`maxRuntimeAttackStringSize`](parameters.mdx#maxruntimeattackstringsize) even without its repetitions.
   The `message` has the first such attack string and its length.

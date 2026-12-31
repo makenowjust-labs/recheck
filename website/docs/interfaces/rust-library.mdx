@@ -1,6 +1,6 @@
 ---
-id: as-rust-library
-title: As Rust Library
+id: rust-library
+title: Rust Library
 ---
 
 This page describes how to use `recheck` as a Rust library.
@@ -56,11 +56,11 @@ let params = Parameters {
 check("^(a|a)*$", "", &params)?;
 ```
 
-The `dialect` parameter checks a regular expression of another language (see [Dialects](dialects.mdx)).
+The `dialect` parameter checks a regular expression of another language (see [Dialects](../dialects.mdx)).
 
 :::info
 
-See [this page](parameters.mdx) for detailed information on the parameters.
+See [this page](../parameters.mdx) for detailed information on the parameters.
 
 :::
 
@@ -76,7 +76,7 @@ The strings of an attack are `AttackString::Text`, or `AttackString::Units` of t
 
 :::info
 
-See [this page](diagnostics.mdx) for detailed information on the `Diagnostics` value.
+See [this page](../diagnostics.mdx) for detailed information on the `Diagnostics` value.
 The names of the fields are in snake case in Rust.
 A hotspot has the `utf16_range` and `byte_range` methods instead of `start` and `end`.
 `spot.utf16_range()` is counted in UTF-16 code units, and `spot.byte_range(source)` is counted in bytes to slice the source.
@@ -159,9 +159,9 @@ let json = CheckBuilder::new(&params)
 
 ### Repair
 
-`repair` suggests a better regular expression for a vulnerable one (see [Repair](repair.mdx)).
-It takes `RepairParameters`, which has the `Parameters` of `check` in `parameters`, and `keep`, which tells what the repair keeps (see [Keep](repair.mdx#keep)).
-Its result is `RxJson`, which has the same methods as `DiagnosticsJson`, where the argument of `format` is whether to highlight the diff with colors (see [Edits](repair.mdx#edits)).
+`repair` suggests a better regular expression for a vulnerable one (see [Repair](../repair.mdx)).
+It takes `RepairParameters`, which has the `Parameters` of `check` in `parameters`, and `keep`, which tells what the repair keeps (see [Keep](../repair.mdx#keep)).
+Its result is `RxJson`, which has the same methods as `DiagnosticsJson`, where the argument of `format` is whether to highlight the diff with colors (see [Edits](../repair/rx.mdx#edits)).
 `RepairBuilder` takes a `CancellationToken` and a logger as `CheckBuilder` does.
 
 ## Manual Build

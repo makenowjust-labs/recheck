@@ -43,7 +43,7 @@ export default defineConfig([redosPlugin.configs.flat.recommended]);
 The plugin has one rule, `redos/no-vulnerable`.
 It checks the regular expression literals, and the calls of `RegExp` with string literals.
 
-See [As ESLint Plugin](https://makenowjust-labs.github.io/recheck/docs/usage/as-eslint-plugin) for the options of the rule, how to reduce the time, and the configuration for ESLint v8 or earlier.
+See [ESLint Plugin](https://makenowjust-labs.github.io/recheck/docs/interfaces/eslint-plugin) for the options of the rule, how to reduce the time, and the configuration for ESLint v8 or earlier.
 
 ## When a Regular Expression Is Reported
 

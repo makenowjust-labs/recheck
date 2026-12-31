@@ -53,31 +53,31 @@ const Usage: React.FC = () => {
           <TabItem value="cli" label="CLI">
             <CodeBlock language="console">$ brew install makenowjust-labs/recheck/recheck</CodeBlock>
             <CodeBlock language="console">{CLI}</CodeBlock>
-            <PageLink to="/docs/usage/as-cli">As CLI</PageLink>
+            <PageLink to="/docs/interfaces/cli">CLI</PageLink>
           </TabItem>
           <TabItem value="scala" label="Scala">
             <CodeBlock language="scala" title="build.sbt">
               {sbt}
             </CodeBlock>
             <CodeBlock language="scala">{SCALA}</CodeBlock>
-            <PageLink to="/docs/usage/as-scala-library">As Scala Library</PageLink>
+            <PageLink to="/docs/interfaces/scala-library">Scala Library</PageLink>
           </TabItem>
           <TabItem value="javascript" label="JavaScript">
             <CodeBlock language="console">$ npm install recheck</CodeBlock>
             <CodeBlock language="tsx">{JAVASCRIPT}</CodeBlock>
-            <PageLink to="/docs/usage/as-javascript-library">As JavaScript Library</PageLink>
+            <PageLink to="/docs/interfaces/javascript-library">JavaScript Library</PageLink>
           </TabItem>
           <TabItem value="rust" label="Rust">
             <CodeBlock language="console">$ cargo add recheck</CodeBlock>
             <CodeBlock language="rust">{RUST}</CodeBlock>
-            <PageLink to="/docs/usage/as-rust-library">As Rust Library</PageLink>
+            <PageLink to="/docs/interfaces/rust-library">Rust Library</PageLink>
           </TabItem>
           <TabItem value="eslint" label="ESLint">
             <CodeBlock language="console">$ npm install --save-dev eslint eslint-plugin-redos</CodeBlock>
             <CodeBlock language="js" title="eslint.config.js">
               {ESLINT_CONFIG}
             </CodeBlock>
-            <PageLink to="/docs/usage/as-eslint-plugin">As ESLint Plugin</PageLink>
+            <PageLink to="/docs/interfaces/eslint-plugin">ESLint Plugin</PageLink>
           </TabItem>
         </Tabs>
       </div>

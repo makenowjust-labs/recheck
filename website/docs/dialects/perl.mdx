@@ -163,7 +163,7 @@ The following constructs are not supported.
 - The start-of-match optimizations, by which Perl skips the attempts that cannot match.
   For example, Perl fails `[BCEIL]<([^>]*)>` at once on an input without `>`, which every match has, where `recheck` reports the repetitions of `B<` as an attack.
 
-Enable the [runtime-attack verification](../runtime-attack-verification.mdx) to report only the patterns that are slow on Perl.
+Enable the [runtime-attack verification](../diagnostics/runtime-attack-verification.mdx) to report only the patterns that are slow on Perl.
 
 ## Runtime-Attack Verification
 
@@ -172,4 +172,4 @@ Enable the [runtime-attack verification](../runtime-attack-verification.mdx) to 
 - Engine limits: none.
 - Engine errors: none.
 
-With the `literal` source, the runtime-attack verification does not support a pattern that would interpolate a variable or run code as a literal (e.g. `$name`, `@{...}` or `(?{ ... })`), and the result has a warning (see [Unsupported Patterns](../runtime-attack-verification.mdx#unsupported-patterns)).
+With the `literal` source, the runtime-attack verification does not support a pattern that would interpolate a variable or run code as a literal (e.g. `$name`, `@{...}` or `(?{ ... })`), and the result has a warning (see [Unsupported Patterns](../diagnostics/runtime-attack-verification.mdx#unsupported-patterns)).

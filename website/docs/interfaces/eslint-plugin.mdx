@@ -1,6 +1,6 @@
 ---
-id: as-eslint-plugin
-title: As ESLint Plugin
+id: eslint-plugin
+title: ESLint Plugin
 ---
 
 import Tabs from "@theme/Tabs";
@@ -227,10 +227,10 @@ The following is the default configuration.
 }
 ```
 
-The options are the [parameters](parameters.mdx) of `recheck` and the following three of the plugin.
-`ignoreErrors` and `permittableComplexities` decide which [diagnostics](diagnostics.mdx) the rule reports, and `cache` decides whether to keep the results.
+The options are the [parameters](../parameters.mdx) of `recheck` and the following three of the plugin.
+`ignoreErrors` and `permittableComplexities` decide which [diagnostics](../diagnostics.mdx) the rule reports, and `cache` decides whether to keep the results.
 
-The plugin doesn't have `dialect`, because it checks only JavaScript regular expressions, nor `logger` and the parameters of [Repair](repair.mdx).
+The plugin doesn't have `dialect`, because it checks only JavaScript regular expressions, nor `logger` and the parameters of [Repair](../repair.mdx).
 It doesn't have `signal` either, because a rule of ESLint [cannot be asynchronous](https://github.com/eslint/eslint/issues/15394).
 
 #### `ignoreErrors`
@@ -254,7 +254,7 @@ However, a polynomial one is also a vulnerability if a long input can reach it, 
 #### `timeout`
 
 This option is the time limit of checking a regular expression in milliseconds, or `null` for no limit.
-The default is the same as that of the [`timeout`](parameters.mdx#timeout) parameter.
+The default is the same as that of the [`timeout`](../parameters.mdx#timeout) parameter.
 
 #### `cache`
 
@@ -273,4 +273,4 @@ The results are discarded when the options or the version of `recheck` change.
 #### `checker`
 
 This option is the checker to use, which is one of `'auto'` (default), `'automaton'` and `'fuzz'`.
-See the [`checker`](parameters.mdx#checker) parameter.
+See the [`checker`](../parameters.mdx#checker) parameter.

@@ -25,7 +25,7 @@ This page explains the theory behind it, which consists of the following steps.
 4. The size of the output is the ambiguity of another NFA, so step 1 tells how the matching time grows.
 
 You don't need this theory to use `recheck`.
-See [Diagnostics](../usage/diagnostics.mdx) for how to read the results.
+See [Diagnostics](../diagnostics.mdx) for how to read the results.
 
 ## Ambiguity of an NFA
 
@@ -291,14 +291,14 @@ The paths found above give an attack string.
 For EDA with $q$ and $v$, the attack string is $x\,v^n z$, where
 
 - $x$ is a string on a path from the initial state to $q$,
-- $v$ is repeated enough times to reach the number of the steps given by the [`runtimeAttackLimit`](../usage/parameters.mdx#runtimeattacklimit) parameter, as long as the string is within [`maxRuntimeAttackStringSize`](../usage/parameters.mdx#maxruntimeattackstringsize), and
+- $v$ is repeated enough times to reach the number of the steps given by the [`runtimeAttackLimit`](../parameters.mdx#runtimeattacklimit) parameter, as long as the string is within [`maxRuntimeAttackStringSize`](../parameters.mdx#maxruntimeattackstringsize), and
 - $z$ is a string for which $S(z)$ is the set in the state $q$ of $B$, so that the engine really explores the two paths.
 
 For example, `recheck` gives `'0' + '0'.repeat(31) + 'あ'` for `/^(\w+\s?)+$/`, where $x$ and $v$ are `0`, and $z$ is `あ`.
 For a chain of IDA, the attack string is $x_1\,v_1^n \cdots x_d\,v_d^n z$ in the same way.
 
 Each transition of $B$ knows the part of the regular expression that it comes from.
-The [hotspot](../usage/diagnostics.mdx#hotspot) consists of the parts on these paths: `hot` for the loops, `warm` for the path between the two loops of an IDA, and `cold` for the others.
+The [hotspot](../diagnostics.mdx#hotspot) consists of the parts on these paths: `hot` for the loops, `warm` for the path between the two loops of an IDA, and `cold` for the others.
 
 ## Extensions
 
@@ -316,7 +316,7 @@ Takahashi and Minamide [-@takahashi-2021] handle look-aheads exactly, and give a
   Another NFA counts these steps as its accepting paths, and [Theorem 1](#theorem-1) is applied to it in the same way.
 - **Back-references.**
   The matching with a back-reference is not described by an NFA in general.
-  However, when the group matches only finitely many strings, the pattern is expanded for each of the strings, up to [`maxBackReferenceStrings`](../usage/parameters.mdx#maxbackreferencestrings) strings.
+  However, when the group matches only finitely many strings, the pattern is expanded for each of the strings, up to [`maxBackReferenceStrings`](../parameters.mdx#maxbackreferencestrings) strings.
 
 ### Supported Features
 
@@ -344,18 +344,18 @@ The following features are not handled.
 - Non-atomic look-arounds, and the backtracking control verbs other than `(*FAIL)` and `(*MARK)`.
 - In a look-behind, a look-ahead, and an assertion that looks at more than the kinds of the characters next to it (e.g. Java's `\b`, and `$` in .NET and Python).
 - In a look-behind that the engine matches forward from its possible starts (Boost.Regex, ICU, Java, PCRE, Perl and Python), an atomic group, a possessive quantifier, and an unbounded repetition, which only Java allows (e.g. `(?<=a*b)`).
-- In the loops of [`usage`](../usage/dialects.mdx#usage-of-the-pattern), the longest match (the `p` flag of python-regex and Boost.Regex), `\K` in a look-around, and `\G` in a look-behind.
+- In the loops of [`usage`](../dialects.mdx#usage-of-the-pattern), the longest match (the `p` flag of python-regex and Boost.Regex), `\K` in a look-around, and `\G` in a look-behind.
 
 ## Limitations
 
 - The number of the sets $S(x)$ may be exponential in the size of the pattern.
-  The automaton checker gives up when the automata exceed [`maxNFASize`](../usage/parameters.mdx#maxnfasize) or [`maxDFASize`](../usage/parameters.mdx#maxdfasize).
+  The automaton checker gives up when the automata exceed [`maxNFASize`](../parameters.mdx#maxnfasize) or [`maxDFASize`](../parameters.mdx#maxdfasize).
 - Some features are not supported (see [Supported Features](#supported-features)).
 - The theory is about the growth, and ignores constant factors.
   For example, the number of the steps of `/^(?:a|a|a){20}$/` is bounded by a constant, but this constant is more than $3^{20}$.
 - The theory is about naive backtracking.
   An engine may have optimizations that make a vulnerable pattern fast.
-  [Runtime-Attack Verification](../usage/runtime-attack-verification.mdx) tells whether the attack string works on the real engine.
+  [Runtime-Attack Verification](../diagnostics/runtime-attack-verification.mdx) tells whether the attack string works on the real engine.
 
 In the first three cases, `recheck` uses the [fuzz checker](fuzz-checker.mdx) instead by default.
 

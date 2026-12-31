@@ -1,6 +1,6 @@
 ---
-id: as-scala-library
-title: As Scala Library
+id: scala-library
+title: Scala Library
 ---
 
 import useDocusaurusContext from "@docusaurus/useDocusaurusContext";
@@ -36,8 +36,8 @@ ReDoS.check("^(a|a)*$", "")
 ```
 
 The first argument is the [`source`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/RegExp/source) of the regular expression, and the second is its [`flags`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/RegExp/flags).
-The third is optional, and has the [parameters](parameters.mdx).
-For example, the `dialect` parameter checks a regular expression of another language (see [Dialects](dialects.mdx)).
+The third is optional, and has the [parameters](../parameters.mdx).
+For example, the `dialect` parameter checks a regular expression of another language (see [Dialects](../dialects.mdx)).
 
 ```scala
 import codes.quine.labs.recheck.ReDoS
@@ -55,13 +55,13 @@ It is the evidence for judging the ReDoS risk of the regular expression, not a f
 - `Diagnostics.Vulnerable` means that the checking found an attack string.
 - `Diagnostics.Unknown` means that the checking could not finish (timeout, cancel, or error).
 
-See [Diagnostics](diagnostics.mdx) for the fields.
+See [Diagnostics](../diagnostics.mdx) for the fields.
 
-`ReDoS.repair` suggests a better regular expression for a vulnerable one (see [Repair](repair.mdx)).
+`ReDoS.repair` suggests a better regular expression for a vulnerable one (see [Repair](../repair.mdx)).
 
 ### Cancel
 
-To limit the time of a check, use the [`timeout`](parameters.mdx#timeout) parameter.
+To limit the time of a check, use the [`timeout`](../parameters.mdx#timeout) parameter.
 
 To cancel a running check from outside, give a `CancellationToken` as the fourth argument.
 Since `ReDoS.check` blocks the current thread until the checking finishes, cancel it from another thread by the `CancellationTokenSource` that has the token.

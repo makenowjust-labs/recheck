@@ -19,7 +19,7 @@ const FEATURES: Feature[] = [
         can see how serious the problem is.
       </>
     ),
-    link: { label: 'Diagnostics', to: '/docs/usage/diagnostics' },
+    link: { label: 'Diagnostics', to: '/docs/diagnostics' },
   },
   {
     title: 'Precise on real-world patterns',
@@ -40,7 +40,7 @@ const FEATURES: Feature[] = [
         engine you use and report only the attacks that work.
       </>
     ),
-    link: { label: 'Runtime-Attack Verification', to: '/docs/usage/runtime-attack-verification' },
+    link: { label: 'Runtime-Attack Verification', to: '/docs/diagnostics/runtime-attack-verification' },
   },
   {
     title: 'Fits how you match',
@@ -50,7 +50,7 @@ const FEATURES: Feature[] = [
         program uses it, and <Recheck /> checks that case.
       </>
     ),
-    link: { label: 'Usage of the Pattern', to: '/docs/usage/dialects#usage-of-the-pattern' },
+    link: { label: 'Usage of the Pattern', to: '/docs/dialects#usage-of-the-pattern' },
   },
 ];
 

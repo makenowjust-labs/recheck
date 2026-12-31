@@ -39,10 +39,10 @@ Try it in your browser on the [Playground](https://makenowjust-labs.github.io/re
 
 - **Evidence, not just a warning**: it reports an attack string, how the matching time grows, and the slow part of the regular expression, so you can judge how serious the problem is.
 - **Precise on real-world patterns**: it analyzes most regular expressions with automata theory, and searches for an attack string by fuzzing when a regular expression is too complex for this analysis.
-- **Many dialects**: it follows the syntax and behavior of the regular expressions in [JavaScript, Python, Ruby, Java, .NET, Perl, PCRE, ICU and Boost.Regex](https://makenowjust-labs.github.io/recheck/docs/usage/dialects).
-- **Confirmed on the real engine**: it can [run each attack string on the engine you use](https://makenowjust-labs.github.io/recheck/docs/usage/runtime-attack-verification), and report only the attacks that work.
+- **Many dialects**: it follows the syntax and behavior of the regular expressions in [JavaScript, Python, Ruby, Java, .NET, Perl, PCRE, ICU and Boost.Regex](https://makenowjust-labs.github.io/recheck/docs/dialects).
+- **Confirmed on the real engine**: it can [run each attack string on the engine you use](https://makenowjust-labs.github.io/recheck/docs/diagnostics/runtime-attack-verification), and report only the attacks that work.
 
-`recheck` can also [suggest a better regular expression](https://makenowjust-labs.github.io/recheck/docs/usage/repair) for a vulnerable one, which is an experimental feature.
+`recheck` can also [suggest a better regular expression](https://makenowjust-labs.github.io/recheck/docs/repair) for a vulnerable one, which is an experimental feature.
 
 The default dialect is JavaScript.
 There is no dialect for the [`regex`](https://crates.io/crates/regex) crate, which matches in linear time, so use this crate for the regular expressions of the other languages and libraries.
@@ -60,6 +60,6 @@ This crate is experimental, so its API may change incompatibly even in a minor o
 
 ## Documentation
 
-- [As Rust Library](https://makenowjust-labs.github.io/recheck/docs/usage/as-rust-library) describes how to use this crate.
-- [Parameters](https://makenowjust-labs.github.io/recheck/docs/usage/parameters) describes the options, such as the dialect and the timeout.
-- [Diagnostics](https://makenowjust-labs.github.io/recheck/docs/usage/diagnostics) describes the result.
+- [Rust Library](https://makenowjust-labs.github.io/recheck/docs/interfaces/rust-library) describes how to use this crate.
+- [Parameters](https://makenowjust-labs.github.io/recheck/docs/parameters) describes the options, such as the dialect and the timeout.
+- [Diagnostics](https://makenowjust-labs.github.io/recheck/docs/diagnostics) describes the result.

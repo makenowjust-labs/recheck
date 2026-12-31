@@ -107,7 +107,7 @@ const DemoDialect: React.FC<{ build: Build; mode: Mode; disabled: boolean }> = (
       <Field
         id="dialect"
         title={param.title}
-        details={{ to: `/docs/usage/dialects/${dialect}`, name: DIALECT_TITLES[dialect] ?? dialect }}
+        details={{ to: `/docs/dialects/${dialect}`, name: DIALECT_TITLES[dialect] ?? dialect }}
       >
         <Select
           id="dialect"
@@ -126,7 +126,7 @@ const DemoDialect: React.FC<{ build: Build; mode: Mode; disabled: boolean }> = (
             id={param.name}
             title={titleOf(param, dialect)}
             {...(param.setting === 'usage'
-              ? { details: { to: '/docs/usage/dialects#usage-of-the-pattern', name: 'Usage' } }
+              ? { details: { to: '/docs/dialects#usage-of-the-pattern', name: 'Usage' } }
               : {})}
           >
             <ParamInput param={param} dialect={dialect} disabled={disabled} />

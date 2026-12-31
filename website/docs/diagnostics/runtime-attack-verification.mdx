@@ -6,12 +6,12 @@ title: Runtime-Attack Verification
 import Tabs from "@theme/Tabs";
 import TabItem from "@theme/TabItem";
 
-This page describes the runtime-attack verification, which checks an attack string that `recheck` finds by running it on the real regex engine of the [dialect](dialects.mdx).
+This page describes the runtime-attack verification, which checks an attack string that `recheck` finds by running it on the real regex engine of the [dialect](../dialects.mdx).
 
 ## Overview
 
 An attack string that `recheck` reports may not work on the engine that actually runs the pattern.
-`recheck` models a naive backtracking engine, but most engines have optimizations that make some vulnerable patterns fast (see [Approximations](dialects.mdx#approximations)).
+`recheck` models a naive backtracking engine, but most engines have optimizations that make some vulnerable patterns fast (see [Approximations](../dialects.mdx#approximations)).
 For example, `recheck` reports `^(a|a)*$` as exponential in every dialect, while Ruby matches its attack string in less than 1 ms by its memoization.
 
 To avoid reporting such an attack, `recheck` can run each attack string on the real engine of the dialect before reporting it.
@@ -21,7 +21,7 @@ When the matching finishes, the runtime attack refutes the attack, and `recheck`
 
 ## Usage
 
-The runtime-attack verification runs when [`runtimeAttack`](parameters.mdx#runtimeattack) is `true`.
+The runtime-attack verification runs when [`runtimeAttack`](../parameters.mdx#runtimeattack) is `true`.
 
 <Tabs>
 <TabItem value="cli" label="CLI">
@@ -94,7 +94,7 @@ Refuted attacks:
   Runtime attack: refuted (finished in 0 ms on ruby 4.1.0, timeout: 1000 ms)
 ```
 
-The result records the runtime attack as `runtimeAttack` of `vulnerable` diagnostics, and the refuted attacks in `refutedAttacks` (see [Diagnostics](diagnostics.mdx#runtime-attack-verification)).
+The result records the runtime attack as `runtimeAttack` of `vulnerable` diagnostics, and the refuted attacks in `refutedAttacks` (see [Diagnostics](../diagnostics.mdx#runtime-attack-verification)).
 
 :::info
 
@@ -106,15 +106,15 @@ It cannot run with the Scala.js build on Node.js (the `worker` and `pure` backen
 ## Timeout
 
 The timeout decides which attacks are confirmed.
-The default is 1 second, which is only a guide, so set [`runtimeAttackTimeout`](parameters.mdx#runtimeattacktimeout) for the runtime and the machine that run the checks.
+The default is 1 second, which is only a guide, so set [`runtimeAttackTimeout`](../parameters.mdx#runtimeattacktimeout) for the runtime and the machine that run the checks.
 With a timeout that is too long, an effective attack finishes within it and is refuted.
 With one that is too short, an attack that the engine handles fast is confirmed.
 
 These parameters decide the attack string that the runtime attack runs and the time that it may take.
 
-- [`runtimeAttackLimit`](parameters.mdx#runtimeattacklimit) is the work that the attack is sized for, as the number of the steps of a backtracking engine.
-- [`maxRuntimeAttackStringSize`](parameters.mdx#maxruntimeattackstringsize) is the length of the longest input that your application accepts, which the attack string does not exceed even if it needs more for the work.
-  An attack whose string exceeds it even without its repetitions is left out with a [warning](diagnostics.mdx#warnings).
+- [`runtimeAttackLimit`](../parameters.mdx#runtimeattacklimit) is the work that the attack is sized for, as the number of the steps of a backtracking engine.
+- [`maxRuntimeAttackStringSize`](../parameters.mdx#maxruntimeattackstringsize) is the length of the longest input that your application accepts, which the attack string does not exceed even if it needs more for the work.
+  An attack whose string exceeds it even without its repetitions is left out with a [warning](../diagnostics.mdx#warnings).
 - `runtimeAttackTimeout` is the time of a matching that is too long for your application.
 
 For example, the following is for an application that accepts inputs of up to 10,000 characters, where a matching of 500 ms is too long.
@@ -184,11 +184,11 @@ check("^(a|a)*$", "", &params)?;
 
 A refuted attack shows that the pattern is vulnerable on a naive backtracking engine, though the dialect's engine is not affected by the attack.
 When no attack is confirmed, the result is `safe`, with the refuted attacks in `refutedAttacks`.
-However, when [`maxRefutedAttacks`](parameters.mdx#maxrefutedattacks) attacks are refuted, the checking stops there, and the result is `unknown` with the `runtime-attacks-refuted` error.
+However, when [`maxRefutedAttacks`](../parameters.mdx#maxrefutedattacks) attacks are refuted, the checking stops there, and the result is `unknown` with the `runtime-attacks-refuted` error.
 
 With the `auto` checker, when every attack of the automaton checker is refuted, the fuzz checker looks for another attack, starting from the refuted ones.
-If it finds none, the result is `safe` by the fuzz checker, with the complexity of the refuted attacks as the [upper bound](diagnostics.mdx#upper-bound).
-If it does not finish within the [`timeout`](parameters.mdx#timeout), or the refuted attacks reach `maxRefutedAttacks` while it runs, the result is `safe` by the automaton checker instead of `unknown`.
+If it finds none, the result is `safe` by the fuzz checker, with the complexity of the refuted attacks as the [upper bound](../diagnostics.mdx#upper-bound).
+If it does not finish within the [`timeout`](../parameters.mdx#timeout), or the refuted attacks reach `maxRefutedAttacks` while it runs, the result is `safe` by the automaton checker instead of `unknown`.
 
 ## Engine Limits and Errors
 
@@ -200,14 +200,14 @@ The result records it as `engine-limit`.
 
 An engine error is an error on the stack depth or the memory.
 The engines may raise it on a long string even if the matching takes linear time, so it does not show that the attack is effective, and the runtime-attack verification refutes the attack.
-The result records it as `engine-error` with the message (see [Diagnostics](diagnostics.mdx#runtime-attack-verification)).
+The result records it as `engine-error` with the message (see [Diagnostics](../diagnostics.mdx#runtime-attack-verification)).
 
 When the command cannot run (e.g. the runtime is not installed), the result is `unknown` with an `unexpected` error.
 
 ## Unsupported Patterns
 
 Some patterns cannot be written in the program that the runtime runs, e.g. a Perl regex literal that interpolates a variable.
-The runtime attack is not run for such a pattern, so the result is the one without the runtime-attack verification, with a [warning](diagnostics.mdx#warnings).
+The runtime attack is not run for such a pattern, so the result is the one without the runtime-attack verification, with a [warning](../diagnostics.mdx#warnings).
 
 ```console
 $ recheck --dialect=perl --runtime-attack '/^(a|a)*$x/'
@@ -216,8 +216,8 @@ $ recheck --dialect=perl --runtime-attack '/^(a|a)*$x/'
 ## Runtime Command
 
 By default, the runtime-attack verification runs the runtime of the dialect found by its name in `PATH` (e.g. `ruby` for the `ruby` dialect).
-To use another runtime, set the command line to run instead for the dialect in [`runtimeAttackCommand`](parameters.mdx#runtimeattackcommand), which is a map from the names of the dialects to the command lines.
-Each dialect's page (see [Dialects](dialects.mdx#supported-dialects)) lists its command.
+To use another runtime, set the command line to run instead for the dialect in [`runtimeAttackCommand`](../parameters.mdx#runtimeattackcommand), which is a map from the names of the dialects to the command lines.
+Each dialect's page (see [Dialects](../dialects.mdx#supported-dialects)) lists its command.
 `recheck` adds the dialect's arguments after the command line (e.g. `--disable-gems -` for `ruby`), as it does to the default command.
 The command runs in a directory of `recheck`, not in the current directory, so a path in the command line needs to be absolute.
 
@@ -289,7 +289,7 @@ The shell runs the command line, so do not take it from an untrusted source.
 
 Some dialects compile the program before running it (e.g. `java` and `dotnet`).
 `recheck` compiles it once for each command line and version of the runtime, and keeps the compiled program for the next runs, even of another process.
-The compilation does not count toward the [`timeout`](parameters.mdx#timeout) of the check, and [`runtimeAttackCompileTimeout`](parameters.mdx#runtimeattackcompiletimeout) limits it instead.
+The compilation does not count toward the [`timeout`](../parameters.mdx#timeout) of the check, and [`runtimeAttackCompileTimeout`](../parameters.mdx#runtimeattackcompiletimeout) limits it instead.
 
 ## Browser
 
@@ -319,4 +319,4 @@ The builds of Ruby and of Python with the `regex` package are released at [maken
 
 The runtime of such a result has the platform after the version (e.g. `ruby 4.1.0 (wasm32-wasi)`).
 A WASI build is slower than the runtime on the machine, so choose the [timeout](#timeout) for it.
-The download and the compilation of the file do not count toward the [`timeout`](parameters.mdx#timeout) of the check, and [`runtimeAttackCompileTimeout`](parameters.mdx#runtimeattackcompiletimeout) limits them instead.
+The download and the compilation of the file do not count toward the [`timeout`](../parameters.mdx#timeout) of the check, and [`runtimeAttackCompileTimeout`](../parameters.mdx#runtimeattackcompiletimeout) limits them instead.

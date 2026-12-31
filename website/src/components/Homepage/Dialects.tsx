@@ -30,14 +30,14 @@ const Dialects: React.FC = () => (
       <ul className={styles.dialects}>
         {DIALECTS.map(({ name, engine, page }) => (
           <li key={page}>
-            <Link className={styles.dialect} to={`/docs/usage/dialects/${page}`}>
+            <Link className={styles.dialect} to={`/docs/dialects/${page}`}>
               <span>{name}</span>
               <code>{engine}</code>
             </Link>
           </li>
         ))}
       </ul>
-      <PageLink to="/docs/usage/dialects">Dialects</PageLink>
+      <PageLink to="/docs/dialects">Dialects</PageLink>
     </div>
   </section>
 );

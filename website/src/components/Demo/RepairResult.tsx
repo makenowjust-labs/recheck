@@ -16,7 +16,7 @@ const Comparison: React.FC<{ result: Extract<RxSnapshot, { status: 'repaired' }>
   const { comparison } = result;
   const { columns, rows } = comparisonTable(result);
   return (
-    <Row title="Comparison" details={{ to: '/docs/usage/repair#comparison', name: 'Comparison' }}>
+    <Row title="Comparison" details={{ to: '/docs/repair/rx#comparison', name: 'Comparison' }}>
       {comparison.kind === 'different' ? (
         <>
           <Badge kind="warning">different</Badge>

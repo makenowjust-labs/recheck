@@ -70,12 +70,12 @@ const docsLinks = [
   { label: "Internals", to: "/docs/internals" },
 ];
 
-const usageLinks = [
-  { label: "As CLI", to: "/docs/usage/as-cli" },
-  { label: "As Scala Library", to: "/docs/usage/as-scala-library" },
-  { label: "As JavaScript Library", to: "/docs/usage/as-javascript-library" },
-  { label: "As Rust Library", to: "/docs/usage/as-rust-library" },
-  { label: "As ESLint Plugin", to: "/docs/usage/as-eslint-plugin" },
+const interfacesLinks = [
+  { label: "CLI", to: "/docs/interfaces/cli" },
+  { label: "Scala Library", to: "/docs/interfaces/scala-library" },
+  { label: "JavaScript Library", to: "/docs/interfaces/javascript-library" },
+  { label: "Rust Library", to: "/docs/interfaces/rust-library" },
+  { label: "ESLint Plugin", to: "/docs/interfaces/eslint-plugin" },
 ];
 
 /** @type {import('@docusaurus/types').Config} */
@@ -142,16 +142,16 @@ const config = {
             position: "left",
             label: "Docs",
             activeClassName: "navbar__link--active",
-            activeBaseRegex: "/docs/(intro|case-studies|internals)",
+            activeBaseRegex: "/docs/(?!interfaces)",
             items: docsLinks,
           },
           {
             type: "dropdown",
-            to: "/docs/usage",
+            to: "/docs/interfaces",
             position: "left",
-            label: "Usage",
+            label: "Interfaces",
             activeClassName: "navbar__link--active",
-            items: usageLinks,
+            items: interfacesLinks,
           },
           {
             type: "dropdown",
@@ -192,8 +192,8 @@ const config = {
             items: docsLinks,
           },
           {
-            title: "Usage",
-            items: usageLinks,
+            title: "Interfaces",
+            items: interfacesLinks,
           },
           {
             title: "Playground",

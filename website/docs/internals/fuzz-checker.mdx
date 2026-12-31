@@ -109,7 +109,7 @@ If none of them does, it tries again from the $n$ where the string is longer tha
 If the growth is exponential, as in $2, 4, 8, 16, \ldots$, the differences grow in the same way and never become zeros.
 The fuzz checker regards the growth as exponential in the following cases.
 
-- All the differences are still positive after they are taken more times than the largest degree to consider, which is the sum of [`maxDegree`](../usage/parameters.mdx#maxdegree) and [`maxExtraDegree`](../usage/parameters.mdx#maxextradegree).
+- All the differences are still positive after they are taken more times than the largest degree to consider, which is the sum of [`maxDegree`](../parameters.mdx#maxdegree) and [`maxExtraDegree`](../parameters.mdx#maxextradegree).
 - The matching reaches the limit of the steps before the differences tell the growth.
   A polynomial of a high degree may also reach it, so the complexity is estimated again with a larger limit before the attack.
 
@@ -149,7 +149,7 @@ Conversely, the search is skipped when the number of the steps is too small for 
 ## Seeding
 
 The first strings of the search are called _seeds_.
-There are three seeders, and they run in the following order until there are [`maxInitialGenerationSize`](../usage/parameters.mdx#maxinitialgenerationsize) seeds.
+There are three seeders, and they run in the following order until there are [`maxInitialGenerationSize`](../parameters.mdx#maxinitialgenerationsize) seeds.
 
 | Seeder                                                 | What it uses                                  | When it runs                                                     |
 | ------------------------------------------------------ | --------------------------------------------- | ---------------------------------------------------------------- |
@@ -241,12 +241,12 @@ Each new string is run on the VM, and it is kept if it satisfies one of the foll
 
 The former makes the strings slower, and the latter keeps the variety of the strings.
 If a string without repetitions reaches a new part, the string that repeats the whole of it is also tried.
-The [`maxGenerationSize`](../usage/parameters.mdx#maxgenerationsize) strings with the most steps per character go to the next generation.
+The [`maxGenerationSize`](../parameters.mdx#maxgenerationsize) strings with the most steps per character go to the next generation.
 
 The complexity is also estimated for each new string.
 At the end of each generation, the fuzz checker tries to make an attack from the [candidates](#candidates-for-an-attack), as explained in the next section.
-If there is no attack in [`maxIteration`](../usage/parameters.mdx#maxiteration) generations, it reports the regular expression as `safe`.
-The random numbers come from [`randomSeed`](../usage/parameters.mdx#randomseed), so the search goes in the same way each time.
+If there is no attack in [`maxIteration`](../parameters.mdx#maxiteration) generations, it reports the regular expression as `safe`.
+The random numbers come from [`randomSeed`](../parameters.mdx#randomseed), so the search goes in the same way each time.
 
 ## Confirming an Attack
 
@@ -255,14 +255,14 @@ For example, a repetition with a count, such as `{12}`, stops the growth when th
 So the fuzz checker runs the candidates on longer strings, from the one with the steepest growth.
 
 1. It computes $n$ for which the attack takes enough steps.
-   For a polynomial growth, it is the least $n$ for which the polynomial reaches [`attackLimit`](../usage/parameters.mdx#attacklimit).
+   For a polynomial growth, it is the least $n$ for which the polynomial reaches [`attackLimit`](../parameters.mdx#attacklimit).
    For example, the polynomial $(n + 1)(n + 2) / 2$ of `/\s+$/` reaches the default limit of 1,500,000,000 at $n = 54{,}771$.
-   For an exponential growth, $n$ is computed from [`exponentialAttackLimit`](../usage/parameters.mdx#exponentialattacklimit) in the same way.
-   If the string is longer than [`maxAttackStringSize`](../usage/parameters.mdx#maxattackstringsize) there, the largest $n$ within it is used instead.
+   For an exponential growth, $n$ is computed from [`exponentialAttackLimit`](../parameters.mdx#exponentialattacklimit) in the same way.
+   If the string is longer than [`maxAttackStringSize`](../parameters.mdx#maxattackstringsize) there, the largest $n$ within it is used instead.
 2. It runs the string for one or two values of $n$ up to this one, for which the repeated parts are longer than the counts in the regular expression can match.
    For a polynomial growth, the number of the steps must be equal to the value of the polynomial.
    For an exponential growth, the matching must not finish.
-   A matching that doesn't finish within the limit of the steps or [`attackTimeout`](../usage/parameters.mdx#attacktimeout) passes the test in both cases.
+   A matching that doesn't finish within the limit of the steps or [`attackTimeout`](../parameters.mdx#attacktimeout) passes the test in both cases.
 3. If the growth has changed, it estimates the complexity again from the longer string, and confirms the new one.
 
 The attack string in the result is made from the confirmed growth, so it may be longer than the strings that the VM ran.
@@ -278,7 +278,7 @@ A candidate may also be improved around the attack.
   For example, `/^(?:a|a){21}b{25}$/` is slow on `a` repeated 21 times and `b` repeated 22 times, but not on longer repetitions, because the matching fails soon when there are too many `a`s.
   So when an exponential attack fails, the fuzz checker stops growing the string with $n$, and instead adds characters and copies of its parts while the number of the steps increases.
 
-With the [runtime-attack verification](../usage/runtime-attack-verification.mdx), the attack string is also run on the real engine.
+With the [runtime-attack verification](../diagnostics/runtime-attack-verification.mdx), the attack string is also run on the real engine.
 If the engine finishes it fast, the attack is refuted, and the fuzz checker goes on looking for another attack.
 
 ## Counting Steps Fast
@@ -330,7 +330,7 @@ Then the same state comes less often, and recording the states may take more tim
 By default, the VM starts to record the states of such a regular expression only after the matching repeats a lot of work.
 
 Memoization is not used for the backtracking control verbs such as `(*PRUNE)` and the non-atomic look-arounds, whose matching depends on more than the state.
-The [`accelerationMode`](../usage/parameters.mdx#accelerationmode) parameter controls the memoization.
+The [`accelerationMode`](../parameters.mdx#accelerationmode) parameter controls the memoization.
 
 ## Related Work
 

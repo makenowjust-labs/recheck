@@ -60,17 +60,17 @@ To judge the risk, you need to know how slow the regular expression is, on which
 `recheck` checks a regular expression and reports the evidence to judge its risk.
 
 - **Attack string and complexity**: `recheck` reports an input that makes the matching slow, how the matching time grows, and which part of the regular expression is slow.
-  See [Diagnostics](usage/diagnostics.mdx).
+  See [Diagnostics](diagnostics.mdx).
 - **Two checkers**: `recheck` analyzes most regular expressions with automata theory.
   When a regular expression is too complex for this analysis, `recheck` searches for an attack string by fuzzing.
   See [Internals](internals.mdx).
 - **Runtime-attack verification**: `recheck` can run each attack string on the engine you use, and report only the attacks that work.
-  See [Runtime-Attack Verification](usage/runtime-attack-verification.mdx).
+  See [Runtime-Attack Verification](diagnostics/runtime-attack-verification.mdx).
 - **Dialects**: `recheck` follows the syntax and behavior of the regular expressions in JavaScript, Python, Ruby, Java, .NET, Perl, PCRE, ICU and Boost.Regex.
   It can also check a regular expression for the way your program uses it, such as a full match.
-  See [Dialects](usage/dialects.mdx).
+  See [Dialects](dialects.mdx).
 
-You can try `recheck` on the [Playground](/playground), or use it as a [command-line tool](usage/as-cli.mdx), a [Scala](usage/as-scala-library.mdx), [JavaScript](usage/as-javascript-library.mdx) or [Rust](usage/as-rust-library.mdx) library, or an [ESLint plugin](usage/as-eslint-plugin.mdx).
+You can try `recheck` on the [Playground](/playground), or use it as a [command-line tool](interfaces/cli.mdx), a [Scala](interfaces/scala-library.mdx), [JavaScript](interfaces/javascript-library.mdx) or [Rust](interfaces/rust-library.mdx) library, or an [ESLint plugin](interfaces/eslint-plugin.mdx).
 
 ## References
 

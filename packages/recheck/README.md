@@ -26,10 +26,10 @@ Try it in your browser on the [Playground](https://makenowjust-labs.github.io/re
 
 - **Evidence, not just a warning**: it reports an attack string, how the matching time grows, and the slow part of the regular expression, so you can judge how serious the problem is.
 - **Precise on real-world patterns**: it analyzes most regular expressions with automata theory, and searches for an attack string by fuzzing when a regular expression is too complex for this analysis.
-- **Many dialects**: it follows the syntax and behavior of the regular expressions in [JavaScript, Python, Ruby, Java, .NET, Perl, PCRE, ICU and Boost.Regex](https://makenowjust-labs.github.io/recheck/docs/usage/dialects).
-- **Confirmed on the real engine**: it can [run each attack string on the engine you use](https://makenowjust-labs.github.io/recheck/docs/usage/runtime-attack-verification), and report only the attacks that work.
+- **Many dialects**: it follows the syntax and behavior of the regular expressions in [JavaScript, Python, Ruby, Java, .NET, Perl, PCRE, ICU and Boost.Regex](https://makenowjust-labs.github.io/recheck/docs/dialects).
+- **Confirmed on the real engine**: it can [run each attack string on the engine you use](https://makenowjust-labs.github.io/recheck/docs/diagnostics/runtime-attack-verification), and report only the attacks that work.
 
-`recheck` can also [suggest a better regular expression](https://makenowjust-labs.github.io/recheck/docs/usage/repair) for a vulnerable one, which is an experimental feature.
+`recheck` can also [suggest a better regular expression](https://makenowjust-labs.github.io/recheck/docs/repair) for a vulnerable one, which is an experimental feature.
 
 ## Install
 
@@ -41,8 +41,8 @@ The package has type definitions for TypeScript, and works in Node.js and the br
 
 ## Documentation
 
-- [As JavaScript Library](https://makenowjust-labs.github.io/recheck/docs/usage/as-javascript-library) describes the functions of this package.
-- [Parameters](https://makenowjust-labs.github.io/recheck/docs/usage/parameters) describes the options, such as the dialect and the timeout.
-- [Diagnostics](https://makenowjust-labs.github.io/recheck/docs/usage/diagnostics) describes the result.
+- [JavaScript Library](https://makenowjust-labs.github.io/recheck/docs/interfaces/javascript-library) describes the functions of this package.
+- [Parameters](https://makenowjust-labs.github.io/recheck/docs/parameters) describes the options, such as the dialect and the timeout.
+- [Diagnostics](https://makenowjust-labs.github.io/recheck/docs/diagnostics) describes the result.
 
 To check the regular expressions in your JavaScript code, use [`eslint-plugin-redos`](https://www.npmjs.com/package/eslint-plugin-redos).

@@ -47,7 +47,7 @@ const Warnings: React.FC<{ warnings: WarningSnapshot[] }> = ({ warnings }) => (
         <strong>{kind.replaceAll('-', ' ')}</strong>: {message}
       </p>
     ))}
-    <Link to="/docs/usage/diagnostics#warnings">What the warnings mean</Link>
+    <Link to="/docs/diagnostics#warnings">What the warnings mean</Link>
   </div>
 );
 

@@ -7,7 +7,7 @@ import { RepairFlow } from "@site/src/components/Internals/RepairFigures";
 
 :::note
 
-[Repair](../usage/repair.mdx) is an experimental feature, so how it works may change.
+[Repair](../repair.mdx) is an experimental feature, so how it works may change.
 
 :::
 
@@ -72,7 +72,7 @@ So the examples find bad edits, but don't prove that an edit is good, which is w
 ### Results on the Examples
 
 An edited regular expression must have the same results as the original on every example.
-The [`keep`](../usage/repair.mdx#keep) option tells what the results are: whether it matches, the range of the match, and the captures.
+The [`keep`](../repair.mdx#keep) option tells what the results are: whether it matches, the range of the match, and the captures.
 
 For example, `/^(\w\s?)+$/` matches the same inputs as `/^(\w+\s?)+$/`, and only the capture is different.
 So it is rejected by default, but it is the result of the repair with `keep: "match-range"`.
@@ -81,7 +81,7 @@ When the range of the match is kept, the ranges of all the matches in the input 
 
 ## Edits
 
-The [hotspot](../usage/diagnostics.mdx#hotspot) tells which part of the regular expression is read many times, so the edits are made to the parts around it.
+The [hotspot](../diagnostics.mdx#hotspot) tells which part of the regular expression is read many times, so the edits are made to the parts around it.
 Matching gets slow when there are many ways to read the same string, and each edit removes such ways.
 There are more than 20 kinds of edits, which are classified by the cause of the slowness as follows.
 
@@ -110,7 +110,7 @@ If the regular expression has the same part in several places, there is also an 
 
 A repair may need several edits, so the search goes in rounds.
 In each round, `recheck` makes the edits around the current hotspot, drops the ones that change the results on the examples, and checks the rest.
-When the fuzz checker checks them, it uses smaller generations and [`repairAttackTimeout`](../usage/parameters.mdx#repairattacktimeout) to save time, so the result of the search is checked again with the original parameters.
+When the fuzz checker checks them, it uses smaller generations and [`repairAttackTimeout`](../parameters.mdx#repairattacktimeout) to save time, so the result of the search is checked again with the original parameters.
 
 - If some of them are safe, it takes the one with the shortest source, and the search ends.
   The edits that are likely to change some matches are tried after the others.
@@ -123,7 +123,7 @@ It is repaired as `/^(a|a)*(b)*$/` in the first round, and then as `/^(a)*(b)*$/
 Some repairs need two edits, neither of which makes the regular expression better by itself.
 So when no edit is better, `recheck` also tries the next edits after the ones that keep the complexity.
 
-The search ends without a safe one when there is no better edit, after 8 rounds, or when the [time](../usage/parameters.mdx#repairtimeout) runs out.
+The search ends without a safe one when there is no better edit, after 8 rounds, or when the [time](../parameters.mdx#repairtimeout) runs out.
 Then the result is the best one so far, such as a quadratic one for an exponential one.
 
 ### Keeping Less
@@ -137,7 +137,7 @@ There are three ways to keep less, from the one that keeps the most: the capture
 
 The last one is tried first, because the others also keep whether it matches, and are not likely to find a safe one if it doesn't.
 If it finds a safe one, the others are tried in the order above, and the first safe one is the result.
-The result tells what is kept in the `kept` field of its [comparison](../usage/repair.mdx#comparison).
+The result tells what is kept in the `kept` field of its [comparison](../repair/rx.mdx#comparison).
 
 ## Comparison with the Original
 
@@ -170,7 +170,7 @@ The comparison is `unknown` in the following cases.
   Such a capture is left out of the comparison, so the result is `unknown` if the regular expressions differ in nothing else.
   If they differ in something else, the input is the shortest one for that, though the capture may differ on a shorter one.
 
-See [Approximations](../usage/repair.mdx#approximations) for the details.
+See [Approximations](../repair.mdx#approximations) for the details.
 
 ## Limitations
 

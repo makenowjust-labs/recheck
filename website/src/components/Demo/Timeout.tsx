@@ -13,11 +13,7 @@ const Timeout: React.FC<{ build: Build; mode: Mode; running: boolean }> = ({ bui
   const param = paramsOf(build, undefined, mode).find((param) => param.name === name);
   if (param === undefined) return null;
   return (
-    <Field
-      id={name}
-      title="Timeout (ms)"
-      details={{ to: `/docs/usage/parameters#${name.toLowerCase()}`, name: param.title }}
-    >
+    <Field id={name} title="Timeout (ms)" details={{ to: `/docs/parameters#${name.toLowerCase()}`, name: param.title }}>
       <NumberInput id={name} name={name} defaultValue={param.defaultValue} step={100} disabled={running} />
     </Field>
   );

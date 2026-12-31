@@ -236,10 +236,10 @@ For example, the engines match `^(a|a)*$` against `'a'.repeat(n) + '!'` as follo
 - Boost.Regex gives up with its complexity limit (`error_complexity`).
 
 So `recheck` reports `^(a|a)*$` as vulnerable in every dialect, but the attack is not effective on some engines.
-[Runtime-Attack Verification](runtime-attack-verification.mdx) runs the attack string on the real engine, and it tells whether the attack works there.
+[Runtime-Attack Verification](diagnostics/runtime-attack-verification.mdx) runs the attack string on the real engine, and it tells whether the attack works there.
 
 The following approximations are common to the dialects.
 
 - The Unicode data (properties, case mappings) is of Unicode 18.0, while an engine may use another version of Unicode.
 - The automaton checker does not support some features, such as non-atomic look-arounds and back-references to a group that matches many strings.
-  The fuzz checker checks a pattern with them instead (see [Supported Features](../internals/automaton-checker.mdx#supported-features)).
+  The fuzz checker checks a pattern with them instead (see [Supported Features](internals/automaton-checker.mdx#supported-features)).

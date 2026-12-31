@@ -19,8 +19,9 @@ The examples do not cover every input, so the repaired regular expression may ma
 The result therefore has a comparison of the two regular expressions on all inputs, with an input on which they differ if they do.
 Read it before you replace the original regular expression.
 It is `unknown` for some regular expressions (see [Approximations](#approximations)).
+[Rx](repair/rx.mdx) describes how to read the result.
 
-[How a Repair Works](../internals/how-a-repair-works.mdx) explains the examples, the edits and the comparison.
+[How a Repair Works](internals/how-a-repair-works.mdx) explains the examples, the edits and the comparison.
 
 ## Usage
 
@@ -42,7 +43,7 @@ Comparison: same (match + captures)
   Capture 1     : same
 ```
 
-`--keep` tells what the repair keeps (see [Keep](#keep)), and `--json` prints the result in JSON (see [JSON](as-cli.mdx#json)).
+`--keep` tells what the repair keeps (see [Keep](#keep)), and `--json` prints the result in JSON (see [JSON](interfaces/cli.mdx#json)).
 The command exits with `1` when the status is `unknown`.
 
 </TabItem>
@@ -83,15 +84,16 @@ if let Rx::Repaired(rx) = repair(r"^(\w+\s?)+$", "", &params)?.parse()? {
 
 `repair` takes `RepairParameters`, which has the `Parameters` of `check` in `parameters`, and `keep` (see [Keep](#keep)).
 It returns `RxJson`, whose `parse` method returns `Rx`.
-`RepairBuilder` takes a token and a logger as `CheckBuilder` does (see [Cancel](as-rust-library.mdx#cancel)).
+`RepairBuilder` takes a token and a logger as `CheckBuilder` does (see [Cancel](interfaces/rust-library.mdx#cancel)).
 `as_str` of `rx.repaired` returns `None` only for JSON that another library makes from a source with a lone surrogate, which a string in Rust cannot carry, and then `rx.repaired` is `RepairedSource::Units` of UTF-16 code units.
-So is the `text` of a change in `rx.edits` (see [Edits](#edits)).
+So is the `text` of a change in `rx.edits` (see [Edits](repair/rx.mdx#edits)).
 
 </TabItem>
 </Tabs>
 
 The pattern and the flags are of the [`dialect`](parameters.mdx#dialect) parameter, as in `check`.
 The time of the repair is limited by [`repairTimeout`](parameters.mdx#repairtimeout) (30 seconds by default) instead of `timeout`.
+It checks the regular expressions as `check` does with the same parameters, but without the runtime-attack verification.
 
 The [Repair page of the Playground](/playground/repair) repairs a regular expression in your browser: choose what to keep and press Repair.
 Its permalink records the repair.
@@ -184,121 +186,9 @@ It takes the first of the following that has a safe repair.
 2. The range of the match, without the captures.
 3. Only whether the regular expression matches.
 
-`kept` of the [comparison](#comparison) tells what is kept, and `requested` tells what `keep` asks for, so check that `kept` has what your program uses.
+`kept` of the [comparison](repair/rx.mdx#comparison) tells what is kept, and `requested` tells what `keep` asks for, so check that `kept` has what your program uses.
 For example, `/<!--(.*?)-->/` is repaired as `/(?<!.)(?:(?!<!--).)*<!--(.*?)-->/`, whose match starts at the beginning of the line.
 So `kept` has the capture `1`, but not the match.
-
-## Result
-
-The result is called `Rx`, and its `status` is one of the following.
-
-- `safe` means that the checker finds the regular expression safe, so it needs no repair.
-- `repaired` means that the repair found a better regular expression.
-  When the time runs out after it found one, the result is the best one so far, which may not be safe, and `isTimeout` is `true`.
-- `unknown` means that the repair found no better regular expression (`error` is `null`), or it could not finish because of the `error`.
-  The `kind` of the error is one of `timeout`, `cancel`, `unsupported`, `invalid`, `invalid-keep` and `unexpected`.
-  A regular expression that the checker does not support (e.g. one with a recursion) is `unknown` with an `unsupported` error.
-
-The repair checks the regular expressions as `check` does with the same parameters, but without the runtime-attack verification.
-
-Every `Rx` has `source`, `flags` and `dialect` as [`Diagnostics`](diagnostics.mdx#common-fields) has.
-In Rust, the names of the fields are in snake case, `null` is `None`, and the begin and the end of a capture are a `Range`.
-A `repaired` result also has the following fields.
-
-- `repaired` is the source of the repaired regular expression, whose flags are the same.
-  The parts that the repair does not edit stay as written.
-  When an edit changes what a quoting or case command covers, the command may be written as applied (e.g. `\Q(b\E` as `\(b`, and Perl's `\Uab\E` as `AB`).
-- `edits` is the edits that make the repaired regular expression from the original one in turn (see [Edits](#edits)).
-- `complexity` is the complexity of the repaired regular expression (see [Complexity](diagnostics.mdx#complexity)).
-  It is safe unless no edit makes the regular expression safe (e.g. an exponential one repaired into a quadratic one), or the time runs out first.
-- `unitMode` is the unit of the input of the comparison (see [Matching Units](dialects.mdx#matching-units)).
-- `usage` is the usage that the regular expression is repaired for, which is never `auto` (see [Usage of the Pattern](dialects.mdx#usage-of-the-pattern)).
-- `comparison` tells how the matches compare with the original ones (see [Comparison](#comparison)).
-- `isTimeout` tells whether the time ran out before the repair finished.
-  If it is `true`, a longer `repairTimeout` may give a better regular expression, or one that keeps more.
-  The CLI shows it as `Status    : repaired (timeout)`.
-
-### Edits
-
-An edit has `changes`, which it makes at once.
-They are in the order of their positions, and do not overlap.
-Each change has the following fields.
-
-- `start` and `end` are the range of the part that the change replaces, counted in UTF-16 code units, where `end` is exclusive.
-  They are the positions in the source just before the edit: in the original source for the first edit, and in the source after the first edit for the second one.
-  In Rust, the `utf16_range` method returns the range.
-- `text` is what replaces the part.
-  It is empty when the change only removes the part, and `start` and `end` are the same when the change only adds the text.
-
-For example, `/foo[a-z]*bar/` is repaired as `/foo(?:(?!foo)[a-z])*bar/` by an edit of two changes.
-
-```json
-[
-  {
-    "changes": [
-      { "start": 3, "end": 3, "text": "(?:(?!foo)" },
-      { "start": 8, "end": 8, "text": ")" }
-    ]
-  }
-]
-```
-
-`/^(a+)+c(b+)+$/` is repaired as `/^(a+)c(b+)$/` by two edits.
-
-```json
-[
-  { "changes": [{ "start": 11, "end": 12, "text": "" }] },
-  { "changes": [{ "start": 5, "end": 6, "text": "" }] }
-]
-```
-
-The CLI and the Playground show all the edits together in `Diff`: what they remove from the original regular expression has a red background, and what they add has a green one.
-What an edit adds and a later one removes is not in it.
-In Rust and Scala, `format` without colors lists the changes instead, whose positions are all in the original regular expression.
-For example, it shows the ones of `/foo[a-z]*bar/` as follows.
-
-```
-Diff      :
-  3: add `(?:(?!foo)`
-  8: add `)`
-```
-
-### Comparison
-
-`comparison` tells whether the repaired regular expression matches the same as the original.
-It tells this only for what the repair keeps, so read `kept` with it.
-It has the following fields.
-
-- `requested` is the numbers of the captures that `keep` asks for in the original regular expression, where `0` is the match.
-  It also has the captures that a back-reference or a conditional refers to.
-- `kept` is the numbers of the captures of `requested` that the repair keeps.
-  The others may differ, whatever `kind` is.
-  For example, with `--keep=x --dialect=java`, `/^(a)\1(?<x>\w+\s?)+\d$/` is repaired as `/^(a)\1(?<x>\w\s?)+\d$/`, where `requested` is `[0, 1, 2]` and `kept` is `[0, 1]`, so the capture `x` may differ.
-- `kind` is the result of the comparison.
-  - `same` means that the regular expressions match the same on every input, with the same captures of `kept`.
-  - `different` means that they do not: they differ in whether they match, or in a capture of `kept` (in the range of the match for `0`).
-  - `unknown` means that the comparison does not support the regular expressions, or that the time runs out before it finishes.
-    The regular expressions still match the same on the examples of the repair, with the same captures of `kept`.
-
-A `different` one also has the following fields.
-
-- `input` is the shortest input on which they differ, except for a capture that may keep its value, or that is in an iteration that may be empty in Ruby (see [Approximations](#approximations)).
-  It is an array of the units instead when a string cannot carry them exactly, as an attack string is.
-- `original` and `repaired` are their matches on it: the begin and the end of each capture in the order of `kept` (`null` for an unset capture), or `null` for no match.
-  The positions are in the units of `unitMode`.
-  When the usage repeats the search (`match-loop` or `contiguous-match-loop`) and `kept` is not empty, every match is compared, and they are the first matches that differ, where `null` means no more matches.
-
-For example, `/^\{\s*([^;]+?)\s*\}$/` is repaired as `/^\{\s*([^\s;]+(?:\s+[^\s;]+)*)\s*\}$/`, which does not match `"{\t}"` while the original does.
-The CLI shows this comparison as follows.
-
-```
-Comparison: different on '{\t}'
-  Match    : '{\t}' at 0–3 -> no match
-  Capture 1: '\t' at 1–2 -> no match
-```
-
-The CLI has a line for the match and each capture of `requested`, where `not kept` means that `kept` does not have it.
-The strings are the literals of the language of the dialect, as an attack string is.
 
 ## Approximations
 

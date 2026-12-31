@@ -61,7 +61,7 @@ const Repair: React.FC = () => {
         >
           <Timeout build={build} mode="repair" running={running} />
           <div className={styles.fieldRow}>
-            <Field id="keep" title="Keep" details={{ to: '/docs/usage/repair', name: 'Repair' }}>
+            <Field id="keep" title="Keep" details={{ to: '/docs/repair', name: 'Repair' }}>
               <Select
                 id="keep"
                 name="keep"
@@ -87,8 +87,8 @@ const Repair: React.FC = () => {
 
         {!running && current === null && recorded === null ? (
           <p>
-            The repair suggests a better regular expression for a vulnerable one, keeping what you choose of the
-            matches (see <Link to="/docs/usage/repair">Repair</Link>).
+            The repair suggests a better regular expression for a vulnerable one, keeping what you choose of the matches
+            (see <Link to="/docs/repair">Repair</Link>).
           </p>
         ) : null}
 
