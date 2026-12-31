@@ -1,14 +1,20 @@
-import clsx from 'clsx';
-import React from 'react';
-
+import Link from '@docusaurus/Link';
 import useBaseUrl from '@docusaurus/useBaseUrl';
-import Link from "@docusaurus/Link";
 import useDocusaurusContext from '@docusaurus/useDocusaurusContext';
 import Layout from '@theme/Layout';
 import ThemedImage from '@theme/ThemedImage';
+import clsx from 'clsx';
+import React from 'react';
+
+import CaseStudies from '../components/Homepage/CaseStudies';
+import Dialects from '../components/Homepage/Dialects';
+import Example from '../components/Homepage/Example';
+import Features from '../components/Homepage/Features';
+import Recheck from '../components/Homepage/Recheck';
+import Redos from '../components/Homepage/Redos';
+import Usage from '../components/Homepage/Usage';
 
 import styles from './index.module.css';
-import HomepageFeatures from '../components/HomepageFeatures';
 
 function HomeHeader() {
   const { siteConfig } = useDocusaurusContext();
@@ -18,16 +24,27 @@ function HomeHeader() {
   };
   return (
     <header className={clsx('hero', styles.heroBanner)}>
-      <div className="container">
-        <ThemedImage sources={sources} width={250} height={250} title={'recheck logo'} />
-        <h1 className={clsx('hero__title', styles.heroBannerText)}>{siteConfig.title}</h1>
-        <p className={clsx('hero__subtitle', styles.heroBannerText)}>{siteConfig.tagline}</p>
-        <div className="container">
-          <div className="row row--no-gutters">
-            <div className="col col--3 col--offset-3 margin-vert--sm"><Link className="button button--lg button--outline button--primary" to="/docs/intro">Get Started</Link></div>
-            <div className="col col--3 margin-vert--sm"><Link className="button button--lg button--outline button--primary" to="/playground">Playground</Link></div>
+      <div className={clsx('container', styles.heroBannerContainer)}>
+        <div>
+          <ThemedImage sources={sources} width={160} height={160} alt="recheck logo" />
+          <h1 className="hero__title">
+            <Recheck />
+          </h1>
+          <p className={clsx('hero__subtitle', styles.heroBannerTagline)}>{siteConfig.tagline}</p>
+          <p>
+            A short input can keep a regular expression matching for years and take down your service. <Recheck /> finds
+            such regular expressions before attackers do.
+          </p>
+          <div className={styles.heroBannerButtons}>
+            <Link className="button button--lg button--primary" to="/docs/intro">
+              Get Started
+            </Link>
+            <Link className="button button--lg button--outline button--primary" to="/playground">
+              Playground
+            </Link>
           </div>
         </div>
+        <Example />
       </div>
     </header>
   );
@@ -36,12 +53,14 @@ function HomeHeader() {
 export default function Home() {
   const { siteConfig } = useDocusaurusContext();
   return (
-    <Layout
-      title=""
-      description={`${siteConfig.title}: ${siteConfig.tagline}`}>
+    <Layout title="" description={`${siteConfig.title}: ${siteConfig.tagline}`}>
       <HomeHeader />
       <main>
-        <HomepageFeatures />
+        <Redos />
+        <CaseStudies />
+        <Features />
+        <Dialects />
+        <Usage />
       </main>
     </Layout>
   );

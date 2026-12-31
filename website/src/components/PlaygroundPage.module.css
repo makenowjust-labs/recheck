@@ -1,0 +1,8 @@
+.header {
+  font-family: var(--recheck-font-family-title);
+}
+
+.header h1 {
+  font-family: inherit;
+  font-weight: normal;
+}

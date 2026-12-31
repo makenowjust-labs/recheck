@@ -1,0 +1,80 @@
+{
+  "v": 1,
+  "build": {
+    "type": "release",
+    "version": "5.0.0-beta.4"
+  },
+  "input": "/^(\\w+\\s?)+$/",
+  "params": {
+    "checker": "auto",
+    "logger": "off",
+    "timeout": 10000,
+    "dialect": {
+      "name": "javascript",
+      "usage": "auto"
+    },
+    "accelerationHitRatio": 0.01,
+    "accelerationMode": "auto",
+    "alphabetRepresentative": "pretty",
+    "attackLimit": 1500000000,
+    "attackStringCharacteristics": "latin1",
+    "attackTimeout": 1000,
+    "boundedWidthRatio": 2,
+    "crossoverSize": 25,
+    "exponentialAttackLimit": 50000000,
+    "incubationLimit": 25000,
+    "incubationTimeout": 250,
+    "maxAttackCandidates": 8,
+    "maxAttackStringSize": 300000,
+    "maxBackReferenceStrings": 100,
+    "maxBoostIteration": 10,
+    "maxDFASize": 20000,
+    "maxDegree": 4,
+    "maxExtraDegree": 3,
+    "maxGeneStringSize": 2400,
+    "maxGenerationSize": 100,
+    "maxIncubationBoundedWidth": 256,
+    "maxInitialGenerationSize": 500,
+    "maxIteration": 10,
+    "maxNFASize": 70000,
+    "maxPatternSize": 1500,
+    "maxRefutedAttackPartSize": 3,
+    "maxRefutedAttacks": 10,
+    "maxRepeatCount": 25,
+    "maxRuntimeAttackStringSize": 300000,
+    "maxSimpleRepeatCount": 100,
+    "mutationSize": 50,
+    "randomSeed": 0,
+    "runtimeAttack": true,
+    "runtimeAttackCompileTimeout": 60000,
+    "runtimeAttackLimit": 1500000000,
+    "runtimeAttackTimeout": 1000
+  },
+  "result": {
+    "status": "vulnerable",
+    "source": "^(\\w+\\s?)+$",
+    "flags": "",
+    "checker": "automaton",
+    "complexity": {
+      "type": "exponential",
+      "summary": "exponential"
+    },
+    "attackPattern": "'0' + '0'.repeat(31) + 'あ'",
+    "hotspot": [
+      {
+        "start": 2,
+        "end": 4,
+        "temperature": "heat"
+      }
+    ],
+    "runtimeAttack": {
+      "runtime": "chrome 159.0.0.0",
+      "timeout": 1000,
+      "result": {
+        "kind": "timeout"
+      }
+    }
+  },
+  "time": 1127,
+  "date": "2026-12-29T23:57:57.797Z"
+}

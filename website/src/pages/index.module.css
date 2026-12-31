@@ -1,16 +1,30 @@
 .heroBanner {
   padding: 4rem 0;
-  text-align: center;
-  position: relative;
-  overflow: hidden;
 }
 
-.heroBannerText {
-  font-family: "Cutive Mono", monospace;
+.heroBannerContainer {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: center;
+  gap: 3rem;
 }
 
-@media screen and (max-width: 966px) {
+.heroBannerTagline {
+  font-family: var(--recheck-font-family-title);
+}
+
+.heroBannerButtons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+
+@media (max-width: 996px) {
   .heroBanner {
-    padding: 2rem;
+    padding: 2rem 0;
+  }
+
+  .heroBannerContainer {
+    grid-template-columns: minmax(0, 1fr);
   }
 }

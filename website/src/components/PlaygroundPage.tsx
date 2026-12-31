@@ -3,6 +3,8 @@ import Layout from '@theme/Layout';
 import clsx from 'clsx';
 import React from 'react';
 
+import styles from './PlaygroundPage.module.css';
+
 const PAGES = [
   { label: 'Check', to: '/playground/' },
   { label: 'Repair', to: '/playground/repair/' },
@@ -18,7 +20,7 @@ type Props = {
 
 const PlaygroundPage: React.FC<Props> = ({ title, description, label, children }) => (
   <Layout title={title} description={description}>
-    <header className="hero hero--dark">
+    <header className={clsx('hero hero--dark', styles.header)}>
       <div className="container">
         <h1 className="hero__title">Playground</h1>
         <p className="hero__subtitle">{description}</p>

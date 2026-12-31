@@ -1,0 +1,164 @@
+.name {
+  font-family: "IBM Plex Mono", monospace;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.section {
+  padding: 3rem 0;
+}
+
+.section:nth-child(even) {
+  background: var(--ifm-background-surface-color);
+}
+
+.section h2 {
+  font-family: var(--recheck-font-family-title);
+  font-size: 2.1rem;
+  font-weight: normal;
+}
+
+.example {
+  --ifm-card-background-color: var(--ifm-background-color);
+}
+
+.exampleFooter {
+  font-size: 0.875rem;
+}
+
+.pageLink {
+  margin: auto 0 0;
+  text-align: right;
+}
+
+.redos {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: center;
+  gap: 3rem;
+}
+
+.chart {
+  margin: 0;
+}
+
+.chart svg {
+  display: block;
+  width: 100%;
+}
+
+.chart text {
+  fill: var(--ifm-color-emphasis-700);
+  font-size: 11px;
+}
+
+.chartCode {
+  --ifm-pre-padding: 0.5rem 0.75rem;
+  margin-top: 0.5rem;
+  font-size: 0.8125rem;
+}
+
+.chart .chartCode button {
+  display: none;
+}
+
+.chartValue {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 0.5rem;
+  font-family: var(--recheck-font-family-title);
+  font-size: 1.6rem;
+}
+
+.chartLine {
+  stroke: var(--ifm-color-emphasis-300);
+}
+
+.chartBar {
+  fill: var(--ifm-color-primary);
+}
+
+.chartBarRunning {
+  fill: var(--recheck-color-hot);
+}
+
+.chartFooter {
+  color: var(--ifm-color-emphasis-600);
+  font-size: 0.75rem;
+}
+
+.figure {
+  font-size: 1rem;
+}
+
+.figure a {
+  display: block;
+  font-family: var(--recheck-font-family-title);
+  font-size: 3.5rem;
+  font-weight: normal;
+}
+
+.features {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2rem;
+  margin: 1.5rem 0;
+}
+
+.features > div {
+  display: flex;
+  flex-direction: column;
+}
+
+.dialects {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.75rem;
+  margin: 1.5rem 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dialect {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.25rem;
+  height: 100%;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--ifm-color-emphasis-300);
+  border-radius: var(--ifm-global-radius);
+  background: var(--ifm-background-color);
+  color: inherit;
+  font-weight: var(--ifm-font-weight-bold);
+}
+
+.dialect:hover {
+  border-color: var(--ifm-color-primary);
+  color: inherit;
+  text-decoration: none;
+}
+
+.dialect code {
+  font-weight: normal;
+}
+
+@media (max-width: 996px) {
+  .redos {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .dialects {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 768px) {
+  .section h2 {
+    font-size: 1.6rem;
+  }
+
+  .features {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
