@@ -127,6 +127,7 @@ Misc:
 - [#2155](https://github.com/makenowjust-labs/recheck/pull/2155) Name the values of UnitMode unitMode and the ones of IRPattern ir ([@makenowjust](https://github.com/makenowjust))
 - [#2159](https://github.com/makenowjust-labs/recheck/pull/2159) Give the Maven Central release and the deep recursion test enough time ([@makenowjust](https://github.com/makenowjust))
 - [#2168](https://github.com/makenowjust-labs/recheck/pull/2168) Take what a repair keeps in RepairParameters in the Rust crate ([@makenowjust](https://github.com/makenowjust))
+- [#2165](https://github.com/makenowjust-labs/recheck/pull/2165) Rename the equivalent comparison of repair to same, and tell what it does not keep ([@makenowjust](https://github.com/makenowjust))
 
 # 4.6.2 (2026-10-26)
 
