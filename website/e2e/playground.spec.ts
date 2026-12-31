@@ -380,7 +380,7 @@ test("repairs a regular expression and records a permalink", async ({
   await page.getByLabel("Keep").selectOption("match-range");
   await repair(page);
   await expect(page.locator(".badge", { hasText: "repaired" })).toBeVisible();
-  await expect(page.locator(".badge", { hasText: "equivalent" })).toBeVisible();
+  await expect(page.locator(".badge", { hasText: "same" })).toBeVisible();
   expect(new URL(page.url()).hash).toMatch(/^#repair=/);
 
   // The permalink restores the repair.

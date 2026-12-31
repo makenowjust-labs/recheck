@@ -154,9 +154,9 @@ const RepairRows: React.FC<{ snapshot: RepairSnapshot }> = ({ snapshot }) => {
           <Badge kind={complexityKind(result.complexity.type)}>{result.complexity.summary}</Badge>
         </Row>,
         <Row title="Comparison" key="comparison">
-          {comparison.kind === 'equivalent' ? (
+          {comparison.kind === 'same' ? (
             <>
-              <Badge kind="success">equivalent</Badge>
+              <Badge kind="success">same</Badge>
               <p>It matches the same as the original on every input, with the same kept captures.</p>
             </>
           ) : comparison.kind === 'unknown' ? (

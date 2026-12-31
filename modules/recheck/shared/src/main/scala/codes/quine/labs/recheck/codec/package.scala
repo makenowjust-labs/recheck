@@ -516,7 +516,7 @@ def encodeComparison(unitMode: UnitMode): Encoder[Rx.Comparison] =
   given Encoder[(Int, Int)] = (span: (Int, Int)) => Seq(span._1, span._2).asJson
   (c: Rx.Comparison) =>
     c match
-      case Rx.Comparison.Equivalent                                              => Json.obj("kind" := "equivalent")
+      case Rx.Comparison.Same                                                    => Json.obj("kind" := "same")
       case Rx.Comparison.Different(Rx.Counterexample(input, original, repaired)) =>
         Json.obj("kind" := "different", "input" := input, "original" := original, "repaired" := repaired)
       case Rx.Comparison.Unknown => Json.obj("kind" := "unknown")
@@ -538,8 +538,8 @@ def decodeComparison(unitMode: UnitMode, keptSize: Int): Decoder[Rx.Comparison] 
 
   c.get[String]("kind")
     .flatMap:
-      case "equivalent" => Right(Rx.Comparison.Equivalent)
-      case "different"  =>
+      case "same"      => Right(Rx.Comparison.Same)
+      case "different" =>
         for
           input <- c.get("input")(using decodeUString(unitMode))
           original <- c.get("original")(using decodeMatch(input))

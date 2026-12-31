@@ -385,7 +385,7 @@ export type RepairedRx = {
 };
 
 /**
- * Comparison tells whether the repaired RegExp matches the same as the original on every input.
+ * Comparison tells whether the repaired RegExp matches the same as the original on every input, with the same kept captures.
  * If it does not, `input` is an input on which they differ (in the same form as `AttackPattern`),
  * and `original` and `repaired` are their matches on it, or `null` for no match.
  * It is the shortest one unless a kept capture may keep its value over backtracking (e.g. in Java),
@@ -393,7 +393,7 @@ export type RepairedRx = {
  * The comparison is `unknown` when the RegExps are not supported (e.g. for a back-reference), or when it does not finish.
  */
 export type Comparison =
-  | { kind: "equivalent" }
+  | { kind: "same" }
   | {
       kind: "different";
       input: string | number[];

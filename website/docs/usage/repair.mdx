@@ -26,7 +26,7 @@ Status    : repaired
 Repaired  : /^(\w+(?!\w)\s?)+$/
 Complexity: linear
 Kept      : match, 1
-Comparison: equivalent
+Comparison: same
 ```
 
 `--keep` tells what the repair keeps (see [Keep](#keep)), and `--json` prints the result in JSON (see [JSON](as-cli.mdx#json)).
@@ -134,7 +134,7 @@ A `repaired` one also has the following fields.
 - `unitMode` is the unit of the input of the comparison (see [Matching Units](dialects.mdx#matching-units)).
 - `usage` is the usage that the regular expression is repaired for, which is never `auto` (see [Usage of the Pattern](dialects.mdx#usage-of-the-pattern)).
 - `comparison` tells how the matches compare in what `kept` has.
-  - `equivalent` means that the regular expressions match the same on every input, with the same kept captures.
+  - `same` means that the regular expressions match the same on every input, with the same kept captures.
   - `different` means that they do not: they differ in whether they match, or in a kept capture (in the range of the match for `0`).
     For example, `/^\{\s*([^;]+?)\s*\}$/` is repaired as `/^\{\s*([^\s;]+(?:\s+[^\s;]+)*)\s*\}$/`, which does not match `"{\t}"` while the original does.
     `input` is the shortest input on which they differ, except for a capture that may keep its value, or that is in an iteration that may be empty in Ruby (see [Approximations](#approximations)).

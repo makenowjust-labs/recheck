@@ -75,8 +75,8 @@ object Rx:
   /** Comparison tells how the matches of a repaired RegExp compare with the original ones. */
   enum Comparison:
 
-    /** Equivalent is the comparison of the RegExps that match the same on every input. */
-    case Equivalent
+    /** Same is the comparison of the RegExps that match the same on every input, with the same kept captures. */
+    case Same
 
     /** Different has an input on which the RegExps do not match the same, which is the shortest one unless a kept
       * capture may keep its value over backtracking (e.g. in Java), or is in an iteration that may be empty in Ruby.
@@ -88,7 +88,7 @@ object Rx:
 
     /** Returns the string representation of this with the input in the style. */
     def toString(style: AttackPatternStyle): String = this match
-      case Comparison.Equivalent         => "equivalent"
+      case Comparison.Same               => "same"
       case Comparison.Different(example) => s"different on ${example.toString(style)}"
       case Comparison.Unknown            => "unknown"
 

@@ -546,7 +546,7 @@ class ReDoSSuite extends munit.FunSuite with SnapshotHelper:
         "^(a+)$",
         AttackComplexity.Linear,
         Seq(0, 1),
-        Rx.Comparison.Equivalent,
+        Rx.Comparison.Same,
         isTimeout = false
       )
     )
@@ -611,7 +611,7 @@ class ReDoSSuite extends munit.FunSuite with SnapshotHelper:
         "^(?:\\s*x(?:\\s*x)*\\s*)?(a)+$",
         AttackComplexity.Linear,
         Seq(0, 2),
-        Rx.Comparison.Equivalent,
+        Rx.Comparison.Same,
         isTimeout = false
       )
     )
@@ -664,7 +664,7 @@ class ReDoSSuite extends munit.FunSuite with SnapshotHelper:
         case r: Rx.Repaired => (r.repaired, r.kept, r.comparison)
         case rx             => fail(s"not repaired: $rx")
       ,
-      ("(?<!.)(?:(?!<!--).)*<!--(.*?)-->", Seq(1), Rx.Comparison.Equivalent)
+      ("(?<!.)(?:(?!<!--).)*<!--(.*?)-->", Seq(1), Rx.Comparison.Same)
     )
 
   test("ReDoS.repair: keeping less"):
@@ -680,7 +680,7 @@ class ReDoSSuite extends munit.FunSuite with SnapshotHelper:
         "(?<!.)(?:(?!<!--).)*<!--.*?-->",
         AttackComplexity.Linear,
         Seq.empty,
-        Rx.Comparison.Equivalent,
+        Rx.Comparison.Same,
         isTimeout = false
       )
     )

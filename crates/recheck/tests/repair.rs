@@ -28,7 +28,7 @@ fn safe() {
 }
 
 #[test]
-fn equivalent() {
+fn same() {
     let rx = repaired(repair("^(a+)+$", "", &Parameters::default()).unwrap());
     assert_eq!(rx.source, "^(a+)+$");
     assert_eq!(rx.unit_mode, UnitMode::Utf16);
@@ -39,7 +39,7 @@ fn equivalent() {
     };
     assert_eq!(complexity.kind, SafeComplexityKind::Linear);
     assert_eq!(rx.kept, [0, 1]);
-    assert_eq!(rx.comparison, Comparison::Equivalent);
+    assert_eq!(rx.comparison, Comparison::Same);
     assert!(!rx.is_timeout);
 }
 

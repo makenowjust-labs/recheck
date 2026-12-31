@@ -158,7 +158,7 @@ pub enum Complexity {
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum Comparison {
-    Equivalent,
+    Same,
     Different(Counterexample),
     /// The comparison does not support the patterns, or does not finish.
     Unknown,

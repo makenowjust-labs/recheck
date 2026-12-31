@@ -29,7 +29,7 @@ class RxSuite extends munit.FunSuite:
       "^(a+)$",
       AttackComplexity.Linear,
       Seq(0, 1),
-      Rx.Comparison.Equivalent,
+      Rx.Comparison.Same,
       isTimeout = false
     )
     assertEquals(
@@ -41,7 +41,7 @@ class RxSuite extends munit.FunSuite:
          |Repaired  : /^(a+)$/
          |Complexity: linear
          |Kept      : match, 1
-         |Comparison: equivalent""".stripMargin
+         |Comparison: same""".stripMargin
     )
     assert(repaired.copy(kept = Seq.empty).toString.contains("Kept      : (none)"))
     assert(repaired.copy(isTimeout = true).toString.contains("Status    : repaired (timeout)\n"))
@@ -70,7 +70,7 @@ class RxSuite extends munit.FunSuite:
       "^(a)+$\n|b",
       AttackComplexity.Linear,
       Seq(0),
-      Rx.Comparison.Equivalent,
+      Rx.Comparison.Same,
       isTimeout = false
     )
     assert(clue(repaired.toString).startsWith("Input     : /^(a+)+$\n|b/\n"))
@@ -83,7 +83,7 @@ class RxSuite extends munit.FunSuite:
   test("Rx.Comparison#toString"):
     val counterexample = Rx.Counterexample(UString.from("ab".map(_.toInt)), Some(Seq(Some((0, 1)))), None)
     val style = AttackPatternStyle.JavaScript(unicode = false)
-    assertEquals(Rx.Comparison.Equivalent.toString(style), "equivalent")
+    assertEquals(Rx.Comparison.Same.toString(style), "same")
     assertEquals(
       Rx.Comparison.Different(counterexample).toString(style),
       "different on 'ab' (original: ['a' at 0–1], repaired: no match)"
