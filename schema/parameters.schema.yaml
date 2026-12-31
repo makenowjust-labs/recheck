@@ -460,7 +460,7 @@ properties:
 
       `null` in TypeScript or `None` in Scala disables the logging.
       In Rust, `CheckBuilder` and `RepairBuilder` take the logger instead of the parameters.
-      The CLI enables it with `--verbose` (`-v`).
+      The CLI enables it with `--verbose` (`-v`), and writes the traces to the standard error.
     default: null
     x-scala-type: "Option[Context.Logger]"
     x-typescript-type: "(message: string) => void"

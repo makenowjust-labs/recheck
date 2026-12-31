@@ -41,12 +41,12 @@ object Main:
   def command: Command[Action] =
     Command(name = "recheck", header = "Checks ReDoS vulnerability on the given RegExp pattern"):
       val logger = Opts
-        .flag(long = "verbose", short = "v", help = "Enable logging.")
+        .flag(long = "verbose", short = "v", help = "Enable logging to the standard error.")
         .orFalse
         .map:
           case true =>
             Some[Context.Logger] { message =>
-              Console.out.println(s"[${Platform.now()}] ${LoneSurrogate.escape(message)}")
+              Console.err.println(s"[${Platform.now()}] ${LoneSurrogate.escape(message)}")
             }
           case false => None
       val params = ParametersOption(logger)

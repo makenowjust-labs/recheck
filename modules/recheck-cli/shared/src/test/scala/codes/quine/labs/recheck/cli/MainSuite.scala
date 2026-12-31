@@ -227,9 +227,13 @@ class MainSuite extends munit.FunSuite:
       )
     )
     assertEquals(runMain(Seq("/foo/"))._3, 0)
-    for option <- Seq("--verbose", "-v") do
-      assertEquals(runMain(Seq("/foo/", option))._1.linesIterator.size, 10)
-      assert(runMain(Seq("repair", "/foo/", option))._1.startsWith("["))
+    for
+      args <- Seq(Seq("/foo/"), Seq("--json", "/foo/"), Seq("repair", "/foo/"))
+      option <- Seq("--verbose", "-v")
+    do
+      val (out, err, status) = runMain(args :+ option)
+      assertEquals((out, "", status), runMain(args))
+      assert(clue(err).startsWith("["))
     assertEquals(
       runMain(Seq("/foo/", "--dialect=perl", "--perl-source=string"))._1.linesIterator.slice(1, 3).toSeq,
       Seq("Dialect   : perl (utf8: true, source: string)", "Usage     : match")
