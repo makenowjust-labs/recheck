@@ -67,9 +67,9 @@ pub struct Parameters {
 
     /// The checker to use.
     ///
-    /// - `auto` chooses one of the two below by the criteria.
-    /// - `fuzz` uses the fuzzing with static analysis.
-    /// - `automaton` uses the algorithm based on automata theory.
+    /// - `auto` uses the automaton checker if it can decide the complexity, and the fuzz checker otherwise (see [How a Check Works](https://makenowjust-labs.github.io/recheck/docs/internals/how-a-check-works#choosing-the-checker)).
+    /// - `fuzz` uses only the fuzz checker, which looks for an attack string by running the matching.
+    /// - `automaton` uses only the automaton checker, which is based on automata theory.
     pub checker: Checker,
 
     /// The number of crossovers on each generation.
@@ -79,7 +79,7 @@ pub struct Parameters {
     ///
     /// It is the name of the dialect, which takes the default settings, or an object of the name and the settings (e.g. `"python"` or `{ "name": "python", "type": "bytes" }`).
     /// The flags are the dialect's own flag letters.
-    /// See [Dialects](https://makenowjust-labs.github.io/recheck/docs/usage/dialects) for the dialects and their settings.
+    /// See [Dialects](https://makenowjust-labs.github.io/recheck/docs/dialects) for the dialects and their settings.
     pub dialect: DialectSettings,
 
     /// The upper limit of the VM's steps on dynamic seeding.
@@ -117,7 +117,7 @@ pub struct Parameters {
 
     /// The maximum number of strings that the groups referred by back-references match together, up to which the automaton checker expands the back-references.
     ///
-    /// With more strings, or back-references that it does not expand, the automaton checker bounds the complexity from above, and the fuzz checker decides it (see [Criteria](https://makenowjust-labs.github.io/recheck/docs/internals/criteria)).
+    /// With more strings, or back-references that it does not expand, the automaton checker bounds the complexity from above, and the fuzz checker decides it (see [How a Check Works](https://makenowjust-labs.github.io/recheck/docs/internals/how-a-check-works)).
     pub max_back_reference_strings: i32,
 
     /// The maximum number of times that the fuzz checker boosts an attack candidate.
@@ -127,7 +127,7 @@ pub struct Parameters {
     /// With `0`, it attacks with the candidates as they are.
     pub max_boost_iteration: i32,
 
-    /// The maximum size of the DFA to determine which algorithm is used.
+    /// The maximum size of the DFA up to which the automaton checker is used.
     #[serde(rename = "maxDFASize")]
     pub max_dfa_size: i32,
 
@@ -157,11 +157,11 @@ pub struct Parameters {
     /// The maximum number of fuzzing iterations.
     pub max_iteration: i32,
 
-    /// The maximum size of the NFA to determine which algorithm is used, and of the NFA on static seeding.
+    /// The maximum size of the NFA up to which the automaton checker is used, and that of the NFA on static seeding.
     #[serde(rename = "maxNFASize")]
     pub max_nfa_size: i32,
 
-    /// The maximum size of the regular expression pattern to determine which algorithm is used.
+    /// The maximum size of the pattern up to which the automaton checker is used.
     pub max_pattern_size: i32,
 
     /// The maximum number of the characters of a run of literal characters in the pattern that tell an attack from a refuted one.
@@ -178,7 +178,7 @@ pub struct Parameters {
     /// With the `auto` checker, when it happens while the fuzz checker looks for another attack after the refuted attacks of the automaton checker, the result is `safe` by the automaton checker.
     pub max_refuted_attacks: i32,
 
-    /// The maximum sum of the repeat counts of the repetition quantifiers to determine which algorithm is used.
+    /// The maximum sum of the repeat counts of the quantifiers up to which the automaton checker is used.
     pub max_repeat_count: i32,
 
     /// The maximum length of the attack string in the diagnostics, which the runtime attack runs.
@@ -198,7 +198,7 @@ pub struct Parameters {
     /// The upper limit of matching time on an attack string of the fuzz checker while the repair scores the edits, instead of [`attack_timeout`](Self::attack_timeout).
     ///
     /// An attack string that runs over it is an attack, as for [`attack_timeout`](Self::attack_timeout), so a shorter one only ends the run sooner.
-    /// The repair checks its result with [`attack_timeout`](Self::attack_timeout) (see [Repair](https://makenowjust-labs.github.io/recheck/docs/usage/repair)).
+    /// The repair checks its result with [`attack_timeout`](Self::attack_timeout) (see [Repair](https://makenowjust-labs.github.io/recheck/docs/repair)).
     /// In TypeScript, it is in milliseconds.
     ///
     /// `None` is infinite.
@@ -207,7 +207,7 @@ pub struct Parameters {
 
     /// The upper limit of repairing time, instead of `timeout`.
     ///
-    /// When it is exceeded before the repair finds a better RegExp, the result is `unknown` with the `timeout` error, and after it, the result is the best one so far (see [Repair](https://makenowjust-labs.github.io/recheck/docs/usage/repair)).
+    /// When it is exceeded before the repair finds a better RegExp, the result is `unknown` with the `timeout` error, and after it, the result is the best one so far (see [Repair](https://makenowjust-labs.github.io/recheck/docs/repair)).
     /// It has no limit if it is infinite in Scala, `null` in TypeScript or `None` in Rust.
     /// In TypeScript, it is in milliseconds.
     ///
@@ -217,22 +217,22 @@ pub struct Parameters {
 
     /// Whether to verify the attack strings by the runtime attack.
     ///
-    /// The runtime attack runs the attack string on the real engine of the dialect (see [Runtime-Attack Verification](https://makenowjust-labs.github.io/recheck/docs/usage/runtime-attack-verification)).
+    /// The runtime attack runs the attack string on the real engine of the dialect (see [Runtime-Attack Verification](https://makenowjust-labs.github.io/recheck/docs/diagnostics/runtime-attack-verification)).
     /// An attack string that the engine matches within [`runtime_attack_timeout`](Self::runtime_attack_timeout) is refuted: it is recorded in `refutedAttacks` of the diagnostics, and the checking goes on.
     /// Where the runtime cannot run (e.g. with the `pure` backend of the JavaScript library), the result is `unknown` with the `unexpected` error when there is an attack string to verify.
     pub runtime_attack: bool,
 
     /// The command lines of the runtimes of the runtime attack, by the names of the dialects.
     ///
-    /// The command line of a dialect replaces the command of its runtime (see [Runtime-Attack Verification](https://makenowjust-labs.github.io/recheck/docs/usage/runtime-attack-verification#runtime-command)).
+    /// The command line of a dialect replaces the command of its runtime (see [Runtime-Attack Verification](https://makenowjust-labs.github.io/recheck/docs/diagnostics/runtime-attack-verification#runtime-command)).
     /// The shell runs it, so it must not come from an untrusted source.
-    /// In the browser, it is the URL of a WASI build of the runtime instead (see [Browser](https://makenowjust-labs.github.io/recheck/docs/usage/runtime-attack-verification#browser)).
+    /// In the browser, it is the URL of a WASI build of the runtime instead (see [Browser](https://makenowjust-labs.github.io/recheck/docs/diagnostics/runtime-attack-verification#browser)).
     pub runtime_attack_command: BTreeMap<String, String>,
 
     /// The upper limit of the time to compile the program of the runtime attack.
     ///
-    /// Some dialects compile the program before running it (e.g. `java` and `dotnet`), after the command printing the version of the runtime (see [Runtime-Attack Verification](https://makenowjust-labs.github.io/recheck/docs/usage/runtime-attack-verification#runtime-command)).
-    /// In the browser, `recheck` downloads and compiles the [WASI build](https://makenowjust-labs.github.io/recheck/docs/usage/runtime-attack-verification#browser) of the runtime instead.
+    /// Some dialects compile the program before running it (e.g. `java` and `dotnet`), after the command printing the version of the runtime (see [Runtime-Attack Verification](https://makenowjust-labs.github.io/recheck/docs/diagnostics/runtime-attack-verification#runtime-command)).
+    /// In the browser, `recheck` downloads and compiles the [WASI build](https://makenowjust-labs.github.io/recheck/docs/diagnostics/runtime-attack-verification#browser) of the runtime instead.
     /// This time limits them, which do not count toward `timeout`.
     /// Exceeding this time makes the result `unknown` with the `unexpected` error.
     /// It has no limit if it is infinite in Scala, `null` in TypeScript or `None` in Rust.
@@ -249,7 +249,7 @@ pub struct Parameters {
 
     /// The upper limit of matching time on the runtime attack.
     ///
-    /// The default is only a guide, so set it for the environment that runs the checks (see [Runtime-Attack Verification](https://makenowjust-labs.github.io/recheck/docs/usage/runtime-attack-verification#timeout)).
+    /// The default is only a guide, so set it for the environment that runs the checks (see [Runtime-Attack Verification](https://makenowjust-labs.github.io/recheck/docs/diagnostics/runtime-attack-verification#timeout)).
     /// With a time that is too long, an effective attack finishes within it and is refuted.
     /// With one that is too short, an attack that the engine handles fast is confirmed.
     /// The time is also bounded by the time left of `timeout`.
@@ -264,7 +264,7 @@ pub struct Parameters {
     /// When it is exceeded, the result is `unknown` with the `timeout` error.
     /// It has no limit if it is infinite in Scala, `null` in TypeScript or `None` in Rust.
     /// The time starts when the check starts, not while the check waits in a queue.
-    /// The compilation of the program of a runtime attack does not count, and [`runtime_attack_compile_timeout`](Self::runtime_attack_compile_timeout) limits it instead (see [Runtime-Attack Verification](https://makenowjust-labs.github.io/recheck/docs/usage/runtime-attack-verification#runtime-command)).
+    /// The compilation of the program of a runtime attack does not count, and [`runtime_attack_compile_timeout`](Self::runtime_attack_compile_timeout) limits it instead (see [Runtime-Attack Verification](https://makenowjust-labs.github.io/recheck/docs/diagnostics/runtime-attack-verification#runtime-command)).
     /// In TypeScript, it is in milliseconds.
     ///
     /// `None` is infinite.

@@ -240,7 +240,7 @@ test("repair: java", async () => {
   expect(rx).toMatchObject({
     status: "repaired",
     repaired: "^(a)+$",
-    kept: [0],
+    comparison: { kept: [0] },
   });
 });
 
@@ -258,7 +258,7 @@ test("repair: pure", async () => {
   expect(rx).toMatchObject({
     status: "repaired",
     repaired: "^(a+)$",
-    kept: [0, 1],
+    comparison: { kept: [0, 1] },
   });
 });
 
@@ -269,7 +269,7 @@ test("repairSync: pure", () => {
   expect(rx).toMatchObject({
     status: "repaired",
     repaired: "^(a)+$",
-    kept: [],
+    comparison: { kept: [] },
   });
 });
 

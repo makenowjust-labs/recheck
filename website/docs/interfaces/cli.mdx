@@ -1,0 +1,64 @@
+---
+id: cli
+title: CLI
+---
+
+This page describes how to use `recheck` as a command-line tool.
+
+## Install
+
+On macOS (15 or later) and Linux, you can install the `recheck` command with [Homebrew](https://brew.sh).
+
+```console
+$ brew install makenowjust-labs/recheck/recheck
+```
+
+The binaries for macOS, Linux and Windows are also available on [GitHub Releases](https://github.com/makenowjust-labs/recheck/releases).
+
+## Usage
+
+The `recheck` command takes a regular expression in the form of `/source/flags` and shows its [diagnostics](../diagnostics.mdx).
+Quote the regular expression so that the shell does not interpret it.
+
+```console
+$ recheck '/^(a|a)*$/'
+Input         : /^(a|a)*$/
+Dialect       : javascript
+Usage         : match
+Status        : vulnerable
+Complexity    : exponential
+Attack string : 'a'.repeat(31) + 'あ'
+Hotspot       : /^(␛[41ma␛[0m|␛[41ma␛[0m)*$/
+Checker       : automaton
+```
+
+The options specify the [parameters](../parameters.mdx), such as the [dialect](../dialects.mdx) of the regular expression and the timeout.
+
+```console
+$ recheck --dialect=python --timeout=30s '/^(a|a)*$/'
+```
+
+`recheck --help` lists all the options.
+
+### JSON
+
+With the `--json` option, the command shows the diagnostics in JSON.
+
+```console
+$ recheck --json '/^a$/'
+{"source":"^a$","flags":"","dialect":{"name":"javascript"},"unitMode":"utf16","usage":"match","status":"safe","complexity":{"type":"safe","summary":"safe","isFuzz":false},"upperBound":null,"refutedAttacks":[],"warnings":[],"checker":"automaton"}
+```
+
+`source`, `flags` and the `message` of `error` are arrays of UTF-16 code units instead when they have a lone surrogate, which JSON in UTF-8 cannot carry.
+
+### Exit Status
+
+- `0` means that the status of the diagnostics is `safe`.
+- `1` means that the status is `vulnerable` or `unknown`.
+  To tell them apart, see the `status` field of the JSON output.
+- `2` means that the command-line arguments are wrong.
+
+### Repair
+
+The `recheck repair` command suggests a better regular expression for a vulnerable one (see [Repair](../repair.mdx)).
+In its output with `--json`, `repaired` and the `text` of `edits` may also be arrays of UTF-16 code units.

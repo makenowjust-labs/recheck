@@ -56,8 +56,15 @@ export type Property = {
   "x-unit"?: string;
   "x-cli"?: string;
   "x-cli-metavar"?: string;
+  "x-category": string;
   "x-exclude"?: string[];
   "x-since"?: string;
+};
+
+/** Category is a group of the parameters that the website and the Playground show together. */
+export type Category = {
+  title: string;
+  description: string;
 };
 
 export type Schema = {
@@ -67,6 +74,8 @@ export type Schema = {
   description: string;
   type: "object";
   additionalProperties: false;
+  /** The categories by their keys, in the order to show. */
+  "x-categories": Record<string, Category>;
   properties: Record<string, Property>;
 };
 

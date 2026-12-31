@@ -16,6 +16,14 @@ export type Section = {
   description: string;
 };
 
+export type CategorySection = {
+  /** The anchor of the heading, which is the key of the category. */
+  id: string;
+  title: string;
+  description: string;
+  sections: Section[];
+};
+
 /** TOCItem is an item of a page's table of contents, as Docusaurus takes it. */
 export type TOCItem = { value: string; id: string; level: number };
 
@@ -51,12 +59,23 @@ const sectionOf = (name: string, property: Property): Section => ({
   description: property.description,
 });
 
-export const sections: Section[] = Object.entries(schema.properties).map(
-  ([name, property]) => sectionOf(name, property),
-);
-
-export const toc: TOCItem[] = sections.map(({ name, id }) => ({
-  value: `<code>${name}</code>`,
+/** The categories of the parameters, whose sections are in the schema order. */
+export const categories: CategorySection[] = Object.entries(
+  schema["x-categories"],
+).map(([id, { title, description }]) => ({
   id,
-  level: 2,
+  title,
+  description,
+  sections: Object.entries(schema.properties)
+    .filter(([, property]) => property["x-category"] === id)
+    .map(([name, property]) => sectionOf(name, property)),
 }));
+
+export const toc: TOCItem[] = categories.flatMap(({ id, title, sections }) => [
+  { value: title, id, level: 2 },
+  ...sections.map(({ name, id }) => ({
+    value: `<code>${name}</code>`,
+    id,
+    level: 3,
+  })),
+]);

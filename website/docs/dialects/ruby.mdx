@@ -1,0 +1,146 @@
+---
+id: ruby
+title: Ruby
+---
+
+import Tabs from "@theme/Tabs";
+import TabItem from "@theme/TabItem";
+
+This page describes how `recheck` checks a regular expression of the `ruby` dialect.
+
+## Engine
+
+`recheck` follows the syntax and the semantics of Ruby's `Regexp`, which is Onigmo.
+
+## Settings
+
+- `encoding` is the encoding of the regexp, `UTF-8` (default) or `ASCII-8BIT` (as the `n` flag makes).
+- `usage` is how the program uses the regexp (see [Usage of the Pattern](../dialects.mdx#usage-of-the-pattern)), one of the following.
+
+| `usage`                 | API                                                    |
+| ----------------------- | ------------------------------------------------------ |
+| `match` (default)       | `Regexp#match`, `Regexp#match?`, `=~`                  |
+| `prefix-match`          | `String#start_with?`                                   |
+| `match-loop`            | `String#scan`, `String#gsub`, `String#split`           |
+| `contiguous-match-loop` | A loop of `StringScanner#scan` or `StringScanner#skip` |
+
+<Tabs>
+<TabItem value="cli" label="CLI">
+
+```console
+$ recheck --dialect=ruby '/^(a|a)*$/'
+$ recheck --dialect=ruby --ruby-encoding=ASCII-8BIT '/^(a|a)*$/'
+$ recheck --dialect=ruby --usage=prefix-match '/a*b/'
+```
+
+</TabItem>
+<TabItem value="js" label="JavaScript">
+
+```tsx
+import { check } from "recheck";
+
+await check("^(a|a)*$", "", { dialect: "ruby" });
+await check("^(a|a)*$", "", {
+  dialect: { name: "ruby", encoding: "ASCII-8BIT" },
+});
+await check("a*b", "", { dialect: { name: "ruby", usage: "prefix-match" } });
+```
+
+</TabItem>
+<TabItem value="scala" label="Scala">
+
+```scala
+import codes.quine.labs.recheck.ReDoS
+import codes.quine.labs.recheck.parameters.Parameters
+import codes.quine.labs.resyntax.dialect.Dialect
+
+ReDoS.check("^(a|a)*$", "", Parameters(dialect = Dialect.Ruby()))
+ReDoS.check("^(a|a)*$", "", Parameters(dialect = Dialect.Ruby(Dialect.Ruby.Encoding.ASCII8Bit)))
+ReDoS.check("a*b", "", Parameters(dialect = Dialect.Ruby(usage = Dialect.Ruby.Usage.PrefixMatch)))
+```
+
+</TabItem>
+<TabItem value="rust" label="Rust">
+
+```rust
+use recheck::{DialectSettings, Parameters, RubyEncoding, RubySettings, RubyUsage, check};
+
+let dialect = DialectSettings::Ruby(RubySettings::default());
+check("^(a|a)*$", "", &Parameters { dialect, ..Default::default() })?;
+
+let dialect = DialectSettings::Ruby(RubySettings {
+    encoding: RubyEncoding::Ascii8bit,
+    ..Default::default()
+});
+check("^(a|a)*$", "", &Parameters { dialect, ..Default::default() })?;
+
+let dialect = DialectSettings::Ruby(RubySettings {
+    usage: RubyUsage::PrefixMatch,
+    ..Default::default()
+});
+check("a*b", "", &Parameters { dialect, ..Default::default() })?;
+```
+
+</TabItem>
+</Tabs>
+
+## Flags and Units
+
+The matching unit is `scalar-value` in `UTF-8` (the default `encoding`), and `byte` in `ASCII-8BIT` (or with the `n` flag) (see [Matching Units](../dialects.mdx#matching-units)).
+
+`recheck` supports the following options of a regexp literal (e.g. `/.../i`) and inline options, written as their letters.
+
+| Flag | `Regexp` option      | Inline | Notes                                                                                                      |
+| ---- | -------------------- | ------ | ---------------------------------------------------------------------------------------------------------- |
+| `i`  | `Regexp::IGNORECASE` | `(?i)` |                                                                                                            |
+| `m`  | `Regexp::MULTILINE`  | `(?m)` | `.` matches a line break, as `s` does in the other dialects (`^` and `$` always match at line boundaries). |
+| `x`  | `Regexp::EXTENDED`   | `(?x)` |                                                                                                            |
+| `n`  | `Regexp::NOENCODING` |        | An `ASCII-8BIT` pattern (the literal `/n`), as `encoding: "ASCII-8BIT"` makes.                             |
+| `a`  |                      | `(?a)` | The ASCII character set.                                                                                   |
+| `d`  |                      | `(?d)` | The default character set.                                                                                 |
+| `u`  |                      | `(?u)` | The Unicode character set, which is not the literal `/u` (`Regexp::FIXEDENCODING`).                        |
+| `o`  |                      |        | The literal `/o`, no effect on matching.                                                                   |
+
+## Syntax Limitations
+
+The following constructs are not supported, and they are reported as `unsupported`.
+
+- Subroutine calls (e.g. `\g<name>` and `\g<1>`).
+- Back-references with a nest level (e.g. `\k<n+1>`).
+- Absence operators (e.g. `(?~abc)`).
+- Under `i`, more than six places in a run of literals that match a folding to several characters, such as `ß` or `ss`, which matches `ß` (e.g. `ssssssss` gives `Too many multi-character case foldings in a literal (limit 6) at 0`).
+
+The encodings EUC-JP (`/e`) and Windows-31J (`/s`) are not supported, and their flags are reported as `invalid`.
+
+## Approximations
+
+- `\G` in the `match` usage matches only at the start of the input, since `recheck` models a search from there, not one from a later position (e.g. `Regexp#match` with a position).
+- In `contiguous-match-loop`, `^` and `\A` see the text before the position, as in `StringScanner` with `fixed_anchor: true`.
+  Without it, `StringScanner` matches them at each position.
+- Under `i`, `recheck` does not reproduce Onigmo's bugs in matching a character folded to several characters (e.g. `ß` and `ss`).
+  For example, `(?<=ß)` and `(ß)\1` do not match `"ß"` and `"ßss"` in Ruby, but they do in `recheck`.
+  Also, `[s]s` and `ßs` match `"ß"` and `"sß"` in Ruby, but not in `recheck`.
+- Under `i`, `recheck` adds the folding of each character of a case-folded class, so `[sẞ]` tries `ss` twice, where Ruby tries it once.
+- A pattern of only ASCII characters has no fixed encoding: Ruby matches a string of only ASCII characters by the pattern compiled in `US-ASCII`, where no character is folded to several characters, and a non-ASCII string by the pattern compiled in `UTF-8`.
+  So `/\A[[:alpha:]]\b/i` matches the `ss` of `"ss é"` but not `"ss"`, and `/(?<=a[[:lower:]])y/i` raises `RegexpError` on a non-ASCII string.
+  `recheck` takes such a pattern in `UTF-8` (e.g. it reports `(?<=a[[:lower:]])y` with `i` as invalid).
+- An iteration matching the empty string is not handled as Ruby does: Onigmo repeats copies of the node for a bounded repetition depending on the size of its compiled code, and it checks the captures in an empty iteration.
+- Onigmo does not restore the end of a group on backtracking inside the group, so a back-reference to the group or a conditional on it in the group can see the end of a failed attempt, and `recheck` does not reproduce it.
+  For example, `^(a|ab\1)*$` matches `"aba"` in Ruby, but not in `recheck`.
+  Neither does it restore a group for a conditional before the group (e.g. `^(?:|(?(1)a|x))(a|b)c$` matches `"abc"` in Ruby, but not in `recheck`).
+- Onigmo reads a conditional whose only branch is a non-capturing group of two alternatives as the one of the two branches (e.g. `(?(1)(?:b|c))` as `(?(1)b|c)`), and `recheck` does not reproduce it.
+
+### Optimizations
+
+`recheck` does not implement the following optimization specific to Ruby, so most attacks that `recheck` reports do not work on Ruby.
+
+- The memoization of the matching (since Ruby 3.2).
+
+Enable the [runtime-attack verification](../diagnostics/runtime-attack-verification.mdx) to report only the patterns that are slow on Ruby.
+
+## Runtime-Attack Verification
+
+- Command: `ruby --disable-gems -`.
+- Matching: `Regexp#match?`, `String#start_with?`, `String#scan`, or a loop of `StringScanner#skip`, as `usage` tells (no `Regexp.timeout`).
+- Engine limits: none.
+- Engine errors: `RegexpError`, `NoMemoryError`, `SystemStackError`.

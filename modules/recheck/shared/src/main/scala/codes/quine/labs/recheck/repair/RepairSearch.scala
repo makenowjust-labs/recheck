@@ -65,7 +65,7 @@ private[repair] final class RepairSearch(
           ctx.log("repair: comparison with the original")
           val comparison =
             try compare(fixed)
-            catch case _: TimeoutException => Rx.Comparison.Unknown
+            catch case _: TimeoutException => Rx.ComparisonKind.Unknown
           Result.Repaired(fixed.pattern, fixed.indices, fixed.score.complexity, comparison)
 
   /** Returns the state after the rounds from `current` with the score as [[ReDoS.check]] does, which finds
@@ -204,7 +204,7 @@ private[repair] final class RepairSearch(
     attacks.exists(attack => cache.stepsOf(a, attack) * MinWeakening < cache.stepsOf(b, attack))
 
   /** Compares the matches of the repaired pattern with the ones of the original. */
-  private def compare(fixed: State): Rx.Comparison =
+  private def compare(fixed: State): Rx.ComparisonKind =
     try
       Equivalence
         .findCounterexample(
@@ -215,7 +215,7 @@ private[repair] final class RepairSearch(
           maxDFASize = params.maxDFASize,
           maxNFASize = params.maxNFASize
         )
-        .fold(Rx.Comparison.Same): input =>
+        .fold(Rx.ComparisonKind.Same): input =>
           ctx.log("repair: matches on the counterexample")
           val options = Interpreter.Options(limit = Int.MaxValue, accelerationHitRatio = params.accelerationHitRatio)
           differenceOn(
@@ -223,7 +223,7 @@ private[repair] final class RepairSearch(
             matchesOf(original.ir, captures, input, options),
             matchesOf(fixed.pattern.ir, fixed.indices, input, options)
           )
-    catch case _: UnsupportedException => Rx.Comparison.Unknown
+    catch case _: UnsupportedException => Rx.ComparisonKind.Unknown
 
 private[repair] object RepairSearch:
 
@@ -240,7 +240,7 @@ private[repair] object RepairSearch:
         pattern: Repair.Pattern,
         captures: Seq[Int],
         complexity: AttackComplexity,
-        comparison: Rx.Comparison
+        comparison: Rx.ComparisonKind
     )
 
     /** NotFound is the result when no edit makes the pattern better. */
@@ -277,12 +277,12 @@ private[repair] object RepairSearch:
       input: UString,
       original: Seq[Seq[Option[(Int, Int)]]],
       repaired: Seq[Seq[Option[(Int, Int)]]]
-  ): Rx.Comparison =
+  ): Rx.ComparisonKind =
     original
       .map(Some(_))
       .zipAll(repaired.map(Some(_)), None, None)
       .find(_ != _)
-      .fold(Rx.Comparison.Unknown)((a, b) => Rx.Comparison.Different(Rx.Counterexample(input, a, b)))
+      .fold(Rx.ComparisonKind.Unknown)((a, b) => Rx.ComparisonKind.Different(Rx.Counterexample(input, a, b)))
 
   /** The rounds of edits that a search tries at most. */
   val MaxRounds = 8

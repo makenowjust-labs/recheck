@@ -391,14 +391,6 @@ export type RepairedRx = {
    */
   edits: Edit[];
   complexity: SafeComplexity | VulnerableComplexity;
-  /**
-   * The numbers of the captures that `keep` asks for, where `0` is the match.
-   */
-  requested: number[];
-  /**
-   * The numbers of the captures kept, where `0` is the match.
-   */
-  kept: number[];
   comparison: Comparison;
   /**
    * Whether the time ran out before the repair finished, which may have found a better RegExp.
@@ -424,15 +416,26 @@ export type Change = {
 };
 
 /**
- * Comparison tells whether the repaired RegExp matches the same as the original on every input, with the same kept captures.
+ * Comparison tells whether the repaired RegExp matches the same as the original on every input, with the same captures of `kept`.
+ * It tells nothing of the captures of `requested` that `kept` does not have.
  * If it does not, `input` is an input on which they differ (in the same form as `AttackPattern`),
  * and `original` and `repaired` are their matches on it, or `null` for no match.
  * They are the first matches that differ when the usage repeats the search (e.g. `match-loop`).
  * It is the shortest one unless a kept capture may keep its value over backtracking (e.g. in Java),
  * or is in an iteration that may be empty in Ruby.
  * The comparison is `unknown` when the RegExps are not supported (e.g. for a back-reference), or when it does not finish.
+ * They match the same on the examples of the repair even then.
  */
-export type Comparison =
+export type Comparison = {
+  /**
+   * The numbers of the captures that `keep` asks for, where `0` is the match.
+   */
+  requested: number[];
+  /**
+   * The numbers of the captures of `requested` that the repair keeps.
+   */
+  kept: number[];
+} & (
   | { kind: "same" }
   | {
       kind: "different";
@@ -440,7 +443,8 @@ export type Comparison =
       original: Match | null;
       repaired: Match | null;
     }
-  | { kind: "unknown" };
+  | { kind: "unknown" }
+);
 
 /**
  * Match is a match on an input: the begin and the end of each kept capture in the order of `kept`, or `null` for an unset one.

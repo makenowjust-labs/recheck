@@ -12,6 +12,7 @@
 #   `null` means infinite.
 # - `x-cli`: the long option name of the CLI, and `x-cli-metavar` its metavar when it differs from the title.
 # - `x-exclude`: the targets not exposing the parameter (`cli`, `eslint-plugin`, `playground`, `rust`).
+# - `x-category`: the category of the parameter, which is a key of `x-categories`.
 # - `x-since`: the first release having the parameter, so that the Playground hides it on older releases.
 #   A release (e.g. `5.0.0`) includes its prereleases, and a prerelease (e.g. `5.0.0-beta.2`) does not include the earlier
 #   ones.
@@ -19,6 +20,9 @@
 # - `properties` of a parameter of `type: object`: the keys of the map from them to strings, whose default is empty.
 #   The CLI takes an entry as `<key>:<value>` by the option, which is given once for each entry and needs
 #   `x-cli-metavar`.
+#
+# `x-categories` has the title and the description (Markdown) of each category, in the order of the website and the
+# Playground.
 #
 # Annotations of the variants of `dialect` with settings, and of their settings:
 #
@@ -42,9 +46,41 @@ title: "Parameters"
 description: "Parameters is the set of the parameters of the analysis."
 type: object
 additionalProperties: false
+x-categories:
+  general:
+    title: "General"
+    description: "The parameters of every check, which are usually the only ones that you need."
+  runtime-attack-verification:
+    title: "Runtime-Attack Verification"
+    description: |-
+      The parameters of the [runtime-attack verification](/docs/diagnostics/runtime-attack-verification).
+
+      `runtimeAttack` turns it on.
+      Set `runtimeAttackTimeout` and `maxRuntimeAttackStringSize` for your application, since they decide which attacks are confirmed.
+  repair:
+    title: "Repair"
+    description: "The parameters of [Repair](/docs/repair)."
+  automaton-checker:
+    title: "Automaton Checker"
+    description: |-
+      The limits up to which the [automaton checker](/docs/internals/automaton-checker) is used.
+
+      Beyond them, `recheck` uses the fuzz checker by default (see [Choosing the Checker](/docs/internals/how-a-check-works#choosing-the-checker)).
+  fuzz-checker:
+    title: "Fuzz Checker"
+    description: |-
+      The parameters of the [fuzz checker](/docs/internals/fuzz-checker).
+
+      Their descriptions use the following words.
+
+      - A gene string is a string with repetitions that the search changes.
+      - Seeding makes the first gene strings.
+      - Incubation runs the gene strings on the VM to measure their steps.
+      - Acceleration is the memoization of the VM.
 properties:
   accelerationHitRatio:
     title: "Acceleration Hit Ratio"
+    x-category: "fuzz-checker"
     description: |-
       The ratio of the hits to the lookups of the memoization table under which a run of the VM stops the acceleration.
 
@@ -58,6 +94,7 @@ properties:
 
   accelerationMode:
     title: "Acceleration Mode"
+    x-category: "fuzz-checker"
     description: |-
       The acceleration mode of the fuzzing.
 
@@ -68,13 +105,19 @@ properties:
     enum: ["auto", "on", "off"]
     default: "auto"
     x-scala-type: "AccelerationMode"
-    x-scala-values: { "auto": "AccelerationMode.Auto", "on": "AccelerationMode.On", "off": "AccelerationMode.Off" }
+    x-scala-values:
+      {
+        "auto": "AccelerationMode.Auto",
+        "on": "AccelerationMode.On",
+        "off": "AccelerationMode.Off",
+      }
     x-cli: "acceleration-mode"
     x-cli-metavar: "mode"
     x-since: "4.2.0"
 
   alphabetRepresentative:
     title: "Alphabet Representative"
+    x-category: "general"
     description: |-
       The character that stands for a set of characters in an attack string.
 
@@ -98,6 +141,7 @@ properties:
 
   attackLimit:
     title: "Attack Limit"
+    x-category: "fuzz-checker"
     description: |-
       The upper limit of the VM's steps when the fuzz checker runs an attack string of polynomial growth.
 
@@ -111,6 +155,7 @@ properties:
 
   attackStringCharacteristics:
     title: "Attack String Characteristics"
+    x-category: "runtime-attack-verification"
     description: |-
       The characteristics of an attack string that tell an attack from a refuted one.
 
@@ -139,6 +184,7 @@ properties:
 
   attackTimeout:
     title: "Attack Timeout"
+    x-category: "fuzz-checker"
     description: "The upper limit of matching time on the attack."
     type: [integer, "null"]
     default: 1000
@@ -149,6 +195,7 @@ properties:
 
   boundedWidthRatio:
     title: "Bounded Width Ratio"
+    x-category: "fuzz-checker"
     description: |-
       The ratio to the bounded width of the pattern of the length of the repeated parts beyond which the fuzz checker confirms an attack string.
 
@@ -163,22 +210,29 @@ properties:
 
   checker:
     title: "Checker"
+    x-category: "general"
     description: |-
       The checker to use.
 
-      - `auto` chooses one of the two below by the criteria.
-      - `fuzz` uses the fuzzing with static analysis.
-      - `automaton` uses the algorithm based on automata theory.
+      - `auto` uses the automaton checker if it can decide the complexity, and the fuzz checker otherwise (see [How a Check Works](/docs/internals/how-a-check-works#choosing-the-checker)).
+      - `fuzz` uses only the fuzz checker, which looks for an attack string by running the matching.
+      - `automaton` uses only the automaton checker, which is based on automata theory.
     type: string
     enum: ["auto", "fuzz", "automaton"]
     default: "auto"
     x-scala-type: "Checker"
-    x-scala-values: { "auto": "Checker.Auto", "fuzz": "Checker.Fuzz", "automaton": "Checker.Automaton" }
+    x-scala-values:
+      {
+        "auto": "Checker.Auto",
+        "fuzz": "Checker.Fuzz",
+        "automaton": "Checker.Automaton",
+      }
     x-cli: "checker"
     x-since: "1.0.0"
 
   crossoverSize:
     title: "Crossover Size"
+    x-category: "fuzz-checker"
     description: "The number of crossovers on each generation."
     type: integer
     default: 25
@@ -188,15 +242,28 @@ properties:
 
   dialect:
     title: "Dialect"
+    x-category: "general"
     description: |-
       The regular expression dialect of the pattern, with its settings.
 
       It is the name of the dialect, which takes the default settings, or an object of the name and the settings (e.g. `"python"` or `{ "name": "python", "type": "bytes" }`).
       The flags are the dialect's own flag letters.
-      See [Dialects](/docs/usage/dialects) for the dialects and their settings.
+      See [Dialects](/docs/dialects) for the dialects and their settings.
     oneOf:
       - type: string
-        enum: ["javascript", "java", "dotnet", "pcre", "python", "python-regex", "ruby", "perl", "icu", "boost-regex"]
+        enum:
+          [
+            "javascript",
+            "java",
+            "dotnet",
+            "pcre",
+            "python",
+            "python-regex",
+            "ruby",
+            "perl",
+            "icu",
+            "boost-regex",
+          ]
       - type: object
         title: "JavaScript"
         properties:
@@ -220,14 +287,26 @@ properties:
           name: { const: "java" }
           usage:
             title: "Usage"
-            enum: ["auto", "match", "prefix-match", "full-match", "match-loop", "contiguous-match-loop"]
+            enum:
+              [
+                "auto",
+                "match",
+                "prefix-match",
+                "full-match",
+                "match-loop",
+                "contiguous-match-loop",
+              ]
             default: "auto"
             x-scala-type: "Dialect.Java.Usage"
             x-typescript-type: "JavaUsage"
             x-cli: "usage"
             x-cli-help: "How the program uses the pattern."
             x-since: "5.0.0-beta.3"
-            x-since-values: { "auto": "5.0.0-beta.4", "contiguous-match-loop": "5.0.0-beta.4" }
+            x-since-values:
+              {
+                "auto": "5.0.0-beta.4",
+                "contiguous-match-loop": "5.0.0-beta.4",
+              }
             x-former-values: { "contiguous-match-loop": "prefix-match-loop" }
         required: ["name"]
         additionalProperties: false
@@ -278,14 +357,26 @@ properties:
             x-cli-help: "The string type."
           usage:
             title: "Usage"
-            enum: ["auto", "match", "prefix-match", "full-match", "match-loop", "contiguous-match-loop"]
+            enum:
+              [
+                "auto",
+                "match",
+                "prefix-match",
+                "full-match",
+                "match-loop",
+                "contiguous-match-loop",
+              ]
             default: "auto"
             x-scala-type: "Dialect.Python.Usage"
             x-typescript-type: "PythonUsage"
             x-cli: "usage"
             x-cli-help: "How the program uses the pattern."
             x-since: "5.0.0-beta.3"
-            x-since-values: { "auto": "5.0.0-beta.4", "contiguous-match-loop": "5.0.0-beta.4" }
+            x-since-values:
+              {
+                "auto": "5.0.0-beta.4",
+                "contiguous-match-loop": "5.0.0-beta.4",
+              }
             x-former-values: { "contiguous-match-loop": "prefix-match-loop" }
         required: ["name"]
         additionalProperties: false
@@ -302,14 +393,26 @@ properties:
             x-cli-help: "The string type."
           usage:
             title: "Usage"
-            enum: ["auto", "match", "prefix-match", "full-match", "match-loop", "contiguous-match-loop"]
+            enum:
+              [
+                "auto",
+                "match",
+                "prefix-match",
+                "full-match",
+                "match-loop",
+                "contiguous-match-loop",
+              ]
             default: "auto"
             x-scala-type: "Dialect.Python.Usage"
             x-typescript-type: "PythonUsage"
             x-cli: "usage"
             x-cli-help: "How the program uses the pattern."
             x-since: "5.0.0-beta.3"
-            x-since-values: { "auto": "5.0.0-beta.4", "contiguous-match-loop": "5.0.0-beta.4" }
+            x-since-values:
+              {
+                "auto": "5.0.0-beta.4",
+                "contiguous-match-loop": "5.0.0-beta.4",
+              }
             x-former-values: { "contiguous-match-loop": "prefix-match-loop" }
         required: ["name"]
         additionalProperties: false
@@ -327,14 +430,25 @@ properties:
             x-cli-help: "The encoding."
           usage:
             title: "Usage"
-            enum: ["auto", "match", "prefix-match", "match-loop", "contiguous-match-loop"]
+            enum:
+              [
+                "auto",
+                "match",
+                "prefix-match",
+                "match-loop",
+                "contiguous-match-loop",
+              ]
             default: "auto"
             x-scala-type: "Dialect.Ruby.Usage"
             x-typescript-type: "RubyUsage"
             x-cli: "usage"
             x-cli-help: "How the program uses the pattern."
             x-since: "5.0.0-beta.3"
-            x-since-values: { "auto": "5.0.0-beta.4", "contiguous-match-loop": "5.0.0-beta.4" }
+            x-since-values:
+              {
+                "auto": "5.0.0-beta.4",
+                "contiguous-match-loop": "5.0.0-beta.4",
+              }
             x-former-values: { "contiguous-match-loop": "prefix-match-loop" }
         required: ["name"]
         additionalProperties: false
@@ -373,14 +487,26 @@ properties:
           name: { const: "icu" }
           usage:
             title: "Usage"
-            enum: ["auto", "match", "prefix-match", "full-match", "match-loop", "contiguous-match-loop"]
+            enum:
+              [
+                "auto",
+                "match",
+                "prefix-match",
+                "full-match",
+                "match-loop",
+                "contiguous-match-loop",
+              ]
             default: "auto"
             x-scala-type: "Dialect.ICU.Usage"
             x-typescript-type: "ICUUsage"
             x-cli: "usage"
             x-cli-help: "How the program uses the pattern."
             x-since: "5.0.0-beta.3"
-            x-since-values: { "auto": "5.0.0-beta.4", "contiguous-match-loop": "5.0.0-beta.4" }
+            x-since-values:
+              {
+                "auto": "5.0.0-beta.4",
+                "contiguous-match-loop": "5.0.0-beta.4",
+              }
             x-former-values: { "contiguous-match-loop": "prefix-match-loop" }
         required: ["name"]
         additionalProperties: false
@@ -398,14 +524,26 @@ properties:
             x-cli-help: "The character type."
           usage:
             title: "Usage"
-            enum: ["auto", "match", "prefix-match", "full-match", "match-loop", "contiguous-match-loop"]
+            enum:
+              [
+                "auto",
+                "match",
+                "prefix-match",
+                "full-match",
+                "match-loop",
+                "contiguous-match-loop",
+              ]
             default: "auto"
             x-scala-type: "Dialect.BoostRegex.Usage"
             x-typescript-type: "BoostRegexUsage"
             x-cli: "usage"
             x-cli-help: "How the program uses the pattern."
             x-since: "5.0.0-beta.3"
-            x-since-values: { "auto": "5.0.0-beta.4", "contiguous-match-loop": "5.0.0-beta.4" }
+            x-since-values:
+              {
+                "auto": "5.0.0-beta.4",
+                "contiguous-match-loop": "5.0.0-beta.4",
+              }
             x-former-values: { "contiguous-match-loop": "prefix-match-loop" }
         required: ["name"]
         additionalProperties: false
@@ -421,6 +559,7 @@ properties:
 
   dynamicSeedingLimit:
     title: "Dynamic Seeding Limit"
+    x-category: "fuzz-checker"
     description: |-
       The upper limit of the VM's steps on dynamic seeding.
 
@@ -433,6 +572,7 @@ properties:
 
   dynamicSeedingTimeout:
     title: "Dynamic Seeding Timeout"
+    x-category: "fuzz-checker"
     description: "The upper limit of matching time on dynamic seeding."
     type: [integer, "null"]
     default: 100
@@ -443,6 +583,7 @@ properties:
 
   exponentialAttackLimit:
     title: "Exponential Attack Limit"
+    x-category: "fuzz-checker"
     description: |-
       The upper limit of the VM's steps when the fuzz checker runs an attack string of exponential growth.
 
@@ -455,6 +596,7 @@ properties:
 
   incubationLimit:
     title: "Incubation Limit"
+    x-category: "fuzz-checker"
     description: |-
       The upper limit of the VM's steps when the fuzz checker runs a gene string on incubation.
 
@@ -467,6 +609,7 @@ properties:
 
   incubationTimeout:
     title: "Incubation Timeout"
+    x-category: "fuzz-checker"
     description: "The upper limit of matching time on incubation."
     type: [integer, "null"]
     default: 250
@@ -477,6 +620,7 @@ properties:
 
   logger:
     title: "Logger"
+    x-category: "general"
     description: |-
       The logger function to record execution traces.
 
@@ -491,6 +635,7 @@ properties:
 
   maxAttackCandidates:
     title: "Max Attack Candidates"
+    x-category: "fuzz-checker"
     description: "The maximum number of attack candidates, the strings whose steps grow more than linearly as they repeat, that each generation collects on fuzzing before the attacks."
     type: integer
     default: 8
@@ -500,6 +645,7 @@ properties:
 
   maxAttackStringSize:
     title: "Max Attack String Size"
+    x-category: "fuzz-checker"
     description: "The maximum length of the attack string on fuzzing."
     type: integer
     default: 300000
@@ -509,10 +655,11 @@ properties:
 
   maxBackReferenceStrings:
     title: "Max Back-Reference Strings"
+    x-category: "automaton-checker"
     description: |-
       The maximum number of strings that the groups referred by back-references match together, up to which the automaton checker expands the back-references.
 
-      With more strings, or back-references that it does not expand, the automaton checker bounds the complexity from above, and the fuzz checker decides it (see [Criteria](/docs/internals/criteria)).
+      With more strings, or back-references that it does not expand, the automaton checker bounds the complexity from above, and the fuzz checker decides it (see [How a Check Works](/docs/internals/how-a-check-works)).
     type: integer
     default: 100
     x-scala-type: "Int"
@@ -521,6 +668,7 @@ properties:
 
   maxBoostIteration:
     title: "Max Boost Iteration"
+    x-category: "fuzz-checker"
     description: |-
       The maximum number of times that the fuzz checker boosts an attack candidate.
 
@@ -535,7 +683,8 @@ properties:
 
   maxDFASize:
     title: "Max DFA Size"
-    description: "The maximum size of the DFA to determine which algorithm is used."
+    x-category: "automaton-checker"
+    description: "The maximum size of the DFA up to which the automaton checker is used."
     type: integer
     default: 20000
     x-scala-type: "Int"
@@ -544,6 +693,7 @@ properties:
 
   maxDegree:
     title: "Max Degree"
+    x-category: "fuzz-checker"
     description: "The maximum degree to be considered in fuzzing."
     type: integer
     default: 4
@@ -553,6 +703,7 @@ properties:
 
   maxExtraDegree:
     title: "Max Extra Degree"
+    x-category: "fuzz-checker"
     description: |-
       The maximum number of degrees above `maxDegree` that the fuzz checker tells from the exponential growth.
 
@@ -565,6 +716,7 @@ properties:
 
   maxGeneStringSize:
     title: "Max Gene String Size"
+    x-category: "fuzz-checker"
     description: "The maximum length of the gene string on fuzzing."
     type: integer
     default: 2400
@@ -574,6 +726,7 @@ properties:
 
   maxGenerationSize:
     title: "Max Generation Size"
+    x-category: "fuzz-checker"
     description: "The maximum size of each generation on fuzzing."
     type: integer
     default: 100
@@ -583,6 +736,7 @@ properties:
 
   maxIncubationBoundedWidth:
     title: "Max Incubation Bounded Width"
+    x-category: "fuzz-checker"
     description: |-
       The maximum bounded width of the pattern up to which the fuzz checker measures the growth of a gene string beyond the bounded width on incubation.
 
@@ -596,6 +750,7 @@ properties:
 
   maxInitialGenerationSize:
     title: "Max Initial Generation Size"
+    x-category: "fuzz-checker"
     description: "The maximum size of the initial generation on fuzzing."
     type: integer
     default: 500
@@ -605,6 +760,7 @@ properties:
 
   maxIteration:
     title: "Max Iteration"
+    x-category: "fuzz-checker"
     description: "The maximum number of fuzzing iterations."
     type: integer
     default: 10
@@ -614,7 +770,8 @@ properties:
 
   maxNFASize:
     title: "Max NFA Size"
-    description: "The maximum size of the NFA to determine which algorithm is used, and of the NFA on static seeding."
+    x-category: "automaton-checker"
+    description: "The maximum size of the NFA up to which the automaton checker is used, and that of the NFA on static seeding."
     type: integer
     default: 70000
     x-scala-type: "Int"
@@ -623,7 +780,8 @@ properties:
 
   maxPatternSize:
     title: "Max Pattern Size"
-    description: "The maximum size of the regular expression pattern to determine which algorithm is used."
+    x-category: "automaton-checker"
+    description: "The maximum size of the pattern up to which the automaton checker is used."
     type: integer
     default: 1500
     x-scala-type: "Int"
@@ -632,6 +790,7 @@ properties:
 
   maxRefutedAttackPartSize:
     title: "Max Refuted Attack Part Size"
+    x-category: "runtime-attack-verification"
     description: |-
       The maximum number of the characters of a run of literal characters in the pattern that tell an attack from a refuted one.
 
@@ -647,6 +806,7 @@ properties:
 
   maxRefutedAttacks:
     title: "Max Refuted Attacks"
+    x-category: "runtime-attack-verification"
     description: |-
       The maximum number of attacks that the runtime attacks refute.
 
@@ -660,7 +820,8 @@ properties:
 
   maxRepeatCount:
     title: "Max Repeat Count"
-    description: "The maximum sum of the repeat counts of the repetition quantifiers to determine which algorithm is used."
+    x-category: "automaton-checker"
+    description: "The maximum sum of the repeat counts of the quantifiers up to which the automaton checker is used."
     type: integer
     default: 25
     x-scala-type: "Int"
@@ -669,6 +830,7 @@ properties:
 
   maxRuntimeAttackStringSize:
     title: "Max Runtime Attack String Size"
+    x-category: "runtime-attack-verification"
     description: |-
       The maximum length of the attack string in the diagnostics, which the runtime attack runs.
 
@@ -681,6 +843,7 @@ properties:
 
   maxSimpleRepeatCount:
     title: "Max Simple Repeat Count"
+    x-category: "fuzz-checker"
     description: "The maximum sum of the repeat counts of the repetition quantifiers on static seeding."
     type: integer
     default: 100
@@ -690,6 +853,7 @@ properties:
 
   mutationSize:
     title: "Mutation Size"
+    x-category: "fuzz-checker"
     description: "The number of mutations on each generation."
     type: integer
     default: 50
@@ -699,6 +863,7 @@ properties:
 
   randomSeed:
     title: "Random Seed"
+    x-category: "fuzz-checker"
     description: "The PRNG seed number."
     type: integer
     default: 0
@@ -708,11 +873,12 @@ properties:
 
   repairAttackTimeout:
     title: "Repair Attack Timeout"
+    x-category: "repair"
     description: |-
       The upper limit of matching time on an attack string of the fuzz checker while the repair scores the edits, instead of `attackTimeout`.
 
       An attack string that runs over it is an attack, as for `attackTimeout`, so a shorter one only ends the run sooner.
-      The repair checks its result with `attackTimeout` (see [Repair](/docs/usage/repair)).
+      The repair checks its result with `attackTimeout` (see [Repair](/docs/repair)).
       In TypeScript, it is in milliseconds.
     type: [integer, "null"]
     default: 100
@@ -724,10 +890,11 @@ properties:
 
   repairTimeout:
     title: "Repair Timeout"
+    x-category: "repair"
     description: |-
       The upper limit of repairing time, instead of `timeout`.
 
-      When it is exceeded before the repair finds a better RegExp, the result is `unknown` with the `timeout` error, and after it, the result is the best one so far (see [Repair](/docs/usage/repair)).
+      When it is exceeded before the repair finds a better RegExp, the result is `unknown` with the `timeout` error, and after it, the result is the best one so far (see [Repair](/docs/repair)).
       It has no limit if it is infinite in Scala, `null` in TypeScript or `None` in Rust.
       In TypeScript, it is in milliseconds.
     type: [integer, "null"]
@@ -740,10 +907,11 @@ properties:
 
   runtimeAttack:
     title: "Runtime Attack"
+    x-category: "runtime-attack-verification"
     description: |-
       Whether to verify the attack strings by the runtime attack.
 
-      The runtime attack runs the attack string on the real engine of the dialect (see [Runtime-Attack Verification](/docs/usage/runtime-attack-verification)).
+      The runtime attack runs the attack string on the real engine of the dialect (see [Runtime-Attack Verification](/docs/diagnostics/runtime-attack-verification)).
       An attack string that the engine matches within `runtimeAttackTimeout` is refuted: it is recorded in `refutedAttacks` of the diagnostics, and the checking goes on.
       Where the runtime cannot run (e.g. with the `pure` backend of the JavaScript library), the result is `unknown` with the `unexpected` error when there is an attack string to verify.
     type: boolean
@@ -754,12 +922,13 @@ properties:
 
   runtimeAttackCommand:
     title: "Runtime Attack Command"
+    x-category: "runtime-attack-verification"
     description: |-
       The command lines of the runtimes of the runtime attack, by the names of the dialects.
 
-      The command line of a dialect replaces the command of its runtime (see [Runtime-Attack Verification](/docs/usage/runtime-attack-verification#runtime-command)).
+      The command line of a dialect replaces the command of its runtime (see [Runtime-Attack Verification](/docs/diagnostics/runtime-attack-verification#runtime-command)).
       The shell runs it, so it must not come from an untrusted source.
-      In the browser, it is the URL of a WASI build of the runtime instead (see [Browser](/docs/usage/runtime-attack-verification#browser)).
+      In the browser, it is the URL of a WASI build of the runtime instead (see [Browser](/docs/diagnostics/runtime-attack-verification#browser)).
     type: object
     properties:
       javascript: { type: string }
@@ -776,7 +945,7 @@ properties:
     default: {}
     x-scala-type: "Map[String, String]"
     x-scala-default: "Map.empty"
-    x-typescript-type: "{ [name in DialectSettings[\"name\"]]?: string }"
+    x-typescript-type: '{ [name in DialectSettings["name"]]?: string }'
     x-cli: "runtime-attack-command"
     x-cli-metavar: "dialect:command"
     x-exclude: ["playground"]
@@ -784,11 +953,12 @@ properties:
 
   runtimeAttackCompileTimeout:
     title: "Runtime Attack Compile Timeout"
+    x-category: "runtime-attack-verification"
     description: |-
       The upper limit of the time to compile the program of the runtime attack.
 
-      Some dialects compile the program before running it (e.g. `java` and `dotnet`), after the command printing the version of the runtime (see [Runtime-Attack Verification](/docs/usage/runtime-attack-verification#runtime-command)).
-      In the browser, `recheck` downloads and compiles the [WASI build](/docs/usage/runtime-attack-verification#browser) of the runtime instead.
+      Some dialects compile the program before running it (e.g. `java` and `dotnet`), after the command printing the version of the runtime (see [Runtime-Attack Verification](/docs/diagnostics/runtime-attack-verification#runtime-command)).
+      In the browser, `recheck` downloads and compiles the [WASI build](/docs/diagnostics/runtime-attack-verification#browser) of the runtime instead.
       This time limits them, which do not count toward `timeout`.
       Exceeding this time makes the result `unknown` with the `unexpected` error.
       It has no limit if it is infinite in Scala, `null` in TypeScript or `None` in Rust.
@@ -801,6 +971,7 @@ properties:
 
   runtimeAttackLimit:
     title: "Runtime Attack Limit"
+    x-category: "runtime-attack-verification"
     description: |-
       The number of steps that the attack string in the diagnostics is sized for.
 
@@ -814,10 +985,11 @@ properties:
 
   runtimeAttackTimeout:
     title: "Runtime Attack Timeout"
+    x-category: "runtime-attack-verification"
     description: |-
       The upper limit of matching time on the runtime attack.
 
-      The default is only a guide, so set it for the environment that runs the checks (see [Runtime-Attack Verification](/docs/usage/runtime-attack-verification#timeout)).
+      The default is only a guide, so set it for the environment that runs the checks (see [Runtime-Attack Verification](/docs/diagnostics/runtime-attack-verification#timeout)).
       With a time that is too long, an effective attack finishes within it and is refuted.
       With one that is too short, an attack that the engine handles fast is confirmed.
       The time is also bounded by the time left of `timeout`.
@@ -831,13 +1003,14 @@ properties:
 
   timeout:
     title: "Timeout"
+    x-category: "general"
     description: |-
       The upper limit of checking time.
 
       When it is exceeded, the result is `unknown` with the `timeout` error.
       It has no limit if it is infinite in Scala, `null` in TypeScript or `None` in Rust.
       The time starts when the check starts, not while the check waits in a queue.
-      The compilation of the program of a runtime attack does not count, and `runtimeAttackCompileTimeout` limits it instead (see [Runtime-Attack Verification](/docs/usage/runtime-attack-verification#runtime-command)).
+      The compilation of the program of a runtime attack does not count, and `runtimeAttackCompileTimeout` limits it instead (see [Runtime-Attack Verification](/docs/diagnostics/runtime-attack-verification#runtime-command)).
       In TypeScript, it is in milliseconds.
     type: [integer, "null"]
     default: 10000

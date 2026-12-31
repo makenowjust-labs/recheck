@@ -1,0 +1,14 @@
+.header {
+  font-family: var(--recheck-font-family-title);
+}
+
+.header h1 {
+  font-family: inherit;
+  font-weight: normal;
+}
+
+.localNote {
+  --ifm-alert-padding-vertical: 0.5rem;
+
+  font-size: 0.875rem;
+}

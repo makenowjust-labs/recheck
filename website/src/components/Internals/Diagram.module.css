@@ -1,0 +1,60 @@
+.diagram {
+  margin: 0 0 var(--ifm-leading);
+  text-align: center;
+}
+
+.diagram svg {
+  width: 100%;
+  height: auto;
+}
+
+.diagram text {
+  fill: var(--choice-color, var(--ifm-font-color-base));
+  font-size: 14px;
+  text-anchor: middle;
+  dominant-baseline: central;
+}
+
+.diagram figcaption {
+  color: var(--ifm-color-emphasis-700);
+  font-size: 0.9rem;
+}
+
+.diagram .note {
+  fill: var(--ifm-color-primary);
+  font-weight: bold;
+  text-anchor: start;
+}
+
+.node {
+  fill: var(--ifm-background-color);
+  stroke: var(--ifm-font-color-base);
+  stroke-width: 1.4;
+}
+
+.edge {
+  fill: none;
+  stroke: var(--choice-color, var(--ifm-font-color-base));
+  stroke-width: 1.4;
+}
+
+.arrow {
+  fill: var(--choice-color, var(--ifm-font-color-base));
+}
+
+.first {
+  --choice-color: var(--recheck-color-first);
+}
+
+.second {
+  --choice-color: var(--recheck-color-second);
+}
+
+.faded {
+  opacity: 0.45;
+}
+
+.faded .node,
+.faded .edge {
+  stroke-dasharray: 4 3;
+}

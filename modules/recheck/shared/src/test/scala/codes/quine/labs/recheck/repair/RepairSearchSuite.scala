@@ -11,7 +11,7 @@ import codes.quine.labs.recheck.exception.UnsupportedException
 import codes.quine.labs.recheck.parameters.Checker
 import codes.quine.labs.recheck.parameters.Parameters
 import codes.quine.labs.recheck.repair.RepairSearch.Result
-import codes.quine.labs.recheck.repair.Rx.Comparison
+import codes.quine.labs.recheck.repair.Rx.ComparisonKind
 import codes.quine.labs.recheck.vm.Interpreter
 import codes.quine.labs.resyntax.charset.UString
 import codes.quine.labs.resyntax.dialect.Dialect
@@ -47,15 +47,15 @@ class RepairSearchSuite extends munit.FunSuite:
   def repaired(
       source: String,
       dialect: Dialect = Dialect.JavaScript(),
-      comparison: Comparison = Comparison.Same,
+      comparison: ComparisonKind = ComparisonKind.Same,
       captures: Option[Seq[Int]] = None
   ): Result =
     val pattern = Repair.Pattern.parse(source, "", dialect)
     Result.Repaired(pattern, captures.getOrElse(0 to pattern.ir.captureCount), AttackComplexity.Linear, comparison)
 
   /** Returns the comparison with the input that only the original matches, with the ranges of its captures. */
-  def differentOn(input: String, ranges: (Int, Int)*): Comparison =
-    Comparison.Different(Rx.Counterexample(UString.from(input.map(_.toInt)), Some(ranges.map(Some(_))), None))
+  def differentOn(input: String, ranges: (Int, Int)*): ComparisonKind =
+    ComparisonKind.Different(Rx.Counterexample(UString.from(input.map(_.toInt)), Some(ranges.map(Some(_))), None))
 
   /** Defines a test that the search repairs the source into the safe `expected`, where `indices` are the indices of the
     * captures in it (by default, the same as `captures`).
@@ -65,7 +65,7 @@ class RepairSearchSuite extends munit.FunSuite:
       source: String,
       expected: String,
       dialect: Dialect = Dialect.JavaScript(),
-      comparison: Comparison = Comparison.Same,
+      comparison: ComparisonKind = ComparisonKind.Same,
       captures: Option[Seq[Int]] = None,
       indices: Option[Seq[Int]] = None,
       params: Parameters = Parameters()
@@ -193,7 +193,7 @@ class RepairSearchSuite extends munit.FunSuite:
       case Result.Repaired(repaired, _, _: AttackComplexity.Safe, comparison) =>
         val other = s"(?:(?!$stop).)"
         assertEquals(repaired.source, s"(?:(?:$stop)[)]*+;?((?:\\s|~|!|\\|\\|)*+$other?(?:$other*=.*)))")
-        assertEquals(comparison, Comparison.Same)
+        assertEquals(comparison, ComparisonKind.Same)
       case result => fail(s"unexpected result: $result")
 
   test("RepairSearch#run:the outage of Cloudflare without the match in JavaScript"):
@@ -204,7 +204,7 @@ class RepairSearchSuite extends munit.FunSuite:
         val other = s"(?:(?!$stop).)"
         val signs = "(?:\\s|~|!|\\|\\|)*(?!\\s|~|!|\\|\\|)"
         assertEquals(repaired.source, s"(?:(?:$stop)[)]*(?![)]);?($signs$other?(?:$other*=.*)))")
-        assertEquals(comparison, Comparison.Same)
+        assertEquals(comparison, ComparisonKind.Same)
       case result => fail(s"unexpected result: $result")
 
   // The repair removes the first capture, so the second one is the first after it.
@@ -298,7 +298,7 @@ class RepairSearchSuite extends munit.FunSuite:
         Repair.Pattern.parse("((\\r\\n|\\r(?!\\n)|\\n)+) *$", "", Dialect.JavaScript()),
         Seq(0, 1, 2),
         AttackComplexity.Polynomial(2, false),
-        Comparison.Same
+        ComparisonKind.Same
       )
     )
 
@@ -375,7 +375,7 @@ class RepairSearchSuite extends munit.FunSuite:
       s"^(?:(b+)+$$|[a!]$q)",
       s"^(?:(b+)$$|[a!]$q)",
       Dialect.Java(),
-      Comparison.Unknown,
+      ComparisonKind.Unknown,
       params = Parameters(exponentialAttackLimit = 1_000_000)
     )
 
@@ -404,7 +404,7 @@ class RepairSearchSuite extends munit.FunSuite:
     "back-references not expanded",
     "^(?:a|a)*(x)\\1$",
     "^a*(x)\\1$",
-    comparison = Comparison.Unknown,
+    comparison = ComparisonKind.Unknown,
     params = Parameters(maxBackReferenceStrings = 0)
   )
   // The second round makes the back-references safe, though the comparison does not support them.
@@ -412,7 +412,7 @@ class RepairSearchSuite extends munit.FunSuite:
     "back-references not expanded",
     "^(?:a|a)*(x)\\1*\\1*$",
     "^a*(x)\\1?\\1*$",
-    comparison = Comparison.Unknown,
+    comparison = ComparisonKind.Unknown,
     params = Parameters(maxBackReferenceStrings = 0)
   )
 
@@ -431,14 +431,14 @@ class RepairSearchSuite extends munit.FunSuite:
     "^(x)?(?(1)(?=ab)\\w\\w(c+)d?c+|z)$",
     "^(x)?(?(1)(?=ab)\\w\\w(c+)(?:dc+|c)|z)$",
     Dialect.Perl(),
-    Comparison.Unknown
+    ComparisonKind.Unknown
   )
 
   test("RepairSearch#run:conditionals: a capture before the tested one"):
     // It stays, though it is not kept.
     search("^([a-z]+\\s?)*(;)?(?(2)x|y)$", Dialect.PCRE(), captures = Some(Seq(2))) match
       case Result.Repaired(_, indices, _, comparison) =>
-        assertEquals((indices, comparison), (Seq(2), Comparison.Same))
+        assertEquals((indices, comparison), (Seq(2), ComparisonKind.Same))
       case result => fail(result.toString)
 
   testRepaired(
@@ -522,7 +522,7 @@ class RepairSearchSuite extends munit.FunSuite:
       case Result.Repaired(pattern, indices, complexity, comparison) =>
         assertEquals(
           (pattern.source, indices, complexity.isInstanceOf[AttackComplexity.Safe], comparison),
-          ("^(\\s*x\\s*)*(a+)$", Seq(0, 2), false, Comparison.Unknown)
+          ("^(\\s*x\\s*)*(a+)$", Seq(0, 2), false, ComparisonKind.Unknown)
         )
       case result => fail(s"not repaired: $result")
 
@@ -532,7 +532,7 @@ class RepairSearchSuite extends munit.FunSuite:
     val params = Parameters(exponentialAttackLimit = 1_000_000)
     assertEquals(
       search("^(?:(b+)+$|[a!]{1000000000})", Dialect.Java(), params = params)(using timedOut),
-      repaired("^(?:(b+)$|[a!]{1000000000})", Dialect.Java(), Comparison.Unknown)
+      repaired("^(?:(b+)$|[a!]{1000000000})", Dialect.Java(), ComparisonKind.Unknown)
     )
     assert(timedOut.isInterrupted())
 
@@ -540,12 +540,12 @@ class RepairSearchSuite extends munit.FunSuite:
     val timedOut = outOfTimeAt("repair: comparison")
     assertEquals(
       search("^(\\d+).(\\d+)$", Dialect.Java())(using timedOut),
-      repaired("^(\\d++).(\\d+)$", Dialect.Java(), Comparison.Unknown)
+      repaired("^(\\d++).(\\d+)$", Dialect.Java(), ComparisonKind.Unknown)
     )
     assert(timedOut.isInterrupted())
 
   test("RepairSearch#run:timeouts: the matches on the counterexample"):
-    val expected = repaired("^\\{\\s*([^\\s;]+(?:\\s+[^\\s;]+)*)\\s*\\}$", comparison = Comparison.Unknown)
+    val expected = repaired("^\\{\\s*([^\\s;]+(?:\\s+[^\\s;]+)*)\\s*\\}$", comparison = ComparisonKind.Unknown)
     val timedOut = outOfTimeAt("repair: matches on the counterexample")
     assertEquals(search("^\\{\\s*([^;]+?)\\s*\\}$")(using timedOut), expected)
     assert(timedOut.isInterrupted())
@@ -575,14 +575,14 @@ class RepairSearchSuite extends munit.FunSuite:
     val (first, second) = (Seq(Some((0, 1))), Seq(Some((1, 1))))
     assertEquals(
       RepairSearch.differenceOn(input, Seq(first), Seq.empty),
-      Comparison.Different(Rx.Counterexample(input, Some(first), None))
+      ComparisonKind.Different(Rx.Counterexample(input, Some(first), None))
     )
     assertEquals(
       RepairSearch.differenceOn(input, Seq(first), Seq(first, second)),
-      Comparison.Different(Rx.Counterexample(input, None, Some(second)))
+      ComparisonKind.Different(Rx.Counterexample(input, None, Some(second)))
     )
-    assertEquals(RepairSearch.differenceOn(input, Seq(first), Seq(first)), Comparison.Unknown)
-    assertEquals(RepairSearch.differenceOn(input, Seq.empty, Seq.empty), Comparison.Unknown)
+    assertEquals(RepairSearch.differenceOn(input, Seq(first), Seq(first)), ComparisonKind.Unknown)
+    assertEquals(RepairSearch.differenceOn(input, Seq.empty, Seq.empty), ComparisonKind.Unknown)
 
   test("RepairSearch#run:unsupported"):
     interceptMessage[UnsupportedException]("the checker cannot check the pattern"):

@@ -1,0 +1,205 @@
+---
+id: repair
+title: Repair
+---
+
+import Tabs from "@theme/Tabs";
+import TabItem from "@theme/TabItem";
+
+:::caution
+
+Repair is an experimental feature, so its API and its results may change.
+
+:::
+
+`repair` suggests a better regular expression for a vulnerable one.
+It edits the regular expression around the hotspot, and takes only the edits that keep the matches on examples, which it makes from the original one.
+The examples do not cover every input, so the repaired regular expression may match differently on others.
+
+The result therefore has a comparison of the two regular expressions on all inputs, with an input on which they differ if they do.
+Read it before you replace the original regular expression.
+It is `unknown` for some regular expressions (see [Approximations](#approximations)).
+[Rx](repair/rx.mdx) describes how to read the result.
+
+[How a Repair Works](internals/how-a-repair-works.mdx) explains the examples, the edits and the comparison.
+
+## Usage
+
+<Tabs>
+<TabItem value="cli" label="CLI">
+
+```console
+$ recheck repair '/^(\w+\s?)+$/'
+Input     : /^(\w+\s?)+$/
+Dialect   : javascript
+Usage     : match
+Status    : repaired
+Repaired  : /^(\w+(?!\w)\s?)+$/
+Diff      : /^(\w+␛[42m(?!\w)␛[0m\s?)+$/
+Complexity: linear
+Comparison: same (match + captures)
+  Matches or not: same
+  Match         : same
+  Capture 1     : same
+```
+
+`--keep` tells what the repair keeps (see [Keep](#keep)), and `--json` prints the result in JSON (see [JSON](interfaces/cli.mdx#json)).
+The command exits with `1` when the status is `unknown`.
+
+</TabItem>
+<TabItem value="javascript" label="JavaScript">
+
+```tsx
+import { repair } from "recheck";
+
+const rx = await repair("^(\\w+\\s?)+$", "");
+// rx.repaired is "^(\\w+(?!\\w)\\s?)+$".
+```
+
+`repair` takes the same arguments as `check`, and the parameters also have `keep` (see [Keep](#keep)).
+`repairSync` is its synchronous version.
+
+</TabItem>
+<TabItem value="scala" label="Scala">
+
+```scala
+import codes.quine.labs.recheck.ReDoS
+
+ReDoS.repair("^(\\w+\\s?)+$", "")
+```
+
+`ReDoS.repair` takes the same arguments as `ReDoS.check`, and `keep` (see [Keep](#keep)).
+
+</TabItem>
+<TabItem value="rust" label="Rust">
+
+```rust
+use recheck::{RepairParameters, Rx, repair};
+
+let params = RepairParameters::default();
+if let Rx::Repaired(rx) = repair(r"^(\w+\s?)+$", "", &params)?.parse()? {
+    println!("{:?}", rx.repaired.as_str()); // => Some("^(\\w+(?!\\w)\\s?)+$")
+}
+```
+
+`repair` takes `RepairParameters`, which has the `Parameters` of `check` in `parameters`, and `keep` (see [Keep](#keep)).
+It returns `RxJson`, whose `parse` method returns `Rx`.
+`RepairBuilder` takes a token and a logger as `CheckBuilder` does (see [Cancel](interfaces/rust-library.mdx#cancel)).
+`as_str` of `rx.repaired` returns `None` only for JSON that another library makes from a source with a lone surrogate, which a string in Rust cannot carry, and then `rx.repaired` is `RepairedSource::Units` of UTF-16 code units.
+So is the `text` of a change in `rx.edits` (see [Edits](repair/rx.mdx#edits)).
+
+</TabItem>
+</Tabs>
+
+The pattern and the flags are of the [`dialect`](parameters.mdx#dialect) parameter, as in `check`.
+The time of the repair is limited by [`repairTimeout`](parameters.mdx#repairtimeout) (30 seconds by default) instead of `timeout`.
+It checks the regular expressions as `check` does with the same parameters, but without the runtime-attack verification.
+
+The [Repair page of the Playground](/playground/repair) repairs a regular expression in your browser: choose what to keep and press Repair.
+Its permalink records the repair.
+To see which edits it tries while it runs, turn on Logger in Other parameters.
+
+## Keep
+
+`keep` tells what the repair keeps of the matches.
+It is one of the following, and whether the regular expression matches is kept in all of them.
+
+- **All** (default) keeps the range of the match and every capture.
+- **Named** keeps the range of the match and the named captures.
+- **Match range** keeps the range of the match.
+- **Match** keeps only whether the regular expression matches.
+- **Captures** keeps the range of the match and the captures that you list by their numbers and names.
+
+If your program doesn't use all the captures, keep only the ones that it uses.
+The repair then has more edits to choose from, and may find a simpler regular expression.
+For example, `/^(?<year>\d+)-(\w+\s?)+$/` is repaired as `/^(?<year>\d+)-(\w+(?!\w)\s?)+$/` to keep every capture, but as `/^(?<year>\d+)-(\w\s?)+$/` to keep only `year`.
+
+<Tabs>
+<TabItem value="cli" label="CLI">
+
+```console
+$ recheck repair --keep=named '/^(?<year>\d+)-(\w+\s?)+$/'
+$ recheck repair --keep=1,year '/^(?<year>\d+)-(\w+\s?)+$/'
+```
+
+`--keep` is `all`, `named`, `match-range`, `match`, or the numbers and the names of the captures separated by commas.
+
+</TabItem>
+<TabItem value="javascript" label="JavaScript">
+
+```tsx
+import { repair } from "recheck";
+
+await repair("^(?<year>\\d+)-(\\w+\\s?)+$", "", { keep: "named" });
+await repair("^(?<year>\\d+)-(\\w+\\s?)+$", "", { keep: [1, "year"] });
+```
+
+`keep` is `"all"`, `"named"`, `"match-range"`, `"match"`, or an array of the numbers and the names of the captures.
+
+</TabItem>
+<TabItem value="scala" label="Scala">
+
+```scala
+import codes.quine.labs.recheck.ReDoS
+import codes.quine.labs.recheck.repair.Keep
+
+ReDoS.repair("^(?<year>\\d+)-(\\w+\\s?)+$", "", keep = Keep.Named)
+ReDoS.repair("^(?<year>\\d+)-(\\w+\\s?)+$", "", keep = Keep.Captures(Seq(1, "year")))
+```
+
+`keep` is `Keep.All`, `Keep.Named`, `Keep.MatchRange`, `Keep.Match`, or `Keep.Captures` with the numbers and the names of the captures.
+
+</TabItem>
+<TabItem value="rust" label="Rust">
+
+```rust
+use recheck::{Keep, RepairParameters, repair};
+
+let params = RepairParameters {
+    keep: Keep::Named,
+    ..Default::default()
+};
+repair(r"^(?<year>\d+)-(\w+\s?)+$", "", &params)?;
+
+let params = RepairParameters {
+    keep: Keep::Captures(vec![1.into(), "year".into()]),
+    ..Default::default()
+};
+repair(r"^(?<year>\d+)-(\w+\s?)+$", "", &params)?;
+```
+
+`keep` is `Keep::All`, `Keep::Named`, `Keep::MatchRange`, `Keep::Match`, or `Keep::Captures` with the numbers and the names of the captures.
+
+</TabItem>
+</Tabs>
+
+A number or a name that refers to no capture makes the result `unknown` with the `invalid-keep` error.
+The captures that a back-reference or a conditional refers to are always kept.
+An edit may remove a capture that is not kept, so the later captures may have smaller numbers in the repaired regular expression.
+
+### When Less Is Kept
+
+When no safe repair keeps what `keep` tells, the repair keeps less.
+It takes the first of the following that has a safe repair.
+
+1. The captures, without the range of the match.
+2. The range of the match, without the captures.
+3. Only whether the regular expression matches.
+
+`kept` of the [comparison](repair/rx.mdx#comparison) tells what is kept, and `requested` tells what `keep` asks for, so check that `kept` has what your program uses.
+For example, `/<!--(.*?)-->/` is repaired as `/(?<!.)(?:(?!<!--).)*<!--(.*?)-->/`, whose match starts at the beginning of the line.
+So `kept` has the capture `1`, but not the match.
+
+## Approximations
+
+- The comparison is `unknown` when a kept capture is in a nested look-behind (e.g. `(?<=a(?<=(b)))`), or in a look-behind that the engine matches forward from several starts (e.g. Java's `(?<=(a??)(a|aa))`), which may set other captures than matching it backward.
+  It is `unknown` also when `\K` is in a positive look-around and the match is kept, since Ruby reports a start after the end as the end.
+- When the usage repeats the search and only captures are kept, the matches may end at different positions with the same captures.
+  The comparison does not follow the matches after them, so it is `unknown` unless it finds another difference.
+  It is `unknown` also when `\K` is in a regular expression whose usage is `contiguous-match-loop`.
+- Some engines keep the value of a capture after backtracking out of its group (e.g. in Java, `^(?:(?=(a))ab|[ab]+)$` captures `"a"` of `"aa"` though the second alternative matches).
+  The comparison does not follow such values, so it is `unknown` unless the regular expressions differ in something else, when a kept capture may have one: in an atomic group, a look-around or a possessive quantifier in Boost.Regex and Java, in a repetition in Java and Perl, and in a negative look-around in Perl.
+  It is `unknown` also when a kept capture is in a repetition whose iteration may be empty in Ruby (e.g. `(?:(a)|)*`).
+  When they differ in something else, `input` is the shortest input for that, and only such a capture may differ on a shorter one.
+  For example, in Java, `^(?:(?=(a))b|a|xx)$` and `^(?:a|(?=(a))b)$` are `different` on `"xx"`, though the first one captures `"a"` of `"a"` and the second one does not.
+- The repair tries the edits around the hotspot for a few rounds, so it misses a repair that needs a larger rewrite.

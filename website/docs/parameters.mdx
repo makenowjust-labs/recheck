@@ -1,0 +1,23 @@
+---
+id: parameters
+title: Parameters
+---
+
+import Parameters, {
+  toc as parametersToc,
+} from "@site/src/components/Parameters";
+
+export const toc = [...parametersToc];
+
+The parameters change how `recheck` checks a regular expression.
+The ones in [General](#general) are usually enough.
+To verify the attacks on the real engine, see also [Runtime-Attack Verification](#runtime-attack-verification).
+The defaults of the others suit most regular expressions.
+
+The parameters are defined in [a JSON Schema written in YAML](https://github.com/makenowjust-labs/recheck/blob/main/schema/parameters.schema.yaml).
+The TypeScript type, the Scala class, the Rust struct, the CLI options and the list below are generated from it.
+In TypeScript and JSON (e.g. the agent mode of the CLI), a duration is a number of milliseconds, and `null` means infinite.
+In Rust, the names are in snake case (e.g. `max_nfa_size`), a duration is `Option<Duration>`, and `None` means infinite.
+The CLI takes a duration with a unit, e.g. `--timeout=10s`.
+
+<Parameters />

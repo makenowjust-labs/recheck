@@ -1,0 +1,124 @@
+---
+id: pcre
+title: PCRE
+---
+
+import Tabs from "@theme/Tabs";
+import TabItem from "@theme/TabItem";
+
+This page describes how `recheck` checks a regular expression of the `pcre` dialect.
+
+## Engine
+
+`recheck` follows the syntax and the semantics of PCRE2 as PHP's `preg_*` functions use it.
+
+## Settings
+
+- `usage` is how the program uses the pattern (see [Usage of the Pattern](../dialects.mdx#usage-of-the-pattern)), one of the following.
+
+| `usage`           | API                                                                     |
+| ----------------- | ----------------------------------------------------------------------- |
+| `match` (default) | `preg_match`                                                            |
+| `match-loop`      | `preg_match_all`, `preg_replace`, `preg_replace_callback`, `preg_split` |
+
+<Tabs>
+<TabItem value="cli" label="CLI">
+
+```console
+$ recheck --dialect=pcre '/^(a|a)*$/'
+$ recheck --dialect=pcre --usage=match-loop '/a*b|a/'
+```
+
+</TabItem>
+<TabItem value="js" label="JavaScript">
+
+```tsx
+import { check } from "recheck";
+
+await check("^(a|a)*$", "", { dialect: "pcre" });
+await check("a*b|a", "", { dialect: { name: "pcre", usage: "match-loop" } });
+```
+
+</TabItem>
+<TabItem value="scala" label="Scala">
+
+```scala
+import codes.quine.labs.recheck.ReDoS
+import codes.quine.labs.recheck.parameters.Parameters
+import codes.quine.labs.resyntax.dialect.Dialect
+
+ReDoS.check("^(a|a)*$", "", Parameters(dialect = Dialect.PCRE()))
+ReDoS.check("a*b|a", "", Parameters(dialect = Dialect.PCRE(Dialect.PCRE.Usage.MatchLoop)))
+```
+
+</TabItem>
+<TabItem value="rust" label="Rust">
+
+```rust
+use recheck::{DialectSettings, Parameters, PcreSettings, PcreUsage, check};
+
+let dialect = DialectSettings::Pcre(PcreSettings::default());
+check("^(a|a)*$", "", &Parameters { dialect, ..Default::default() })?;
+
+let dialect = DialectSettings::Pcre(PcreSettings {
+    usage: PcreUsage::MatchLoop,
+});
+check("a*b|a", "", &Parameters { dialect, ..Default::default() })?;
+```
+
+</TabItem>
+</Tabs>
+
+## Flags and Units
+
+The matching unit is `byte`, or `scalar-value` with the `u` flag or `(*UTF)` (see [Matching Units](../dialects.mdx#matching-units)).
+
+`recheck` supports the following pattern modifiers of PHP.
+
+| Flag | PCRE2 option                    | Inline         | Notes                                                                                        |
+| ---- | ------------------------------- | -------------- | -------------------------------------------------------------------------------------------- |
+| `i`  | `PCRE2_CASELESS`                | `(?i)`         |                                                                                              |
+| `m`  | `PCRE2_MULTILINE`               | `(?m)`         |                                                                                              |
+| `n`  | `PCRE2_NO_AUTO_CAPTURE`         | `(?n)`         | PHP 8.2 or later.                                                                            |
+| `r`  | `PCRE2_EXTRA_CASELESS_RESTRICT` | `(?r)`         | PHP 8.4 or later.                                                                            |
+| `s`  | `PCRE2_DOTALL`                  | `(?s)`         |                                                                                              |
+| `u`  | `PCRE2_UTF` and `PCRE2_UCP`     | `(*UTF)(*UCP)` |                                                                                              |
+| `x`  | `PCRE2_EXTENDED`                | `(?x)`         | `xx` is `x` too, while `(?xx)` is `PCRE2_EXTENDED_MORE`.                                     |
+| `A`  | `PCRE2_ANCHORED`                |                | The match starts at the start of the input, or at the end of the last match in `match-loop`. |
+| `D`  | `PCRE2_DOLLAR_ENDONLY`          |                | `$` matches only at the end of the input, unless with `m`.                                   |
+| `J`  | `PCRE2_DUPNAMES`                | `(?J)`         |                                                                                              |
+| `U`  | `PCRE2_UNGREEDY`                | `(?U)`         |                                                                                              |
+| `S`  |                                 |                | No effect (PHP 7.3 or later).                                                                |
+| `X`  |                                 |                | No effect (PHP 7.3 or later, where an unknown escape is always an error).                    |
+
+## Syntax Limitations
+
+The following constructs are not supported.
+
+- Recursion and subroutine calls (e.g. `(?R)`, `(?1)`, `(?&name)` and `\g<name>`), including `(?(DEFINE)...)` in a pattern with calls, are reported as `unsupported`.
+- Callouts (e.g. `(?C1)`), `(*scan_substring:...)` and script runs (e.g. `(*sr:...)`) are reported as `unsupported`.
+- Extended bracketed character classes (`(?[ ... ])`) are not supported yet, and they are reported as `invalid`.
+
+## Approximations
+
+- `\G` in the `match` usage matches only at the start of the input, since `recheck` models a search from there, not one from a later position (e.g. `preg_match` with `$offset`).
+
+### Optimizations
+
+`recheck` does not implement the following optimizations specific to PCRE2, so many attacks that `recheck` reports do not work on PCRE2.
+
+- Auto-possessification.
+- The start-of-match optimizations, by which PCRE2 skips the attempts that cannot match (e.g. `(*COMMIT)abc` matches `xyzabc` in PCRE2, unless the pattern starts with `(*NO_START_OPT)`).
+- The JIT compiler (e.g. `.+\/$` is safe with the JIT, and vulnerable with `--runtime-attack-command='pcre:php -d pcre.jit=0'`).
+
+Enable the [runtime-attack verification](../diagnostics/runtime-attack-verification.mdx) to report only the patterns that are slow on PCRE2.
+The result depends on the settings of PHP, so run it with the ones of your environment (see [Runtime Command](../diagnostics/runtime-attack-verification.mdx#runtime-command)).
+
+## Runtime-Attack Verification
+
+- Command: `php`.
+- Matching: `preg_match` or `preg_match_all`, as `usage` tells.
+- Engine limits: the backtrack limit.
+- Engine errors: the recursion limit and the JIT stack limit.
+
+The program runs with PHP's default settings of `pcre.backtrack_limit`, `pcre.recursion_limit` and `pcre.jit`.

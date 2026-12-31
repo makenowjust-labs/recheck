@@ -1,0 +1,153 @@
+---
+id: javascript
+title: JavaScript
+---
+
+import Tabs from "@theme/Tabs";
+import TabItem from "@theme/TabItem";
+
+This page describes how `recheck` checks a regular expression of the `javascript` dialect, which is the default.
+
+## Engine
+
+`recheck` follows the syntax and the semantics of ECMAScript 2026 `RegExp`, as V8 implements it.
+
+## Settings
+
+- `usage` is how the program uses the pattern (see [Usage of the Pattern](../dialects.mdx#usage-of-the-pattern)), one of the following.
+
+| `usage`          | API                                                                                                         |
+| ---------------- | ----------------------------------------------------------------------------------------------------------- |
+| `auto` (default) | `match-loop` with the `g` flag, and `match` without it                                                      |
+| `match`          | `RegExp#exec`, `RegExp#test`, `String#search`, and `String#match` and `String#replace` without the `g` flag |
+| `match-loop`     | `String#matchAll`, `String#replaceAll`, and `String#match` and `String#replace` with the `g` flag           |
+
+<Tabs>
+<TabItem value="cli" label="CLI">
+
+```console
+$ recheck --dialect=javascript '/^(a|a)*$/'
+$ recheck --dialect=javascript --usage=match-loop '/a*b|a/'
+```
+
+</TabItem>
+<TabItem value="js" label="JavaScript">
+
+```tsx
+import { check } from "recheck";
+
+await check("^(a|a)*$", "", { dialect: "javascript" });
+await check("a*b|a", "", {
+  dialect: { name: "javascript", usage: "match-loop" },
+});
+```
+
+</TabItem>
+<TabItem value="scala" label="Scala">
+
+```scala
+import codes.quine.labs.recheck.ReDoS
+import codes.quine.labs.recheck.parameters.Parameters
+import codes.quine.labs.resyntax.dialect.Dialect
+
+ReDoS.check("^(a|a)*$", "", Parameters(dialect = Dialect.JavaScript()))
+ReDoS.check("a*b|a", "", Parameters(dialect = Dialect.JavaScript(Dialect.JavaScript.Usage.MatchLoop)))
+```
+
+</TabItem>
+<TabItem value="rust" label="Rust">
+
+```rust
+use recheck::{DialectSettings, JavaScriptSettings, JavaScriptUsage, Parameters, check};
+
+check("^(a|a)*$", "", &Parameters::default())?;
+
+let dialect = DialectSettings::JavaScript(JavaScriptSettings {
+    usage: JavaScriptUsage::MatchLoop,
+});
+check("a*b|a", "", &Parameters { dialect, ..Default::default() })?;
+```
+
+</TabItem>
+</Tabs>
+
+## Flags and Units
+
+The matching unit is `utf16`, or `utf16-code-point` with the `u` or `v` flag (see [Matching Units](../dialects.mdx#matching-units)).
+
+`recheck` supports the following flags of `RegExp`.
+
+| Flag | `RegExp` property | Inline     | Notes                                                                                                             |
+| ---- | ----------------- | ---------- | ----------------------------------------------------------------------------------------------------------------- |
+| `d`  | `hasIndices`      |            | No effect on matching.                                                                                            |
+| `g`  | `global`          |            | The `auto` usage is `match-loop` with it. No effect on the other usages.                                          |
+| `i`  | `ignoreCase`      | `(?i:...)` |                                                                                                                   |
+| `m`  | `multiline`       | `(?m:...)` |                                                                                                                   |
+| `s`  | `dotAll`          | `(?s:...)` |                                                                                                                   |
+| `u`  | `unicode`         |            | An error with `v`.                                                                                                |
+| `v`  | `unicodeSets`     |            | An error with `u`.                                                                                                |
+| `y`  | `sticky`          |            | The match starts at the start of the input (`lastIndex` is `0`), or at the end of the last match in `match-loop`. |
+
+## Approximations
+
+- With the `y` flag, the match of the `match` usage starts only at the start of the input, as with `lastIndex` of `0`.
+  A match from a later `lastIndex` is not modeled, so `recheck` misses a pattern that is slow only there, where a look-behind, `\b`, `\B` or a multiline `^` sees the text before the starting position (e.g. `/(?<=a)(?:b|b)*$/y` with `lastIndex` of `1` on `'a' + 'b'.repeat(n) + '!'`).
+
+### Optimizations
+
+`recheck` does not implement the following optimizations specific to V8, so an attack that `recheck` reports may not work on V8, and the runtime-attack verification checks whether it does.
+These are the optimizations of V8 that are known to make some attacks fast.
+Such an attack still works on a JavaScript engine without them (e.g. QuickJS).
+
+- When the input has only Latin-1 characters (U+0000 to U+00FF), V8 drops the parts of the pattern that need another character.
+  For example, `/«[^∆]*∆\w+»/` fails at once on `'«'.repeat(n)`, while it takes quadratic time on `'«'.repeat(n) + '∆'`.
+- Before V8 tries a branch or leaves a repetition, it checks the next characters of the input against the ones that the pattern reads next, and it looks past a look-around for them.
+  For example, `/^c\s+(?!.*c)[abc]/s` does not run the look-ahead on `'c' + '\t'.repeat(n) + 'c'`, since a tab is not in `[abc]`, while `/^c\s+(?!.*c)[\sabc]/s` takes quadratic time on it.
+  It makes a look-behind before a literal fast in the same way (e.g. `/(?<!a.*)SomeText/s`).
+- V8 removes a repetition whose body matches only the empty string, so a look-around in it does not run (e.g. `((?=.*a))*`).
+- V8 fails a back-reference at once when the captured string is longer than the rest of the input (e.g. `/\b(\w+).\1/`).
+- V8 merges three or more branches of literals that have a common prefix.
+  For example, `/^(?:ab|ac|ab)*$/` takes linear time on `'ab'.repeat(n) + '!'`, while `/^(?:ab|ab)*$/` takes exponential time.
+
+A small change of the attack string can avoid these optimizations, so the pattern may still be vulnerable on V8 when the runtime-attack verification refutes an attack.
+`recheck` avoids the first one by taking a character outside Latin-1 for a set of characters (see the [`alphabetRepresentative`](../parameters.mdx#alphabetrepresentative) parameter).
+When the attacks of the automaton checker are refuted, the `auto` checker looks for another attack with the fuzz checker.
+
+For example, with `--alphabet-representative=smallest`, the attacks of the automaton checker for the following pattern have only Latin-1 characters, and V8 refutes them.
+Then the fuzz checker finds an attack with `∆`, and V8 confirms it.
+
+```console
+$ recheck --alphabet-representative=smallest --runtime-attack '/«(\w+|[^∆]*∆\w+∆[^»]*)»/'
+Input         : /«(\w+|[^∆]*∆\w+∆[^»]*)»/
+Dialect       : javascript
+Usage         : match
+Status        : vulnerable
+Complexity    : 2nd degree polynomial (fuzz)
+Attack string : '«∆0∆0'.repeat(24495)
+Hotspot       : /␛[44m«␛[0m(\w+|[^∆]*␛[44m∆␛[0m␛[41m\w␛[0m+␛[42m∆␛[0m␛[41m[^»]␛[0m*)»/
+Runtime attack: confirmed (timed out on node v26.15.1, timeout: 1000 ms)
+Checker       : fuzz
+
+Upper bound:
+- Complexity: 2nd degree polynomial
+  Hotspot   : /␛[42m«␛[0m(␛[44m\w␛[0m+|␛[41m[^∆]␛[0m*∆\w+∆[^»]*)»/
+
+Refuted attacks:
+- Complexity    : 2nd degree polynomial
+  Attack string : '«0'.repeat(38730)
+  Runtime attack: refuted (finished in 0 ms on node v26.15.1, timeout: 1000 ms)
+- Complexity    : 2nd degree polynomial
+  Attack string : '«»'.repeat(38730) + '«0»'
+  Runtime attack: refuted (finished in 0 ms on node v26.15.1, timeout: 1000 ms)
+- Complexity    : 2nd degree polynomial (fuzz)
+  Attack string : '«0'.repeat(38730)
+  Runtime attack: refuted (finished in 0 ms on node v26.15.1, timeout: 1000 ms)
+```
+
+## Runtime-Attack Verification
+
+- Command: `node -`.
+  In the browser, the attack runs on the engine of the browser instead (see [Browser](../diagnostics/runtime-attack-verification.mdx#browser)).
+- Matching: `RegExp.prototype.exec`, or a loop over `String.prototype.matchAll` with the `g` flag added, as `usage` tells.
+- Engine limits: none.
+- Engine errors: `RangeError` (e.g. V8 raises it for `/^(?:a|b)*$/` on 10,000,000 characters).

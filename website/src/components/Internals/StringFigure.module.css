@@ -1,0 +1,54 @@
+.string {
+  margin: 0 0 var(--ifm-leading);
+  text-align: center;
+}
+
+.string svg {
+  width: 100%;
+  height: auto;
+}
+
+.string text {
+  fill: var(--ifm-font-color-base);
+  font-size: 14px;
+  dominant-baseline: central;
+}
+
+.string .text {
+  font-family: var(--ifm-font-family-monospace);
+}
+
+.string .label {
+  fill: var(--ifm-color-emphasis-700);
+}
+
+.string figcaption {
+  color: var(--ifm-color-emphasis-700);
+  font-size: 0.9rem;
+}
+
+.cell {
+  fill: var(--ifm-background-color);
+  stroke: var(--ifm-font-color-base);
+  stroke-width: 1.2;
+}
+
+.other {
+  fill: var(--ifm-color-emphasis-300);
+}
+
+.string .repetition {
+  stroke: var(--ifm-color-primary);
+  stroke-width: 2.4;
+}
+
+.range {
+  fill: none;
+  stroke: var(--ifm-color-primary);
+  stroke-width: 2;
+}
+
+.cut {
+  stroke: var(--recheck-color-hot);
+  stroke-width: 2;
+}

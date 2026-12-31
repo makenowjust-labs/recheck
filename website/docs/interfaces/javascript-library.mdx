@@ -1,0 +1,178 @@
+---
+id: javascript-library
+title: JavaScript Library
+---
+
+import Tabs from "@theme/Tabs";
+import TabItem from "@theme/TabItem";
+
+This page describes how to use `recheck` as a JavaScript/TypeScript library.
+
+## Install
+
+[![npm](https://img.shields.io/npm/v/recheck?logo=javascript&style=for-the-badge)](https://www.npmjs.com/package/recheck)
+
+Install the `recheck` package.
+
+<Tabs>
+<TabItem value="npm" label="npm">
+
+```console
+$ npm install recheck
+```
+
+</TabItem>
+<TabItem value="yarn" label="Yarn">
+
+```console
+$ yarn add recheck
+```
+
+</TabItem>
+</Tabs>
+
+The package has both CommonJS and ES modules, so `require("recheck")` works as well as `import`.
+
+## Usage
+
+`check` checks a regular expression, and returns a promise of the result.
+
+```tsx
+import { check } from "recheck";
+
+const diagnostics = await check("^(a|a)*$", "");
+if (diagnostics.status === "vulnerable") {
+  console.log(diagnostics.complexity.type); // => "exponential"
+  console.log(diagnostics.attack.pattern); // => "'a'.repeat(31) + 'あ'"
+}
+```
+
+The first argument is the [`source`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/RegExp/source) of the regular expression, and the second is its [`flags`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/RegExp/flags).
+The third is optional, and has the [parameters](../parameters.mdx).
+For example, the `dialect` parameter checks a regular expression of another language (see [Dialects](../dialects.mdx)).
+
+```tsx
+await check("^(a|a)*$", "", { dialect: "python", timeout: 5000 });
+```
+
+The result is called `Diagnostics`.
+It is the evidence for judging the ReDoS risk of the regular expression, not a final verdict.
+Its `status` is one of the following.
+
+- `"safe"` means that the checking found no attack string within its limits.
+- `"vulnerable"` means that the checking found an attack string.
+- `"unknown"` means that the checking could not finish (timeout, cancel, or error).
+
+See [Diagnostics](../diagnostics.mdx) for the other fields.
+
+### Functions
+
+The package has the following functions.
+
+| Function     | Description                                                                              |
+| ------------ | ---------------------------------------------------------------------------------------- |
+| `check`      | Checks a regular expression.                                                             |
+| `checkSync`  | The synchronous version of `check`.                                                      |
+| `repair`     | Suggests a better regular expression for a vulnerable one (see [Repair](../repair.mdx)). |
+| `repairSync` | The synchronous version of `repair`.                                                     |
+
+We recommend `check` and `repair`, because the synchronous versions block the thread that calls them.
+
+`check` and `checkSync` have the following types.
+See [`index.d.ts`](https://github.com/makenowjust-labs/recheck/blob/main/packages/recheck/index.d.ts) for all the types.
+
+```tsx
+export function check(
+  source: string,
+  flags: string,
+  params?: Parameters & HasAbortSignal,
+): Promise<Diagnostics>;
+
+export function checkSync(
+  source: string,
+  flags: string,
+  params?: Parameters,
+): Diagnostics;
+```
+
+### Cancel
+
+To limit the time of a check, use the [`timeout`](../parameters.mdx#timeout) parameter, which also works with `checkSync`.
+
+To cancel a running check from outside, for example when a user gives up waiting, give an [`AbortSignal`](https://developer.mozilla.org/en-US/docs/Web/API/AbortSignal) to `check` as `signal`.
+The result of a cancelled check is `unknown` with the `cancel` error.
+
+```tsx
+import { check } from "recheck";
+
+const controller = new AbortController();
+const promise = check("^a+a+$", "", { signal: controller.signal });
+
+// Cancels the check after 100 ms if it is not finished.
+setTimeout(() => controller.abort(), 100);
+
+const diagnostics = await promise;
+```
+
+The `pure` [backend](#backend) ignores `signal`, because it blocks the thread until the check finishes.
+
+## Backend
+
+The package has several implementations of the checker, called backends.
+Usually you don't have to choose one, but the environment variables below change it.
+
+### `RECHECK_BACKEND`
+
+`RECHECK_BACKEND` chooses the backend of `check` and `repair`.
+
+- `auto` (default) tries `native` and `java` in this order, and uses `worker` if neither is available.
+- `native` runs the native binary of the `recheck` command.
+  The binary is in one of the following packages, which is installed with `recheck` on its platform.
+
+  | Package               | OS      | CPU    |
+  | --------------------- | ------- | ------ |
+  | `recheck-linux-x64`   | Linux   | x86-64 |
+  | `recheck-linux-arm64` | Linux   | ARM64  |
+  | `recheck-macos-x64`   | macOS   | x86-64 |
+  | `recheck-macos-arm64` | macOS   | ARM64  |
+  | `recheck-windows-x64` | Windows | x86-64 |
+
+  To use another binary, set its path to the `RECHECK_BIN` environment variable.
+
+- `java` runs the JAR file of the `recheck-jar` package by the `java` command.
+  It takes time to start, but it may be faster than the others in a process that runs for a long time.
+
+  To use another JAR file, set its path to the `RECHECK_JAR` environment variable.
+
+- `worker` runs the JavaScript build in a [worker thread](https://nodejs.org/api/worker_threads.html), or in a [Web Worker](https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API/Using_web_workers) in the browser.
+- `pure` runs the JavaScript build on the current thread.
+  It works everywhere, but it blocks the thread even with `check`.
+
+The backends have the following differences.
+
+|                                                                               | `native`, `java` | `worker`       | `pure` |
+| ----------------------------------------------------------------------------- | ---------------- | -------------- | ------ |
+| Runs without blocking the current thread                                      | Yes              | Yes            | No     |
+| Runs several checks at once                                                   | Yes              | No             | No     |
+| Cancels a check by `signal`                                                   | Yes              | Yes            | No     |
+| [Runtime-attack verification](../diagnostics/runtime-attack-verification.mdx) | Yes              | In the browser | No     |
+
+When the process of `native` or `java` ends unexpectedly (e.g. it is killed), the promises of the running checks are rejected, and the next call starts another process.
+
+### `RECHECK_SYNC_BACKEND`
+
+`RECHECK_SYNC_BACKEND` chooses the backend of `checkSync` and `repairSync`.
+
+- `synckit` (default) runs `check` or `repair` in another thread by [`synckit`](https://github.com/un-ts/synckit), and waits for it.
+  `RECHECK_BACKEND` chooses the backend in that thread.
+  The `logger` parameter receives all the messages after the check finishes.
+  To receive each message during the check, use `pure`.
+- `pure` is the same as `pure` of `RECHECK_BACKEND`.
+
+### Use on Browser
+
+The package also works in the browser.
+`check` and `repair` always use the `worker` backend there, and `checkSync` and `repairSync` always use `pure`, since the browser can neither run a command nor have an environment variable.
+
+The build for the browser is `lib/browser.js`, or `lib/browser.mjs` as an ES module.
+Most bundlers choose it by `exports` and `browser` in `package.json`, but some need additional configuration.

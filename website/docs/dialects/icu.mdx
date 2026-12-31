@@ -1,0 +1,138 @@
+---
+id: icu
+title: ICU
+---
+
+import Tabs from "@theme/Tabs";
+import TabItem from "@theme/TabItem";
+
+This page describes how `recheck` checks a regular expression of the `icu` dialect.
+
+## Engine
+
+`recheck` follows the syntax and the semantics of the regular expressions of ICU4C (`uregex_*` and `icu::RegexPattern`), which Apple's `NSRegularExpression`, MySQL 8 and R's `stringi` use.
+
+## Settings
+
+- `usage` is how the program uses the pattern (see [Usage of the Pattern](../dialects.mdx#usage-of-the-pattern)), one of the following.
+
+| `usage`                 | API                                                                                     |
+| ----------------------- | --------------------------------------------------------------------------------------- |
+| `match` (default)       | `uregex_find` (`RegexMatcher::find`)                                                    |
+| `prefix-match`          | `uregex_lookingAt` (`RegexMatcher::lookingAt`)                                          |
+| `full-match`            | `uregex_matches` (`RegexMatcher::matches`)                                              |
+| `match-loop`            | A loop of `uregex_findNext` (`RegexMatcher::find`), `uregex_replaceAll`, `uregex_split` |
+| `contiguous-match-loop` | A loop of `uregex_lookingAt` with `uregex_setRegion` from the end of the last match     |
+
+<Tabs>
+<TabItem value="cli" label="CLI">
+
+```console
+$ recheck --dialect=icu '/^(a|a)*$/'
+$ recheck --dialect=icu --usage=full-match '/(a|a)*/'
+```
+
+</TabItem>
+<TabItem value="js" label="JavaScript">
+
+```tsx
+import { check } from "recheck";
+
+await check("^(a|a)*$", "", { dialect: "icu" });
+await check("(a|a)*", "", { dialect: { name: "icu", usage: "full-match" } });
+```
+
+</TabItem>
+<TabItem value="scala" label="Scala">
+
+```scala
+import codes.quine.labs.recheck.ReDoS
+import codes.quine.labs.recheck.parameters.Parameters
+import codes.quine.labs.resyntax.dialect.Dialect
+
+ReDoS.check("^(a|a)*$", "", Parameters(dialect = Dialect.ICU()))
+ReDoS.check("(a|a)*", "", Parameters(dialect = Dialect.ICU(Dialect.ICU.Usage.FullMatch)))
+```
+
+</TabItem>
+<TabItem value="rust" label="Rust">
+
+```rust
+use recheck::{DialectSettings, IcuSettings, IcuUsage, Parameters, check};
+
+let dialect = DialectSettings::Icu(IcuSettings::default());
+check("^(a|a)*$", "", &Parameters { dialect, ..Default::default() })?;
+
+let dialect = DialectSettings::Icu(IcuSettings {
+    usage: IcuUsage::FullMatch,
+});
+check("(a|a)*", "", &Parameters { dialect, ..Default::default() })?;
+```
+
+</TabItem>
+</Tabs>
+
+## Flags and Units
+
+The matching unit is `utf16-code-point` (see [Matching Units](../dialects.mdx#matching-units)).
+
+`recheck` supports the following flags of ICU, written as the letters of their inline flags.
+
+| Flag | `uregex` flag             | Inline | Notes                                                                                             |
+| ---- | ------------------------- | ------ | ------------------------------------------------------------------------------------------------- |
+| `d`  | `UREGEX_UNIX_LINES`       | `(?d)` | Only `\n` is a line terminator for `.`, `^` and `$` (not for `\Z`).                               |
+| `i`  | `UREGEX_CASE_INSENSITIVE` | `(?i)` | A literal and a back-reference match the folding to several characters (e.g. `ß` matches `"ss"`). |
+| `m`  | `UREGEX_MULTILINE`        | `(?m)` |                                                                                                   |
+| `s`  | `UREGEX_DOTALL`           | `(?s)` | `.` matches `"\r\n"` as one character.                                                            |
+| `w`  | `UREGEX_UWORD`            | `(?w)` | Not supported with `\b` and `\B` (see [Syntax Limitations](#syntax-limitations)).                 |
+| `x`  | `UREGEX_COMMENTS`         | `(?x)` |                                                                                                   |
+
+`UREGEX_ERROR_ON_UNKNOWN_ESCAPES` and `UREGEX_LITERAL` have no flag letter, so they cannot be given.
+The inline flag `(?u)` has no effect, as in ICU.
+
+## Syntax Limitations
+
+The following constructs are not supported, and they are reported as `unsupported`.
+
+- `\b` and `\B` with `w`, which are the word boundaries of UAX #29 with ICU's dictionaries.
+- `\N{...}` and the property `Name` (e.g. `\N{EM DASH}` and `\p{Name=EM DASH}`), as in the other dialects that have them.
+- The properties `Lead_Canonical_Combining_Class` (`lccc`) and `Trail_Canonical_Combining_Class` (`tccc`) with a value.
+
+`recheck` reports a range of a class to `\h`, `\H`, `\v`, `\V`, `\p{...}` or `\P{...}` (e.g. `[a-\h]`) as `invalid`, as a range to `\w` is in ICU, though ICU reads it as a range to the letter (e.g. `[a-h]`).
+
+## Approximations
+
+- In `contiguous-match-loop`, `^` and `\A` match only at the start of the input, and the look-behinds and the boundaries see the text before the position, as with `uregex_useAnchoringBounds` of `false` and `uregex_useTransparentBounds` of `true`.
+- ICU tries the starts of a look-behind from the shortest, and `recheck` tries them from the longest, as for Java.
+  For example, `(?<=(a|aa))b` captures `"a"` of `"aab"` in ICU, but `"aa"` in `recheck`.
+- Under `i`, a run of literals matches the folding of the characters only at the boundaries of the literals (e.g. `ﬃ` does not match `"ﬀi"`, and `sß` does not match `"ßs"`).
+- In a class, escapes of a high and a low surrogate other than `\u` (e.g. `[\x{D83D}\x{DE00}]`) are two characters in `recheck`, but one surrogate pair in ICU.
+- `recheck` does not reproduce the following behaviors of ICU.
+  - A possessive repetition whose body matches the empty string overflows the backtrack stack (e.g. `(?:a?)*+b` on `"b"` gives `U_REGEX_STACK_OVERFLOW`); `recheck` matches it.
+  - `find` chooses the starts of a match taking a capture of a look-behind as empty, so `(?<=(a))\1b` does not match `"aab"`; `recheck` matches it.
+  - Under `i`, a class of one character matches as a literal, which matches the folding to several characters (e.g. `(?i)[ﬁ]` matches `"fi"`); `recheck` takes it as a class.
+  - `(?m)^` matches between `\r` and `\n`, and `(?dm)^` matches at the end of the input after `\n`; `recheck` takes `"\r\n"` as one line terminator for `^` as for `$`, and does not match `^` at the end of a non-empty input.
+  - Under `i`, a block with `In` (e.g. `\p{InLatin1Supplement}`) does not match the case variants of its characters, unlike the other properties; `recheck` matches them.
+  - In a look-behind, `.` with `s` reads `\r` alone before the end of the look-behind (e.g. `(?s)\r(?<=.)` matches `"\r\n"`); `recheck` reads `"\r\n"` as one character there too.
+  - An escape class or a property right after a `-` or `&` between classes joins the class after the operator (e.g. `[[ab]-[a]\w]` matches nothing); `recheck` adds it after the operation (`[b\w]`).
+  - A range after a `-` or `&` that is a character (e.g. `[a&-c]`) begins at the character before them (`[a&a-c]`), and `[&-c]` is an error; `recheck` begins it at the `-` or `&` (e.g. `[a&-c]` is `a` and the range from `&` to `c`).
+
+## Runtime-Attack Verification
+
+- Command: `c++ <file>.cpp -o <file> -licui18n -licuuc -licudata` once, and then the compiled program.
+- Matching: `uregex_find`, `uregex_lookingAt` or `uregex_matches` from the start, or a loop of `uregex_findNext` or `uregex_lookingAt`, as `usage` tells, with ICU's default limits (no time limit, and a backtrack stack of 8,000,000 bytes).
+- Engine limits: `U_REGEX_TIME_OUT`.
+- Engine errors: `U_REGEX_STACK_OVERFLOW`, `U_MEMORY_ALLOCATION_ERROR`.
+
+The command line of `icu` in [`runtimeAttackCommand`](../parameters.mdx#runtimeattackcommand) replaces `c++` with a command line of a C++ compiler, which finds ICU's headers and libraries.
+`recheck` adds the program, `-o`, the compiled program and ICU's libraries after it.
+For example, the following uses ICU of Homebrew.
+
+```console
+$ ICU="$(brew --prefix icu4c@79)"
+$ recheck --dialect=icu --runtime-attack --runtime-attack-command="icu:c++ -I$ICU/include -L$ICU/lib" '/^(a|a)*$/'
+```
+
+`recheck` compiles the program once for each command line and version of the compiler, and the next runs reuse the compiled program.
+ICU's libraries out of the default paths of the dynamic linker also need a run path that the libraries use too (e.g. `-Wl,--disable-new-dtags,-rpath,/opt/icu/lib` on Linux).
+If the compilation fails, the result is `unknown` with an `unexpected` error, which has the output of the compiler.

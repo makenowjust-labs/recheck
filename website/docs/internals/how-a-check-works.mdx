@@ -1,0 +1,90 @@
+---
+id: how-a-check-works
+title: How a Check Works
+---
+
+import { CheckFlow } from "@site/src/components/Internals/CheckFigures";
+
+A check of a regular expression goes through the following steps.
+
+<CheckFlow />
+
+`recheck` has two checkers.
+The [automaton checker](automaton-checker.mdx) analyzes the regular expression without running the matching.
+The [fuzz checker](fuzz-checker.mdx) runs the matching on many strings to look for a slow one.
+With the default [`checker`](../parameters.mdx#checker) parameter `auto`, `recheck` uses the automaton checker if it can decide the matching time, and the fuzz checker otherwise.
+
+|                | Automaton checker                       | Fuzz checker                                                          |
+| -------------- | --------------------------------------- | --------------------------------------------------------------------- |
+| Method         | theory on NFAs and tree transducers     | search for a slow string                                              |
+| Supports       | regular expressions that become an NFA  | all the regular expressions                                           |
+| Takes time for | regular expressions with large automata | regular expressions that have no attack to find                       |
+| `safe` means   | the matching time is at most linear     | no attack was found, or an upper bound of the matching time is linear |
+
+[A repair](how-a-repair-works.mdx) uses the same check to find what to repair, and to check the repaired regular expression.
+
+## Reading the Pattern
+
+The same pattern may have different matching times in different programs, so `recheck` first decides how the pattern is matched.
+
+- The [dialect](../dialects.mdx) tells the syntax and the behavior of the engine.
+- The [usage](../dialects.mdx#usage-of-the-pattern) tells how the program calls the engine, such as whether it searches the input for a match, or matches the whole input.
+
+For example, `(\w+\s?)+` in Python is safe with `re.search`, because the search succeeds whenever the input has a word character.
+With `re.fullmatch`, it is exponential, because the matching goes back to the other choices when it doesn't reach the end of the input.
+
+The pattern is then converted to a form common to all the dialects, and both of the checkers work on this form.
+
+## Choosing the Checker
+
+The automaton checker is tried first, because its result doesn't depend on a search.
+The fuzz checker is used instead in the following cases.
+
+| Case                                                                                                       | Limit                                                                                                                | Example                        |
+| ---------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- | ------------------------------ |
+| The sum of the counts of the repetitions is large                                                          | [`maxRepeatCount`](../parameters.mdx#maxrepeatcount)                                                                 | `/^[a-z]{1,64}@[a-z]{1,255}$/` |
+| The pattern is large                                                                                       | [`maxPatternSize`](../parameters.mdx#maxpatternsize)                                                                 | a long list of words           |
+| The automaton checker [doesn't support](automaton-checker.mdx#supported-features) a feature in the pattern |                                                                                                                      | `/^(a{2,})\1$/`                |
+| The automata are large                                                                                     | [`maxNFASize`](../parameters.mdx#maxnfasize), [`maxDFASize`](../parameters.mdx#maxdfasize)                           |                                |
+| The matching time is at most linear, but may take too many steps                                           | [`attackLimit`](../parameters.mdx#attacklimit), [`exponentialAttackLimit`](../parameters.mdx#exponentialattacklimit) | `/^(?:a\|a\|a){20}$/`          |
+
+The last case is necessary because the automaton checker tells only how the matching time grows.
+The matching time of `/^(?:a|a|a){20}$/` stops growing after 20 characters, but the matching already takes more than $3^{20}$ steps there.
+The fuzz checker counts the actual steps, and reports the regular expression as `vulnerable`.
+
+The fuzz checker doesn't always search for an attack.
+It first computes an [upper bound](fuzz-checker.mdx#upper-bound) of the matching time, and if the bound is linear, the regular expression is safe.
+For example, `/^[a-z]{1,64}@[a-z]{1,255}$/` is shown to be safe in this way.
+
+## Verifying the Attack
+
+The attack string that a checker finds is slow in theory or on the VM of `recheck`.
+The real engine may still match it fast, because it may have optimizations that the checkers don't know.
+If the [runtime-attack verification](../diagnostics/runtime-attack-verification.mdx) is enabled, `recheck` runs the attack string on the real engine.
+
+- If the matching doesn't finish in time, or the engine stops on its limit of the steps, the attack is confirmed, and the result is `vulnerable`.
+- If the matching finishes, or the engine gives up with an error on the stack or the memory, the attack is refuted, and the checker tries its next attack.
+  When all the attacks of the automaton checker are refuted, the fuzz checker looks for another one, starting from the refuted attacks.
+
+For example, Ruby matches `/^(a|a)*$/` fast by memoization, so its attack is refuted, and the result is `safe`.
+
+## How Sure the Result Is
+
+How sure a result is depends on how it was obtained.
+The following fields of the [diagnostics](../diagnostics.mdx) tell it.
+
+| Status       | Field                                 | What is known                                                    |
+| ------------ | ------------------------------------- | ---------------------------------------------------------------- |
+| `safe`       | `complexity.isFuzz` is `false`        | The matching time is at most linear, except in the cases below.  |
+| `safe`       | `complexity.isFuzz` is `true`         | The fuzz checker found no attack, but there may be one.          |
+| `safe`       | `refutedAttacks` is not empty         | There are attacks in theory, but none worked on the real engine. |
+| `vulnerable` | `runtimeAttack` is `null`             | The attack string is slow in theory or on the VM of `recheck`.   |
+| `vulnerable` | `runtimeAttack.isConfirmed` is `true` | The attack string is slow on the real engine.                    |
+| `unknown`    | `error` tells the reason              | The matching time was not decided.                               |
+
+`complexity.isFuzz` is also `false` in the following cases, where the matching time may be more than linear in theory.
+
+- The automaton checker found attacks, but the real engine refuted all of them.
+  Then `refutedAttacks` is not empty.
+- The automaton checker found an attack, but its string can't be made within [`maxRuntimeAttackStringSize`](../parameters.mdx#maxruntimeattackstringsize).
+  This happens only if the limit is shorter than the parts of the string that are not repeated.

@@ -1,0 +1,276 @@
+---
+id: eslint-plugin
+title: ESLint Plugin
+---
+
+import Tabs from "@theme/Tabs";
+import TabItem from "@theme/TabItem";
+
+This page describes how to use `recheck` as an ESLint plugin.
+
+## Install
+
+[![npm](https://img.shields.io/npm/v/eslint-plugin-redos?logo=javascript&style=for-the-badge)](https://www.npmjs.com/package/eslint-plugin-redos)
+
+Install the `eslint-plugin-redos` package with ESLint.
+
+<Tabs>
+<TabItem value="npm" label="npm">
+
+```console
+$ npm install --save-dev eslint eslint-plugin-redos
+```
+
+</TabItem>
+<TabItem value="yarn" label="Yarn">
+
+```console
+$ yarn add --dev eslint eslint-plugin-redos
+```
+
+</TabItem>
+</Tabs>
+
+## Usage
+
+To enable the plugin with the recommended configuration, add the following to `eslint.config.js` (ESLint v9 or later) or `.eslintrc.json` (ESLint v8 or earlier).
+
+<Tabs groupId="eslint-config">
+<TabItem value="eslint.config.js" label="eslint.config.js (ESLint v9 or later)">
+
+```js title="eslint.config.js"
+import { defineConfig } from "eslint/config";
+import redosPlugin from "eslint-plugin-redos";
+
+export default defineConfig([redosPlugin.configs.flat.recommended]);
+```
+
+</TabItem>
+
+<TabItem value=".eslintrc.json" label=".eslintrc.json (ESLint v8 or earlier)">
+
+```json title=".eslintrc.json"
+{
+  "extends": ["plugin:redos/recommended"]
+}
+```
+
+</TabItem>
+</Tabs>
+
+To configure the rule by yourself, write the following instead.
+
+<Tabs groupId="eslint-config">
+<TabItem value="eslint.config.js" label="eslint.config.js (ESLint v9 or later)">
+
+```js title="eslint.config.js"
+import { defineConfig } from "eslint/config";
+import redosPlugin from "eslint-plugin-redos";
+
+export default defineConfig([
+  {
+    plugins: {
+      redos: redosPlugin,
+    },
+    rules: {
+      "redos/no-vulnerable": "error",
+    },
+  },
+]);
+```
+
+</TabItem>
+<TabItem value=".eslintrc.json" label=".eslintrc.json (ESLint v8 or earlier)">
+
+```json title=".eslintrc.json"
+{
+  "plugins": ["redos"],
+  "rules": {
+    "redos/no-vulnerable": "error"
+  }
+}
+```
+
+</TabItem>
+</Tabs>
+
+The plugin has only one rule, **`redos/no-vulnerable`**, which reports the regular expressions that `recheck` finds vulnerable.
+It checks the regular expression literals, and the calls of `RegExp` with string literals (e.g. `new RegExp("^(a|a)*$")`).
+
+### Reducing the Time
+
+Most regular expressions are checked in a moment, but some take seconds, and ESLint waits for them.
+The following two settings reduce the time.
+
+The first is to turn the rule off for the tests, because their regular expressions are not matched against the input of an attacker.
+
+<Tabs groupId="eslint-config">
+<TabItem value="eslint.config.js" label="eslint.config.js (ESLint v9 or later)">
+
+```js title="eslint.config.js"
+import { defineConfig } from "eslint/config";
+import redosPlugin from "eslint-plugin-redos";
+
+export default defineConfig([
+  redosPlugin.configs.flat.recommended,
+  {
+    files: ["**/*.test.js"],
+    rules: {
+      "redos/no-vulnerable": "off",
+    },
+  },
+]);
+```
+
+</TabItem>
+<TabItem value=".eslintrc.json" label=".eslintrc.json (ESLint v8 or earlier)">
+
+```json title=".eslintrc.json"
+{
+  "extends": ["plugin:redos/recommended"],
+  "overrides": [
+    {
+      "files": ["**/*.test.js"],
+      "rules": {
+        "redos/no-vulnerable": "off"
+      }
+    }
+  ]
+}
+```
+
+</TabItem>
+</Tabs>
+
+The second is the [`cache`](#cache) option, which keeps the results for the next runs.
+It is useful especially in an editor, which runs ESLint many times.
+
+<Tabs groupId="eslint-config">
+<TabItem value="eslint.config.js" label="eslint.config.js (ESLint v9 or later)">
+
+```js title="eslint.config.js"
+import { defineConfig } from "eslint/config";
+import redosPlugin from "eslint-plugin-redos";
+
+export default defineConfig([
+  redosPlugin.configs.flat.recommended,
+  {
+    rules: {
+      "redos/no-vulnerable": ["error", { cache: true }],
+    },
+  },
+]);
+```
+
+</TabItem>
+<TabItem value=".eslintrc.json" label=".eslintrc.json (ESLint v8 or earlier)">
+
+```json title=".eslintrc.json"
+{
+  "extends": ["plugin:redos/recommended"],
+  "rules": {
+    "redos/no-vulnerable": ["error", { "cache": true }]
+  }
+}
+```
+
+</TabItem>
+</Tabs>
+
+### Examples
+
+Examples of **incorrect** code for this rule:
+
+```jsx
+/*eslint redos/no-vulnerable: "error"*/
+
+// Exponential
+/^(a*)*$/;
+/^(a|a)*$/;
+/^(a|b|ab)*$/;
+
+// Polynomial
+/^a*a*$/;
+/^[\s\u200c]+|[\s\u200c]+$/; // See https://stackstatus.net/post/147710624694/outage-postmortem-july-20-2016.
+```
+
+Examples of **correct** code for this rule:
+
+```jsx
+/*eslint redos/no-vulnerable: "error"*/
+
+// Constant
+/^a$/;
+/^foo$/;
+
+// Linear
+/foo/;
+/(a*)*/;
+```
+
+### Options
+
+The following is the default configuration.
+
+```json
+{
+  "redos/no-vulnerable": [
+    "error",
+    {
+      "ignoreErrors": true,
+      "permittableComplexities": [],
+      "timeout": 10000,
+      "cache": false,
+      "checker": "auto"
+    }
+  ]
+}
+```
+
+The options are the [parameters](../parameters.mdx) of `recheck` and the following three of the plugin.
+`ignoreErrors` and `permittableComplexities` decide which [diagnostics](../diagnostics.mdx) the rule reports, and `cache` decides whether to keep the results.
+
+The plugin doesn't have `dialect`, because it checks only JavaScript regular expressions, nor `logger` and the parameters of [Repair](../repair.mdx).
+It doesn't have `signal` either, because a rule of ESLint [cannot be asynchronous](https://github.com/eslint/eslint/issues/15394).
+
+#### `ignoreErrors`
+
+This option decides whether the rule ignores the regular expressions that `recheck` could not check, for one of the following reasons.
+
+- The pattern is invalid.
+- The pattern is not supported.
+- The checking timed out.
+
+They are ignored by default.
+With `false`, the rule reports them as problems.
+
+#### `permittableComplexities`
+
+This option is an array of the complexities that the rule doesn't report, which are `'polynomial'` and `'exponential'`.
+
+For example, `['polynomial']` reports only the exponential ones.
+However, a polynomial one is also a vulnerability if a long input can reach it, so we recommend keeping the default.
+
+#### `timeout`
+
+This option is the time limit of checking a regular expression in milliseconds, or `null` for no limit.
+The default is the same as that of the [`timeout`](../parameters.mdx#timeout) parameter.
+
+#### `cache`
+
+This option decides whether to keep the results in a file and use them in the next runs.
+It is a boolean, or an object of the following options, which also turns the cache on.
+
+- `location` is the path of the file.
+  The default is `node_modules/.cache/eslint-plugin-redos/recheck-cache.json`.
+- `strategy` decides which results are kept.
+  - `'conservative'` (default) keeps only the results of the automaton checker.
+  - `'aggressive'` keeps all the results.
+    The fuzz checker may miss an attack, and then the cache keeps the regular expression as `safe`.
+
+The results are discarded when the options or the version of `recheck` change.
+
+#### `checker`
+
+This option is the checker to use, which is one of `'auto'` (default), `'automaton'` and `'fuzz'`.
+See the [`checker`](../parameters.mdx#checker) parameter.

@@ -2,15 +2,15 @@ import path from "node:path";
 
 import { expect, test as base } from "@playwright/test";
 
-import { dialectsOf, parseParams } from "../src/components/Demo/params";
-import { encode } from "../src/components/Demo/permalink";
+import { dialectsOf, parseParams } from "../src/components/Playground/params";
+import { encode } from "../src/components/Playground/permalink";
 
 import type { Page } from "@playwright/test";
-import type { Build } from "../src/components/Demo/builds";
+import type { Build } from "../src/components/Playground/builds";
 import type {
   RepairSnapshot,
   Snapshot,
-} from "../src/components/Demo/permalink";
+} from "../src/components/Playground/permalink";
 
 const CDN_MODULE = "https://cdn.jsdelivr.net/npm/recheck@*/lib/browser.mjs";
 const LOCAL_MODULE = path.join(
@@ -72,6 +72,8 @@ const open = async (page: Page, hash = ""): Promise<void> => {
 const input = (page: Page) => page.locator('textarea[name="input"]');
 const check = (page: Page) =>
   page.getByRole("button", { name: "Check", exact: true }).click();
+const verify = (page: Page) =>
+  page.getByLabel("Verify the attacks on the real engine");
 const repair = (page: Page) =>
   page.getByRole("button", { name: "Repair", exact: true }).click();
 const resultTitles = (page: Page) =>
@@ -145,9 +147,9 @@ test("restores a permalink and compares a new run against it", async ({
 
   const recordedUrl = page.url();
   await check(page);
-  await expect(page.locator(".alert--success")).toHaveText(
-    "The result matches the recorded one.",
-  );
+  await expect(
+    page.getByText("The result matches the recorded one."),
+  ).toBeVisible();
   await expect(resultTitles(page)).toHaveCount(2);
   await expectOwnPermalinks(page, "r", recordedUrl);
 
@@ -222,8 +224,8 @@ test("runs the attacks on the engine of the browser", async ({ page }) => {
   const version = page.getByLabel("recheck version");
   const labels = await version.locator("option").allTextContents();
   const parameter = (name: string) => page.locator(`input[name="${name}"]`);
-  await page.getByText("Parameters", { exact: true }).click();
-  await page.locator('select[name="runtimeAttack"]').selectOption("true");
+  await page.getByText("Other parameters", { exact: true }).click();
+  await verify(page).check();
   await parameter("runtimeAttackTimeout").fill("300");
 
   // The Playground tells that a release before the runtime attacks of the browser does not run them.
@@ -231,14 +233,9 @@ test("runs the attacks on the engine of the browser", async ({ page }) => {
   const unsupported = "v5.0.0-beta.2";
   if (labels.includes(unsupported)) {
     await version.selectOption(unsupported);
-    await check(page);
+    await expect(verify(page)).toBeDisabled();
     await expect(
-      page.locator(".badge", { hasText: "vulnerable" }),
-    ).toBeVisible();
-    await expect(
-      page.getByText(
-        `recheck ${unsupported} does not run the runtime-attack verification in the browser.`,
-      ),
+      page.getByText(`recheck ${unsupported} does not run it in the browser.`),
     ).toBeVisible();
   }
 
@@ -272,13 +269,36 @@ test("runs the attacks on the engine of the browser", async ({ page }) => {
   ).toBeVisible();
 });
 
+test("warns of an attack that is left out", async ({ page }) => {
+  await open(page);
+  const version = page.getByLabel("recheck version");
+  const bundled = (await version.locator("option").allTextContents()).at(-1)!;
+  await version.selectOption(bundled);
+  await verify(page).check();
+  await page.getByText("Other parameters", { exact: true }).click();
+  await page.locator('input[name="maxRuntimeAttackStringSize"]').fill("1");
+  await input(page).fill("/^xyz(a|a)*$/");
+  await check(page);
+  const warning = page.locator(".card__body .alert--warning");
+  await expect(warning).toContainText("attack string too long: ");
+  await expect(warning.getByRole("link")).toHaveAttribute(
+    "href",
+    /\/docs\/diagnostics\/?#warnings$/,
+  );
+
+  // The permalink records the warning.
+  await page.reload();
+  await waitForReady(page);
+  await expect(resultTitles(page)).toContainText("recorded");
+  await expect(warning).toContainText("attack string too long: ");
+});
+
 test("runs the attacks on the WASI runtimes of the site", async ({ page }) => {
   await open(page);
   const version = page.getByLabel("recheck version");
   const bundled = (await version.locator("option").allTextContents()).at(-1)!;
   await version.selectOption(bundled);
-  await page.getByText("Parameters", { exact: true }).click();
-  await page.locator('select[name="runtimeAttack"]').selectOption("true");
+  await verify(page).check();
   await page.locator('input[name="runtimeAttackTimeout"]').fill("300");
   const run = async (dialect: string, pattern: string, expected: RegExp) => {
     await page.locator('select[name="dialect"]').selectOption(dialect);
@@ -310,11 +330,7 @@ test("runs the attacks on the WASI runtimes of the site", async ({ page }) => {
   );
 
   // A dialect without the runtime is checked without the runtime attack, which the Playground tells.
-  await run(
-    "perl",
-    "/^(a|a)*$/",
-    /^The Playground does not run the runtime-attack verification of the perl dialect\.$/,
-  );
+  await run("perl", "/^(a|a)*$/", /^The Playground has no engine for Perl\.$/);
   await expect(page.locator(".badge", { hasText: "vulnerable" })).toBeVisible();
 });
 
@@ -326,17 +342,18 @@ test("shows the parameters of the selected dialect", async ({ page }) => {
   const select = (name: string) => page.locator(`select[name="${name}"]`);
   const options = (name: string) =>
     select(name).locator("option").allTextContents();
-  // The dialect is chosen outside the parameters, and its settings are in them.
+  // The dialect and its settings are outside the other parameters.
   await expect(select("dialect")).toBeVisible();
-  await expect(page.locator('details select[name="dialect"]')).toHaveCount(0);
-  await page.getByText("Parameters", { exact: true }).click();
+  await expect(select("dialectUsage")).toBeVisible();
+  await expect(page.locator('details select[name^="dialect"]')).toHaveCount(0);
+  await expect(verify(page)).toBeEnabled();
   await expect(select("dialect")).toHaveValue("javascript");
   await expect(select("dialectType")).toHaveCount(0);
   await expect(select("dialectSource")).toHaveCount(0);
 
   await expect(
     page.getByRole("link", { name: "Details of javascript" }),
-  ).toHaveAttribute("href", "/recheck/docs/usage/dialects/javascript/");
+  ).toHaveAttribute("href", "/recheck/docs/dialects/javascript/");
 
   await expect(
     page.getByRole("link", { name: "Details of javascript" }),
@@ -345,7 +362,11 @@ test("shows the parameters of the selected dialect", async ({ page }) => {
   await select("dialect").selectOption("perl");
   await expect(
     page.getByRole("link", { name: "Details of perl" }),
-  ).toHaveAttribute("href", "/recheck/docs/usage/dialects/perl/");
+  ).toHaveAttribute("href", "/recheck/docs/dialects/perl/");
+  await expect(verify(page)).toBeDisabled();
+  await expect(
+    page.getByText("The Playground has no engine for Perl."),
+  ).toBeVisible();
   expect(await options("dialectUtf8")).toEqual(["true", "false"]);
   await expect(select("dialectSource")).toHaveValue("literal");
   await expect(select("dialectEncoding")).toHaveCount(0);
@@ -380,8 +401,7 @@ test("repairs a regular expression and records a permalink", async ({
     );
   await page.goto("playground/repair/");
   await waitForHydration();
-  await page.getByText("Parameters", { exact: true }).click();
-  await expect(page.locator('input[name="repairTimeout"]')).toBeVisible();
+  await expect(page.getByLabel("Timeout (ms)")).toHaveValue("30000");
   await expect(page.locator('input[name="timeout"]')).toHaveCount(0);
 
   await input(page).fill("/^(a|a)*$/i");
@@ -404,9 +424,9 @@ test("repairs a regular expression and records a permalink", async ({
 
   const recordedUrl = page.url();
   await repair(page);
-  await expect(page.locator(".alert--success")).toHaveText(
-    "The result matches the recorded one.",
-  );
+  await expect(
+    page.getByText("The result matches the recorded one."),
+  ).toBeVisible();
   await expect(resultTitles(page)).toHaveCount(2);
   await expectOwnPermalinks(page, "repair", recordedUrl);
 
@@ -414,6 +434,42 @@ test("repairs a regular expression and records a permalink", async ({
   await repair(page);
   await expect(resultTitles(page)).toHaveCount(1);
   await expect(page.locator(".badge", { hasText: "repaired" })).toBeVisible();
+});
+
+test("keeps the captures that the user lists", async ({ page }) => {
+  await page.goto("playground/repair/");
+  await page.waitForFunction(
+    () => document.documentElement.dataset["hasHydrated"] === "true",
+  );
+  const captures = page.getByLabel("Captures (numbers or names)");
+  await expect(captures).toHaveCount(0);
+  await input(page).fill("/^(a|a)*(?<end>b)(c)$/");
+  await page.getByLabel("Keep").selectOption("captures");
+  await captures.fill("end, 3");
+  await repair(page);
+  await expect(page.locator(".badge", { hasText: "repaired" })).toBeVisible();
+  await expect(
+    page.getByText('["end", 3] (match + these captures)'),
+  ).toBeVisible();
+
+  // The permalink restores the captures.
+  await page.reload();
+  await expect(captures).toHaveValue("end, 3");
+  await repair(page);
+  await expect(
+    page.getByText("The result matches the recorded one."),
+  ).toBeVisible();
+
+  // How the captures are written does not matter.
+  await captures.fill("end,3");
+  await repair(page);
+  await expect(
+    page.getByText("The result matches the recorded one."),
+  ).toBeVisible();
+
+  await captures.fill("missing");
+  await repair(page);
+  await expect(page.getByText("invalid-keep")).toBeVisible();
 });
 
 test("shows the log of the repair", async ({ page }) => {
@@ -427,7 +483,7 @@ test("shows the log of the repair", async ({ page }) => {
   await expect(page.locator(".badge", { hasText: "repaired" })).toBeVisible();
   await expect(log).toHaveCount(0);
 
-  await page.getByText("Parameters", { exact: true }).click();
+  await page.getByText("Other parameters", { exact: true }).click();
   await page.locator('select[name="logger"]').selectOption("on");
   await repair(page);
   await expect(page.locator(".badge", { hasText: "repaired" })).toBeVisible();
@@ -448,6 +504,7 @@ test("shows only whether it matches when the match is not kept", async ({
       status: "repaired",
       repaired: "^\\{\\s*([^;\\s][^;]*)\\}$",
       complexity: { type: "linear", summary: "linear" },
+      unitMode: "utf16",
       kept: [],
       comparison: {
         kind: "different",
@@ -462,9 +519,12 @@ test("shows only whether it matches when the match is not kept", async ({
   };
   await page.goto(`playground/repair/#${encode(recorded, "repair")}`);
   await expect(page.locator(".card__body table td")).toHaveText([
-    "Match",
+    "Matches or not",
     "match",
     "no match",
+    "Match",
+    "not kept",
+    "not kept",
   ]);
 });
 
@@ -482,6 +542,7 @@ test("tells that the time ran out before the repair finished", async ({
       status: "repaired",
       repaired: "^(a+)(b+)+$",
       complexity: { type: "exponential", summary: "exponential" },
+      unitMode: "utf16",
       kept: [0, 1, 2],
       comparison: { kind: "unknown" },
       isTimeout: true,
@@ -552,11 +613,12 @@ test("cancels the check when the user leaves the page", async ({ page }) => {
   const version = page.getByLabel("recheck version");
   const bundled = (await version.locator("option").allTextContents()).at(-1)!;
   await version.selectOption(bundled);
-  await page.getByText("Parameters", { exact: true }).click();
-  await page.locator('select[name="runtimeAttack"]').selectOption("true");
+  await verify(page).check();
   await page.locator('input[name="runtimeAttackTimeout"]').fill("9000");
   await check(page);
   await expect(page.getByRole("status")).toBeVisible();
+  await expect(verify(page)).toBeDisabled();
+  await expect(verify(page)).toBeChecked();
 
   // The repair does not wait for the check, which does not record its result in the URL of the repair.
   await page

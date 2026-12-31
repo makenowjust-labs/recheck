@@ -33,7 +33,7 @@ class RepairSuite extends munit.FunSuite:
     val logger: Context.Logger = message => if message.startsWith("repair: keep") then keeps += message
     // Only the search without the range of the match, which is tried before the one with only it, is safe.
     Repair.run("\\s+(#.*)", "", Parameters(), Keep.All)(using Context(logger = Some(logger))) match
-      case rx: Rx.Repaired => assertEquals(rx.kept, Seq(1))
+      case rx: Rx.Repaired => assertEquals(rx.comparison.kept, Seq(1))
       case rx              => fail(s"not repaired: $rx")
     assertEquals(keeps.toSeq, Seq("repair: keep []", "repair: keep [1]"))
 

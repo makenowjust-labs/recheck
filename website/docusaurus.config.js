@@ -4,13 +4,18 @@ import { execSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 import { themes } from "prism-react-renderer";
 import { schema } from "recheck-parameters";
 import katex from "rehype-katex";
 import math from "remark-math";
 
+import { citations } from "./src/citations.ts";
+
 const { github: lightCodeTheme, dracula: darkCodeTheme } = themes;
+
+const siteDir = fileURLToPath(new URL(".", import.meta.url));
 
 const katexCss = createRequire(
   createRequire(import.meta.url).resolve("rehype-katex"),
@@ -59,6 +64,20 @@ const runtimes = () => {
   );
 };
 
+const docsLinks = [
+  { label: "Introduction", to: "/docs/intro" },
+  { label: "Case Studies", to: "/docs/case-studies" },
+  { label: "Internals", to: "/docs/internals" },
+];
+
+const interfacesLinks = [
+  { label: "CLI", to: "/docs/interfaces/cli" },
+  { label: "Scala Library", to: "/docs/interfaces/scala-library" },
+  { label: "JavaScript Library", to: "/docs/interfaces/javascript-library" },
+  { label: "Rust Library", to: "/docs/interfaces/rust-library" },
+  { label: "ESLint Plugin", to: "/docs/interfaces/eslint-plugin" },
+];
+
 /** @type {import('@docusaurus/types').Config} */
 const config = {
   title: "recheck",
@@ -66,7 +85,7 @@ const config = {
   url: "https://makenowjust-labs.github.io",
   baseUrl: "/recheck/",
   onBrokenLinks: "throw",
-  favicon: "img/favicon.png",
+  favicon: "img/favicon.svg",
   organizationName: "makenowjust-labs",
   projectName: "recheck",
   trailingSlash: true,
@@ -88,14 +107,14 @@ const config = {
           editUrl:
             "https://github.com/makenowjust-labs/recheck/tree/main/website",
           remarkPlugins: [math],
-          rehypePlugins: [katex],
+          rehypePlugins: [katex, ...citations(siteDir, "references.bib")],
         },
         blog: {
           path: "blog",
           editUrl:
             "https://github.com/makenowjust-labs/recheck/tree/main/website/blog",
           remarkPlugins: [math],
-          rehypePlugins: [katex],
+          rehypePlugins: [katex, ...citations(siteDir, "references.bib")],
         },
         theme: {
           customCss: ["./src/css/custom.css", katexCss],
@@ -118,15 +137,39 @@ const config = {
         },
         items: [
           {
-            type: "doc",
-            docId: "intro",
+            type: "dropdown",
+            to: "/docs/intro",
             position: "left",
             label: "Docs",
+            activeClassName: "navbar__link--active",
+            activeBaseRegex: "/docs/(?!interfaces)",
+            items: docsLinks,
           },
           {
-            to: "playground",
+            type: "dropdown",
+            to: "/docs/interfaces",
+            position: "left",
+            label: "Interfaces",
+            activeClassName: "navbar__link--active",
+            items: interfacesLinks,
+          },
+          {
+            type: "dropdown",
+            to: "/playground/",
             position: "left",
             label: "Playground",
+            activeClassName: "navbar__link--active",
+            items: [
+              {
+                to: "/playground/",
+                label: "Check",
+                activeBaseRegex: "/playground/?$",
+              },
+              {
+                to: "/playground/repair/",
+                label: "Repair",
+              },
+            ],
           },
           {
             to: "blog",
@@ -146,27 +189,22 @@ const config = {
         links: [
           {
             title: "Docs",
-            items: [
-              {
-                label: "Introduction",
-                to: "/docs/intro",
-              },
-              {
-                label: "Usage",
-                to: "/docs/category/usage",
-              },
-              {
-                label: "Internals",
-                to: "/docs/category/internals",
-              },
-            ],
+            items: docsLinks,
           },
           {
-            title: "Try",
+            title: "Interfaces",
+            items: interfacesLinks,
+          },
+          {
+            title: "Playground",
             items: [
               {
-                label: "Playground",
-                to: "/playground",
+                label: "Check",
+                to: "/playground/",
+              },
+              {
+                label: "Repair",
+                to: "/playground/repair/",
               },
             ],
           },
@@ -178,8 +216,8 @@ const config = {
                 href: "https://github.com/makenowjust-labs/recheck",
               },
               {
-                label: "Labs",
-                href: "https://github.com/makenowjust-labs",
+                label: "@makenowjust",
+                href: "https://github.com/makenowjust",
               },
             ],
           },

@@ -1,0 +1,57 @@
+.flowchart {
+  margin: 0 0 var(--ifm-leading);
+  text-align: center;
+}
+
+.flowchart svg {
+  width: 100%;
+  height: auto;
+}
+
+.flowchart text {
+  fill: var(--ifm-font-color-base);
+  font-size: 14px;
+  dominant-baseline: central;
+}
+
+.flowchart .label {
+  fill: var(--ifm-color-emphasis-700);
+  font-size: 13px;
+}
+
+.flowchart figcaption {
+  color: var(--ifm-color-emphasis-700);
+  font-size: 0.9rem;
+}
+
+.box {
+  fill: var(--ifm-background-color);
+  stroke: var(--ifm-font-color-base);
+  stroke-width: 1.4;
+}
+
+.optional .box {
+  stroke-dasharray: 5 4;
+}
+
+.flowchart .safe text {
+  fill: var(--ifm-color-primary);
+  font-size: 16px;
+  font-weight: bold;
+}
+
+.flowchart .vulnerable text {
+  fill: var(--recheck-color-hot);
+  font-size: 16px;
+  font-weight: bold;
+}
+
+.edge {
+  fill: none;
+  stroke: var(--ifm-font-color-base);
+  stroke-width: 1.4;
+}
+
+.arrow {
+  fill: var(--ifm-font-color-base);
+}
