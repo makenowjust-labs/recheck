@@ -155,7 +155,8 @@ class InterpreterSuite extends munit.FunSuite:
       needsLoopAnalysis = true,
       needsFailedPoints = true,
       needsCoverage = true,
-      needsHeatmap = true
+      needsHeatmap = true,
+      needsMatchCaptures = true
     )
     val result = matches("^(?:(a+)\\1(?<=\\2(a+)))*", "", "aaaab", opts)
     assertEquals(
@@ -165,6 +166,7 @@ class InterpreterSuite extends munit.FunSuite:
         Some(Seq(0, 4, 0, 2, 2, 4)),
         Set.empty,
         Seq((0, 4)),
+        Seq(Seq(0, 4, 0, 2, 2, 4)),
         14,
         Seq((0, 4), (1, 2), (2, 3), (3, 4)),
         Set(
@@ -198,6 +200,11 @@ class InterpreterSuite extends munit.FunSuite:
         )
       )
     )
+
+  test("Interpreter.run: captures of each match"):
+    val result = matches("(a)|b", "g", "ab", defaultOptions.copy(needsMatchCaptures = true))
+    assertEquals(result.matchCaptures, Seq(Seq(0, 1, 0, 1), Seq(1, 2, -1, -1)))
+    assertEquals(matches("(a)|b", "g", "ab", defaultOptions).matchCaptures, Seq.empty)
 
   test("Interpreter.run: matches/not matches"):
     assertMatches("^a$", "", "a")

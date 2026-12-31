@@ -75,7 +75,7 @@ object Interpreter:
   ): Result =
     timeout match
       case d if d < Duration.Zero =>
-        Result(Status.Timeout, None, Set.empty, Seq.empty, 0, Seq.empty, Set.empty, Set.empty, Map.empty)
+        Result(Status.Timeout, None, Set.empty, Seq.empty, Seq.empty, 0, Seq.empty, Set.empty, Set.empty, Map.empty)
       case _: Duration.Infinite => run(program, input, options)
       case d                    =>
         if (ctx.deadline ne null) && ctx.deadline.timeLeft < d then run(program, input, options)
@@ -108,6 +108,7 @@ object Interpreter:
       needsFailedPoints: Boolean = false,
       needsCoverage: Boolean = false,
       needsHeatmap: Boolean = false,
+      needsMatchCaptures: Boolean = false,
       // Parameters:
       limit: Int,
       accelerationHitRatio: Double
@@ -122,6 +123,8 @@ object Interpreter:
       marks: Set[String],
       /** The begin and the end of each match. */
       matches: Seq[(Int, Int)],
+      /** The captures of each match, if the options need them. */
+      matchCaptures: Seq[Seq[Int]],
       steps: Int,
       loops: Seq[(Int, Int)],
       failedPoints: Set[FailedPoint],
@@ -423,6 +426,13 @@ private[vm] class Interpreter(program: Program, input: UString, options: Options
   /** The begin and the end of each match. */
   private val matches: mutable.Buffer[(Int, Int)] = mutable.Buffer.empty
 
+  /** The captures of each match, if the options need them. */
+  private val matchCaptures: mutable.Buffer[Seq[Int]] = mutable.Buffer.empty
+
+  private def addMatch(captures: Vector[Int]): Unit =
+    matches.addOne((captures(0), captures(1)))
+    if options.needsMatchCaptures then matchCaptures.addOne(captures)
+
   /** The position that `\G` matches at. */
   private var searchBegin: Int = 0
 
@@ -489,6 +499,7 @@ private[vm] class Interpreter(program: Program, input: UString, options: Options
       captures,
       marks,
       matches.toSeq,
+      matchCaptures.toSeq,
       steps,
       loops,
       failedPoints.toSet,
@@ -506,7 +517,7 @@ private[vm] class Interpreter(program: Program, input: UString, options: Options
         case Some(matchLoop) => runMatchLoop(matchLoop, main, 0, None)
         case None            =>
           val captures = search(main, 0)
-          for captures <- captures do matches.addOne((captures(0), captures(1)))
+          captures.foreach(addMatch)
           resultOf(captures)
     catch case LimitException => result(Status.Limit, None)
 
@@ -524,7 +535,7 @@ private[vm] class Interpreter(program: Program, input: UString, options: Options
     search(label, pos) match
       case Some(captures) =>
         val end = captures(1)
-        matches.addOne((captures(0), end))
+        addMatch(captures)
         searchBegin = end
         rejectedEnd = -1
         // A match emptied by `\K` advances, and `Stop` goes on after it.

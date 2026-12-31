@@ -32,13 +32,16 @@ object Equivalence:
     * finds. A capture is the last one set on the path of the match, or unset. The back-references are expanded as
     * [[EpsNFABuilder.build]] does with `maxBackReferenceStrings`.
     *
+    * With `captures`, repeated searches differ when any of their matches does, or when they have different numbers of
+    * matches. Both begin the next search at the same position as long as the matches before it end at the same one.
+    *
     * The captures that the engine may hold (see [[HeldCaptureAnalyzer]]) are not compared, so there may be a shorter
     * input on which only they differ.
     *
-    * It throws [[UnsupportedException]] for a repeated search, which succeeds at the end of any input and tells nothing
-    * of the matches in it, for patterns of different unit modes, which read an input as different characters, when they
-    * differ in nothing else than the captures that the engine may hold, when the look-ahead DFAs together would have
-    * more than `maxNFASize` states or 10 times `maxDFASize` transitions, or when the search would have more than
+    * It throws [[UnsupportedException]] for searches that repeat in different ways, for patterns of different unit
+    * modes, which read an input as different characters, when they differ in nothing else than the captures that the
+    * engine may hold or the matches after ones ending at different positions, when the look-ahead DFAs together would
+    * have more than `maxNFASize` states or 10 times `maxDFASize` transitions, or when the search would have more than
     * `maxNFASize` nodes.
     */
   def findCounterexample(
@@ -51,14 +54,14 @@ object Equivalence:
       maxNFASize: Int
   )(using ctx: Context): Option[UString] =
     ctx.interrupt:
-      if a.matchLoop.nonEmpty || b.matchLoop.nonEmpty then
-        throw new UnsupportedException("equivalence of repeated searches")
+      if a.matchLoop != b.matchLoop then throw new UnsupportedException("equivalence of different repeated searches")
       if a.unitMode != b.unitMode then throw new UnsupportedException("equivalence of different unit modes")
 
       def compared(ir: IRPattern, indices: Seq[Int]): ComparedPattern =
         ComparedPattern(
           ir,
           indices,
+          repeats = a.matchLoop.nonEmpty && captures.nonEmpty,
           maxBackReferenceStrings = maxBackReferenceStrings,
           maxDFASize = maxDFASize,
           maxNFASize = maxNFASize
@@ -99,10 +102,17 @@ object Equivalence:
   ):
 
     /** The begins of the captures by the indices, as the indices of the values (see [[Track]]). */
-    val beginsOf: Map[Int, Seq[Int]] = captures.zipWithIndex.groupMap(_._1)(2 * _._2)
+    val beginsOf: Map[Int, Seq[Int]] =
+      captures.zipWithIndex.groupMap(_._1)(2 * _._2).withDefaultValue(Seq.empty)
 
     /** The ends of the captures by the indices, as the indices of the values. */
-    val endsOf: Map[Int, Seq[Int]] = captures.zipWithIndex.groupMap(_._1)(2 * _._2 + 1)
+    val endsOf: Map[Int, Seq[Int]] =
+      captures.zipWithIndex.groupMap(_._1)(2 * _._2 + 1).withDefaultValue(Seq.empty)
+
+    /** Returns the track of a match beginning at the state, which has set no captures. */
+    def trackFrom(init: Int): Track =
+      val size = 2 * captures.size
+      Track(init, Vector.empty, Vector.fill(size)(Unset), Vector.fill(size)(0))
 
     /** Returns the values that the marks set at the position of the label, from the ones before them. */
     def setMarks(values: Vector[Int], marks: Seq[CaptureMark], label: Int): Vector[Int] =
@@ -113,17 +123,20 @@ object Equivalence:
 
   private[repair] object ComparedPattern:
 
+    /** Returns the pattern compared by the captures, and by the matches after the first one with `repeats`. */
     def apply(
         ir: IRPattern,
         captures: Seq[Int],
+        repeats: Boolean,
         // Parameters:
         maxBackReferenceStrings: Int,
         maxDFASize: Int,
         maxNFASize: Int
     )(using ctx: Context): ComparedPattern =
-      val epsNFA = EpsNFABuilder.build(
+      val epsNFA = EpsNFABuilder.buildSearch(
         ir,
-        captures.toSet,
+        // The marks of the match tell where the next search begins.
+        captures.toSet ++ Option.when(repeats)(0),
         maxBackReferenceStrings = maxBackReferenceStrings,
         maxNFASize = maxNFASize
       )
@@ -233,7 +246,10 @@ object Equivalence:
   /** Path is the path of a branch that a backtracking matcher succeeds by: the paths of the inner expressions of the
     * positive look-aheads on the way, and the step at its end.
     */
-  private[repair] final case class Path(inners: Seq[Path], step: MarkedStep[Int])
+  private[repair] final case class Path(inners: Seq[Path], step: MarkedStep[Int]):
+
+    /** The marks at the position in the order, where the ones before a look-around go with it. */
+    def marks: Seq[CaptureMark] = inners.flatMap(_.marks) ++ step.marks
 
   /** Finds the paths of the branch that succeed in the order of the backtracking, when exactly the states satisfying
     * `p` succeed.
@@ -394,26 +410,66 @@ private final class Equivalence(
       writers.remove(k)
       for s <- laterFrom.indices if k < laterFrom(s) do laterFrom(s) -= 1
 
-  /** Returns where the pattern is after the character set `c`, where exactly the states in `p` succeed on the rest, and
-    * `here` and `label` are the labels of the positions before and after it.
+  /** Whether the matches of the repeated searches end at different positions somewhere, after which they are not
+    * compared.
     */
-  private def advance(side: ComparedPattern, at: SideState, c: CharSet, p: Set[Int], here: Int, label: Int): SideState =
+  private var endsApart = false
+
+  /** Returns the begin of the next search of a repeated search, if the match takes the path from the state to its end
+    * at the position `at`. It has no track if the repetition ends there.
+    */
+  private def nextSearch(side: ComparedPattern, at: SideState, state: Int, path: Path): Option[SideState] =
+    val marks = path.marks
+    side.nfa.nextSearches
+      .get(state)
+      .filter(_ => marks.contains(CaptureMark.End(0)))
+      .map: next =>
+        val init = if marks.contains(CaptureMark.Begin(0)) then next.afterEmpty else Some(next.afterMatch)
+        SideState(init.map(side.trackFrom).toVector, None, at.lookBehinds)
+
+  /** Goes on to the next searches if both matches end, or returns `otherwise` if one of them does not. */
+  private def repeated[A](a: Option[SideState], b: Option[SideState], otherwise: A)(f: (SideState, SideState) => A): A =
+    (a, b) match
+      case (Some(a), Some(b)) => f(a, b)
+      case _                  =>
+        if a.nonEmpty || b.nonEmpty then endsApart = true
+        otherwise
+
+  /** Returns where the pattern is after the character set `c`, where exactly the states in `p` succeed on the rest, and
+    * `here` and `label` are the labels of the positions before and after it, with the begin of the next search if the
+    * match ends before the character set.
+    */
+  private def advance(
+      side: ComparedPattern,
+      at: SideState,
+      c: CharSet,
+      p: Set[Int],
+      here: Int,
+      label: Int
+  ): (SideState, Option[SideState]) =
     val tracks = Vector.newBuilder[Track]
     val seen = mutable.Set.empty[Int]
     var endedHere = Option.empty[Track]
+    var search = Option.empty[SideState]
+    var goesOn = false
     for
       track <- at.tracks
       path <- findPaths(side.nfa.markedDelta.getOrElse((track.state, c), Branch.Fail), p.contains)
     do
+      val begin = nextSearch(side, at, track.state, path)
+      search = search.orElse(begin)
       val next = TrackRunner(side, track, at.lookBehinds, here).advance(Some(path), c, p.contains)
       // The first track ending here is longer than the match before.
       if next.state == Ended then endedHere = endedHere.orElse(Some(next))
       // A later track in the same state never makes the match, since an earlier one does first on the same rest.
       else if seen.add(next.state) then tracks += next
+      // A longest match ends when no track makes a longer one.
+      if next.state != Ended && begin.isEmpty then goesOn = true
     val matched =
       endedHere.orElse(at.matched.map(m => TrackRunner(side, m, at.lookBehinds, here).advance(None, c, p.contains)))
     val at1 = SideState(tracks.result(), matched, Map.empty)
-    at1.copy(lookBehinds = advanceLookBehinds(side, at.lookBehinds, at, at1, c, label))
+    val lookBehinds = advanceLookBehinds(side, at.lookBehinds, at, at1, c, label)
+    (at1.copy(lookBehinds = lookBehinds), search.filterNot(_ => goesOn))
 
   /** Returns the values that the inner expressions of look-behinds tried after the character set `c` set, from the ones
     * before it.
@@ -465,8 +521,7 @@ private final class Equivalence(
     * them.
     */
   private def lookBehindValues(side: ComparedPattern, path: Path, label: Int): Vector[Int] =
-    def marksOf(path: Path): Seq[CaptureMark] = path.inners.flatMap(marksOf) ++ path.step.marks
-    side.setMarks(Vector.fill(2 * side.captures.size)(NotSet), marksOf(path), label)
+    side.setMarks(Vector.fill(2 * side.captures.size)(NotSet), path.marks, label)
 
   /** Finds the first path of a branch from a state that succeeds. */
   private def findSuccessPath(b: Branch[MarkedStep[Int]], p: Int => Boolean): Path =
@@ -477,29 +532,47 @@ private final class Equivalence(
       case None => sys.error("unreachable")
       // $COVERAGE-ON$
 
-  /** Returns the node after the atom, where the rest after it is of the class `rest1`. */
-  private def next(node: SearchNode, atom: SharedAtom, rest1: RestClass): SearchNode =
+  /** Returns the nodes after the atom, where the rest after it is of the class `rest1`: of the matches at the node, and
+    * of the next ones if both of them end before the atom.
+    */
+  private def successors(node: SearchNode, atom: SharedAtom, rest1: RestClass): Vector[SearchNode] =
     val here = node.position.getOrElse(node.labelCount)
     val label = node.labelCount + 1
-    val a = advance(sideA, node.a, atom.a, sideA.succeeding(rest1.a), here, label)
-    val b = advance(sideB, node.b, atom.b, sideB.succeeding(rest1.b), here, label)
-    SearchNode(a, b, rest1, atom.high, Some(label)).canonical
+
+    def from(a: SideState, b: SideState): Vector[SearchNode] =
+      val (a1, searchA) = advance(sideA, a, atom.a, sideA.succeeding(rest1.a), here, label)
+      val (b1, searchB) = advance(sideB, b, atom.b, sideB.succeeding(rest1.b), here, label)
+      val next = SearchNode(a1, b1, rest1, atom.high, Some(label)).canonical
+      next +: repeated(searchA, searchB, Vector.empty)(from)
+
+    from(node.a, node.b)
 
   /** Returns the values of the match at the end of the input, if it matches: of the first track ending there, or else
-    * of the match that has ended before.
+    * of the match that has ended before. They are with the begin of the next search if the match ends there.
     */
-  private def valuesAtEnd(side: ComparedPattern, at: SideState, here: Int): Option[Vector[Int]] =
+  private def valuesAtEnd(
+      side: ComparedPattern,
+      at: SideState,
+      here: Int
+  ): (Option[Vector[Int]], Option[SideState]) =
     at.tracks.iterator
       .flatMap: track =>
         findPaths(side.nfa.markedDeltaAtEnd.getOrElse(track.state, Branch.Fail), Set.empty).headOption.map: path =>
-          TrackRunner(side, track, at.lookBehinds, here).finish(Some(path))
+          val values = TrackRunner(side, track, at.lookBehinds, here).finish(Some(path))
+          (Some(values), nextSearch(side, at, track.state, path))
       .nextOption()
-      .orElse(at.matched.map(TrackRunner(side, _, at.lookBehinds, here).finish(None)))
+      .getOrElse((at.matched.map(TrackRunner(side, _, at.lookBehinds, here).finish(None)), None))
 
   /** Tests whether the captures differ at the end of the input. */
   private def differsAtEnd(node: SearchNode): Boolean =
     val here = node.position.getOrElse(node.labelCount)
-    valuesAtEnd(sideA, node.a, here) != valuesAtEnd(sideB, node.b, here)
+
+    def differs(a: SideState, b: SideState): Boolean =
+      val (valuesA, searchA) = valuesAtEnd(sideA, a, here)
+      val (valuesB, searchB) = valuesAtEnd(sideB, b, here)
+      valuesA != valuesB || repeated(searchA, searchB, false)(differs)
+
+    differs(node.a, node.b)
 
   /** Finds the shortest input on which the patterns differ, by A* search over the nodes whose estimate is the shortest
     * rest of the class.
@@ -515,9 +588,7 @@ private final class Equivalence(
       case _      => sys.error("unreachable")
     // $COVERAGE-ON$
     def initialSide(side: ComparedPattern, init: Int): SideState =
-      val size = 2 * side.captures.size
-      val track = Track(init, Vector.empty, Vector.fill(size)(Unset), Vector.fill(size)(0))
-      SideState(Vector(track), None, initialLookBehinds(side, init, 0))
+      SideState(Vector(side.trackFrom(init)), None, initialLookBehinds(side, init, 0))
 
     val distance = mutable.Map.empty[SearchNode, Int]
     val parent = mutable.Map.empty[SearchNode, (SearchNode, SharedAtom)]
@@ -553,6 +624,9 @@ private final class Equivalence(
             if succeedsA != succeedsB then break(Some(prefixOf(node) ++ restOf(rest)))
             if succeedsA then
               if rest == end && differsAtEnd(node) then break(Some(prefixOf(node)))
-              for (atom, rest1) <- splits(rest) if !(endsWithHigh && atom.low) do
-                push(next(node, atom, rest1), g + 1, Some((node, atom)))
+              for
+                (atom, rest1) <- splits(rest) if !(endsWithHigh && atom.low)
+                next <- successors(node, atom, rest1)
+              do push(next, g + 1, Some((node, atom)))
+      if endsApart then throw new UnsupportedException("equivalence of repeated searches ending apart")
       None
