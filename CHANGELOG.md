@@ -27,6 +27,7 @@ New Features:
 - [#2144](https://github.com/makenowjust-labs/recheck/pull/2144) Build recheck with Scala Native ([@makenowjust](https://github.com/makenowjust))
 - [#2157](https://github.com/makenowjust-labs/recheck/pull/2157) Add the Rust library ([@makenowjust](https://github.com/makenowjust))
 - [#2160](https://github.com/makenowjust-labs/recheck/pull/2160) Add repair, which suggests a better regular expression ([@makenowjust](https://github.com/makenowjust))
+- [#2169](https://github.com/makenowjust-labs/recheck/pull/2169) Add the edits to the results of repair, and show their diff ([@makenowjust](https://github.com/makenowjust))
 
 Changes:
 
