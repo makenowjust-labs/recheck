@@ -123,16 +123,39 @@ const config = {
         },
         items: [
           {
-            type: "doc",
-            docId: "intro",
+            type: "dropdown",
+            to: "/docs/intro",
             position: "left",
             label: "Docs",
+            activeClassName: "navbar__link--active",
+            activeBaseRegex: "/docs/",
+            items: [
+              {
+                to: "/docs/intro",
+                label: "Introduction",
+              },
+              {
+                to: "/docs/case-studies",
+                label: "Case Studies",
+              },
+              {
+                to: "/docs/category/usage",
+                label: "Usage",
+                activeBaseRegex: "/docs/(category/)?usage",
+              },
+              {
+                to: "/docs/category/internals",
+                label: "Internals",
+                activeBaseRegex: "/docs/(category/)?internals",
+              },
+            ],
           },
           {
             type: "dropdown",
             to: "/playground/",
             position: "left",
             label: "Playground",
+            activeClassName: "navbar__link--active",
             items: [
               {
                 to: "/playground/",
