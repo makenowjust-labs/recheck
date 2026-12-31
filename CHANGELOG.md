@@ -131,6 +131,7 @@ Misc:
 - [#2165](https://github.com/makenowjust-labs/recheck/pull/2165) Rename the equivalent comparison of repair to same, and tell what it does not keep ([@makenowjust](https://github.com/makenowjust))
 - [#2170](https://github.com/makenowjust-labs/recheck/pull/2170) Renew the website, and move what a repair keeps into its comparison ([@makenowjust](https://github.com/makenowjust))
 - [#2171](https://github.com/makenowjust-labs/recheck/pull/2171) Read only the names of the parameters from the schema in the lint ([@makenowjust](https://github.com/makenowjust))
+- [#2172](https://github.com/makenowjust-labs/recheck/pull/2172) Update regex to 2026.12.32 ([@makenowjust](https://github.com/makenowjust))
 
 # 4.6.2 (2026-10-26)
 
