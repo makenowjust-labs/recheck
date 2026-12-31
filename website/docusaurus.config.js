@@ -11,7 +11,7 @@ import { schema } from "recheck-parameters";
 import katex from "rehype-katex";
 import math from "remark-math";
 
-import { citations } from "./src/citations";
+import { citations } from "./src/citations.ts";
 
 const { github: lightCodeTheme, dracula: darkCodeTheme } = themes;
 
