@@ -132,6 +132,7 @@ Misc:
 - [#2170](https://github.com/makenowjust-labs/recheck/pull/2170) Renew the website, and move what a repair keeps into its comparison ([@makenowjust](https://github.com/makenowjust))
 - [#2171](https://github.com/makenowjust-labs/recheck/pull/2171) Read only the names of the parameters from the schema in the lint ([@makenowjust](https://github.com/makenowjust))
 - [#2172](https://github.com/makenowjust-labs/recheck/pull/2172) Update regex to 2026.12.32 ([@makenowjust](https://github.com/makenowjust))
+- [#2173](https://github.com/makenowjust-labs/recheck/pull/2173) Update the runtimes of the Playground to v2026.12.31 ([@makenowjust](https://github.com/makenowjust))
 
 # 4.6.2 (2026-10-26)
 
