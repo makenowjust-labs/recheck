@@ -10,7 +10,6 @@ import codes.quine.labs.recheck.parameters.AccelerationMode
 import codes.quine.labs.recheck.parameters.AlphabetRepresentative
 import codes.quine.labs.recheck.parameters.AttackStringCharacteristics
 import codes.quine.labs.recheck.parameters.Checker
-import codes.quine.labs.recheck.parameters.Seeder
 import codes.quine.labs.resyntax.dialect.Dialect
 
 class ArgumentsSuite extends munit.FunSuite:
@@ -54,12 +53,6 @@ class ArgumentsSuite extends munit.FunSuite:
     assertEquals(argument.read("alphabet"), Validated.validNel(AttackStringCharacteristics.Alphabet))
     assertEquals(argument.read("xxx"), Validated.invalidNel("unknown attack string characteristics: xxx"))
     assertEquals(argument.defaultMetavar, "characteristics")
-
-  test("arguments.seederArgument"):
-    assertEquals(seederArgument.read("static"), Validated.validNel(Seeder.Static))
-    assertEquals(seederArgument.read("dynamic"), Validated.validNel(Seeder.Dynamic))
-    assertEquals(seederArgument.read("xxx"), Validated.invalidNel("unknown seeder: xxx"))
-    assertEquals(seederArgument.defaultMetavar, "seeder")
 
   test("arguments.dialectArgument"):
     assertEquals(dialectArgument.read("python"), Validated.validNel(Dialect.Python()))

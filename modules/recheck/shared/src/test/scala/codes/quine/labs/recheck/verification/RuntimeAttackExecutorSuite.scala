@@ -37,7 +37,10 @@ class RuntimeAttackExecutorSuite extends munit.FunSuite:
       runtimeAttackCompileTimeout = Duration.Inf,
       runtimeAttackTimeout = 1.second
     )
-    assertEquals(runtimeAttack, None)
+    assertEquals(
+      runtimeAttack,
+      Left("The pattern cannot be a Perl regex literal, which would interpolate a variable or run code")
+    )
 
   test("RuntimeAttackExecutor.boundTimeout"):
     assertEquals(RuntimeAttackExecutor.boundTimeout(Duration.Inf), None)

@@ -57,6 +57,7 @@ pub struct SafeDiagnostics {
     pub complexity: SafeComplexity,
     pub upper_bound: Option<UpperBound>,
     pub refuted_attacks: Vec<RefutedAttack>,
+    pub warnings: Vec<Warning>,
     pub checker: UsedChecker,
 }
 
@@ -78,6 +79,7 @@ pub struct VulnerableDiagnostics {
     pub runtime_attack: Option<RuntimeAttack>,
     pub upper_bound: Option<UpperBound>,
     pub refuted_attacks: Vec<RefutedAttack>,
+    pub warnings: Vec<Warning>,
     pub checker: UsedChecker,
 }
 
@@ -97,7 +99,20 @@ pub struct UnknownDiagnostics {
     pub error: ErrorKind,
     pub upper_bound: Option<UpperBound>,
     pub refuted_attacks: Vec<RefutedAttack>,
+    pub warnings: Vec<Warning>,
     pub checker: Option<UsedChecker>,
+}
+
+/// What the checking could not do as the parameters tell, though it finished.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(tag = "kind", rename_all = "kebab-case")]
+#[non_exhaustive]
+pub enum Warning {
+    /// The runtime attack is not run, since it does not support the pattern.
+    RuntimeAttackUnsupported { message: String },
+    /// An attack is left out, since its string is longer than
+    /// [`max_runtime_attack_string_size`](crate::Parameters::max_runtime_attack_string_size).
+    AttackStringTooLong { message: String },
 }
 
 /// The unit of the attack strings.

@@ -13,6 +13,7 @@ import type {
   RuntimeAttack,
   Rx,
   UpperBound,
+  Warning,
 } from "recheck";
 import type { Build } from "./builds";
 import type { Mode, PlaygroundParams } from "./params";
@@ -52,9 +53,12 @@ export type RefutedAttackSnapshot = {
   runtimeAttack: RuntimeAttackSnapshot;
 };
 
+export type WarningSnapshot = { kind: string; message: string };
+
 // Only what the result card shows is recorded.
 // It keeps the permalink format apart from changes of `Diagnostics` and leaves out the expanded attack string.
 // The permalinks of the results without a runtime attack lack `runtimeAttack` and `refutedAttacks`.
+// The permalinks of the results without a warning lack `warnings`.
 export type DiagnosticsSnapshot =
   | { status: "invalid"; input: string }
   | {
@@ -64,6 +68,7 @@ export type DiagnosticsSnapshot =
       checker: Checker;
       upperBound?: UpperBoundSnapshot;
       refutedAttacks?: RefutedAttackSnapshot[];
+      warnings?: WarningSnapshot[];
     }
   | {
       status: "vulnerable";
@@ -76,6 +81,7 @@ export type DiagnosticsSnapshot =
       runtimeAttack?: RuntimeAttackSnapshot;
       upperBound?: UpperBoundSnapshot;
       refutedAttacks?: RefutedAttackSnapshot[];
+      warnings?: WarningSnapshot[];
     }
   | {
       status: "unknown";
@@ -85,6 +91,7 @@ export type DiagnosticsSnapshot =
       error: { kind: string; message?: string };
       upperBound?: UpperBoundSnapshot;
       refutedAttacks?: RefutedAttackSnapshot[];
+      warnings?: WarningSnapshot[];
     };
 
 export type Keep = "all" | "named" | "match-range" | "match";
@@ -196,6 +203,14 @@ const makeSnapshotRuntimeAttacks = (
       }),
 });
 
+// The diagnostics of the releases before the warnings lack the field.
+const makeSnapshotWarnings = (
+  warnings: Warning[] | undefined,
+): { warnings?: WarningSnapshot[] } =>
+  warnings === undefined || warnings.length === 0
+    ? {}
+    : { warnings: warnings.map(({ kind, message }) => ({ kind, message })) };
+
 const makeSnapshotDiagnostics = (
   input: string,
   result: Diagnostics | InvalidInput,
@@ -211,6 +226,7 @@ const makeSnapshotDiagnostics = (
         checker: result.checker,
         ...makeSnapshotUpperBound(result.upperBound),
         ...makeSnapshotRuntimeAttacks(null, result.refutedAttacks),
+        ...makeSnapshotWarnings(result.warnings),
       };
     case "vulnerable":
       return {
@@ -229,6 +245,7 @@ const makeSnapshotDiagnostics = (
           result.runtimeAttack,
           result.refutedAttacks,
         ),
+        ...makeSnapshotWarnings(result.warnings),
       };
     case "unknown":
       return {
@@ -242,6 +259,7 @@ const makeSnapshotDiagnostics = (
             : { kind: result.error.kind },
         ...makeSnapshotUpperBound(result.upperBound),
         ...makeSnapshotRuntimeAttacks(null, result.refutedAttacks),
+        ...makeSnapshotWarnings(result.warnings),
       };
   }
 };

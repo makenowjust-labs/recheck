@@ -172,4 +172,4 @@ Enable the [runtime-attack verification](../runtime-attack-verification.mdx) to 
 - Engine limits: none.
 - Engine errors: none.
 
-With the `literal` source, the runtime-attack verification is skipped for a pattern that would interpolate a variable or run code as a literal (e.g. `$name`, `@{...}` or `(?{ ... })`), so `runtimeAttack` is `null`.
+With the `literal` source, the runtime-attack verification does not support a pattern that would interpolate a variable or run code as a literal (e.g. `$name`, `@{...}` or `(?{ ... })`), and the result has a warning (see [Unsupported Patterns](../runtime-attack-verification.mdx#unsupported-patterns)).

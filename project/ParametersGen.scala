@@ -86,7 +86,6 @@ object ParametersGen:
     "AlphabetRepresentative" -> "codes.quine.labs.recheck.parameters.AlphabetRepresentative",
     "AttackStringCharacteristics" -> "codes.quine.labs.recheck.parameters.AttackStringCharacteristics",
     "Checker" -> "codes.quine.labs.recheck.parameters.Checker",
-    "Seeder" -> "codes.quine.labs.recheck.parameters.Seeder",
     "Dialect" -> "codes.quine.labs.resyntax.dialect.Dialect",
     "PerlSource" -> "codes.quine.labs.resyntax.dialect.PerlSource"
   )

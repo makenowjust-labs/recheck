@@ -13,10 +13,31 @@ import { runtimeCommandsOf } from './runtimes';
 import { useLog } from './useLog';
 import { useRun } from './useRun';
 
+import type { Build } from './builds';
+import type { PlaygroundParams } from './params';
 import type { Snapshot } from './permalink';
 
 // The first release whose browser build runs the runtime attacks, which is the one after 5.0.0-beta.2.
 const BROWSER_RUNTIME_ATTACK_VERSION = '5.0.0-beta.3';
+
+/** Returns why the runtime attacks cannot run in this browser, or `null` if they can. */
+const unavailabilityOf = (
+  build: Build,
+  { dialect = 'javascript' }: PlaygroundParams,
+  runtimeAttackCommand: Record<string, string>,
+): string | null => {
+  const name = typeof dialect === 'string' ? dialect : dialect.name;
+  if (!isAtLeast(build, BROWSER_RUNTIME_ATTACK_VERSION)) {
+    return `recheck ${formatBuild(build)} does not run the runtime-attack verification in the browser.`;
+  }
+  if (!window.crossOriginIsolated) {
+    return 'The runtime-attack verification does not run, since this browser does not isolate this page.';
+  }
+  if (name !== 'javascript' && !(name in runtimeAttackCommand)) {
+    return `The Playground does not run the runtime-attack verification of the ${name} dialect.`;
+  }
+  return null;
+};
 
 const repairUrlOf = ({ build, input, params }: Snapshot): string =>
   `/playground/repair/#${encode({ v: 1, build, input, params }, 'input')}`;
@@ -42,25 +63,18 @@ const Demo: React.FC = () => {
         setNotice(null);
       },
       run: (checker, { source, flags }, { build, params }, signal) => {
-        const runsRuntimeAttack = isAtLeast(build, BROWSER_RUNTIME_ATTACK_VERSION);
-        if (params.runtimeAttack) {
-          if (!runsRuntimeAttack) {
-            setNotice(`recheck ${formatBuild(build)} does not run the runtime-attack verification in the browser.`);
-          } else if (!window.crossOriginIsolated) {
-            setNotice('The runtime-attack verification does not run, since this browser does not isolate this page.');
-          }
-        }
+        const runtimeAttackCommand = runtimeCommandsOf(
+          siteConfig.customFields ?? {},
+          siteConfig.baseUrl,
+          window.location.origin,
+        );
+        const unavailable = params.runtimeAttack ? unavailabilityOf(build, params, runtimeAttackCommand) : null;
+        setNotice(unavailable);
         return checker.check(source, flags, {
           ...params,
-          ...(runsRuntimeAttack
-            ? {
-                runtimeAttackCommand: runtimeCommandsOf(
-                  siteConfig.customFields ?? {},
-                  siteConfig.baseUrl,
-                  window.location.origin,
-                ),
-              }
-            : {}),
+          // The check would end with an error at the first attack.
+          ...(unavailable !== null ? { runtimeAttack: false } : {}),
+          ...(params.runtimeAttack && unavailable === null ? { runtimeAttackCommand } : {}),
           logger: loggerOf(params),
           signal,
         });

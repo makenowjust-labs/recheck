@@ -38,6 +38,8 @@ Changes:
 - [#2117](https://github.com/makenowjust-labs/recheck/pull/2117) Add the runtimeAttack parameter and remove the calibrate-runtime-attack and generate-runtime-attack-script subcommands ([@makenowjust](https://github.com/makenowjust))
 - [#2143](https://github.com/makenowjust-labs/recheck/pull/2143) Follow JSON-RPC 2.0 in the protocol of recheck agent ([@makenowjust](https://github.com/makenowjust))
 - [#2151](https://github.com/makenowjust-labs/recheck/pull/2151) Take the usage from the g flag by default in JavaScript and Perl ([@makenowjust](https://github.com/makenowjust))
+- [#2163](https://github.com/makenowjust-labs/recheck/pull/2163) Rename --enable-log of the CLI to --verbose ([@makenowjust](https://github.com/makenowjust))
+- [#2166](https://github.com/makenowjust-labs/recheck/pull/2166) Remove the seeder parameter ([@makenowjust](https://github.com/makenowjust))
 
 Fixes:
 
@@ -76,6 +78,8 @@ Fixes:
 - [#2149](https://github.com/makenowjust-labs/recheck/pull/2149) Fix the type declarations of recheck and the ESLint plugin ([@makenowjust](https://github.com/makenowjust))
 - [#2148](https://github.com/makenowjust-labs/recheck/pull/2148) Memoize the runs of patterns with references once they repeat too much work ([@makenowjust](https://github.com/makenowjust))
 - [#2150](https://github.com/makenowjust-labs/recheck/pull/2150) Count the steps of the look-behinds for the upper bound ([@makenowjust](https://github.com/makenowjust))
+- [#2164](https://github.com/makenowjust-labs/recheck/pull/2164) Compare the matches of the repeated searches in repair ([@makenowjust](https://github.com/makenowjust))
+- [#2167](https://github.com/makenowjust-labs/recheck/pull/2167) Tell when the runtime attack is not run or an attack string is too long ([@makenowjust](https://github.com/makenowjust))
 
 Misc:
 
@@ -122,6 +126,7 @@ Misc:
 - [#2154](https://github.com/makenowjust-labs/recheck/pull/2154) Remove the README of the recheck-cli module ([@makenowjust](https://github.com/makenowjust))
 - [#2155](https://github.com/makenowjust-labs/recheck/pull/2155) Name the values of UnitMode unitMode and the ones of IRPattern ir ([@makenowjust](https://github.com/makenowjust))
 - [#2159](https://github.com/makenowjust-labs/recheck/pull/2159) Give the Maven Central release and the deep recursion test enough time ([@makenowjust](https://github.com/makenowjust))
+- [#2168](https://github.com/makenowjust-labs/recheck/pull/2168) Take what a repair keeps in RepairParameters in the Rust crate ([@makenowjust](https://github.com/makenowjust))
 
 # 4.6.2 (2026-10-26)
 

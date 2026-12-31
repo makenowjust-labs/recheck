@@ -88,6 +88,7 @@ export type SafeDiagnostics = {
   complexity: SafeComplexity;
   upperBound: UpperBound | null;
   refutedAttacks: RefutedAttack[];
+  warnings: Warning[];
   checker: "automaton" | "fuzz";
 };
 
@@ -110,6 +111,7 @@ export type VulnerableDiagnostics = {
   runtimeAttack: RuntimeAttack | null;
   upperBound: UpperBound | null;
   refutedAttacks: RefutedAttack[];
+  warnings: Warning[];
   checker: "automaton" | "fuzz";
 };
 
@@ -219,7 +221,19 @@ export type UnknownDiagnostics = {
   error: Error;
   upperBound: UpperBound | null;
   refutedAttacks: RefutedAttack[];
+  warnings: Warning[];
   checker?: "automaton" | "fuzz";
+};
+
+/**
+ * Warning is what the checking could not do as the parameters tell, though it finished.
+ *
+ * - `runtime-attack-unsupported`: The runtime attack is not run, since it does not support the pattern.
+ * - `attack-string-too-long`: An attack is left out, since its string is longer than `maxRuntimeAttackStringSize`.
+ */
+export type Warning = {
+  kind: "runtime-attack-unsupported" | "attack-string-too-long";
+  message: string;
 };
 
 /**
@@ -392,6 +406,7 @@ export type RepairedRx = {
  * Comparison tells whether the repaired RegExp matches the same as the original on every input, with the same kept captures.
  * If it does not, `input` is an input on which they differ (in the same form as `AttackPattern`),
  * and `original` and `repaired` are their matches on it, or `null` for no match.
+ * They are the first matches that differ when the usage repeats the search (e.g. `match-loop`).
  * It is the shortest one unless a kept capture may keep its value over backtracking (e.g. in Java),
  * or is in an iteration that may be empty in Ruby.
  * The comparison is `unknown` when the RegExps are not supported (e.g. for a back-reference), or when it does not finish.

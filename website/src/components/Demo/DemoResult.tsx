@@ -7,7 +7,7 @@ import { describeRuntimeAttack, hotspotOf } from './permalink';
 import ResultCard, { Badge, Loading, LogRow, Permalink, Row } from './ResultCard';
 
 import type { Build } from './builds';
-import type { DiagnosticsSnapshot, RefutedAttackSnapshot, UpperBoundSnapshot } from './permalink';
+import type { DiagnosticsSnapshot, RefutedAttackSnapshot, UpperBoundSnapshot, WarningSnapshot } from './permalink';
 
 const REPORTS_URL = 'https://github.com/makenowjust-labs/recheck/discussions/categories/reports';
 const REPORTS_EMAIL = 'make.just.on@gmail.com';
@@ -34,6 +34,14 @@ const RefutedAttacksRow: React.FC<{ refutedAttacks: RefutedAttackSnapshot[] }> =
         </pre>
         <p>{describeRuntimeAttack(runtimeAttack)}</p>
       </div>
+    ))}
+  </Row>
+);
+
+const WarningsRow: React.FC<{ warnings: WarningSnapshot[] }> = ({ warnings }) => (
+  <Row title="Warnings">
+    {warnings.map(({ message }, index) => (
+      <p key={index}>{message}</p>
     ))}
   </Row>
 );
@@ -163,6 +171,9 @@ const DemoResult: React.FC<Props> = ({
     }
     if (result.status !== 'invalid' && result.refutedAttacks !== undefined) {
       rows.push(<RefutedAttacksRow refutedAttacks={result.refutedAttacks} key="refuted-attacks" />);
+    }
+    if (result.status !== 'invalid' && result.warnings !== undefined) {
+      rows.push(<WarningsRow warnings={result.warnings} key="warnings" />);
     }
     if (permalink !== null) {
       rows.push(

@@ -489,9 +489,8 @@ class RepairSearchSuite extends munit.FunSuite:
     assertEquals(search("(a|a)*", fullMatch), repaired("(a)*", fullMatch))
 
   test("RepairSearch#run:usages: match loop"):
-    // The comparison does not support a repeated search.
     val matchLoop = Dialect.JavaScript(Dialect.JavaScript.Usage.MatchLoop)
-    assertEquals(search("^(a|a)*$", matchLoop), repaired("^(a)*$", matchLoop, Comparison.Unknown))
+    assertEquals(search("^(a|a)*$", matchLoop), repaired("^(a)*$", matchLoop))
 
   /** Returns the context whose time runs out at the log message starting with `message`, as a slow step there would
     * make it.
@@ -547,28 +546,39 @@ class RepairSearchSuite extends munit.FunSuite:
     assertEquals(search("^\\{\\s*([^;]+?)\\s*\\}$")(using timedOut), expected)
     assert(timedOut.isInterrupted())
 
-  test("RepairSearch.matchOf"):
+  test("RepairSearch.matchesOf"):
     val ir = Repair.Pattern.parse("^(?:(a)|(b))*$", "", Dialect.JavaScript()).ir
     val input = UString.from("ab".map(_.toInt))
     def options(limit: Int): Interpreter.Options =
       Interpreter.Options(limit = limit, accelerationHitRatio = Parameters.DefaultAccelerationHitRatio)
     assertEquals(
-      RepairSearch.matchOf(ir, Seq(0, 1, 2), input, options(Int.MaxValue)),
-      Some(Seq(Some((0, 2)), None, Some((1, 2))))
+      RepairSearch.matchesOf(ir, Seq(0, 1, 2), input, options(Int.MaxValue)),
+      Seq(Seq(Some((0, 2)), None, Some((1, 2))))
     )
-    assertEquals(RepairSearch.matchOf(ir, Seq(0), UString.from("c".map(_.toInt)), options(Int.MaxValue)), None)
+    val other = UString.from("c".map(_.toInt))
+    assertEquals(RepairSearch.matchesOf(ir, Seq(0), other, options(Int.MaxValue)), Seq.empty)
     interceptMessage[UnsupportedException]("match with too many steps"):
-      RepairSearch.matchOf(ir, Seq(0), input, options(1))
+      RepairSearch.matchesOf(ir, Seq(0), input, options(1))
+    val repeated = Repair.Pattern.parse("(a)|b", "g", Dialect.JavaScript()).ir
+    assertEquals(
+      RepairSearch.matchesOf(repeated, Seq(0, 1), input, options(Int.MaxValue)),
+      Seq(Seq(Some((0, 1)), Some((0, 1))), Seq(Some((1, 2)), None))
+    )
+    assertEquals(RepairSearch.matchesOf(repeated, Seq.empty, input, options(Int.MaxValue)), Seq(Seq.empty))
 
   test("RepairSearch.differenceOn"):
     val input = UString.from("a".map(_.toInt))
-    val matched = Some(Seq(Some((0, 1))))
+    val (first, second) = (Seq(Some((0, 1))), Seq(Some((1, 1))))
     assertEquals(
-      RepairSearch.differenceOn(input, matched, None),
-      Comparison.Different(Rx.Counterexample(input, matched, None))
+      RepairSearch.differenceOn(input, Seq(first), Seq.empty),
+      Comparison.Different(Rx.Counterexample(input, Some(first), None))
     )
-    assertEquals(RepairSearch.differenceOn(input, matched, matched), Comparison.Unknown)
-    assertEquals(RepairSearch.differenceOn(input, None, None), Comparison.Unknown)
+    assertEquals(
+      RepairSearch.differenceOn(input, Seq(first), Seq(first, second)),
+      Comparison.Different(Rx.Counterexample(input, None, Some(second)))
+    )
+    assertEquals(RepairSearch.differenceOn(input, Seq(first), Seq(first)), Comparison.Unknown)
+    assertEquals(RepairSearch.differenceOn(input, Seq.empty, Seq.empty), Comparison.Unknown)
 
   test("RepairSearch#run:unsupported"):
     interceptMessage[UnsupportedException]("the checker cannot check the pattern"):

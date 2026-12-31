@@ -98,7 +98,7 @@ The result records the runtime attack as `runtimeAttack` of `vulnerable` diagnos
 :::info
 
 The runtime-attack verification runs where `recheck` can run commands, and in the browser (see [Browser](#browser)).
-It does not run with the Scala.js build on Node.js (the `worker` and `pure` backends of the JavaScript library).
+It cannot run with the Scala.js build on Node.js (the `worker` and `pure` backends of the JavaScript library), where the result is `unknown` with an `unexpected` error when there is an attack to verify.
 
 :::
 
@@ -113,6 +113,7 @@ These parameters decide the attack string that the runtime attack runs and the t
 
 - [`runtimeAttackLimit`](parameters.mdx#runtimeattacklimit) is the work that the attack is sized for, as the number of the steps of a backtracking engine.
 - [`maxRuntimeAttackStringSize`](parameters.mdx#maxruntimeattackstringsize) is the length of the longest input that your application accepts, which the attack string does not exceed even if it needs more for the work.
+  An attack whose string exceeds it even without its repetitions is left out with a [warning](diagnostics.mdx#warnings).
 - `runtimeAttackTimeout` is the time of a matching that is too long for your application.
 
 For example, the following is for an application that accepts inputs of up to 10,000 characters, where a matching of 500 ms is too long.
@@ -202,6 +203,15 @@ The result records it as `engine-error` with the message (see [Diagnostics](diag
 
 When the command cannot run (e.g. the runtime is not installed), the result is `unknown` with an `unexpected` error.
 
+## Unsupported Patterns
+
+Some patterns cannot be written in the program that the runtime runs, e.g. a Perl regex literal that interpolates a variable.
+The runtime attack is not run for such a pattern, so the result is the one without the runtime-attack verification, with a [warning](diagnostics.mdx#warnings).
+
+```console
+$ recheck --dialect=perl --runtime-attack '/^(a|a)*$x/'
+```
+
 ## Runtime Command
 
 By default, the runtime-attack verification runs the runtime of the dialect found by its name in `PATH` (e.g. `ruby` for the `ruby` dialect).
@@ -283,13 +293,14 @@ The compilation does not count toward the [`timeout`](parameters.mdx#timeout) of
 ## Browser
 
 In the browser, `check` of the JavaScript library runs the runtime attacks in a worker.
-It needs a [cross-origin isolated](https://developer.mozilla.org/en-US/docs/Web/API/Window/crossOriginIsolated) page, and the runtime attacks do not run on another page or by `checkSync`.
+It needs a [cross-origin isolated](https://developer.mozilla.org/en-US/docs/Web/API/Window/crossOriginIsolated) page, and the runtime attacks cannot run on another page or by `checkSync`.
 The [Playground](/playground) runs them this way.
 
 The `javascript` dialect runs the attack on the engine of the browser, so the runtime of the result is the browser (e.g. `chrome 142.0.0.0`).
 
 Another dialect runs the attack on a [WASI](https://wasi.dev/) build of its runtime, whose URL is the command line of the dialect in `runtimeAttackCommand`.
-A dialect without the URL does not run the runtime attack.
+A dialect without the URL cannot run the runtime attack.
+Where the runtime attack cannot run, the result is `unknown` with an `unexpected` error when there is an attack to verify.
 
 ```tsx
 import { check } from "recheck";

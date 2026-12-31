@@ -23,7 +23,7 @@ class DynamicSeederSuite extends munit.FunSuite:
         fuzz = FuzzProgram.from(ir)
       yield DynamicSeeder.seed(
         fuzz,
-        limit = Parameters.DefaultSeedingLimit,
+        limit = Parameters.DefaultDynamicSeedingLimit,
         timeout = Duration.Inf,
         accelerationHitRatio = Parameters.DefaultAccelerationHitRatio,
         accelerationMode = Parameters.DefaultAccelerationMode,

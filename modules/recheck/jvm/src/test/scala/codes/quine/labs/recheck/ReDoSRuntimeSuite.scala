@@ -24,7 +24,7 @@ class ReDoSRuntimeSuite extends munit.FunSuite with RuntimeHelper with SnapshotH
     timeout = 60.seconds,
     attackTimeout = 60.seconds,
     incubationTimeout = 60.seconds,
-    seedingTimeout = 60.seconds
+    dynamicSeedingTimeout = 60.seconds
   )
 
   /** The command line of a fake runtime, which finishes every matching at once. */

@@ -74,18 +74,23 @@ class ReDoSJSSuite extends munit.FunSuite:
           val out: String = "recheck:runtime chrome 142\nrecheck:start\n"
           val err: String = ""
 
-    def runtimeAttack(params: js.Any, runner: js.UndefOr[Runner]): String =
-      val diagnostics = ReDoSJS.check("^(a|a)*$", "", params, runner).asInstanceOf[js.Dictionary[js.Any]]
-      js.JSON.stringify(diagnostics("runtimeAttack"))
+    def field(name: String, params: js.Any, runner: js.UndefOr[Runner], source: String = "^(a|a)*$"): String =
+      val diagnostics = ReDoSJS.check(source, "", params, runner).asInstanceOf[js.Dictionary[js.Any]]
+      js.JSON.stringify(diagnostics(name))
 
     val params = js.Dynamic.literal(runtimeAttack = true)
     assertEquals(
-      runtimeAttack(params, new TimeoutRunner),
+      field("runtimeAttack", params, new TimeoutRunner),
       """{"runtime":"chrome 142","timeout":1000,"result":{"kind":"timeout"},"isConfirmed":true}"""
     )
-    assertEquals(runtimeAttack(params, js.undefined), "null")
-    assertEquals(runtimeAttack((), new TimeoutRunner), "null")
+    assertEquals(field("runtimeAttack", (), new TimeoutRunner), "null")
+    // A runtime attack that cannot run is an error, though a pattern without an attack needs none.
     assertEquals(
-      runtimeAttack(js.Dynamic.literal(runtimeAttack = true, dialect = "ruby"), new TimeoutRunner),
-      "null"
+      field("error", params, js.undefined),
+      """{"kind":"unexpected","message":"The runtime attack of the javascript dialect cannot run here"}"""
+    )
+    assertEquals(field("status", params, js.undefined, "^a*$"), "\"safe\"")
+    assertEquals(
+      field("error", js.Dynamic.literal(runtimeAttack = true, dialect = "ruby"), new TimeoutRunner),
+      """{"kind":"unexpected","message":"The runtime attack of the ruby dialect cannot run here"}"""
     )

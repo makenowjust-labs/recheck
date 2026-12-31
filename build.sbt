@@ -205,7 +205,7 @@ lazy val recheck = crossProject(JVMPlatform, JSPlatform, NativePlatform)
       |    runtimeAttackCommand: Map[String, String] = Parameters.DefaultRuntimeAttackCommand,
       |    runtimeAttackCompileTimeout: Duration = Parameters.DefaultRuntimeAttackCompileTimeout,
       |    runtimeAttackTimeout: Duration = Parameters.DefaultRuntimeAttackTimeout
-      |)(using ctx: Context): Option[RuntimeAttack] =
+      |)(using ctx: Context): Either[String, RuntimeAttack] =
       |  val IRBuildResult(ir, usage) = buildIR(source, flags, dialect)
       |  time("execute")(
       |    RuntimeAttackExecutor.execute(

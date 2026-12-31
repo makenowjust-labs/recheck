@@ -87,13 +87,13 @@ class AgentCommandSuite extends munit.FunSuite:
       out.result().sorted, // Result ordering depends on scheduling.
       Seq(
         """{"jsonrpc":"2.0","id":0,"result":{}}""",
-        """{"jsonrpc":"2.0","id":1,"result":{"source":"a","flags":"","dialect":{"name":"javascript"},"unitMode":"utf16","usage":"match","status":"safe","complexity":{"type":"safe","summary":"safe","isFuzz":false},"upperBound":null,"refutedAttacks":[],"checker":"automaton"}}""",
-        """{"jsonrpc":"2.0","id":2,"result":{"source":"(a|b|aba)*$","flags":"","dialect":{"name":"perl","utf8":true,"source":"literal"},"unitMode":null,"usage":null,"status":"unknown","error":{"kind":"cancel"},"upperBound":null,"refutedAttacks":[],"checker":null}}""",
-        """{"jsonrpc":"2.0","id":3,"result":{"source":"(a|b|aba)*$","flags":"","dialect":{"name":"perl","utf8":true,"source":"literal"},"unitMode":null,"usage":null,"status":"unknown","error":{"kind":"cancel"},"upperBound":null,"refutedAttacks":[],"checker":null}}""",
-        """{"jsonrpc":"2.0","id":3,"result":{"source":"a","flags":"","dialect":{"name":"javascript"},"unitMode":"utf16","usage":"match","status":"safe","complexity":{"type":"safe","summary":"safe","isFuzz":false},"upperBound":null,"refutedAttacks":[],"checker":"automaton"}}""",
-        """{"jsonrpc":"2.0","id":4,"result":{"source":"a","flags":"","dialect":{"name":"javascript"},"unitMode":"utf16","usage":"match","status":"safe","complexity":{"type":"safe","summary":"safe","isFuzz":false},"upperBound":null,"refutedAttacks":[],"checker":"automaton"}}""",
+        """{"jsonrpc":"2.0","id":1,"result":{"source":"a","flags":"","dialect":{"name":"javascript"},"unitMode":"utf16","usage":"match","status":"safe","complexity":{"type":"safe","summary":"safe","isFuzz":false},"upperBound":null,"refutedAttacks":[],"warnings":[],"checker":"automaton"}}""",
+        """{"jsonrpc":"2.0","id":2,"result":{"source":"(a|b|aba)*$","flags":"","dialect":{"name":"perl","utf8":true,"source":"literal"},"unitMode":null,"usage":null,"status":"unknown","error":{"kind":"cancel"},"upperBound":null,"refutedAttacks":[],"warnings":[],"checker":null}}""",
+        """{"jsonrpc":"2.0","id":3,"result":{"source":"(a|b|aba)*$","flags":"","dialect":{"name":"perl","utf8":true,"source":"literal"},"unitMode":null,"usage":null,"status":"unknown","error":{"kind":"cancel"},"upperBound":null,"refutedAttacks":[],"warnings":[],"checker":null}}""",
+        """{"jsonrpc":"2.0","id":3,"result":{"source":"a","flags":"","dialect":{"name":"javascript"},"unitMode":"utf16","usage":"match","status":"safe","complexity":{"type":"safe","summary":"safe","isFuzz":false},"upperBound":null,"refutedAttacks":[],"warnings":[],"checker":"automaton"}}""",
+        """{"jsonrpc":"2.0","id":4,"result":{"source":"a","flags":"","dialect":{"name":"javascript"},"unitMode":"utf16","usage":"match","status":"safe","complexity":{"type":"safe","summary":"safe","isFuzz":false},"upperBound":null,"refutedAttacks":[],"warnings":[],"checker":"automaton"}}""",
         """{"jsonrpc":"2.0","id":5,"result":{"source":"^(a+)+$","flags":"","dialect":{"name":"javascript"},"unitMode":"utf16","usage":"match","status":"repaired","repaired":"^(a)+$","complexity":{"type":"linear","summary":"linear","isFuzz":false},"requested":[0],"kept":[0],"comparison":{"kind":"same"},"isTimeout":false}}""",
-        """{"jsonrpc":"2.0","id":6,"result":{"source":"(a|b|aba)*$","flags":"","dialect":{"name":"perl","utf8":true,"source":"literal"},"unitMode":null,"usage":null,"status":"unknown","error":{"kind":"cancel"},"upperBound":null,"refutedAttacks":[],"checker":null}}""",
+        """{"jsonrpc":"2.0","id":6,"result":{"source":"(a|b|aba)*$","flags":"","dialect":{"name":"perl","utf8":true,"source":"literal"},"unitMode":null,"usage":null,"status":"unknown","error":{"kind":"cancel"},"upperBound":null,"refutedAttacks":[],"warnings":[],"checker":null}}""",
         """{"jsonrpc":"2.0","method":"log","params":{"id":4,"message":"automaton: constant pattern"}}""",
         """{"jsonrpc":"2.0","method":"log","params":{"id":4,"message":"parse: finish\n  pattern: /a/"}}""",
         """{"jsonrpc":"2.0","method":"log","params":{"id":4,"message":"parse: start"}}"""
@@ -179,7 +179,7 @@ class AgentCommandSuite extends munit.FunSuite:
         """{"jsonrpc":"2.0","method":"log","params":{"id":0,"message":"parse: start"}}""",
         s"""{"jsonrpc":"2.0","method":"log","params":{"id":0,"message":$units}}""",
         """{"jsonrpc":"2.0","method":"log","params":{"id":0,"message":"automaton: constant pattern"}}""",
-        """{"jsonrpc":"2.0","id":0,"result":{"source":[55296],"flags":"","dialect":{"name":"javascript"},"unitMode":"utf16","usage":"match","status":"safe","complexity":{"type":"safe","summary":"safe","isFuzz":false},"upperBound":null,"refutedAttacks":[],"checker":"automaton"}}"""
+        """{"jsonrpc":"2.0","id":0,"result":{"source":[55296],"flags":"","dialect":{"name":"javascript"},"unitMode":"utf16","usage":"match","status":"safe","complexity":{"type":"safe","summary":"safe","isFuzz":false},"upperBound":null,"refutedAttacks":[],"warnings":[],"checker":"automaton"}}"""
       )
     )
 

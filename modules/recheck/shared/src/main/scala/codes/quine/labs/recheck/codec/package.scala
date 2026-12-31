@@ -22,6 +22,7 @@ import codes.quine.labs.recheck.diagnostics.RefutedAttack
 import codes.quine.labs.recheck.diagnostics.RuntimeAttack
 import codes.quine.labs.recheck.diagnostics.RuntimeAttackResult
 import codes.quine.labs.recheck.diagnostics.UpperBound
+import codes.quine.labs.recheck.diagnostics.Warning
 import codes.quine.labs.recheck.repair.Keep
 import codes.quine.labs.recheck.repair.Rx
 import codes.quine.labs.resyntax.charset.UString
@@ -37,7 +38,18 @@ package object codec
 /** An `Encoder` for `Diagnostics`. */
 given encodeDiagnostics: Encoder[Diagnostics] with
   def apply(d: Diagnostics): Json = d match
-    case Diagnostics.Safe(source, flags, dialect, unitMode, usage, complexity, refutedAttacks, checker, upperBound) =>
+    case Diagnostics.Safe(
+          source,
+          flags,
+          dialect,
+          unitMode,
+          usage,
+          complexity,
+          refutedAttacks,
+          checker,
+          upperBound,
+          warnings
+        ) =>
       Json.obj(
         "source" -> encodeString(source),
         "flags" -> encodeString(flags),
@@ -48,6 +60,7 @@ given encodeDiagnostics: Encoder[Diagnostics] with
         "complexity" := complexity.asInstanceOf[AttackComplexity],
         "upperBound" := upperBound,
         "refutedAttacks" := refutedAttacks.map(encodeRefutedAttack(dialect, unitMode)(_)),
+        "warnings" := warnings,
         "checker" := checker
       )
     case Diagnostics.Vulnerable(
@@ -62,7 +75,8 @@ given encodeDiagnostics: Encoder[Diagnostics] with
           runtimeAttack,
           refutedAttacks,
           checker,
-          upperBound
+          upperBound,
+          warnings
         ) =>
       Json.obj(
         "source" -> encodeString(source),
@@ -77,9 +91,21 @@ given encodeDiagnostics: Encoder[Diagnostics] with
         "runtimeAttack" := runtimeAttack,
         "upperBound" := upperBound,
         "refutedAttacks" := refutedAttacks.map(encodeRefutedAttack(dialect, unitMode)(_)),
+        "warnings" := warnings,
         "checker" := checker
       )
-    case Diagnostics.Unknown(source, flags, dialect, unitMode, usage, error, refutedAttacks, checker, upperBound) =>
+    case Diagnostics.Unknown(
+          source,
+          flags,
+          dialect,
+          unitMode,
+          usage,
+          error,
+          refutedAttacks,
+          checker,
+          upperBound,
+          warnings
+        ) =>
       Json.obj(
         "source" -> encodeString(source),
         "flags" -> encodeString(flags),
@@ -90,6 +116,7 @@ given encodeDiagnostics: Encoder[Diagnostics] with
         "error" := error,
         "upperBound" := upperBound,
         "refutedAttacks" := refutedAttacks.map(encodeRefutedAttack(dialect, unitMode.get)(_)),
+        "warnings" := warnings,
         "checker" := checker
       )
 
@@ -115,8 +142,9 @@ given decodeDiagnostics: Decoder[Diagnostics] with
             refutedAttacks <- refutedAttacks(source, unitMode)
             checker <- c.get[Diagnostics.Checker]("checker")
             upperBound <- upperBound(source)
+            warnings <- c.get[Seq[Warning]]("warnings")
           yield Diagnostics
-            .Safe(source, flags, dialect, unitMode, usage, complexity, refutedAttacks, checker, upperBound)
+            .Safe(source, flags, dialect, unitMode, usage, complexity, refutedAttacks, checker, upperBound, warnings)
         case "vulnerable" =>
           for
             source <- c.get("source")(using decodeString)
@@ -131,6 +159,7 @@ given decodeDiagnostics: Decoder[Diagnostics] with
             refutedAttacks <- refutedAttacks(source, unitMode)
             checker <- c.get[Diagnostics.Checker]("checker")
             upperBound <- upperBound(source)
+            warnings <- c.get[Seq[Warning]]("warnings")
           yield Diagnostics.Vulnerable(
             source,
             flags,
@@ -143,7 +172,8 @@ given decodeDiagnostics: Decoder[Diagnostics] with
             runtimeAttack,
             refutedAttacks,
             checker,
-            upperBound
+            upperBound,
+            warnings
           )
         case "unknown" =>
           for
@@ -159,8 +189,26 @@ given decodeDiagnostics: Decoder[Diagnostics] with
               case None           => Right(Seq.empty)
             checker <- c.get[Option[Diagnostics.Checker]]("checker")
             upperBound <- upperBound(source)
-          yield Diagnostics.Unknown(source, flags, dialect, unitMode, usage, error, refutedAttacks, checker, upperBound)
+            warnings <- c.get[Seq[Warning]]("warnings")
+          yield Diagnostics
+            .Unknown(source, flags, dialect, unitMode, usage, error, refutedAttacks, checker, upperBound, warnings)
         case status => Left(DecodingFailure(s"Unknown status: $status", c.history))
+
+/** An `Encoder` for `Warning`. */
+given encodeWarning: Encoder[Warning] with
+  def apply(w: Warning): Json = w match
+    case Warning.RuntimeAttackUnsupported(message) =>
+      Json.obj("kind" := "runtime-attack-unsupported", "message" := message)
+    case Warning.AttackStringTooLong(message) =>
+      Json.obj("kind" := "attack-string-too-long", "message" := message)
+
+/** A `Decoder` for `Warning`, which is the inverse of [[encodeWarning]]. */
+given decodeWarning: Decoder[Warning] = (c: HCursor) =>
+  c.get[String]("kind")
+    .flatMap:
+      case "runtime-attack-unsupported" => c.get[String]("message").map(Warning.RuntimeAttackUnsupported(_))
+      case "attack-string-too-long"     => c.get[String]("message").map(Warning.AttackStringTooLong(_))
+      case kind                         => Left(DecodingFailure(s"Unknown warning: $kind", c.history))
 
 /** An `Encoder` for `Diagnostics.Dialect`, an object of the name and the settings. */
 given encodeDialect: Encoder[Diagnostics.Dialect] with

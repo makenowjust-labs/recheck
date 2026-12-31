@@ -308,6 +308,14 @@ test("runs the attacks on the WASI runtimes of the site", async ({ page }) => {
     "/^(a|a)*\\1$/",
     /^confirmed \(timed out on python-regex [\d.]+ \(python [\d.]+, wasm32-wasi\), timeout: 300 ms\)$/,
   );
+
+  // A dialect without the runtime is checked without the runtime attack, which the Playground tells.
+  await run(
+    "perl",
+    "/^(a|a)*$/",
+    /^The Playground does not run the runtime-attack verification of the perl dialect\.$/,
+  );
+  await expect(page.locator(".badge", { hasText: "vulnerable" })).toBeVisible();
 });
 
 test("shows the parameters of the selected dialect", async ({ page }) => {

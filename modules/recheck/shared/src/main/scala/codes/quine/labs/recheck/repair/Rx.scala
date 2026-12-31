@@ -107,7 +107,8 @@ object Rx:
       (summary +: rows.map((title, value) => s"  ${title.padTo(width, ' ')}: $value")).mkString("\n")
 
   /** Counterexample is an input on which the RegExps do not match the same, with their matches: the begin and the end
-    * of each kept capture in the order of `kept`, or `None` for an unset one, or `None` for no match.
+    * of each kept capture in the order of `kept`, or `None` for an unset one, or `None` for no match. For a repeated
+    * search, they are the first matches that differ.
     *
     * The positions are in the units of the unit mode.
     */

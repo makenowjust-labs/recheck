@@ -220,8 +220,8 @@ private[repair] final class RepairSearch(
           val options = Interpreter.Options(limit = Int.MaxValue, accelerationHitRatio = params.accelerationHitRatio)
           differenceOn(
             input,
-            matchOf(original.ir, captures, input, options),
-            matchOf(fixed.pattern.ir, fixed.indices, input, options)
+            matchesOf(original.ir, captures, input, options),
+            matchesOf(fixed.pattern.ir, fixed.indices, input, options)
           )
     catch case _: UnsupportedException => Rx.Comparison.Unknown
 
@@ -257,25 +257,32 @@ private[repair] object RepairSearch:
   /** Edit is a pattern that a candidate makes, with the indices of the kept captures in it. */
   private final case class Edit(pattern: Repair.Pattern, indices: Seq[Int], candidate: Candidate)
 
-  /** Returns the ranges of the captures of the indices in the match on the input, if the pattern matches.
+  /** Returns the ranges of the captures of the indices in each match on the input, or in the first one without the
+    * indices, which tells whether the pattern matches.
     *
     * It throws [[UnsupportedException]] when the steps reach the limit, which does not tell whether it matches.
     */
-  def matchOf(ir: IRPattern, indices: Seq[Int], input: UString, options: Interpreter.Options)(using
+  def matchesOf(ir: IRPattern, indices: Seq[Int], input: UString, options: Interpreter.Options)(using
       ctx: Context
-  ): Option[Seq[Option[(Int, Int)]]] =
-    val result = Interpreter.run(ProgramBuilder.build(ir, false), input, options)
+  ): Seq[Seq[Option[(Int, Int)]]] =
+    val result = Interpreter.run(ProgramBuilder.build(ir, false), input, options.copy(needsMatchCaptures = true))
     if result.status == Interpreter.Status.Limit then throw new UnsupportedException("match with too many steps")
-    result.captures.map(cs => indices.map(i => Option.when(cs(2 * i) >= 0)((cs(2 * i), cs(2 * i + 1)))))
+    val matches =
+      result.matchCaptures.map(cs => indices.map(i => Option.when(cs(2 * i) >= 0)((cs(2 * i), cs(2 * i + 1)))))
+    if indices.isEmpty then matches.take(1) else matches
 
-  /** Returns the comparison by the matches on a counterexample, which the interpreter may not find different. */
+  /** Returns the comparison by the first matches that differ on a counterexample, which the interpreter may not find.
+    */
   def differenceOn(
       input: UString,
-      original: Option[Seq[Option[(Int, Int)]]],
-      repaired: Option[Seq[Option[(Int, Int)]]]
+      original: Seq[Seq[Option[(Int, Int)]]],
+      repaired: Seq[Seq[Option[(Int, Int)]]]
   ): Rx.Comparison =
-    if original == repaired then Rx.Comparison.Unknown
-    else Rx.Comparison.Different(Rx.Counterexample(input, original, repaired))
+    original
+      .map(Some(_))
+      .zipAll(repaired.map(Some(_)), None, None)
+      .find(_ != _)
+      .fold(Rx.Comparison.Unknown)((a, b) => Rx.Comparison.Different(Rx.Counterexample(input, a, b)))
 
   /** The rounds of edits that a search tries at most. */
   val MaxRounds = 8

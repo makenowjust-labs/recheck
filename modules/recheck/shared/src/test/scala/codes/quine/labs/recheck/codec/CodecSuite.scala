@@ -18,12 +18,12 @@ import codes.quine.labs.recheck.diagnostics.RefutedAttack
 import codes.quine.labs.recheck.diagnostics.RuntimeAttack
 import codes.quine.labs.recheck.diagnostics.RuntimeAttackResult
 import codes.quine.labs.recheck.diagnostics.UpperBound
+import codes.quine.labs.recheck.diagnostics.Warning
 import codes.quine.labs.recheck.parameters.AccelerationMode
 import codes.quine.labs.recheck.parameters.AlphabetRepresentative
 import codes.quine.labs.recheck.parameters.AttackStringCharacteristics
 import codes.quine.labs.recheck.parameters.Checker
 import codes.quine.labs.recheck.parameters.Parameters
-import codes.quine.labs.recheck.parameters.Seeder
 import codes.quine.labs.recheck.repair.Keep
 import codes.quine.labs.recheck.repair.Rx
 import codes.quine.labs.resyntax.charset.UString
@@ -66,6 +66,7 @@ class CodecSuite extends munit.FunSuite:
         "complexity" := AttackComplexity.Linear.asInstanceOf[AttackComplexity],
         "upperBound" := Json.Null,
         "refutedAttacks" := Json.arr(),
+        "warnings" := Json.arr(),
         "checker" := Diagnostics.Checker.Fuzz
       )
     )
@@ -154,6 +155,7 @@ class CodecSuite extends munit.FunSuite:
         "runtimeAttack" := Json.Null,
         "upperBound" := Json.Null,
         "refutedAttacks" := Json.arr(),
+        "warnings" := Json.arr(),
         "checker" := Diagnostics.Checker.Automaton
       )
     )
@@ -200,6 +202,7 @@ class CodecSuite extends munit.FunSuite:
         "error" := ErrorKind.InvalidRegExp("unknown flag").asInstanceOf[ErrorKind],
         "upperBound" := Json.Null,
         "refutedAttacks" := Json.arr(),
+        "warnings" := Json.arr(),
         "checker" := None
       )
     )
@@ -214,7 +217,8 @@ class CodecSuite extends munit.FunSuite:
           ErrorKind.RuntimeAttacksRefuted,
           Seq(refutedAttack),
           Some(Diagnostics.Checker.Fuzz),
-          Some(upperBound)
+          Some(upperBound),
+          Seq(Warning.AttackStringTooLong("foo"))
         )
       ),
       Json.obj(
@@ -229,6 +233,7 @@ class CodecSuite extends munit.FunSuite:
         "refutedAttacks" := Json.arr(
           encodeRefutedAttack(Diagnostics.Dialect.JavaScript, UnitMode.UTF16)(refutedAttack)
         ),
+        "warnings" := Json.arr(Json.obj("kind" := "attack-string-too-long", "message" := "foo")),
         "checker" := "fuzz"
       )
     )
@@ -273,7 +278,8 @@ class CodecSuite extends munit.FunSuite:
           AttackComplexity.Safe(true),
           Seq(refutedAttack),
           Diagnostics.Checker.Fuzz,
-          Some(upperBound)
+          Some(upperBound),
+          Seq(Warning.AttackStringTooLong("foo"))
         ),
         Diagnostics.Vulnerable(
           "\ud800(a|a)*$",
@@ -287,7 +293,8 @@ class CodecSuite extends munit.FunSuite:
           Some(RuntimeAttack("python 3.15.0", Duration.Inf, RuntimeAttackResult.Timeout)),
           Seq(refutedAttack),
           Diagnostics.Checker.Automaton,
-          Some(UpperBound(AttackComplexity.Linear, Hotspot.empty))
+          Some(UpperBound(AttackComplexity.Linear, Hotspot.empty)),
+          Seq(Warning.RuntimeAttackUnsupported("foo"), Warning.AttackStringTooLong("bar"))
         ),
         Diagnostics.Unknown(
           "a*a*!",
@@ -298,7 +305,8 @@ class CodecSuite extends munit.FunSuite:
           ErrorKind.RuntimeAttacksRefuted,
           Seq(refutedAttack),
           Some(Diagnostics.Checker.Fuzz),
-          Some(upperBound)
+          Some(upperBound),
+          Seq(Warning.RuntimeAttackUnsupported("foo"))
         ),
         Diagnostics.Unknown("(", "", python, None, None, ErrorKind.InvalidRegExp("foo"), Seq.empty, None)
       )
@@ -318,6 +326,21 @@ class CodecSuite extends munit.FunSuite:
     val json = encodeDiagnostics(diagnostics)
     assertEquals(json.hcursor.get[Json]("flags"), Right(Json.arr(Json.fromInt(0xd800))))
     assertEquals(decodeDiagnostics.decodeJson(json), Right(diagnostics))
+
+  test("codec.encodeWarning"):
+    assertEquals(
+      encodeWarning(Warning.RuntimeAttackUnsupported("foo")),
+      Json.obj("kind" := "runtime-attack-unsupported", "message" := "foo")
+    )
+    assertEquals(
+      encodeWarning(Warning.AttackStringTooLong("foo")),
+      Json.obj("kind" := "attack-string-too-long", "message" := "foo")
+    )
+
+  test("codec.decodeWarning"):
+    for warning <- Seq(Warning.RuntimeAttackUnsupported("foo"), Warning.AttackStringTooLong("foo"))
+    do assertEquals(decodeWarning.decodeJson(encodeWarning(warning)), Right(warning))
+    assertEquals(decodeWarning.decodeJson(Json.obj("kind" := "foo")).left.map(_.message), Left("Unknown warning: foo"))
 
   test("codec.encodeRefutedAttack"):
     assertEquals(
@@ -825,19 +848,19 @@ class CodecSuite extends munit.FunSuite:
       decodeParameters.decodeJson(
         Json.obj(
           "attackTimeout" := Json.Null,
+          "dynamicSeedingTimeout" := Json.Null,
           "incubationTimeout" := Json.Null,
           "runtimeAttackCompileTimeout" := Json.Null,
-          "runtimeAttackTimeout" := Json.Null,
-          "seedingTimeout" := Json.Null
+          "runtimeAttackTimeout" := Json.Null
         )
       ),
       Right(
         Parameters(
           attackTimeout = Duration.Inf,
+          dynamicSeedingTimeout = Duration.Inf,
           incubationTimeout = Duration.Inf,
           runtimeAttackCompileTimeout = Duration.Inf,
-          runtimeAttackTimeout = Duration.Inf,
-          seedingTimeout = Duration.Inf
+          runtimeAttackTimeout = Duration.Inf
         )
       )
     )
@@ -852,10 +875,9 @@ class CodecSuite extends munit.FunSuite:
           "attackStringCharacteristics" := "char-class",
           "randomSeed" := 123,
           "maxIteration" := 123,
-          "seeder" := "dynamic",
           "maxSimpleRepeatCount" := 123,
-          "seedingLimit" := 123,
-          "seedingTimeout" := 123,
+          "dynamicSeedingLimit" := 123,
+          "dynamicSeedingTimeout" := 123,
           "maxInitialGenerationSize" := 123,
           "incubationLimit" := 123,
           "incubationTimeout" := 123,
@@ -896,10 +918,9 @@ class CodecSuite extends munit.FunSuite:
           attackStringCharacteristics = AttackStringCharacteristics.CharClass,
           randomSeed = 123,
           maxIteration = 123,
-          seeder = Seeder.Dynamic,
           maxSimpleRepeatCount = 123,
-          seedingLimit = 123,
-          seedingTimeout = Duration(123, MILLISECONDS),
+          dynamicSeedingLimit = 123,
+          dynamicSeedingTimeout = Duration(123, MILLISECONDS),
           maxInitialGenerationSize = 123,
           incubationLimit = 123,
           incubationTimeout = Duration(123, MILLISECONDS),
@@ -990,11 +1011,6 @@ class CodecSuite extends munit.FunSuite:
     assertEquals(decode("char-class"), Right(AttackStringCharacteristics.CharClass))
     assertEquals(decode("alphabet"), Right(AttackStringCharacteristics.Alphabet))
     assertEquals(decode("xxx"), Left(DecodingFailure("Unknown attack string characteristics: xxx", List.empty)))
-
-  test("codec.decodeSeeder"):
-    assertEquals(decodeSeeder.decodeJson("static".asJson), Right(Seeder.Static))
-    assertEquals(decodeSeeder.decodeJson("dynamic".asJson), Right(Seeder.Dynamic))
-    assertEquals(decodeSeeder.decodeJson("xxx".asJson), Left(DecodingFailure("Unknown seeder: xxx", List.empty)))
 
   test("codec.decodeDialect"):
     assertEquals(decodeDialect.decodeJson("javascript".asJson), Right(Dialect.JavaScript()))

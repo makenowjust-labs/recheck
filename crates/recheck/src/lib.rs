@@ -23,9 +23,9 @@ pub fn check(source: &str, flags: &str, params: &Parameters) -> Result<Diagnosti
     CheckBuilder::new(params).check(source, flags)
 }
 
-/// Finds a better pattern for a vulnerable one, keeping [`Keep::All`].
+/// Finds a better pattern for a vulnerable one.
 ///
 /// It blocks the current thread until the repair finishes, whose time [`repair_timeout`](Parameters::repair_timeout) limits.
-pub fn repair(source: &str, flags: &str, params: &Parameters) -> Result<RxJson, Error> {
+pub fn repair(source: &str, flags: &str, params: &RepairParameters) -> Result<RxJson, Error> {
     RepairBuilder::new(params).repair(source, flags)
 }

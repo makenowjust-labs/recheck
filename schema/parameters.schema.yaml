@@ -419,6 +419,28 @@ properties:
     x-exclude: ["eslint-plugin"]
     x-since: "5.0.0"
 
+  dynamicSeedingLimit:
+    title: "Dynamic Seeding Limit"
+    description: |-
+      The upper limit of the VM's steps on dynamic seeding.
+
+      Dynamic seeding adds seed strings when static seeding makes fewer than `maxInitialGenerationSize`.
+    type: integer
+    default: 1000
+    x-scala-type: "Int"
+    x-cli: "dynamic-seeding-limit"
+    x-since: "5.0.0"
+
+  dynamicSeedingTimeout:
+    title: "Dynamic Seeding Timeout"
+    description: "The upper limit of matching time on dynamic seeding."
+    type: [integer, "null"]
+    default: 100
+    x-unit: "milliseconds"
+    x-scala-type: "Duration"
+    x-cli: "dynamic-seeding-timeout"
+    x-since: "5.0.0"
+
   exponentialAttackLimit:
     title: "Exponential Attack Limit"
     description: |-
@@ -436,7 +458,7 @@ properties:
     description: |-
       The upper limit of the VM's steps when the fuzz checker runs a gene string on incubation.
 
-      `static` seeding also sizes its seed strings to reach this number of steps.
+      Static seeding also sizes its seed strings to reach this number of steps.
     type: integer
     default: 25000
     x-scala-type: "Int"
@@ -460,7 +482,7 @@ properties:
 
       `null` in TypeScript or `None` in Scala disables the logging.
       In Rust, `CheckBuilder` and `RepairBuilder` take the logger instead of the parameters.
-      The CLI enables it with `--enable-log`.
+      The CLI enables it with `--verbose` (`-v`), and writes the traces to the standard error.
     default: null
     x-scala-type: "Option[Context.Logger]"
     x-typescript-type: "(message: string) => void"
@@ -592,7 +614,7 @@ properties:
 
   maxNFASize:
     title: "Max NFA Size"
-    description: "The maximum size of the NFA to determine which algorithm is used, and of the NFA on `static` seeding."
+    description: "The maximum size of the NFA to determine which algorithm is used, and of the NFA on static seeding."
     type: integer
     default: 70000
     x-scala-type: "Int"
@@ -647,7 +669,10 @@ properties:
 
   maxRuntimeAttackStringSize:
     title: "Max Runtime Attack String Size"
-    description: "The maximum length of the attack string in the diagnostics, which the runtime attack runs."
+    description: |-
+      The maximum length of the attack string in the diagnostics, which the runtime attack runs.
+
+      An attack whose string is longer even without its repetitions is left out, and the diagnostics have the `attack-string-too-long` warning.
     type: integer
     default: 300000
     x-scala-type: "Int"
@@ -656,7 +681,7 @@ properties:
 
   maxSimpleRepeatCount:
     title: "Max Simple Repeat Count"
-    description: "The maximum sum of the repeat counts of the repetition quantifiers on `static` seeding."
+    description: "The maximum sum of the repeat counts of the repetition quantifiers on static seeding."
     type: integer
     default: 100
     x-scala-type: "Int"
@@ -720,7 +745,7 @@ properties:
 
       The runtime attack runs the attack string on the real engine of the dialect (see [Runtime-Attack Verification](/docs/usage/runtime-attack-verification)).
       An attack string that the engine matches within `runtimeAttackTimeout` is refuted: it is recorded in `refutedAttacks` of the diagnostics, and the checking goes on.
-      The runtime attack is skipped where the runtime cannot run (e.g. with the `pure` backend of the JavaScript library).
+      Where the runtime cannot run (e.g. with the `pure` backend of the JavaScript library), the result is `unknown` with the `unexpected` error when there is an attack string to verify.
     type: boolean
     default: false
     x-scala-type: "Boolean"
@@ -803,40 +828,6 @@ properties:
     x-scala-type: "Duration"
     x-cli: "runtime-attack-timeout"
     x-since: "5.0.0"
-
-  seeder:
-    title: "Seeder"
-    description: |-
-      The seeder of the fuzzing.
-
-      - `static` uses the seeding based on automata theory.
-      - `dynamic` uses the seeding with dynamic analysis.
-    type: string
-    enum: ["static", "dynamic"]
-    default: "static"
-    x-scala-type: "Seeder"
-    x-scala-values: { "static": "Seeder.Static", "dynamic": "Seeder.Dynamic" }
-    x-cli: "seeder"
-    x-since: "4.2.0"
-
-  seedingLimit:
-    title: "Seeding Limit"
-    description: "The upper limit of the VM's steps on `dynamic` seeding."
-    type: integer
-    default: 1000
-    x-scala-type: "Int"
-    x-cli: "seeding-limit"
-    x-since: "4.2.0"
-
-  seedingTimeout:
-    title: "Seeding Timeout"
-    description: "The upper limit of matching time on `dynamic` seeding."
-    type: [integer, "null"]
-    default: 100
-    x-unit: "milliseconds"
-    x-scala-type: "Duration"
-    x-cli: "seeding-timeout"
-    x-since: "4.2.0"
 
   timeout:
     title: "Timeout"

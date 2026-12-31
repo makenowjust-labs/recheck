@@ -74,6 +74,22 @@ fn upper_bound() {
 }
 
 #[test]
+fn warnings() {
+    let params = Parameters {
+        max_runtime_attack_string_size: 3,
+        ..Default::default()
+    };
+    let json = check("^abcdef(?:a|a)*$", "", &params).unwrap();
+    let Diagnostics::Safe(diagnostics) = json.parse().unwrap() else {
+        panic!("{json}")
+    };
+    assert!(matches!(
+        diagnostics.warnings[..],
+        [Warning::AttackStringTooLong { .. }]
+    ));
+}
+
+#[test]
 fn hotspot() {
     let source = "^あ😀(?:a|a)*$";
     let hotspot = vulnerable(source, "u", &Parameters::default()).hotspot;
