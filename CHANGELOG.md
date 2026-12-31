@@ -77,6 +77,7 @@ Fixes:
 - [#2149](https://github.com/makenowjust-labs/recheck/pull/2149) Fix the type declarations of recheck and the ESLint plugin ([@makenowjust](https://github.com/makenowjust))
 - [#2148](https://github.com/makenowjust-labs/recheck/pull/2148) Memoize the runs of patterns with references once they repeat too much work ([@makenowjust](https://github.com/makenowjust))
 - [#2150](https://github.com/makenowjust-labs/recheck/pull/2150) Count the steps of the look-behinds for the upper bound ([@makenowjust](https://github.com/makenowjust))
+- [#2164](https://github.com/makenowjust-labs/recheck/pull/2164) Compare the matches of the repeated searches in repair ([@makenowjust](https://github.com/makenowjust))
 
 Misc:
 
