@@ -1,14 +1,14 @@
 .hotspotHot {
   color: var(--ifm-color-white);
-  background: var(--ifm-color-danger);
+  background: var(--recheck-color-hot);
 }
 
 .hotspotWarm {
   color: var(--ifm-color-white);
-  background: var(--ifm-color-warning);
+  background: var(--recheck-color-warm);
 }
 
 .hotspotCold {
   color: var(--ifm-color-white);
-  background: var(--ifm-color-info);
+  background: var(--recheck-color-cold);
 }
