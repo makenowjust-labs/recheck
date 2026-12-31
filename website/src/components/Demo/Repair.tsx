@@ -5,9 +5,9 @@ import { FormProvider } from 'react-hook-form';
 
 import Select from '../form/Select';
 import { availableBuilds, isAtLeast } from './builds';
-import styles from './Demo.module.css';
 import DemoAlerts from './DemoAlerts';
 import DemoInput from './DemoInput';
+import Field from './Field';
 import { differencesOfRepairs, makeRepairSnapshot } from './permalink';
 import RepairResult, { KEEP_LABELS } from './RepairResult';
 import { useLog } from './useLog';
@@ -58,19 +58,16 @@ const Repair: React.FC = () => {
           build={build}
           defaultBuild={defaultBuild}
         >
-          <div className={`margin-top--sm ${styles.keep}`}>
-            <label htmlFor="keep">Keep</label>
-            <div className={styles.keepSelect}>
-              <Select
-                id="keep"
-                name="keep"
-                values={Object.keys(KEEP_LABELS)}
-                labels={KEEP_LABELS}
-                defaultValue="all"
-                disabled={running}
-              />
-            </div>
-          </div>
+          <Field id="keep" title="Keep" details={{ to: '/docs/usage/repair', name: 'Repair' }}>
+            <Select
+              id="keep"
+              name="keep"
+              values={Object.keys(KEEP_LABELS)}
+              labels={KEEP_LABELS}
+              defaultValue="all"
+              disabled={running}
+            />
+          </Field>
         </DemoInput>
 
         {!running && current === null && recorded === null ? (

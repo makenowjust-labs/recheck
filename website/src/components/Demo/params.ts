@@ -172,6 +172,16 @@ export const DIALECT_TITLES: Record<string, string> = Object.fromEntries(
   }),
 );
 
+/** The usages with what they match. */
+export const USAGE_LABELS: Record<string, string> = {
+  match: "match (the first match)",
+  "prefix-match": "prefix-match (at the start)",
+  "full-match": "full-match (the whole input)",
+  "match-loop": "match-loop (every match)",
+  "contiguous-match-loop": "contiguous-match-loop (every match in a row)",
+  "prefix-match-loop": "prefix-match-loop (every match in a row)",
+};
+
 /** The first release having each dialect that is later than the `dialect` parameter. */
 const DIALECT_SINCE: Record<string, string> = Object.fromEntries(
   DIALECT_VARIANTS.flatMap(([name, variant]) => {
@@ -239,6 +249,11 @@ export const byCategory = (params: Param[]): [string, Param[]][] =>
       params.filter(({ category }) => category === key),
     ])
     .filter(([, params]) => params.length > 0);
+
+/** Whether the form shows the parameter under the regular expression, not among the other ones. */
+export const isPromoted = ({ name, setting }: Param): boolean =>
+  setting !== null ||
+  ["dialect", "runtimeAttack", "runtimeAttackTimeout"].includes(name);
 
 /** The dialects that the build has, in the schema order. */
 export const dialectsOf = (build: Build): string[] => {

@@ -1,10 +1,12 @@
 import {
   DIALECT_TITLES,
+  USAGE_LABELS,
   byCategory,
   dialectOf,
   dialectsOf,
   extract,
   formValues,
+  isPromoted,
   params,
   paramsOf,
   parseParams,
@@ -303,6 +305,35 @@ describe("byCategory", () => {
       "dialectSource",
       "alphabetRepresentative",
     ]);
+  });
+});
+
+describe("isPromoted", () => {
+  test("chooses the dialect, its settings and the runtime-attack verification", () => {
+    expect(
+      paramsOf(dev, "perl")
+        .filter(isPromoted)
+        .map(({ name }) => name),
+    ).toEqual([
+      "dialect",
+      "dialectUsage",
+      "dialectUtf8",
+      "dialectSource",
+      "runtimeAttack",
+      "runtimeAttackTimeout",
+    ]);
+  });
+});
+
+describe("USAGE_LABELS", () => {
+  test("explains every usage other than auto", () => {
+    const usage = params.find(({ name }) => name === "dialectUsage")!;
+    const usages = usage.dialects!.flatMap((dialect) =>
+      selectValues(usage, dialect),
+    );
+    for (const value of new Set(usages)) {
+      if (value !== "auto") expect(USAGE_LABELS).toHaveProperty(value);
+    }
   });
 });
 

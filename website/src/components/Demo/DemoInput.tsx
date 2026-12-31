@@ -1,4 +1,3 @@
-import Link from '@docusaurus/Link';
 import React from 'react';
 import { useFormContext } from 'react-hook-form';
 
@@ -7,12 +6,15 @@ import Select from '../form/Select';
 import TextArea from '../form/TextArea';
 import { formatBuild } from './builds';
 import styles from './Demo.module.css';
+import Field from './Field';
 import {
   DEFAULT_DIALECT,
   DIALECT_TITLES,
+  USAGE_LABELS,
   byCategory,
   dialectOf,
   dialectsOf,
+  isPromoted,
   paramsOf,
   selectValues,
   titleOf,
@@ -21,8 +23,12 @@ import {
 import type { Build } from './builds';
 import type { Mode, Param } from './params';
 
-const ParamInput: React.FC<{ param: Param; dialect: string }> = ({ param, dialect }) => {
-  const { name, defaultValue, type } = param;
+const ParamInput: React.FC<{ param: Param; dialect: string; disabled?: boolean }> = ({
+  param,
+  dialect,
+  disabled = false,
+}) => {
+  const { name, defaultValue, type, setting } = param;
   const { getValues, setValue } = useFormContext();
   const values = selectValues(param, dialect);
   const byDialect = typeof type === 'object' && 'selectByDialect' in type;
@@ -43,16 +49,25 @@ const ParamInput: React.FC<{ param: Param; dialect: string }> = ({ param, dialec
   if (type === 'integer') {
     return <NumberInput name={name} defaultValue={defaultValue} step={1} />;
   }
-  return <Select name={name} values={values} defaultValue={byDialect ? values[0]! : String(defaultValue)} />;
+  return (
+    <Select
+      id={name}
+      name={name}
+      values={values}
+      {...(setting === 'usage' ? { labels: USAGE_LABELS } : {})}
+      defaultValue={byDialect ? values[0]! : String(defaultValue)}
+      disabled={disabled}
+    />
+  );
 };
 
 const DemoParams: React.FC<{ build: Build; mode: Mode }> = ({ build, mode }) => {
   const { watch } = useFormContext();
   const dialect = dialectOf({ dialect: watch('dialect') }, build);
-  const params = paramsOf(build, dialect, mode).filter(({ name }) => name !== 'dialect');
+  const params = paramsOf(build, dialect, mode).filter((param) => !isPromoted(param));
   return (
     <details>
-      <summary>Parameters</summary>
+      <summary>Other parameters</summary>
 
       {byCategory(params).map(([title, params]) => (
         <section className={styles.paramCategory} key={title}>
@@ -71,7 +86,7 @@ const DemoParams: React.FC<{ build: Build; mode: Mode }> = ({ build, mode }) => 
   );
 };
 
-const DemoDialect: React.FC<{ build: Build; disabled: boolean }> = ({ build, disabled }) => {
+const DemoDialect: React.FC<{ build: Build; mode: Mode; disabled: boolean }> = ({ build, mode, disabled }) => {
   const { watch, setValue } = useFormContext();
   const selected = watch('dialect');
   const dialects = dialectsOf(build);
@@ -83,13 +98,17 @@ const DemoDialect: React.FC<{ build: Build; disabled: boolean }> = ({ build, dis
     }
   }, [selected, dialects.join()]);
 
-  const param = paramsOf(build).find(({ name }) => name === 'dialect');
-  if (param === undefined) return null;
   const dialect = dialectOf({ dialect: selected }, build);
+  const params = paramsOf(build, dialect, mode);
+  const param = params.find(({ name }) => name === 'dialect');
+  if (param === undefined) return null;
   return (
-    <div className={`margin-top--sm ${styles.dialect}`}>
-      <label htmlFor="dialect">{param.title}</label>
-      <div className={styles.dialectSelect}>
+    <>
+      <Field
+        id="dialect"
+        title={param.title}
+        details={{ to: `/docs/usage/dialects/${dialect}`, name: DIALECT_TITLES[dialect] ?? dialect }}
+      >
         <Select
           id="dialect"
           name="dialect"
@@ -98,23 +117,22 @@ const DemoDialect: React.FC<{ build: Build; disabled: boolean }> = ({ build, dis
           defaultValue={String(param.defaultValue)}
           disabled={disabled}
         />
-      </div>
-      <Link
-        className={styles.dialectDetails}
-        to={`/docs/usage/dialects/${dialect}`}
-        aria-label={`Details of ${DIALECT_TITLES[dialect] ?? dialect}`}
-        title={`Details of ${DIALECT_TITLES[dialect] ?? dialect}`}
-        target="_blank"
-        rel="noopener noreferrer"
-      >
-        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
-          <g fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-            <circle cx="12" cy="12" r="9" />
-            <path d="M12 11v6M12 7.5v.01" />
-          </g>
-        </svg>
-      </Link>
-    </div>
+      </Field>
+      {params
+        .filter(({ setting }) => setting !== null)
+        .map((param) => (
+          <Field
+            key={param.name}
+            id={param.name}
+            title={titleOf(param, dialect)}
+            {...(param.setting === 'usage'
+              ? { details: { to: '/docs/usage/dialects#usage-of-the-pattern', name: 'Usage' } }
+              : {})}
+          >
+            <ParamInput param={param} dialect={dialect} disabled={disabled} />
+          </Field>
+        ))}
+    </>
   );
 };
 
@@ -153,7 +171,7 @@ type Props = {
   builds: Build[];
   build: Build;
   defaultBuild: Build;
-  /** The inputs shown under the dialect. */
+  /** The inputs shown after the dialect. */
   children?: React.ReactNode;
 };
 
@@ -175,8 +193,10 @@ const DemoInput: React.FC<Props> = ({
     <div className={`card__body ${styles.cardBody}`}>
       <TextArea name="input" defaultValue="/^(a|a)*$/" placeholder="/^(a|a)*$/" />
 
-      <DemoDialect build={build} disabled={running} />
-      {children}
+      <div className={styles.fields}>
+        <DemoDialect build={build} mode={mode} disabled={running} />
+        {children}
+      </div>
 
       <div className={`margin-vert--sm ${styles.actions}`}>
         <LocalNote />

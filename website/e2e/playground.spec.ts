@@ -72,6 +72,8 @@ const open = async (page: Page, hash = ""): Promise<void> => {
 const input = (page: Page) => page.locator('textarea[name="input"]');
 const check = (page: Page) =>
   page.getByRole("button", { name: "Check", exact: true }).click();
+const verify = (page: Page) =>
+  page.getByLabel("Verify the attacks on the real engine");
 const repair = (page: Page) =>
   page.getByRole("button", { name: "Repair", exact: true }).click();
 const resultTitles = (page: Page) =>
@@ -222,8 +224,8 @@ test("runs the attacks on the engine of the browser", async ({ page }) => {
   const version = page.getByLabel("recheck version");
   const labels = await version.locator("option").allTextContents();
   const parameter = (name: string) => page.locator(`input[name="${name}"]`);
-  await page.getByText("Parameters", { exact: true }).click();
-  await page.locator('select[name="runtimeAttack"]').selectOption("true");
+  await page.getByText("Other parameters", { exact: true }).click();
+  await verify(page).check();
   await parameter("runtimeAttackTimeout").fill("300");
 
   // The Playground tells that a release before the runtime attacks of the browser does not run them.
@@ -231,14 +233,9 @@ test("runs the attacks on the engine of the browser", async ({ page }) => {
   const unsupported = "v5.0.0-beta.2";
   if (labels.includes(unsupported)) {
     await version.selectOption(unsupported);
-    await check(page);
+    await expect(verify(page)).toBeDisabled();
     await expect(
-      page.locator(".badge", { hasText: "vulnerable" }),
-    ).toBeVisible();
-    await expect(
-      page.getByText(
-        `recheck ${unsupported} does not run the runtime-attack verification in the browser.`,
-      ),
+      page.getByText(`recheck ${unsupported} does not run it in the browser.`),
     ).toBeVisible();
   }
 
@@ -277,8 +274,7 @@ test("runs the attacks on the WASI runtimes of the site", async ({ page }) => {
   const version = page.getByLabel("recheck version");
   const bundled = (await version.locator("option").allTextContents()).at(-1)!;
   await version.selectOption(bundled);
-  await page.getByText("Parameters", { exact: true }).click();
-  await page.locator('select[name="runtimeAttack"]').selectOption("true");
+  await verify(page).check();
   await page.locator('input[name="runtimeAttackTimeout"]').fill("300");
   const run = async (dialect: string, pattern: string, expected: RegExp) => {
     await page.locator('select[name="dialect"]').selectOption(dialect);
@@ -310,11 +306,7 @@ test("runs the attacks on the WASI runtimes of the site", async ({ page }) => {
   );
 
   // A dialect without the runtime is checked without the runtime attack, which the Playground tells.
-  await run(
-    "perl",
-    "/^(a|a)*$/",
-    /^The Playground does not run the runtime-attack verification of the perl dialect\.$/,
-  );
+  await run("perl", "/^(a|a)*$/", /^The Playground has no engine for Perl\.$/);
   await expect(page.locator(".badge", { hasText: "vulnerable" })).toBeVisible();
 });
 
@@ -326,10 +318,11 @@ test("shows the parameters of the selected dialect", async ({ page }) => {
   const select = (name: string) => page.locator(`select[name="${name}"]`);
   const options = (name: string) =>
     select(name).locator("option").allTextContents();
-  // The dialect is chosen outside the parameters, and its settings are in them.
+  // The dialect and its settings are outside the other parameters.
   await expect(select("dialect")).toBeVisible();
-  await expect(page.locator('details select[name="dialect"]')).toHaveCount(0);
-  await page.getByText("Parameters", { exact: true }).click();
+  await expect(select("dialectUsage")).toBeVisible();
+  await expect(page.locator('details select[name^="dialect"]')).toHaveCount(0);
+  await expect(verify(page)).toBeEnabled();
   await expect(select("dialect")).toHaveValue("javascript");
   await expect(select("dialectType")).toHaveCount(0);
   await expect(select("dialectSource")).toHaveCount(0);
@@ -346,6 +339,10 @@ test("shows the parameters of the selected dialect", async ({ page }) => {
   await expect(
     page.getByRole("link", { name: "Details of perl" }),
   ).toHaveAttribute("href", "/recheck/docs/usage/dialects/perl/");
+  await expect(verify(page)).toBeDisabled();
+  await expect(
+    page.getByText("The Playground has no engine for Perl."),
+  ).toBeVisible();
   expect(await options("dialectUtf8")).toEqual(["true", "false"]);
   await expect(select("dialectSource")).toHaveValue("literal");
   await expect(select("dialectEncoding")).toHaveCount(0);
@@ -380,7 +377,7 @@ test("repairs a regular expression and records a permalink", async ({
     );
   await page.goto("playground/repair/");
   await waitForHydration();
-  await page.getByText("Parameters", { exact: true }).click();
+  await page.getByText("Other parameters", { exact: true }).click();
   await expect(page.locator('input[name="repairTimeout"]')).toBeVisible();
   await expect(page.locator('input[name="timeout"]')).toHaveCount(0);
 
@@ -427,7 +424,7 @@ test("shows the log of the repair", async ({ page }) => {
   await expect(page.locator(".badge", { hasText: "repaired" })).toBeVisible();
   await expect(log).toHaveCount(0);
 
-  await page.getByText("Parameters", { exact: true }).click();
+  await page.getByText("Other parameters", { exact: true }).click();
   await page.locator('select[name="logger"]').selectOption("on");
   await repair(page);
   await expect(page.locator(".badge", { hasText: "repaired" })).toBeVisible();
@@ -552,11 +549,12 @@ test("cancels the check when the user leaves the page", async ({ page }) => {
   const version = page.getByLabel("recheck version");
   const bundled = (await version.locator("option").allTextContents()).at(-1)!;
   await version.selectOption(bundled);
-  await page.getByText("Parameters", { exact: true }).click();
-  await page.locator('select[name="runtimeAttack"]').selectOption("true");
+  await verify(page).check();
   await page.locator('input[name="runtimeAttackTimeout"]').fill("9000");
   await check(page);
   await expect(page.getByRole("status")).toBeVisible();
+  await expect(verify(page)).toBeDisabled();
+  await expect(verify(page)).toBeChecked();
 
   // The repair does not wait for the check, which does not record its result in the URL of the repair.
   await page
