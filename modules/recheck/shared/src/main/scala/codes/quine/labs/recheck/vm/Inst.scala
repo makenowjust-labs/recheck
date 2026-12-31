@@ -203,10 +203,10 @@ object Inst:
     */
   sealed abstract class NonTerminator extends Inst
 
-  /** `set_canary`: Sets current position to a canary register. */
-  final case class SetCanary(reg: CanaryReg) extends NonTerminator:
+  /** `set_canary`: Sets current position to a canary register, and the referenced captures too if `countsCaptures`. */
+  final case class SetCanary(reg: CanaryReg, countsCaptures: Boolean) extends NonTerminator:
 
-    override def toString: String = s"set_canary $reg"
+    override def toString: String = s"set_canary $reg${if countsCaptures then " captures" else ""}"
 
   /** `reject_empty_iteration`: Fails if the current position is not advanced from the one in the canary register. */
   final case class RejectEmptyIteration(reg: CanaryReg) extends NonTerminator:

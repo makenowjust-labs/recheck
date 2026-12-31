@@ -301,20 +301,23 @@ private[vm] class Interpreter(program: Program, input: UString, options: Options
     def referencedCaptureValues: Vector[Int] =
       referencedCaptures.iterator.flatMap(i => Iterator(captures(i * 2), captures(i * 2 + 1))).toVector
 
-    /** Sets the position, and the referenced captures, to the canary register. */
-    def setCanary(index: Int): Unit =
+    /** Sets the position, and the referenced captures if they count, to the canary register. */
+    def setCanary(index: Int, countsCaptures: Boolean): Unit =
       canaries = canaries.updated(index, pos)
-      if referencedCaptures.nonEmpty then canaryCaptures = canaryCaptures.updated(index, referencedCaptureValues)
+      if referencedCaptures.nonEmpty then
+        canaryCaptures = canaryCaptures.updated(index, if countsCaptures then referencedCaptureValues else Vector.empty)
 
-    /** Checks whether the iteration since the canary register neither advanced nor changed the referenced captures. */
+    /** Checks whether the iteration since the canary register neither advanced nor changed the referenced captures if
+      * they count.
+      */
     def isEmptyIteration(index: Int): Boolean =
-      canaries(index) == pos && (referencedCaptures.isEmpty || canaryCaptures(index) == referencedCaptureValues)
+      canaries(index) == pos && (canaryCaptures(index).isEmpty || canaryCaptures(index) == referencedCaptureValues)
 
     /** Converts this frame into a corresponding state. */
     def toState: MatchState =
       val capturesSize = if program.meta.hasRef then captures.size + opens.size + 1 else 0
-      val canarySize = canaries.size * (1 + referencedCaptures.size * 2)
-      val values = new Array[Int](2 + counters.size + capturesSize + canarySize)
+      val canaryCapturesSize = if referencedCaptures.isEmpty then 0 else canaryCaptures.iterator.map(_.size).sum
+      val values = new Array[Int](2 + counters.size + capturesSize + canaries.size + canaryCapturesSize)
       var size = 0
 
       def add(n: Int): Unit =
@@ -572,7 +575,7 @@ private[vm] class Interpreter(program: Program, input: UString, options: Options
       Vector.fill(program.meta.opensSize)(-1),
       Vector.fill(program.meta.countersSize)(0),
       Vector.fill(program.meta.canariesSize)(0),
-      Vector.fill(program.meta.canariesSize)(Vector.fill(referencedCaptures.size * 2)(-1)),
+      Vector.fill(program.meta.canariesSize)(Vector.empty),
       None,
       None,
       Nil
@@ -875,8 +878,8 @@ private[vm] class Interpreter(program: Program, input: UString, options: Options
   /** Runs a given instruction. */
   private def inst(frame: Frame, inst: Inst.NonTerminator): Boolean =
     inst match
-      case Inst.SetCanary(reg) =>
-        frame.setCanary(reg.index)
+      case Inst.SetCanary(reg, countsCaptures) =>
+        frame.setCanary(reg.index, countsCaptures)
         true
       case Inst.RejectEmptyIteration(reg) =>
         !frame.isEmptyIteration(reg.index)

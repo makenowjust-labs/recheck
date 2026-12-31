@@ -130,9 +130,9 @@ final case class IRFeatureSet(
     startsMatchFromAttempt: Boolean,
     // Java, Python
     hasAtomicPossessiveIteration: Boolean,
-    // JavaScript: Reject, Boost.Regex, Java, python-regex: ExitAll, Python, Ruby: ExitOptional, the others: ExitFromMin
+    // JavaScript: Reject, Boost.Regex, Java: ExitAll, Python, python-regex, Ruby: ExitOptional, the others: ExitFromMin
     unboundedEmptyIteration: IREmptyIteration,
-    // JavaScript: Reject, Boost.Regex, Java, python-regex: ExitAll, ICU, PCRE: Ignore, Python, Ruby: ExitOptional, .NET, Perl: ExitFromMin
+    // JavaScript: Reject, Boost.Regex, Java: ExitAll, ICU, PCRE: Ignore, Python, python-regex, Ruby: ExitOptional, .NET, Perl: ExitFromMin
     boundedEmptyIteration: IREmptyIteration,
     // python-regex
     countsReferencedCaptures: Boolean,
@@ -623,15 +623,16 @@ object IRFeatureSet:
       unboundedEmptyIteration =
         if isJavaScript then IREmptyIteration.Reject
         // Boost.Regex ends a repetition after an empty iteration, as `check_null_repeat` sets the count to the maximum.
-        else if isBoostRegex || isJava || isPythonRegex then IREmptyIteration.ExitAll
-        else if isPython || isRuby then IREmptyIteration.ExitOptional
+        else if isBoostRegex || isJava then IREmptyIteration.ExitAll
+        // python-regex compiles the mandatory iterations to copies of the body.
+        else if isPython || isPythonRegex || isRuby then IREmptyIteration.ExitOptional
         else IREmptyIteration.ExitFromMin,
       boundedEmptyIteration =
         if isJavaScript then IREmptyIteration.Reject
-        else if isBoostRegex || isJava || isPythonRegex then IREmptyIteration.ExitAll
+        else if isBoostRegex || isJava then IREmptyIteration.ExitAll
         // PCRE repeats copies of the node for a bounded repetition, and ICU does not check whether its iteration advances.
         else if isICU || isPCRE then IREmptyIteration.Ignore
-        else if isPython || isRuby then IREmptyIteration.ExitOptional
+        else if isPython || isPythonRegex || isRuby then IREmptyIteration.ExitOptional
         else IREmptyIteration.ExitFromMin,
       countsReferencedCaptures = isPythonRegex,
       approximatesCapturesInEmptyIteration = isRuby,

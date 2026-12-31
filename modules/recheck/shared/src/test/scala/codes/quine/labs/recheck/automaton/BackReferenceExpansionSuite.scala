@@ -35,8 +35,10 @@ class BackReferenceExpansionSuite extends munit.FunSuite:
     assertEquals(groups("^(?>(a))\\1$", "", Dialect.PCRE()), None)
     assertEquals(groups("^(?|(a)|(?>([bc])))\\1$", "", Dialect.PCRE()), None)
     assertEquals(groups("^(?|(a)|([bc]))\\1$", "", Dialect.PCRE()), Some(Set(1)))
-    // python-regex's iteration changing the group is not empty.
+    // python-regex's iteration changing the group is not empty, if the repetition is bounded or has a back-reference.
     assertEquals(groups("^(?:(a|)\\1)*$", "", Dialect.PythonRegex()), None)
+    assertEquals(groups("^(?:(a|)){0,2}\\1$", "", Dialect.PythonRegex()), None)
+    assertEquals(groups("^(?:(a|))*\\1$", "", Dialect.PythonRegex()), Some(Set(1)))
     assertEquals(groups("^(?:(a|)\\1)+$", "", Dialect.PCRE()), Some(Set(1)))
     assertEquals(groups("^(a|)\\1(?:b|)*$", "", Dialect.PythonRegex()), Some(Set(1)))
     // Whether Ruby's iteration is empty depends on the group too, unless it is the only one.

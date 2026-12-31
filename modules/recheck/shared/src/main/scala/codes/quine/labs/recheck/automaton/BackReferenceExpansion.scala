@@ -65,9 +65,7 @@ object BackReferenceExpansion:
     val bodies = plainCaptures(ir.node)
     if !groups.forall(bodies.contains) || !arePlain(ir.node, groups) then return None
     if HeldCaptureAnalyzer.onMatch(ir).exists(groups.contains) then return None
-    val dependsOnCaptures =
-      ir.emptyIteration.countsReferencedCaptures || ir.emptyIteration.approximatesCaptures
-    if dependsOnCaptures && hasEmptyRepeatedGroup(ir.node, groups) then return None
+    if hasEmptyRepeatedGroup(ir, groups) then return None
     val sizes = for g <- groups.toSeq yield
       val eq = equivalenceOf(ir, g)
       bodies(g)
@@ -111,7 +109,7 @@ object BackReferenceExpansion:
     val unsupported = ir.captures.keptOnBacktracking || lookBehinds.exists(tests(_).nonEmpty) ||
       (ir.captures.approximatesUnclosedTest && (openTests(ir.node).nonEmpty || hasForwardTest)) ||
       (ir.captures.approximatesUnrepeatedOpenTest && hasUnrepeatedOpenTest) ||
-      (ir.emptyIteration.approximatesCaptures && hasEmptyRepeatedGroup(ir.node, groups))
+      hasEmptyRepeatedGroup(ir, groups)
     Option.when(!unsupported && arePlain(ir.node, groups))(groups)
 
   /** Returns the groups that expire where they open, if they end before there: the ones having a conditional on
@@ -134,11 +132,13 @@ object BackReferenceExpansion:
     val captures = node.collect { case IRNodeData.Capture(i, _, _) => i }.groupBy(identity)
     groups.forall(g => plain.get(g).fold(0)(_.size) == captures.get(g).fold(0)(_.size))
 
-  /** Tests whether a repetition of two or more iterations that may match the empty string holds one of the groups. */
-  private def hasEmptyRepeatedGroup(node: IRNode, groups: Set[Int]): Boolean = node.exists:
+  /** Tests whether a repetition of two or more iterations that may match the empty string holds one of the groups, and
+    * whether its iteration is empty depends on them.
+    */
+  private def hasEmptyRepeatedGroup(ir: IRPattern, groups: Set[Int]): Boolean = ir.node.exists:
     case IRNodeData.Repeat(_, IRQuantifier.Bounded(_, 0 | 1, _)) => false
-    case IRNodeData.Repeat(n, _)                                 =>
-      n.canMatchEmpty && n.exists:
+    case IRNodeData.Repeat(n, q)                                 =>
+      (ir.emptyIteration.approximatesCaptures || ir.emptyIteration.countsCaptures(n, q)) && n.canMatchEmpty && n.exists:
         case IRNodeData.Capture(i, _, _) => groups.contains(i)
         case _                           => false
     case _ => false
