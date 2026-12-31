@@ -6,7 +6,7 @@ title: Boost.Regex
 import Tabs from "@theme/Tabs";
 import TabItem from "@theme/TabItem";
 
-Describes how `recheck` checks a regular expression of the `boost-regex` dialect.
+This page describes how `recheck` checks a regular expression of the `boost-regex` dialect.
 
 ## Engine
 
@@ -171,7 +171,7 @@ $ recheck --dialect=boost-regex --runtime-attack --runtime-attack-command="boost
 ```
 
 `recheck` compiles the program once for each command line and version of the compiler, and the next runs reuse the compiled program.
-`-O2` matters, since the matching without optimizations takes about ten times as long.
+Give `-O2`, since the matching without optimizations takes about ten times as long.
 A macro of Boost.Regex on the command line (e.g. `-DBOOST_REGEX_MAX_STATE_COUNT=1000000000`) changes the limits as in your program.
 The runtime is `boost-regex` with the version of Boost (e.g. `boost-regex 1.92.0`).
-A failed compilation makes the runtime-attack verification fail with an `unexpected` error telling the output of the compiler.
+If the compilation fails, the result is `unknown` with an `unexpected` error, which has the output of the compiler.

@@ -15,19 +15,19 @@ export const SBTInstallCodeBlock = () => {
   );
 };
 
-Describes how to use `recheck` as a Scala library.
+This page describes how to use `recheck` as a Scala library.
 
 ## Install
 
 [![Maven Central](https://img.shields.io/maven-central/v/codes.quine.labs/recheck_3?logo=scala&style=for-the-badge)](https://search.maven.org/artifact/codes.quine.labs/recheck_3)
 
-To install the Scala library of `recheck`, you should append the following line into your `build.sbt`.
+Add the following line to `build.sbt`.
 
 <SBTInstallCodeBlock />
 
 ## Usage
 
-`ReDoS.check` is the only entry point for checking the vulnerability of regular expression.
+`ReDoS.check` checks a regular expression.
 
 ```scala
 import codes.quine.labs.recheck.ReDoS
@@ -35,76 +35,38 @@ import codes.quine.labs.recheck.ReDoS
 ReDoS.check("^(a|a)*$", "")
 ```
 
-The first argument of `ReDoS.check` is the `source` which is corresponding to [`RegExp.prototype.source`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/RegExp/source).
-And, the second argument is the `flags` which is corresponding to [`RegExp.prototype.flags`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/RegExp/flags) too.
-The third argument is the `params` to specify parameters for the checker behavior, and the fourth is the `token` to cancel the checking in the middle.
-The `dialect` parameter (e.g. `Parameters(dialect = Dialect.Python())` or `Parameters(dialect = Dialect.Python(Dialect.Python.Type.Bytes))` with `codes.quine.labs.resyntax.dialect.Dialect`) checks a regular expression of another language (see [Dialects](dialects.mdx)).
+The first argument is the [`source`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/RegExp/source) of the regular expression, and the second is its [`flags`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/RegExp/flags).
+The third is optional, and has the [parameters](parameters.mdx).
+For example, the `dialect` parameter checks a regular expression of another language (see [Dialects](dialects.mdx)).
 
-:::info
+```scala
+import codes.quine.labs.recheck.ReDoS
+import codes.quine.labs.recheck.parameters.Parameters
+import codes.quine.labs.resyntax.dialect.Dialect
 
-See [this page](parameters.mdx) for detailed information on `Parameters` value.
-
-:::
+ReDoS.check("^(a|a)*$", "", Parameters(dialect = Dialect.Python()))
+```
 
 The result of `ReDoS.check` is called `Diagnostics`.
 It is the evidence for judging the ReDoS risk of the regular expression, not a final verdict.
-`Diagnostics` is a `sealed class`, and it has three child classes.
+`Diagnostics` is a sealed class, and it has three subclasses.
 
 - `Diagnostics.Safe` means that the checking found no attack string within its limits.
 - `Diagnostics.Vulnerable` means that the checking found an attack string.
 - `Diagnostics.Unknown` means that the checking could not finish (timeout, cancel, or error).
 
-:::info
-
-See [this page](diagnostics.mdx) for detailed information on the `Diagnostics` value.
-
-:::
+See [Diagnostics](diagnostics.mdx) for the fields.
 
 `ReDoS.repair` suggests a better regular expression for a vulnerable one (see [Repair](repair.mdx)).
 
 ### Cancel
 
-The fourth argument of `ReDoS.check` is used to cancel the checking in the middle.
-This type is `CancellationToken` which is created by `CancellationTokenSource`.
-Noting that `ReDoS.check` blocks the process, you should use this with concurrent libraries like `scala.concurrent`or [`cats-effect`](https://typelevel.org/cats-effect/).
+To limit the time of a check, use the [`timeout`](parameters.mdx#timeout) parameter.
 
-The following example is usage with `cats-effect`.
+To cancel a running check from outside, give a `CancellationToken` as the fourth argument.
+Since `ReDoS.check` blocks the current thread until the checking finishes, cancel it from another thread by the `CancellationTokenSource` that has the token.
 
-```scala
-import scala.concurrent.duration._
-
-import cats.effect._
-import cats.effect.unsafe.implicits.global
-
-import codes.quine.labs.recheck.ReDoS
-import codes.quine.labs.recheck.context.CancellationTokenSource
-import codes.quine.labs.recheck.parameters.Parameters
-import codes.quine.labs.recheck.diagnostics.Diagnostics
-
-val cancellation = new CancellationTokenSource
-
-val io = for {
-  fiber <- IO(ReDoS.check("^a+a+$", "", Parameters(), Some(cancellation.token))).start
-  _ <- (IO.sleep(100.millisecond) *> IO(cancellation.cancel())).start
-  diagnostics <- fiber.joinWithNever
-  _ <- IO.println(diagnostics)
-} yield ()
-
-io.unsafeRunSync()
-```
-
-:::caution
-
-There is the `timeout` parameter to specify timeout seconds.
-Please use this instead of the manual way.
-
-:::
-
-:::note
-
-The above example does not work with `cats-effect` better actually, because `fiber` has `cancel` method and it does not work with this method.
-
-To fix this problem, we can use `IO.async`. The following is the complete example. However, because of a restriction of `cats-effect`, it loses the diagnostics when a fiber is cancelled.
+The following example makes a check cancelable in [Cats Effect](https://typelevel.org/cats-effect/).
 
 ```scala
 import scala.concurrent.duration._
@@ -140,5 +102,3 @@ val io = for {
 
 io.unsafeRunSync()
 ```
-
-:::

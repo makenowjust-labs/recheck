@@ -6,7 +6,7 @@ title: .NET
 import Tabs from "@theme/Tabs";
 import TabItem from "@theme/TabItem";
 
-Describes how `recheck` checks a regular expression of the `dotnet` dialect.
+This page describes how `recheck` checks a regular expression of the `dotnet` dialect.
 
 ## Engine
 
@@ -74,7 +74,7 @@ check("a*b|a", "", &Parameters { dialect, ..Default::default() })?;
 The matching unit is `utf16` (see [Matching Units](../dialects.mdx#matching-units)).
 
 `recheck` supports the following `RegexOptions`, written as the letters of their inline options.
-An option without an inline option has a letter of `recheck`'s own.
+An option without an inline option has its own letter in `recheck`.
 
 | Flag | `RegexOptions`            | Inline | Notes                                                                                                                        |
 | ---- | ------------------------- | ------ | ---------------------------------------------------------------------------------------------------------------------------- |

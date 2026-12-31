@@ -6,7 +6,7 @@ title: ICU
 import Tabs from "@theme/Tabs";
 import TabItem from "@theme/TabItem";
 
-Describes how `recheck` checks a regular expression of the `icu` dialect.
+This page describes how `recheck` checks a regular expression of the `icu` dialect.
 
 ## Engine
 
@@ -95,7 +95,7 @@ The inline flag `(?u)` has no effect, as in ICU.
 The following constructs are not supported, and they are reported as `unsupported`.
 
 - `\b` and `\B` with `w`, which are the word boundaries of UAX #29 with ICU's dictionaries.
-- `\N{...}` and the property `Name` (e.g. `\N{EM DASH}` and `\p{Name=EM DASH}`), as in the other dialects having them.
+- `\N{...}` and the property `Name` (e.g. `\N{EM DASH}` and `\p{Name=EM DASH}`), as in the other dialects that have them.
 - The properties `Lead_Canonical_Combining_Class` (`lccc`) and `Trail_Canonical_Combining_Class` (`tccc`) with a value.
 
 `recheck` reports a range of a class to `\h`, `\H`, `\v`, `\V`, `\p{...}` or `\P{...}` (e.g. `[a-\h]`) as `invalid`, as a range to `\w` is in ICU, though ICU reads it as a range to the letter (e.g. `[a-h]`).
@@ -135,4 +135,4 @@ $ recheck --dialect=icu --runtime-attack --runtime-attack-command="icu:c++ -I$IC
 
 `recheck` compiles the program once for each command line and version of the compiler, and the next runs reuse the compiled program.
 ICU's libraries out of the default paths of the dynamic linker also need a run path that the libraries use too (e.g. `-Wl,--disable-new-dtags,-rpath,/opt/icu/lib` on Linux).
-A failed compilation makes the runtime-attack verification fail with an `unexpected` error telling the output of the compiler.
+If the compilation fails, the result is `unknown` with an `unexpected` error, which has the output of the compiler.

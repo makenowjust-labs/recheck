@@ -6,7 +6,7 @@ title: Runtime-Attack Verification
 import Tabs from "@theme/Tabs";
 import TabItem from "@theme/TabItem";
 
-Describes the runtime-attack verification, which checks an attack string that `recheck` finds by running it on the real regex engine of the [dialect](dialects.mdx).
+This page describes the runtime-attack verification, which checks an attack string that `recheck` finds by running it on the real regex engine of the [dialect](dialects.mdx).
 
 ## Overview
 
@@ -14,7 +14,8 @@ An attack string that `recheck` reports may not work on the engine that actually
 `recheck` models a naive backtracking engine, but most engines have optimizations that make some vulnerable patterns fast (see [Approximations](dialects.mdx#approximations)).
 For example, `recheck` reports `^(a|a)*$` as exponential in every dialect, while Ruby matches its attack string in less than 1 ms by its memoization.
 
-To avoid such a wrong report, `recheck` can run each attack string on the real engine of the dialect before reporting it, which is called the runtime attack.
+To avoid reporting such an attack, `recheck` can run each attack string on the real engine of the dialect before reporting it.
+This run is called the runtime attack.
 When the matching does not finish within the timeout, the runtime attack confirms the attack, and `recheck` reports it.
 When the matching finishes, the runtime attack refutes the attack, and `recheck` looks for another attack string instead (see [Refuted Attacks](#refuted-attacks)).
 
