@@ -1,0 +1,209 @@
+---
+id: how-a-repair-works
+title: How a Repair Works
+---
+
+import { RepairFlow } from "@site/src/components/Internals/RepairFigures";
+
+:::note
+
+[Repair](../usage/repair.mdx) is an experimental feature, so how it works may change.
+
+:::
+
+A repair looks for a safe regular expression close to a vulnerable one.
+It edits the vulnerable one little by little, and tests the edited ones on examples.
+
+<RepairFlow />
+
+For example, `/^(\w+\s?)+$/` is exponential, and the hotspot is `\w`.
+There are three ways to edit it around the hotspot, and only the first one keeps the results on the examples.
+
+| Edited                | On the example `"aa\taa\t"`                |
+| --------------------- | ------------------------------------------ |
+| `/^(\w+(?!\w)\s?)+$/` | the same as the original                   |
+| `/^(\w\s?)+$/`        | the capture is `"a\t"` instead of `"aa\t"` |
+| `/^(\w+\s?)$/`        | no match                                   |
+
+The [checker](how-a-check-works.mdx) finds the first one safe, so it is the result.
+
+## What a Repair Keeps
+
+A repaired regular expression is not always equivalent to the original.
+Even if there is an equivalent and safe one, it may be too different from the original to read, and often a small change on unusual inputs is acceptable.
+So `recheck` handles the difference in two steps.
+
+1. **During the search**, it keeps the results on the examples, which stand for the inputs that the regular expression is meant for.
+2. **After the search**, it [compares](#comparison-with-the-original) the result with the original on all inputs if it can, and shows an input on which they differ.
+
+The first step rejects bad edits quickly, and the second step tells what you accept by adopting the result.
+
+### Examples
+
+The user doesn't have to give the examples, because they are made from the original regular expression in two ways.
+
+**The structure of the regular expression** gives the inputs that it is meant for.
+First, an input is made by taking the first alternative of each choice and repeating each repetition twice.
+Then, the other inputs are made by changing one part of it: another alternative, another character, another number of iterations, and so on.
+Each input is also changed a little at the ends, so that the examples have inputs that don't match.
+For example, `/^(?:abc|x)*$/` gives the following inputs.
+
+| Input                               | How it is made               |
+| ----------------------------------- | ---------------------------- |
+| `"abcabc"`                          | two iterations               |
+| `""`, `"abc"`, `"abc".repeat(10)`   | another number of iterations |
+| `"xx"`, `"abcx".repeat(5)`          | another alternative          |
+| `"abcabcd"`, `"dabcabc"`, `"abcab"` | a change at the ends         |
+
+**The characteristic sample** gives the inputs that tell the regular expression from the others.
+It comes from passive learning, which infers an automaton from the strings that it accepts and the strings that it rejects.
+The learning algorithm RPNI [@oncina-1992] finds the minimal DFA of a language if the given strings include the characteristic sample of the language.
+The sample has the shortest strings to reach each state and each transition of the minimal DFA, followed by the strings that tell the states apart.
+These strings leave no other choice for a DFA with as many states.
+So if an edited regular expression has the same results on the whole sample, and its minimal DFA doesn't have more states, it matches exactly the same inputs.
+For example, the sample of `/^(?:abc|x)*$/` has short inputs that don't match, such as `"c"`, `"ab"`, `"bbc"` and `"abb"`, which are hardly found from the structure.
+
+Using the whole sample as the examples would be too strict, because keeping all the results on it is almost the same as keeping the language.
+So `recheck` takes the inputs that the original doesn't match, which prevent an edit from matching too much.
+The inputs that the original matches are taken only for the alternatives and the optional parts that the inputs from the structure don't go through.
+The sample itself is also limited: it covers at most 64 states of the DFA, has one character for each set of characters that the regular expression doesn't tell apart, and is made from an approximation for some back-references and conditionals.
+So the examples find bad edits, but don't prove that an edit is good, which is why the result is compared with the original after the search.
+
+### Results on the Examples
+
+An edited regular expression must have the same results as the original on every example.
+The [`keep`](../usage/repair.mdx#keep) option tells what the results are: whether it matches, the range of the match, and the captures.
+
+For example, `/^(\w\s?)+$/` matches the same inputs as `/^(\w+\s?)+$/`, and only the capture is different.
+So it is rejected by default, but it is the result of the repair with `keep: "match-range"`.
+
+When the range of the match is kept, the ranges of all the matches in the input are compared, because programs often use a regular expression to find or replace all the matches.
+
+## Edits
+
+The [hotspot](../usage/diagnostics.mdx#hotspot) tells which part of the regular expression is read many times, so the edits are made to the parts around it.
+Matching gets slow when there are many ways to read the same string, and each edit removes such ways.
+There are more than 20 kinds of edits, which are classified by the cause of the slowness as follows.
+
+| Cause                                              | Original            | Repaired                             |
+| -------------------------------------------------- | ------------------- | ------------------------------------ |
+| A repetition in a repetition                       | `/^(a+)+$/`         | `/^(a+)$/`                           |
+|                                                    | `/^(\w+\s?)+$/`     | `/^(\w+(?!\w)\s?)+$/`                |
+| Alternatives that read the same string             | `/^(\w\|\d)+$/`     | `/^(\w)+$/`                          |
+|                                                    | `/^(?:ab\|abab)*$/` | `/^(?:ab)*$/`                        |
+|                                                    | `/^(?:aa\|aaa)*$/`  | `/^(?:aa)*(?:aaa)?$/`                |
+| Adjacent repetitions that read the same character  | `/^a*[ab]*c/`       | `/^[ab]*c/`                          |
+|                                                    | `/^\s*,?\s*$/`      | `/^\s*(?:,\s*)?$/`                   |
+| A repetition that also reads what comes after it   | `/^.*foo.*bar/`     | `/^(?:(?!foo).)*foo.*bar/`           |
+| A search that starts in the middle of a repetition | `/\s+$/`            | `/(?<!\s)\s+$/`                      |
+| A search that starts at each prefix                | `/<!--(.*?)-->/`    | `/(?<!.)(?:(?!<!--).)*<!--(.*?)-->/` |
+
+All of these examples are equivalent to the originals, except that the last one keeps only the capture and not the range of the match.
+
+The edits use the syntax of the dialect.
+For example, `(?!\w)` in the second example stops the matching from going back into `\w+`, and in Java, a possessive quantifier does the same: `/^(\w++\s?)+$/`.
+
+An edit doesn't duplicate or remove a capture to keep.
+If the regular expression has the same part in several places, there is also an edit that changes all of them at once.
+
+## Search
+
+A repair may need several edits, so the search goes in rounds.
+In each round, `recheck` makes the edits around the current hotspot, drops the ones that change the results on the examples, and checks the rest.
+When the fuzz checker checks them, it uses smaller generations and [`repairAttackTimeout`](../usage/parameters.mdx#repairattacktimeout) to save time, so the result of the search is checked again with the original parameters.
+
+- If some of them are safe, it takes the one with the shortest source, and the search ends.
+  The edits that are likely to change some matches are tried after the others.
+- Otherwise, it takes the best one, and goes on to the next round.
+  The complexity decides which is better, and then the number of the vulnerable parts.
+
+For example, `/^(a|a)*(b|b)*$/` has two vulnerable parts.
+It is repaired as `/^(a|a)*(b)*$/` in the first round, and then as `/^(a)*(b)*$/` in the second round.
+
+Some repairs need two edits, neither of which makes the regular expression better by itself.
+So when no edit is better, `recheck` also tries the next edits after the ones that keep the complexity.
+
+The search ends without a safe one when there is no better edit, after 8 rounds, or when the [time](../usage/parameters.mdx#repairtimeout) runs out.
+Then the result is the best one so far, such as a quadratic one for an exponential one.
+
+### Keeping Less
+
+Some regular expressions have no safe repair that keeps everything.
+For example, `/<!--(.*?)-->/` is slow because a match may start at each `<!--`.
+If the repaired one reads from the beginning of the line, it reads the line only once, but the range of the match is changed.
+
+So when no safe one is found, `recheck` searches again while keeping less.
+There are three ways to keep less, from the one that keeps the most: the captures only, the range of the match only, and only whether it matches.
+
+The last one is tried first, because the others also keep whether it matches, and are not likely to find a safe one if it doesn't.
+If it finds a safe one, the others are tried in the order above, and the first safe one is the result.
+The result tells what is kept in the `kept` field.
+
+## Comparison with the Original
+
+The comparison doesn't use the examples.
+Like the [automaton checker](automaton-checker.mdx), it converts both of the regular expressions to NFAs that keep the order of the choices, with look-ahead.
+Then it runs both of them on the same input at the same time, for all inputs from the shorter ones.
+
+There are infinitely many inputs, but what matters after reading a part of an input is only the following.
+
+- the states of the two NFAs
+- which states succeed on the rest of the input
+- whether the positions of the captures are the same in both
+
+When the regular expressions are used to find all the matches, as with the `g` flag in JavaScript, the search is repeated after each match, and all the matches are compared.
+
+The number of their combinations is finite, so the comparison ends after visiting all of them.
+
+- If the results are different in some combination, the first input that reaches it is the shortest input on which the regular expressions differ.
+- If there is no such combination, they are equivalent.
+
+For example, `/^\{\s*([^;]+?)\s*\}$/` is repaired as `/^\{\s*([^\s;]+(?:\s+[^\s;]+)*)\s*\}$/`.
+The comparison finds that only the original matches `"{\t}"`, that is, the repaired one doesn't match when there are only spaces between the braces.
+You can adopt it if such an input doesn't matter to you.
+
+The comparison is `unknown` in the following cases.
+
+- The regular expressions don't become an NFA, such as the ones with a back-reference to a group that matches infinitely many strings.
+- The number of the combinations is too large, or the time runs out.
+- The engine may keep the value of a capture after backtracking out of its group, as Java does.
+  Such a capture is left out of the comparison, so the result is `unknown` if the regular expressions differ in nothing else.
+  If they differ in something else, the input is the shortest one for that, though the capture may differ on a shorter one.
+
+See [Approximations](../usage/repair.mdx#approximations) for the details.
+
+## Limitations
+
+- The edits are only around the hotspot, so a repair that needs a larger rewrite is not found.
+- An edited regular expression is checked in the same way as a check, so if the fuzz checker finds it safe, [there may still be an attack](how-a-check-works.mdx#how-sure-the-result-is).
+- The repair doesn't know what the regular expression is for.
+  If the original is wrong, the repaired one is wrong in the same way.
+
+## Related Work
+
+The studies on repairing vulnerable regular expressions differ in what they keep.
+
+- **All the inputs.**
+  Van der Merwe et al. [-@vandermerwe-2017] converted a regular expression to an equivalent one without ambiguity through a DFA.
+  The matches are the same, but the result may be large and difficult to read.
+- **Examples given by the user.**
+  FlashRegex [@li-2020] and Chida and Terauchi [-@chida-2022] synthesize a regular expression that is consistent with the examples and satisfies a condition that prevents ReDoS.
+  Chida and Terauchi [-@chida-2023] also dealt with the examples of captures, though for repairing wrong regular expressions and not slow ones.
+- **Tests given by the user, and no new matches.**
+  RegexScalpel [@li-2022] finds the vulnerable part of a regular expression, and fixes it by the repair patterns for the type of the vulnerability.
+  The fixed regular expression passes the tests, and its language is a subset of the original one.
+  That is, it may reject a string that the original accepts, but never accepts a string that the original rejects.
+- **The structure for developers.**
+  Hassan et al. [-@hassan-2023] studied how developers fix regular expressions, and proposed fix strategies for each anti-pattern.
+
+`recheck` is the closest to RegexScalpel in editing the vulnerable part locally.
+They are different in the following points.
+
+- `recheck` makes the examples from the original regular expression, so the user doesn't need to give tests.
+- `recheck` keeps the captures too, if it can.
+- `recheck` doesn't require the language to be a subset of the original one.
+  The fixed regular expression may differ from the original in either direction, so `recheck` compares them on all inputs if it can, and shows an input on which they differ.
+
+## References
+
+[^ref]

@@ -54,6 +54,7 @@ const sidebars = {
         "internals/how-a-check-works",
         "internals/automaton-checker",
         "internals/fuzz-checker",
+        "internals/how-a-repair-works",
       ],
     },
   ],
