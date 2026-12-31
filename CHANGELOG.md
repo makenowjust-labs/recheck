@@ -38,6 +38,7 @@ Changes:
 - [#2117](https://github.com/makenowjust-labs/recheck/pull/2117) Add the runtimeAttack parameter and remove the calibrate-runtime-attack and generate-runtime-attack-script subcommands ([@makenowjust](https://github.com/makenowjust))
 - [#2143](https://github.com/makenowjust-labs/recheck/pull/2143) Follow JSON-RPC 2.0 in the protocol of recheck agent ([@makenowjust](https://github.com/makenowjust))
 - [#2151](https://github.com/makenowjust-labs/recheck/pull/2151) Take the usage from the g flag by default in JavaScript and Perl ([@makenowjust](https://github.com/makenowjust))
+- [#2163](https://github.com/makenowjust-labs/recheck/pull/2163) Rename --enable-log of the CLI to --verbose ([@makenowjust](https://github.com/makenowjust))
 
 Fixes:
 
