@@ -147,9 +147,9 @@ test("restores a permalink and compares a new run against it", async ({
 
   const recordedUrl = page.url();
   await check(page);
-  await expect(page.locator(".alert--success")).toHaveText(
-    "The result matches the recorded one.",
-  );
+  await expect(
+    page.getByText("The result matches the recorded one."),
+  ).toBeVisible();
   await expect(resultTitles(page)).toHaveCount(2);
   await expectOwnPermalinks(page, "r", recordedUrl);
 
@@ -401,9 +401,9 @@ test("repairs a regular expression and records a permalink", async ({
 
   const recordedUrl = page.url();
   await repair(page);
-  await expect(page.locator(".alert--success")).toHaveText(
-    "The result matches the recorded one.",
-  );
+  await expect(
+    page.getByText("The result matches the recorded one."),
+  ).toBeVisible();
   await expect(resultTitles(page)).toHaveCount(2);
   await expectOwnPermalinks(page, "repair", recordedUrl);
 

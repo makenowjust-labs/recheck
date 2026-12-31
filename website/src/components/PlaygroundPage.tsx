@@ -40,6 +40,9 @@ const PlaygroundPage: React.FC<Props> = ({ title, description, label, children }
             </Link>
           ))}
         </nav>
+        <div className={clsx('alert alert--success margin-top--md', styles.localNote)} role="note">
+          <strong>Your regular expressions are never sent to a server.</strong> Everything runs in your browser.
+        </div>
       </div>
       {children}
     </main>

@@ -136,31 +136,6 @@ const DemoDialect: React.FC<{ build: Build; mode: Mode; disabled: boolean }> = (
   );
 };
 
-const LOCAL_NOTE = 'Everything runs in your browser. The regular expression and the results are never sent to a server.';
-
-const LocalNote: React.FC = () => {
-  const [open, setOpen] = React.useState(false);
-  return (
-    <div className={styles.localNote}>
-      <span className={styles.localNoteText}>{LOCAL_NOTE}</span>
-      <button
-        type="button"
-        className={styles.localNoteIcon}
-        aria-label={LOCAL_NOTE}
-        aria-expanded={open}
-        onClick={() => setOpen((open) => !open)}
-      >
-        i
-      </button>
-      {open ? (
-        <div className={styles.localNotePopover} role="tooltip">
-          {LOCAL_NOTE}
-        </div>
-      ) : null}
-    </div>
-  );
-};
-
 type Props = {
   mode: Mode;
   /** The label of the button to run. */
@@ -199,7 +174,6 @@ const DemoInput: React.FC<Props> = ({
       </div>
 
       <div className={`margin-vert--sm ${styles.actions}`}>
-        <LocalNote />
         <div className={styles.version}>
           <Select
             name="version"
