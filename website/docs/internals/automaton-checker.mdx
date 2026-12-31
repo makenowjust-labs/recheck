@@ -1,0 +1,364 @@
+---
+id: automaton-checker
+title: Automaton Checker
+---
+
+import {
+  EDA,
+  IDA1,
+  IDA2,
+  NestedAutomaton,
+  SearchTrees,
+} from "@site/src/components/Internals/AutomatonFigures";
+import {
+  Definition,
+  Proof,
+  Theorem,
+} from "@site/src/components/Internals/Theorem";
+
+The automaton checker tells how the matching time of a regular expression grows with the length of the input, without running the matching.
+This page explains the theory behind it, which consists of the following steps.
+
+1. The ambiguity of an NFA is the number of its accepting paths, and the shape of the NFA tells how it grows.
+2. The search of a backtracking engine is a tree, and a tree transducer outputs this tree from the input.
+3. With regular look-ahead, the tree transducer outputs exactly the part of the tree that the engine explores.
+4. The size of the output is the ambiguity of another NFA, so step 1 tells how the matching time grows.
+
+You don't need this theory to use `recheck`.
+See [Diagnostics](../usage/diagnostics.mdx) for how to read the results.
+
+## Ambiguity of an NFA
+
+Let $A$ be an NFA without $\varepsilon$-transitions.
+It may have several transitions between the same states on the same character, which make different paths.
+The _ambiguity_ of $A$ on a string $w$ is the number of the accepting paths of $A$ on $w$.
+We are interested in how the maximum ambiguity on the strings of length at most $n$ grows with $n$.
+
+Weber and Seidl [-@weber-1991] characterized this growth by two conditions on the shape of the NFA.
+In these conditions, a state is _useful_ if it is on an accepting path.
+
+<Definition number={1} title="EDA, exponential degree of ambiguity">
+
+EDA holds if there are a useful state $q$ and a string $v$ such that there are at least two different paths from $q$ to $q$ on $v$.
+
+<EDA />
+
+</Definition>
+
+<Definition
+  number={2}
+  title={
+    <>
+      IDA<sub>d</sub>, infinite degree of ambiguity
+    </>
+  }
+>
+
+IDA<sub>d</sub> holds if there are useful states $r_1, s_1, \ldots, r_d, s_d$ and strings $v_1, u_2, v_2, \ldots, u_d, v_d$ such that
+
+- for each $i$, $r_i \ne s_i$, and there are paths from $r_i$ to $r_i$, from $r_i$ to $s_i$, and from $s_i$ to $s_i$, all on the same string $v_i$, and
+- for each $i \ge 2$, there is a path from $s_{i-1}$ to $r_i$ on $u_i$.
+
+<IDA1 />
+
+<IDA2 />
+
+</Definition>
+
+<Theorem number={1} title="Weber and Seidl, 1991">
+
+For an NFA that accepts at least one string, the maximum ambiguity on the strings of length at most $n$ is as follows.
+
+- If EDA holds, it is $2^{\Theta(n)}$.
+- Otherwise, it is $\Theta(n^d)$ for the largest $d$ such that IDA<sub>d</sub> holds, where $d = 0$ if there is no such $d$.
+
+</Theorem>
+
+<Proof title="Proof sketch">
+
+It is easy to see that these conditions make the ambiguity grow.
+
+- Under EDA, a path on $v^n$ chooses one of the two paths for each $v$, so there are at least $2^n$ paths.
+- Under IDA<sub>1</sub>, a path on $v_1^n$ goes from $r_1$ to $s_1$ at any one of the $n$ repetitions of $v_1$, so there are at least $n$ paths.
+- Under IDA<sub>d</sub>, a path makes this choice $d$ times independently on $v_1^n u_2 v_2^n \cdots u_d v_d^n$, so there are at least $n^d$ paths.
+
+The converse is the essential part of the theorem: nothing else makes the ambiguity grow.
+Without EDA, there is at most one path between two states of the same strongly connected component on the same string.
+So a path is determined by where it moves from one component to another, and the number of such choices is bounded by a polynomial.
+Its degree is the largest $d$ for IDA<sub>d</sub>, which Weber and Seidl proved.
+
+</Proof>
+
+## From Matching to a Tree Transducer
+
+The ambiguity above has no notion of an order of paths, while a backtracking engine tries the choices in order.
+To describe the engine, we put the next states in order.
+
+<Definition number={3} title="Ordered NFA">
+
+An ordered NFA is an NFA where each state $q$ and character $a$ have a list of the next states $q_1, \ldots, q_k$, instead of a set.
+The matching from a state $q$ on an input is the following recursive procedure.
+
+- On an input $a\,x$, it reads $a$, and tries the matching from $q_1, \ldots, q_k$ on $x$ in order until one of them succeeds.
+- At the end of the input, it succeeds if and only if $q$ is an accepting state.
+
+</Definition>
+
+The list has the next states in the order in which the engine tries them.
+For example, a greedy quantifier puts another iteration before leaving the loop, and a lazy quantifier does the opposite.
+
+The ordered NFA of `/^(\w+\s?)+$/` is the following.
+In state 1, which is after a `\w`, the next `\w` is matched by another iteration of the inner `+` first, and by another iteration of the outer `+` second.
+
+<NestedAutomaton />
+
+The matching time is the number of the calls of the procedure in [Definition 3](#definition-3) up to a constant factor, since the work between two characters is bounded by the size of the pattern.
+
+If we forget for now that the engine stops at the first success, the calls make a tree where each node is labeled with its state.
+This tree is the output of a _top-down tree transducer_, which reads the input from the beginning, and replaces each state in the output with a tree by the following rules.
+
+$$
+\begin{aligned}
+q(a\,x) &\to q[\,q_1(x), \ldots, q_k(x)\,] \\
+q(\varepsilon) &\to q
+\end{aligned}
+$$
+
+So the question about the matching time becomes a question about the tree transducer: how does the size of its output grow with the length of the input?
+
+## Regular Look-Ahead
+
+The engine doesn't explore the whole tree, since it stops at the first success.
+To output only the explored part, the transducer needs to know which of the choices succeeds, that is, whether the matching from $q_i$ on the rest of the input $x$ succeeds.
+Let $S(x)$ be the set of the states from which the matching on $x$ succeeds.
+It is computed from the end of the input.
+
+$$
+\begin{aligned}
+S(\varepsilon) &= \{\, q \mid q \text{ is an accepting state} \,\} \\
+S(a\,x) &= \{\, q \mid \text{at least one of the next states of } q \text{ on } a \text{ is in } S(x) \,\}
+\end{aligned}
+$$
+
+There are finitely many sets of states, so this is a DFA that reads the input backward.
+A tree transducer whose rules depend on such a DFA is called a _tree transducer with regular look-ahead_.
+It has this name because a rule looks ahead at the rest of the input, but it is not the look-ahead `(?=...)` in a regular expression.
+
+Now we refine the first rule by $S(x)$.
+
+$$
+q(a\,x) \to q[\,q_1(x), \ldots, q_j(x)\,]
+$$
+
+Here, $j$ is the least index such that $q_j \in S(x)$, or $j = k$ if there is no such index.
+In other words, the choices after the first successful one are not in the output.
+
+<Theorem number={2} title="Sugiyama and Minamide, 2014">
+
+The output of the transducer with regular look-ahead is exactly the tree of the calls of the backtracking matching.
+
+</Theorem>
+
+<Proof>
+
+By induction on the length of the input.
+At the end of the input, both of the trees have only the node $q$.
+On an input $a\,x$, the matching tries $q_1, \ldots, q_k$ on $x$ in order until one of them succeeds.
+By the definition of $S(x)$, these are $q_1, \ldots, q_j$, which are the children of $q$ in the output, and their subtrees on $x$ are the same by the induction hypothesis.
+
+</Proof>
+
+The following trees are the outputs for `/^(\w+\s?)+$/`.
+On `aaa!`, no choice succeeds, so all the choices are explored.
+On `aaa`, the first choices succeed, so the others are not explored.
+
+<SearchTrees />
+
+The reduction to the tree transducer with regular look-ahead is due to Sugiyama and Minamide [-@sugiyama-2014].
+They decide whether the matching time is linear by using a result on the tree transducers of linear size increase [@engelfriet-2003].
+Takahashi and Minamide [-@takahashi-2021] tell its degree too, and extend the analysis to look-aheads, look-behinds and back-references.
+Their analyzer, [regex-matching-analyzer](https://github.com/minamide-group/regex-matching-analyzer), is the closest to the automaton checker of `recheck`.
+
+## From the Growth of the Output to the Ambiguity
+
+To know not only whether the matching time is linear but also its degree, we count the nodes of the output as the paths of an NFA.
+Berglund et al. [-@berglund-2018] showed that the size of the output is the ambiguity of an NFA, for a transducer that reads a string and has exactly one output for each input.
+Our transducer has one output for each input too, but its rules also depend on the look-ahead, so the NFA reads the sets $S(x)$ together with the input.
+
+<Definition number={4} title="NFA with look-ahead">
+
+The NFA with look-ahead $B$ of an ordered NFA is the NFA constructed as follows.
+
+- A state is a pair $(q, P)$ of a state $q$ of the ordered NFA and a set $P = S(x)$ for the rest of the input $x$.
+  There are also the states $(\mathit{stop}, P)$.
+- A character is a pair $(a, P')$, where $P'$ is the set for the rest of the input after $a$.
+  The set $P$ before $a$ is determined by $a$ and $P'$ as the definition of $S$.
+- For $(q, P)$ and $(a, P')$, there is a transition to $(q_i, P')$ for each $q_i$ in the refined rule, that is, for $i = 1, \ldots, j$.
+- There are also transitions to $(\mathit{stop}, P')$ from $(q, P)$ and from $(\mathit{stop}, P)$.
+- The initial states are $(q_0, P)$ for the initial state $q_0$ of the ordered NFA, and the accepting states are all the states whose set is $S(\varepsilon)$.
+
+</Definition>
+
+<Theorem number={3}>
+
+Let $B$ be the NFA with look-ahead of a regular expression.
+In the worst case, the number of the calls of the backtracking matching on the inputs of length at most $n$ is as follows.
+
+- If EDA holds in $B$, it is $2^{\Theta(n)}$.
+- Otherwise, it is $\Theta(n^d)$ for the largest $d$ such that IDA<sub>d</sub> holds in $B$, where $d = 0$ if there is no such $d$.
+
+</Theorem>
+
+<Proof>
+
+An accepting path of $B$ follows a path of the tree in [Theorem 2](#theorem-2) from the root, stops at a node, and reads the rest of the input at $\mathit{stop}$.
+So each node of the tree has exactly one accepting path, which stops there.
+The sets in the input don't add any path, since only the correct sets are consistent with the end of the input.
+Therefore, the ambiguity of $B$ is the size of the tree, that is, the number of the calls, and [Theorem 1](#theorem-1) gives its growth.
+
+</Proof>
+
+Note that EDA and IDA<sub>d</sub> in [Theorem 3](#theorem-3) are the conditions on $B$, and not on the NFA of the regular expression.
+The ambiguity of the latter differs from the matching time for two reasons.
+
+- It counts only the accepting paths, while the engine also takes time on the paths that fail.
+  For example, the ambiguity for `/\s+$/` is linear, though the matching time is [quadratic](#s-is-quadratic).
+  In $B$, a path can go to $\mathit{stop}$ at any node, so the paths that fail are counted too.
+- It has the paths that the engine never explores, because an earlier choice succeeds.
+  So even with $\mathit{stop}$, it gives only an upper bound of the matching time.
+
+Weideman et al. [-@weideman-2016] also gave an exact analysis based on the ambiguity, with another construction that takes the order of the choices into account.
+
+The state $\mathit{stop}$ loops on every string, so a loop on $q$ and $\mathit{stop}$ satisfy the condition of IDA<sub>1</sub>.
+This is why a pattern with a loop takes at least linear time, and why each IDA between two loops of the regular expression adds one to the degree 1.
+`recheck` reports a regular expression as `vulnerable` if the growth is exponential or the degree is 2 or more.
+
+## Examples
+
+### `/^(\w+\s?)+$/` is exponential
+
+In state 1 of the [ordered NFA](#definition-3) above, the list of the next states on `\w` is $1, 1$.
+The refined rule depends on whether the matching from state 1 on the rest of the input succeeds.
+
+| Rest of the input     | Next states from state 1 on `\w` |
+| --------------------- | -------------------------------- |
+| succeeds from state 1 | $1$                              |
+| fails from state 1    | $1, 1$                           |
+
+So $B$ has two loops on state 1 when the rest of the input fails, and EDA holds with $v =$ `a`.
+The matching time is exponential on an input like `aaa...a!`, where `!` makes the rest fail.
+
+### `/^(\w+\s?)+/` is linear
+
+The only difference from the previous example is that there is no `$`, so the matching succeeds as soon as it reaches the end of the pattern.
+The matching from state 1 always succeeds then, whatever the rest of the input is.
+The second row of the table never happens, and $B$ has only one loop on state 1.
+EDA doesn't hold in $B$, though the ordered NFA has the same two loops as before.
+
+### `/\s+$/` is quadratic
+
+A regular expression without `^` at the beginning is searched for at each position of the input.
+The ordered NFA has an additional state for this search.
+
+| State        | Next states on `\s` | Next states on another character |
+| ------------ | ------------------- | -------------------------------- |
+| 0 (search)   | $1, 0$              | $0$                              |
+| 1 (in `\s+`) | $1$                 | none                             |
+
+When the rest of the input fails, all these choices are explored.
+On a space, state 0 goes to both 0 and 1, and state 1 goes to 1, so there is an IDA between them.
+With the one into $\mathit{stop}$, IDA<sub>2</sub> holds, and the matching time is quadratic.
+
+In the same way, `/\s*\s*\s*$/` has a chain of four loops, which are the search and the three `\s*`, so its degree is 4.
+
+## Finding EDA and IDA
+
+EDA and IDA in the [NFA with look-ahead](#definition-4) $B$ are found by the products of $B$ with itself [@weber-1991].
+Here, $B$ has only the states that are reachable from the initial states.
+They are all useful, since a path can go to $\mathit{stop}$ from any of them.
+
+- EDA holds if and only if $B$ has two transitions between the same states on the same character in a loop, or a strongly connected component of the product of two copies of $B$ contains both $(q, q)$ and $(q', q'')$ with $q' \ne q''$.
+- There is an IDA between $r$ and $s$ if and only if the product of three copies of $B$ has a path from $(r, r, s)$ to $(r, s, s)$.
+  Adding an edge from $(r, s, s)$ back to $(r, r, s)$ turns it into a search for a strongly connected component too.
+
+`recheck` first splits $B$ into its strongly connected components, and searches for EDA in each of them.
+If there is none, it searches for IDA between the components, and takes the longest chain of them.
+It leaves out $\mathit{stop}$, and counts it as the last one of the chain instead.
+
+## Attack String and Hotspot
+
+The paths found above give an attack string.
+For EDA with $q$ and $v$, the attack string is $x\,v^n z$, where
+
+- $x$ is a string on a path from the initial state to $q$,
+- $v$ is repeated enough times to reach the number of the steps given by the [`runtimeAttackLimit`](../usage/parameters.mdx#runtimeattacklimit) parameter, as long as the string is within [`maxRuntimeAttackStringSize`](../usage/parameters.mdx#maxruntimeattackstringsize), and
+- $z$ is a string for which $S(z)$ is the set in the state $q$ of $B$, so that the engine really explores the two paths.
+
+For example, `recheck` gives `'0' + '0'.repeat(31) + 'あ'` for `/^(\w+\s?)+$/`, where $x$ and $v$ are `0`, and $z$ is `あ`.
+For a chain of IDA, the attack string is $x_1\,v_1^n \cdots x_d\,v_d^n z$ in the same way.
+
+Each transition of $B$ knows the part of the regular expression that it comes from.
+The [hotspot](../usage/diagnostics.mdx#hotspot) consists of the parts on these paths: `hot` for the loops, `warm` for the path between the two loops of an IDA, and `cold` for the others.
+
+## Extensions
+
+Modern regular expressions have more than the choices and the loops above.
+Takahashi and Minamide [-@takahashi-2021] handle look-aheads exactly, and give an upper bound for look-behinds and back-references.
+`recheck` extends the construction to handle the following exactly.
+
+- **Look-aheads and atomic groups.**
+  The engine tries the inner expression of a look-ahead, and then the rest of the pattern if it succeeds.
+  So the next states of a state are not a list but a tree, whose nodes are choices, look-aheads and atomic groups.
+  The set $S(x)$ still tells which of them succeed, and hence which of the next states are explored.
+- **Look-behinds.**
+  The result of a look-behind depends on the input before the position, so a DFA that reads the input forward is added to the states.
+  The engine also takes time to match the inner expression backward from each position.
+  Another NFA counts these steps as its accepting paths, and [Theorem 1](#theorem-1) is applied to it in the same way.
+- **Back-references.**
+  The matching with a back-reference is not described by an NFA in general.
+  However, when the group matches only finitely many strings, the pattern is expanded for each of the strings, up to [`maxBackReferenceStrings`](../usage/parameters.mdx#maxbackreferencestrings) strings.
+
+### Supported Features
+
+Some features are handled exactly only under conditions.
+
+A back-reference is handled if all of the following hold.
+
+- The groups that the back-references refer to match at most `maxBackReferenceStrings` strings together.
+- The pattern has no look-behind, and no look-around or atomic group has the groups.
+- The dialect is not Perl.
+- In Java, no repetition that keeps the captures on backtracking has the groups (e.g. `^(?:(a)b)*ab\1$`).
+- In Ruby, the back-reference is not case-insensitive, and its name is not shared by several groups.
+- In python-regex and Ruby, no repetition whose iteration may match the empty string has the groups.
+
+A conditional on a look-around is always handled.
+A conditional on a group (e.g. `(?(1)a|b)`) is handled if all of the following hold.
+
+- No look-around or atomic group has the group, and no look-behind has the conditional.
+- The dialect is not Perl.
+- In Python, the conditional is not in the group that it tests, unless a repetition has the group.
+- In Ruby, the conditional is not in or before the group that it tests, and no repetition whose iteration may match the empty string has the group.
+
+The following features are not handled.
+
+- Non-atomic look-arounds, and the backtracking control verbs other than `(*FAIL)` and `(*MARK)`.
+- In a look-behind, a look-ahead, and an assertion that looks at more than the kinds of the characters next to it (e.g. Java's `\b`, and `$` in .NET and Python).
+- In a look-behind that the engine matches forward from its possible starts (Boost.Regex, ICU, Java, PCRE, Perl and Python), an atomic group, a possessive quantifier, and an unbounded repetition, which only Java allows (e.g. `(?<=a*b)`).
+- In the loops of [`usage`](../usage/dialects.mdx#usage-of-the-pattern), the longest match (the `p` flag of python-regex and Boost.Regex), `\K` in a look-around, and `\G` in a look-behind.
+
+## Limitations
+
+- The number of the sets $S(x)$ may be exponential in the size of the pattern.
+  The automaton checker gives up when the automata exceed [`maxNFASize`](../usage/parameters.mdx#maxnfasize) or [`maxDFASize`](../usage/parameters.mdx#maxdfasize).
+- Some features are not supported (see [Supported Features](#supported-features)).
+- The theory is about the growth, and ignores constant factors.
+  For example, the number of the steps of `/^(?:a|a|a){20}$/` is bounded by a constant, but this constant is more than $3^{20}$.
+- The theory is about naive backtracking.
+  An engine may have optimizations that make a vulnerable pattern fast.
+  [Runtime-Attack Verification](../usage/runtime-attack-verification.mdx) tells whether the attack string works on the real engine.
+
+In the first three cases, `recheck` uses the [fuzz checker](fuzzing.mdx) instead by default.
+
+## References
+
+[^ref]

@@ -51,7 +51,7 @@ const sidebars = {
         type: "generated-index",
       },
       items: [
-        "internals/background",
+        "internals/automaton-checker",
         "internals/fuzzing",
         "internals/matching-acceleration",
         "internals/criteria",

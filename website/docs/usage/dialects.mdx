@@ -6,7 +6,7 @@ title: Dialects
 import Tabs from "@theme/Tabs";
 import TabItem from "@theme/TabItem";
 
-Describes the regular expression dialects that `recheck` supports, and what is common to all of them.
+This page describes the regular expression dialects that `recheck` supports, and what is common to all of them.
 
 Each dialect has its own page on how it is checked:
 [JavaScript](dialects/javascript.mdx) / [Python](dialects/python.mdx) / [Python regex](dialects/python-regex.mdx) / [Ruby](dialects/ruby.mdx) / [Java](dialects/java.mdx) / [.NET](dialects/dotnet.mdx) / [Perl](dialects/perl.mdx) / [PCRE](dialects/pcre.mdx) / [ICU](dialects/icu.mdx) / [Boost.Regex](dialects/boost-regex.mdx).
@@ -241,11 +241,5 @@ So `recheck` reports `^(a|a)*$` as vulnerable in every dialect, but the attack i
 The following approximations are common to the dialects.
 
 - The Unicode data (properties, case mappings) is of Unicode 18.0, while an engine may use another version of Unicode.
-- The automaton checker handles look-aheads, look-behinds, atomic groups, possessive quantifiers and conditionals on look-arounds.
-  It handles back-references too, when the groups they refer to match at most `maxBackReferenceStrings` strings together, the pattern has no look-behind, and no look-around or atomic group has the groups (not in Perl; in Java, no repetition that keeps the captures on backtracking has the groups (e.g. `^(?:(a)b)*ab\1$`); in Ruby, neither a reference to a name shared by groups nor a case-insensitive one; and in python-regex and Ruby, no repetition whose iteration may match the empty string has the groups).
-  It handles conditionals on groups too (e.g. `(?(1)a|b)`), when no look-around or atomic group has the groups and no look-behind has the conditional (not in Perl; in Python, not in the group that it tests unless a repetition has the group; and in Ruby, not in or before the group that it tests, and no repetition whose iteration may match the empty string has the group).
-  The following are handled by the fuzz checker, which may show that the pattern is safe by an upper bound of its matching time without fuzzing:
-  - non-atomic look-arounds, the other back-references and conditionals on groups, and the backtracking control verbs other than `(*FAIL)` and `(*MARK)`,
-  - in a look-behind, an assertion that looks at more than the kinds of the characters next to it (e.g. Java's `\b`, and `$` in .NET and Python) and a look-ahead,
-  - in a look-behind that the engine matches forward from its possible starts (Boost.Regex, ICU, Java, PCRE, Perl and Python), an atomic group, a possessive quantifier, and an unbounded repetition (only Java allows it, e.g. `(?<=a*b)`), and
-  - in the loops of `usage`, the longest match (the `p` flag of python-regex and Boost.Regex), `\K` in a look-around, and `\G` in a look-behind.
+- The automaton checker does not support some features, such as non-atomic look-arounds and back-references to a group that matches many strings.
+  The fuzz checker checks a pattern with them instead (see [Supported Features](../internals/automaton-checker.mdx#supported-features)).
