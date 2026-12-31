@@ -167,7 +167,7 @@ pub enum Comparison {
 /// The range of each kept capture in the order of [`RepairedRx::kept`], or `None` for an unset one, counted in the units of the unit mode.
 pub type Match = Vec<Option<Range<usize>>>;
 
-/// An input on which the patterns differ, and their matches on it.
+/// An input on which the patterns differ, and their matches on it, which are the first ones that differ when the usage repeats the search.
 ///
 /// It is the shortest one unless a kept capture may keep its value over backtracking (e.g. in Java), or is in an iteration that may be empty in Ruby.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
