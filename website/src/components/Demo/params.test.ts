@@ -309,12 +309,13 @@ describe("byCategory", () => {
 });
 
 describe("isPromoted", () => {
-  test("chooses the dialect, its settings and the runtime-attack verification", () => {
+  test("chooses the dialect, its settings, the timeout and the runtime-attack verification", () => {
     expect(
       paramsOf(dev, "perl")
         .filter(isPromoted)
         .map(({ name }) => name),
     ).toEqual([
+      "timeout",
       "dialect",
       "dialectUsage",
       "dialectUtf8",
@@ -322,6 +323,11 @@ describe("isPromoted", () => {
       "runtimeAttack",
       "runtimeAttackTimeout",
     ]);
+    expect(
+      paramsOf(dev, "go", "repair")
+        .filter(isPromoted)
+        .map(({ name }) => name),
+    ).toContain("repairTimeout");
   });
 });
 

@@ -11,6 +11,7 @@ import { isolate } from './isolation';
 import { encode, makeSnapshot, summarize } from './permalink';
 import RuntimeAttack, { unavailabilityOf } from './RuntimeAttack';
 import { runtimeCommandsOf } from './runtimes';
+import Timeout from './Timeout';
 import { useLog } from './useLog';
 import { useRun } from './useRun';
 
@@ -88,6 +89,7 @@ const Demo: React.FC = () => {
           build={build}
           defaultBuild={defaultBuild}
         >
+          <Timeout build={build} mode="check" running={running} />
           <RuntimeAttack build={build} dialects={attackedDialects} running={running} />
         </DemoInput>
 

@@ -4,19 +4,13 @@ import React from 'react';
 import Highlight from '../Highlight';
 import styles from './Demo.module.css';
 import { diffOf } from './edits';
+import { describeKeep } from './keep';
 import { extract } from './params';
 import { encode } from './permalink';
 import ResultCard, { Badge, CopyButton, Loading, LogRow, Permalink, Row } from './ResultCard';
 
 import type { Match } from 'recheck';
-import type { Keep, RepairSnapshot } from './permalink';
-
-export const KEEP_LABELS: Record<Keep, string> = {
-  all: 'The match and every capture',
-  named: 'The match and the named captures',
-  'match-range': 'The match',
-  match: 'Only whether it matches',
-};
+import type { RepairSnapshot } from './permalink';
 
 // A string input is shown as a JSON string, which escapes the control characters, and units as code points.
 const formatInput = (input: string | number[]): string =>
@@ -76,7 +70,7 @@ const RepairRows: React.FC<{ snapshot: RepairSnapshot }> = ({ snapshot }) => {
   const { input, keep, result } = snapshot;
   const rows = [
     <Row title="Keep" key="keep">
-      <p>{KEEP_LABELS[keep]}</p>
+      <p>{describeKeep(keep)}</p>
     </Row>,
   ];
   switch (result.status) {
@@ -131,8 +125,8 @@ const RepairRows: React.FC<{ snapshot: RepairSnapshot }> = ({ snapshot }) => {
           <Badge kind="success">repaired</Badge>
           {result.isTimeout ? (
             <div className="alert alert--warning margin-bottom--md">
-              The time ran out before the repair finished, so this is the best one so far. A longer Repair Timeout in
-              Parameters may give a better one, or one that keeps more.
+              The time ran out before the repair finished, so this is the best one so far. A longer timeout may give a
+              better one, or one that keeps more.
             </div>
           ) : null}
         </Row>,
@@ -157,7 +151,7 @@ const RepairRows: React.FC<{ snapshot: RepairSnapshot }> = ({ snapshot }) => {
               </Row>,
             ]),
         <Row title="Kept" key="kept">
-          <p>{result.kept.length === 0 ? KEEP_LABELS.match : result.kept.map(captureName).join(', ')}</p>
+          <p>{result.kept.length === 0 ? 'Only whether it matches' : result.kept.map(captureName).join(', ')}</p>
         </Row>,
         <Row title="Complexity" key="complexity">
           <Badge kind={complexityKind(result.complexity.type)}>{result.complexity.summary}</Badge>

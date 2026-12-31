@@ -253,7 +253,13 @@ export const byCategory = (params: Param[]): [string, Param[]][] =>
 /** Whether the form shows the parameter under the regular expression, not among the other ones. */
 export const isPromoted = ({ name, setting }: Param): boolean =>
   setting !== null ||
-  ["dialect", "runtimeAttack", "runtimeAttackTimeout"].includes(name);
+  [
+    "dialect",
+    "timeout",
+    "repairTimeout",
+    "runtimeAttack",
+    "runtimeAttackTimeout",
+  ].includes(name);
 
 /** The dialects that the build has, in the schema order. */
 export const dialectsOf = (build: Build): string[] => {

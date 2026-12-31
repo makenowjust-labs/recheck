@@ -47,7 +47,7 @@ const RuntimeAttack: React.FC<Props> = ({ build, dialects, running }) => {
         <span className={styles.runtimeAttackNote}>{unavailable}</span>
       ) : enabled ? (
         <div className={styles.runtimeAttackTimeout}>
-          <label htmlFor="runtimeAttackTimeout">Timeout (ms)</label>
+          <label htmlFor="runtimeAttackTimeout">Matching timeout (ms)</label>
           <NumberInput
             id="runtimeAttackTimeout"
             name="runtimeAttackTimeout"

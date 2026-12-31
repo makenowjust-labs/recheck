@@ -377,8 +377,7 @@ test("repairs a regular expression and records a permalink", async ({
     );
   await page.goto("playground/repair/");
   await waitForHydration();
-  await page.getByText("Other parameters", { exact: true }).click();
-  await expect(page.locator('input[name="repairTimeout"]')).toBeVisible();
+  await expect(page.getByLabel("Timeout (ms)")).toHaveValue("30000");
   await expect(page.locator('input[name="timeout"]')).toHaveCount(0);
 
   await input(page).fill("/^(a|a)*$/i");
@@ -411,6 +410,35 @@ test("repairs a regular expression and records a permalink", async ({
   await repair(page);
   await expect(resultTitles(page)).toHaveCount(1);
   await expect(page.locator(".badge", { hasText: "repaired" })).toBeVisible();
+});
+
+test("keeps the captures that the user lists", async ({ page }) => {
+  await page.goto("playground/repair/");
+  await page.waitForFunction(
+    () => document.documentElement.dataset["hasHydrated"] === "true",
+  );
+  const captures = page.getByLabel("Captures (numbers or names)");
+  await expect(captures).toHaveCount(0);
+  await input(page).fill("/^(a|a)*(?<end>b)(c)$/");
+  await page.getByLabel("Keep").selectOption("captures");
+  await captures.fill("end, 3");
+  await repair(page);
+  await expect(page.locator(".badge", { hasText: "repaired" })).toBeVisible();
+  await expect(
+    page.getByText('["end", 3] (match + these captures)'),
+  ).toBeVisible();
+
+  // The permalink restores the captures.
+  await page.reload();
+  await expect(captures).toHaveValue("end, 3");
+  await repair(page);
+  await expect(
+    page.getByText("The result matches the recorded one."),
+  ).toBeVisible();
+
+  await captures.fill("missing");
+  await repair(page);
+  await expect(page.getByText("invalid-keep")).toBeVisible();
 });
 
 test("shows the log of the repair", async ({ page }) => {

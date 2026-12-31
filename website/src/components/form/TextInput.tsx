@@ -1,0 +1,16 @@
+import clsx from 'clsx';
+import React from 'react';
+import { useController, useFormContext } from 'react-hook-form';
+
+import styles from './Input.module.css';
+
+export type Props = { name: string } & React.InputHTMLAttributes<HTMLInputElement>;
+
+const TextInput: React.FC<Props> = ({ className, name, defaultValue, ...props }) => {
+  const { control } = useFormContext();
+  const { field } = useController({ control, name, defaultValue });
+
+  return <input type="text" className={clsx(styles.input, className)} {...props} {...field} />;
+};
+
+export default TextInput;

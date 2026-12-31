@@ -4,21 +4,20 @@ import React from 'react';
 import { FormProvider } from 'react-hook-form';
 
 import Select from '../form/Select';
+import TextInput from '../form/TextInput';
 import { availableBuilds, isAtLeast } from './builds';
 import DemoAlerts from './DemoAlerts';
 import DemoInput from './DemoInput';
 import Field from './Field';
+import { CAPTURES, KEEP_LABELS, keepOf, keepValues } from './keep';
 import { differencesOfRepairs, makeRepairSnapshot } from './permalink';
-import RepairResult, { KEEP_LABELS } from './RepairResult';
+import RepairResult from './RepairResult';
+import Timeout from './Timeout';
 import { useLog } from './useLog';
 import { useRun } from './useRun';
 
-import type { Keep } from './permalink';
-
 // The first release that has `repair`, which is the one after 5.0.0-beta.4.
 const REPAIR_VERSION = '5.0.0-beta.5';
-
-const keepOf = (values: Record<string, unknown>): Keep => String(values['keep']) as Keep;
 
 const Repair: React.FC = () => {
   const { siteConfig } = useDocusaurusContext();
@@ -32,7 +31,7 @@ const Repair: React.FC = () => {
     useRun({
       mode: 'repair',
       builds,
-      ownValues: (snapshot) => ({ keep: snapshot?.keep ?? 'all' }),
+      ownValues: (snapshot) => keepValues(snapshot?.keep ?? 'all'),
       onStart: clearLog,
       run: (checker, { source, flags }, { params, values }, signal) =>
         checker.repair!(source, flags, { ...params, keep: keepOf(values), logger: loggerOf(params), signal }),
@@ -68,6 +67,18 @@ const Repair: React.FC = () => {
               disabled={running}
             />
           </Field>
+          {methods.watch('keep') === CAPTURES ? (
+            <Field id="keepCaptures" title="Captures (numbers or names)">
+              <TextInput
+                id="keepCaptures"
+                name="keepCaptures"
+                defaultValue={keepValues('all').keepCaptures}
+                placeholder="1, year"
+                disabled={running}
+              />
+            </Field>
+          ) : null}
+          <Timeout build={build} mode="repair" running={running} />
         </DemoInput>
 
         {!running && current === null && recorded === null ? (

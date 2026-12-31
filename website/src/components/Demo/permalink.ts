@@ -96,7 +96,8 @@ export type DiagnosticsSnapshot =
       warnings?: WarningSnapshot[];
     };
 
-export type Keep = "all" | "named" | "match-range" | "match";
+export type Keep =
+  "all" | "named" | "match-range" | "match" | (number | string)[];
 
 // Only what the result card of the repair shows is recorded, as for `DiagnosticsSnapshot`.
 // `changes` are the ones of all the edits together, which the permalinks recorded before the edits lack.
