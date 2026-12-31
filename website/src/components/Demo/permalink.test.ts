@@ -359,6 +359,7 @@ describe("makeRepairSnapshot", () => {
       status: "repaired",
       repaired: "^(a)*$",
       complexity: { type: "linear", summary: "linear", isFuzz: false },
+      requested: [0, 1],
       kept: [0, 1],
       comparison: {
         kind: "different",

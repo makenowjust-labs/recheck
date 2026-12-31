@@ -451,7 +451,19 @@ given encodeRx: Encoder[Rx] with
         "dialect" := dialect,
         "status" := "safe"
       )
-    case Rx.Repaired(source, flags, dialect, unitMode, usage, repaired, complexity, kept, comparison, isTimeout) =>
+    case Rx.Repaired(
+          source,
+          flags,
+          dialect,
+          unitMode,
+          usage,
+          repaired,
+          complexity,
+          requested,
+          kept,
+          comparison,
+          isTimeout
+        ) =>
       Json.obj(
         "source" -> encodeString(source),
         "flags" -> encodeString(flags),
@@ -461,6 +473,7 @@ given encodeRx: Encoder[Rx] with
         "status" := "repaired",
         "repaired" -> encodeString(repaired),
         "complexity" := complexity,
+        "requested" := requested,
         "kept" := kept,
         "comparison" -> encodeComparison(unitMode)(comparison),
         "isTimeout" := isTimeout
@@ -494,11 +507,23 @@ given decodeRx: Decoder[Rx] with
             usage <- c.get[UsageKind]("usage")
             repaired <- c.get("repaired")(using decodeString)
             complexity <- c.get[AttackComplexity]("complexity")
+            requested <- c.get[Seq[Int]]("requested")
             kept <- c.get[Seq[Int]]("kept")
             comparison <- c.get("comparison")(using decodeComparison(unitMode, kept.size))
             isTimeout <- c.get[Boolean]("isTimeout")
-          yield Rx
-            .Repaired(source, flags, dialect, unitMode, usage, repaired, complexity, kept, comparison, isTimeout)
+          yield Rx.Repaired(
+            source,
+            flags,
+            dialect,
+            unitMode,
+            usage,
+            repaired,
+            complexity,
+            requested,
+            kept,
+            comparison,
+            isTimeout
+          )
         case "unknown" =>
           for
             source <- c.get("source")(using decodeString)

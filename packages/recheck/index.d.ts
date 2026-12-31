@@ -374,6 +374,10 @@ export type RepairedRx = {
   repaired: string;
   complexity: SafeComplexity | VulnerableComplexity;
   /**
+   * The numbers of the captures that `keep` asks for, where `0` is the match.
+   */
+  requested: number[];
+  /**
    * The numbers of the captures kept, where `0` is the match.
    */
   kept: number[];

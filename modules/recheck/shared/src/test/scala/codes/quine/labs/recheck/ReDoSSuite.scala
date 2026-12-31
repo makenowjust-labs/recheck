@@ -546,6 +546,7 @@ class ReDoSSuite extends munit.FunSuite with SnapshotHelper:
         "^(a+)$",
         AttackComplexity.Linear,
         Seq(0, 1),
+        Seq(0, 1),
         Rx.Comparison.Same,
         isTimeout = false
       )
@@ -561,6 +562,7 @@ class ReDoSSuite extends munit.FunSuite with SnapshotHelper:
         UsageKind.Match,
         "^(\\d++).(\\d+)$",
         AttackComplexity.Linear,
+        Seq(0, 1, 2),
         Seq(0, 1, 2),
         Rx.Comparison.Different(
           Rx.Counterexample(
@@ -587,6 +589,7 @@ class ReDoSSuite extends munit.FunSuite with SnapshotHelper:
         "(?<=(a??)(a|aa))b*$",
         AttackComplexity.Linear,
         Seq(0, 1, 2),
+        Seq(0, 1, 2),
         Rx.Comparison.Unknown,
         isTimeout = false
       )
@@ -610,6 +613,7 @@ class ReDoSSuite extends munit.FunSuite with SnapshotHelper:
         UsageKind.Match,
         "^(?:\\s*x(?:\\s*x)*\\s*)?(a)+$",
         AttackComplexity.Linear,
+        Seq(0, 2),
         Seq(0, 2),
         Rx.Comparison.Same,
         isTimeout = false
@@ -652,19 +656,37 @@ class ReDoSSuite extends munit.FunSuite with SnapshotHelper:
     val source = "\\+OK.*(<[^>]+>)"
     val params = Parameters(dialect = Dialect.Java(), repairTimeout = timeout, logger = Some(logger))
     ReDoS.repair(source, "", params) match
-      case Rx.Repaired(_, _, _, _, _, repaired, complexity, kept, Rx.Comparison.Different(counterexample), isTimeout) =>
-        assertNotEquals(repaired, source)
-        assertEquals((complexity.isInstanceOf[AttackComplexity.Safe], kept, isTimeout), (false, Seq(0, 1), true))
+      case rx @ Rx.Repaired(comparison = Rx.Comparison.Different(counterexample)) =>
+        assertNotEquals(rx.repaired, source)
+        assertEquals(
+          (rx.complexity.isInstanceOf[AttackComplexity.Safe], rx.kept, rx.isTimeout),
+          (false, Seq(0, 1), true)
+        )
         assertNotEquals(counterexample.original, counterexample.repaired)
       case rx => fail(s"not repaired: $rx")
 
   test("ReDoS.repair: keeping the captures without the match"):
     assertEquals(
       ReDoS.repair("<!--(.*?)-->", "") match
-        case r: Rx.Repaired => (r.repaired, r.kept, r.comparison)
+        case r: Rx.Repaired => (r.repaired, r.requested, r.kept, r.comparison)
         case rx             => fail(s"not repaired: $rx")
       ,
-      ("(?<!.)(?:(?!<!--).)*<!--(.*?)-->", Seq(1), Rx.Comparison.Same)
+      ("(?<!.)(?:(?!<!--).)*<!--(.*?)-->", Seq(0, 1), Seq(1), Rx.Comparison.Same)
+    )
+
+  test("ReDoS.repair: a requested capture not kept"):
+    // The back-reference keeps the first capture, though only the second one is asked for.
+    assertEquals(
+      ReDoS.repair(
+        "^(a)\\1(?<x>\\w+\\s?)+\\d$",
+        "",
+        Parameters(dialect = Dialect.Java()),
+        keep = Keep.Captures(Seq("x"))
+      ) match
+        case r: Rx.Repaired => (r.requested, r.kept)
+        case rx             => fail(s"not repaired: $rx")
+      ,
+      (Seq(0, 1, 2), Seq(0, 1))
     )
 
   test("ReDoS.repair: keeping less"):
@@ -679,6 +701,7 @@ class ReDoSSuite extends munit.FunSuite with SnapshotHelper:
         UsageKind.Match,
         "(?<!.)(?:(?!<!--).)*<!--.*?-->",
         AttackComplexity.Linear,
+        Seq(0),
         Seq.empty,
         Rx.Comparison.Same,
         isTimeout = false

@@ -38,6 +38,7 @@ fn same() {
         panic!("{:?}", rx.complexity)
     };
     assert_eq!(complexity.kind, SafeComplexityKind::Linear);
+    assert_eq!(rx.requested, [0, 1]);
     assert_eq!(rx.kept, [0, 1]);
     assert_eq!(rx.comparison, Comparison::Same);
     assert!(!rx.is_timeout);
@@ -80,6 +81,13 @@ fn invalid_keep() {
     let mut builder = RepairBuilder::new(&params).keep(Keep::Captures(vec![2.into()]));
     let rx = unknown(builder.repair("^(a+)+$", "").unwrap());
     assert!(matches!(rx.error, Some(ErrorKind::InvalidKeep { .. })));
+}
+
+#[test]
+fn keep_less() {
+    let rx = repaired(repair("<!--(.*?)-->", "", &Parameters::default()).unwrap());
+    assert_eq!(rx.requested, [0, 1]);
+    assert_eq!(rx.kept, [1]);
 }
 
 #[test]

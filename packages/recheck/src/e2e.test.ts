@@ -125,6 +125,7 @@ describe.each(entries)(
       status: "repaired",
       repaired: "^(a)+$",
       complexity: { type: "linear", summary: "linear", isFuzz: false },
+      requested: [0],
       kept: [0],
       comparison: { kind: "same" },
       isTimeout: false,

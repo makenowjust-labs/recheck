@@ -168,7 +168,7 @@ mod tests {
                 "source": "a", "flags": "", "dialect": {{"name": "javascript"}}, "status": "repaired",
                 "unitMode": "{unit_mode}", "usage": "match", "repaired": "a",
                 "complexity": {{"type": "linear", "summary": "linear", "isFuzz": false}},
-                "kept": [0], "isTimeout": false,
+                "requested": [0], "kept": [0], "isTimeout": false,
                 "comparison": {{"kind": "different", "input": {input}, "original": {original}, "repaired": null}}
             }}"#
         );

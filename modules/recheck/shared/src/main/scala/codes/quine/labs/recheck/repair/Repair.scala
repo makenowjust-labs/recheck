@@ -76,6 +76,7 @@ private[recheck] object Repair:
           // An edit may split a surrogate pair of the source, whose halves are two characters in `UTF16`.
           if unitMode == UnitMode.UTF16 then LoneSurrogate.escape(repaired.source) else repaired.source,
           complexity,
+          requested,
           kept,
           comparison,
           isTimeout
