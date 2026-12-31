@@ -113,7 +113,7 @@ A small change of the attack string can avoid these optimizations, so the patter
 `recheck` avoids the first one by taking a character outside Latin-1 for a set of characters (see the [`alphabetRepresentative`](../parameters.mdx#alphabetrepresentative) parameter).
 When the attacks of the automaton checker are refuted, the `auto` checker looks for another attack with the fuzz checker.
 
-For example, with `--alphabet-representative=smallest`, the attack of the automaton checker for the following pattern has only Latin-1 characters, and V8 refutes it.
+For example, with `--alphabet-representative=smallest`, the attacks of the automaton checker for the following pattern have only Latin-1 characters, and V8 refutes them.
 Then the fuzz checker finds an attack with `∆`, and V8 confirms it.
 
 ```console
@@ -124,17 +124,23 @@ Usage         : match
 Status        : vulnerable
 Complexity    : 2nd degree polynomial (fuzz)
 Attack string : '«∆0∆0'.repeat(24495)
-Hotspot       : /«(\w+|[^∆]*∆\w+∆[^»]*)»/
+Hotspot       : /␛[44m«␛[0m(\w+|[^∆]*␛[44m∆␛[0m␛[41m\w␛[0m+␛[42m∆␛[0m␛[41m[^»]␛[0m*)»/
 Runtime attack: confirmed (timed out on node v26.15.1, timeout: 1000 ms)
 Checker       : fuzz
 
 Upper bound:
 - Complexity: 2nd degree polynomial
-  Hotspot   : /«(\w+|[^∆]*∆\w+∆[^»]*)»/
+  Hotspot   : /␛[42m«␛[0m(␛[44m\w␛[0m+|␛[41m[^∆]␛[0m*∆\w+∆[^»]*)»/
 
 Refuted attacks:
 - Complexity    : 2nd degree polynomial
-  Attack string : '«\x00'.repeat(38730)
+  Attack string : '«0'.repeat(38730)
+  Runtime attack: refuted (finished in 0 ms on node v26.15.1, timeout: 1000 ms)
+- Complexity    : 2nd degree polynomial
+  Attack string : '«»'.repeat(38730) + '«0»'
+  Runtime attack: refuted (finished in 0 ms on node v26.15.1, timeout: 1000 ms)
+- Complexity    : 2nd degree polynomial (fuzz)
+  Attack string : '«0'.repeat(38730)
   Runtime attack: refuted (finished in 0 ms on node v26.15.1, timeout: 1000 ms)
 ```
 

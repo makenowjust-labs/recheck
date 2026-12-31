@@ -87,3 +87,21 @@ html[data-theme="dark"] .header-github-link::before {
 .DocSearch-Dropdown-Container .DocSearch-HitsFooter {
   display: none;
 }
+
+.token.ansi-red,
+.token.ansi-green,
+.token.ansi-blue {
+  color: var(--ifm-color-white);
+}
+
+.token.ansi-red {
+  background: var(--recheck-color-hot);
+}
+
+.token.ansi-green {
+  background: var(--ifm-color-success-dark);
+}
+
+.token.ansi-blue {
+  background: var(--recheck-color-cold);
+}
