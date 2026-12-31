@@ -3,9 +3,11 @@ import {
   decompressFromEncodedURIComponent,
 } from "lz-string";
 
+import { compose } from "./edits";
 import { parseParams } from "./params";
 
 import type {
+  Change,
   Diagnostics,
   Hotspot,
   Match,
@@ -97,12 +99,14 @@ export type DiagnosticsSnapshot =
 export type Keep = "all" | "named" | "match-range" | "match";
 
 // Only what the result card of the repair shows is recorded, as for `DiagnosticsSnapshot`.
+// `changes` are the ones of all the edits together, which the permalinks recorded before the edits lack.
 export type RxSnapshot =
   | { status: "invalid" }
   | { status: "safe" }
   | {
       status: "repaired";
       repaired: string;
+      changes?: Change[];
       complexity: { type: string; summary: string };
       kept: number[];
       comparison:
@@ -297,6 +301,7 @@ const makeSnapshotRx = (result: Rx | InvalidInput): RxSnapshot => {
       return {
         status: "repaired",
         repaired: result.repaired,
+        changes: compose(result.source, result.edits),
         complexity: {
           type: result.complexity.type,
           summary: result.complexity.summary,

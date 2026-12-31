@@ -141,3 +141,13 @@
   display: flex;
   gap: 0.5rem;
 }
+
+.removed {
+  color: var(--ifm-color-white);
+  background: var(--ifm-color-danger);
+}
+
+.added {
+  color: var(--ifm-color-white);
+  background: var(--ifm-color-success);
+}

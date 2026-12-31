@@ -386,6 +386,10 @@ describe("makeRepairSnapshot", () => {
       usage: "match",
       status: "repaired",
       repaired: "^(a)*$",
+      edits: [
+        { changes: [{ start: 3, end: 3, text: "|a" }] },
+        { changes: [{ start: 3, end: 7, text: "" }] },
+      ],
       complexity: { type: "linear", summary: "linear", isFuzz: false },
       requested: [0, 1],
       kept: [0, 1],
@@ -406,6 +410,7 @@ describe("makeRepairSnapshot", () => {
       result: {
         status: "repaired",
         repaired: "^(a)*$",
+        changes: [{ start: 3, end: 5, text: "" }],
         complexity: { type: "linear", summary: "linear" },
         kept: [0, 1],
         comparison: {

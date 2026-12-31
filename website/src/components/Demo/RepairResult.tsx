@@ -1,7 +1,9 @@
 import Link from '@docusaurus/Link';
 import React from 'react';
 
+import Highlight from '../Highlight';
 import styles from './Demo.module.css';
+import { diffOf } from './edits';
 import { extract } from './params';
 import { encode } from './permalink';
 import ResultCard, { Badge, CopyButton, Loading, LogRow, Permalink, Row } from './ResultCard';
@@ -126,7 +128,9 @@ const RepairRows: React.FC<{ snapshot: RepairSnapshot }> = ({ snapshot }) => {
       }
       break;
     case 'repaired': {
-      const repaired = `/${result.repaired}/${extract(input)?.flags ?? ''}`;
+      const { source, flags } = extract(input) ?? { source: '', flags: '' };
+      const repaired = `/${result.repaired}/${flags}`;
+      const diff = result.changes === undefined ? null : diffOf(source, result.changes);
       const { comparison } = result;
       rows.push(
         <Row title="Status" key="status">
@@ -147,6 +151,17 @@ const RepairRows: React.FC<{ snapshot: RepairSnapshot }> = ({ snapshot }) => {
             </Link>
           </p>
         </Row>,
+        ...(diff === null
+          ? []
+          : [
+              <Row title="Diff" key="diff">
+                <Highlight
+                  source={diff.text}
+                  flags={flags}
+                  parts={diff.parts.map(({ start, end, kind }) => ({ start, end, className: styles[kind] }))}
+                />
+              </Row>,
+            ]),
         <Row title="Kept" key="kept">
           <p>{result.kept.length === 0 ? KEEP_LABELS.match : result.kept.map(captureName).join(', ')}</p>
         </Row>,
