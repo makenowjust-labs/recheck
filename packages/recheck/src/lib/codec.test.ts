@@ -41,9 +41,16 @@ test("decodeRx", () => {
   expect(decodeRx(safe)).toEqual(safe);
 
   const repaired = { ...safe, source: [0xd800], status: "repaired" };
-  expect(decodeRx({ ...repaired, repaired: [0xd800, 0x61] })).toEqual({
+  const edits = (text: string | number[]) => [
+    { changes: [{ start: 1, end: 1, text }] },
+    { changes: [{ start: 0, end: 1, text: "b" }] },
+  ];
+  expect(
+    decodeRx({ ...repaired, repaired: [0x62, 0xd800], edits: edits([0xd800]) }),
+  ).toEqual({
     ...repaired,
     source: "\ud800",
-    repaired: "\ud800a",
+    repaired: "b\ud800",
+    edits: edits("\ud800"),
   });
 });

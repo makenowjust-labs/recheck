@@ -386,6 +386,10 @@ export type RepairedRx = {
    * The source of the repaired RegExp.
    */
   repaired: string;
+  /**
+   * The edits that make the repaired RegExp from `source` in turn.
+   */
+  edits: Edit[];
   complexity: SafeComplexity | VulnerableComplexity;
   /**
    * The numbers of the captures that `keep` asks for, where `0` is the match.
@@ -400,6 +404,23 @@ export type RepairedRx = {
    * Whether the time ran out before the repair finished, which may have found a better RegExp.
    */
   isTimeout: boolean;
+};
+
+/**
+ * Edit is an edit of a source, which makes all of its changes at once.
+ * The changes are in the order of their positions, and do not overlap.
+ */
+export type Edit = {
+  changes: Change[];
+};
+
+/**
+ * Change replaces the part from `start` to `end` (exclusive) of the source before the edit by `text`.
+ */
+export type Change = {
+  start: number;
+  end: number;
+  text: string;
 };
 
 /**

@@ -15,8 +15,14 @@ export function decodeDiagnostics(json: any): Diagnostics {
 /** Returns the result of a repair of the JSON. */
 export function decodeRx(json: any): Rx {
   const rx = decodeResult(json);
-  if (json.repaired !== undefined) {
+  if (json.status === "repaired") {
     rx.repaired = decodeString(json.repaired);
+    rx.edits = json.edits.map(({ changes }: any) => ({
+      changes: changes.map((change: any) => ({
+        ...change,
+        text: decodeString(change.text),
+      })),
+    }));
   }
   return rx;
 }
