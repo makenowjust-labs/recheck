@@ -368,7 +368,7 @@ private[fuzz] final class FuzzChecker(
       (others ++ attacker.ordered(candidates.toVector)).sortBy(-_.degree).iterator.flatMap(attacker.tryAttack)
 
     // No seed of these seeders grows steeper, and they take long, so they run when the steepest attacks run out.
-    (steepest.iterator.flatMap(attacker.tryAttack) ++ seeded, pop)
+    (steepest.iterator.flatMap(attacker.tryAttack) ++ seeded ++ attacker.attackDropped(), pop)
 
   /** Computes the seeds of the witnesses of the upper bound (see [[WitnessSeeder]]). */
   def witnessSeed(): Seq[FString] =

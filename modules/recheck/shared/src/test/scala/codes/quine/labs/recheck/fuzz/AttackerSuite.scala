@@ -105,7 +105,7 @@ class AttackerSuite extends munit.FunSuite with RuntimeAttackerHelper:
     assertEquals(stepsOn(repeatOf('b', 1), 5), None)
     // A run is remembered by its arguments, whatever the repeat count of the string is.
     assertEquals(stepsOn(repeatOf('b', 100), DefaultIncubationLimit), Some(9L))
-    assertEquals(attacker.runs.size, 2)
+    assertEquals(attacker.runs.values.map(_.size).toSeq, Seq(2))
 
   test("Attacker#measure"):
     import Parameters.*
@@ -162,7 +162,7 @@ class AttackerSuite extends munit.FunSuite with RuntimeAttackerHelper:
     val cubic = bounded.measureFirst(repeatOf('b', 1), Parameters.DefaultIncubationLimit).get
     assertEquals(degreeOf(cubic), 3)
     assertEquals(bounded.confirm(repeatOf('b', 1), cubic), None)
-    assertEquals(bounded.runs.keys.map(_._2).max, cubic.last)
+    assertEquals(bounded.runs.values.flatMap(_.keys).map(_._1).max, cubic.last)
     // A string without repetitions is confirmed if its run stops.
     val exponential = attackerOf(ReDoS.parse("^(?:c|c)*$", "", Dialect.JavaScript()).ir)
     val measurement = Measurement(Growth.Exponential, 1, 0, true)
@@ -211,6 +211,31 @@ class AttackerSuite extends munit.FunSuite with RuntimeAttackerHelper:
     val results = attacker.attack(candidatesOf(attacker, repeatOf('b', 1), repeatOf('c', 1)).iterator)
     assertEquals(results.next().complexity, AttackComplexity.Exponential(true))
     assertEquals(results.next().complexity, AttackComplexity.Polynomial(2, true))
+
+  test("Attacker#attackDropped"):
+    // The ways are `4^8` on `a` however many times it repeats, and `4^16` with `b` after it.
+    val source = "^(?:(?:a|a|a|a){8}(?:b|b|b|b){8}|(?:c|c|c|c){8}(?:d|d|d|d){8})$"
+    def attackDropped(attacker: Attacker, str: FString): Option[AttackComplexity] =
+      assertEquals(attacker.ordered(candidatesOf(attacker, str)), Seq.empty)
+      attacker.attackDropped().map(_.complexity)
+
+    val attacker = attackerOf(ReDoS.parse(source, "", Dialect.JavaScript()).ir)
+    assertEquals(attackDropped(attacker, repeatOf('a', 1)), Some(AttackComplexity.Exponential(true)))
+    // Extending a candidate is tried once for the pattern.
+    assertEquals(attackDropped(attacker, repeatOf('c', 1)), None)
+    assertEquals(attackDropped(attackerOf(attacker.ir), repeatOf('c', 1)), Some(AttackComplexity.Exponential(true)))
+    // A string longer than the bounded width is not extended.
+    val long = FString(1, repeatOf('a', 1).seq ++ IndexedSeq.fill(32)(FString.Wrap('!')))
+    assertEquals(attackDropped(attackerOf(attacker.ir), long), None)
+
+  test("Attacker#attack: the dropped candidate after the others"):
+    val ir = ReDoS.parse("^(?:(?:a|a|a|a){8}(?:b|b|b|b){8}$|c*c*$)", "", Dialect.JavaScript()).ir
+    val attacker = attackerOf(ir)
+    val results = attacker.attack(candidatesOf(attacker, repeatOf('a', 1), repeatOf('c', 1)).iterator)
+    assertEquals(
+      results.map(_.complexity).toSeq,
+      Seq(AttackComplexity.Polynomial(2, true), AttackComplexity.Exponential(true))
+    )
 
   test("Attacker#additionsOf"):
     val attacker = attackerOf(ReDoS.parse("^a*b$", "", Dialect.JavaScript()).ir)

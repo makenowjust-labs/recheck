@@ -175,8 +175,9 @@ private[fuzz] final class Attacker(
   /** The measurements of the sequences of the strings on their first repeat counts (see [[measure]]). */
   val measurements: mutable.Map[IndexedSeq[FString.FChar], Option[Measurement]] = mutable.Map.empty
 
-  /** The results of the runs of [[stepsOn]], by its arguments. */
-  val runs: mutable.Map[(IndexedSeq[FString.FChar], Int, Int, Duration, Acceleration), Option[Long]] = mutable.Map.empty
+  /** The results of the runs of [[stepsOn]] on the sequence of each string, by the other arguments. */
+  val runs: mutable.Map[IndexedSeq[FString.FChar], mutable.Map[(Int, Int, Duration, Acceleration), Option[Long]]] =
+    mutable.Map.empty
 
   /** The attacks from each string. */
   val attacks: mutable.Map[FString, List[AttackResult]] = mutable.Map.empty
@@ -186,6 +187,12 @@ private[fuzz] final class Attacker(
 
   /** The fingerprints of the candidates that [[boost]] tried. */
   val boostedFingerprints: mutable.Set[FString.Fingerprint] = mutable.Set.empty
+
+  /** The candidates growing exponentially whose growth does not last with the larger limit. */
+  private val dropped: mutable.Buffer[Candidate] = mutable.Buffer.empty
+
+  /** Whether [[attackDropped]] tried to extend a candidate. */
+  private var hasTriedDropped: Boolean = false
 
   /** Returns the step limit of the attacks of the growth. */
   def attackLimitOf(growth: Growth): Int = growth match
@@ -217,9 +224,22 @@ private[fuzz] final class Attacker(
           case _ => None
     measurement.map(Candidate(str, _))
 
-  /** Runs the attacks from the candidates, the steepest growth first. */
+  /** Runs the attacks from the candidates, the steepest growth first, and then the one from the dropped candidates. */
   def attack(candidates: Iterator[Candidate]): Iterator[Diagnostics.Vulnerable] = interrupt:
-    ordered(candidates.toVector).iterator.flatMap(tryAttack)
+    ordered(candidates.toVector).iterator.flatMap(tryAttack) ++ attackDropped()
+
+  /** Runs the attack from the extended string of the dropped candidate taking the most steps, once for the pattern. */
+  def attackDropped(): Option[Diagnostics.Vulnerable] = interrupt:
+    // The counts of the pattern stop the growth, so a string longer than its bounded width does not grow by them.
+    val candidates = dropped.toVector.filter(c => sizeOn(c.str, c.measurement.last + 1) <= boundedWidth)
+    dropped.clear()
+    if hasTriedDropped || candidates.isEmpty then return None
+
+    hasTriedDropped = true
+    extend(candidates.maxBy(maxStepsOn)).flatMap(tryAttack)
+
+  /** Returns the most steps of the runs of the candidate. */
+  private def maxStepsOn(candidate: Candidate): Long = runs(candidate.str.seq).values.flatten.max
 
   /** Returns the candidates in the order of their attacks, the steepest growth first. */
   def ordered(candidates: Seq[Candidate]): Seq[Candidate] = interrupt:
@@ -237,7 +257,7 @@ private[fuzz] final class Attacker(
     */
   def remeasureOrFail(candidate: Candidate): Option[Candidate] =
     val remeasured = Option.unless(failedFingerprints.contains(candidate.str.fingerprint))(candidate).flatMap(remeasure)
-    if remeasured.isEmpty then failedFingerprints.add(candidate.str.fingerprint)
+    if remeasured.isEmpty && failedFingerprints.add(candidate.str.fingerprint) then dropped.addOne(candidate)
     remeasured
 
   /** Boosts the candidate by adding a character or a repetition to its string again and again, while the growth gets
@@ -365,13 +385,15 @@ private[fuzz] final class Attacker(
       limit: Int,
       timeout: Duration
   ): Option[Long] =
-    runs.getOrElseUpdate(
-      (str.seq, count, limit, timeout, acceleration), {
-        val opts = Options(acceleration = acceleration, limit = limit, accelerationHitRatio = accelerationHitRatio)
-        val result = Interpreter.runWithTimeout(fuzz.program, str.copy(n = count).toUString, opts, timeout)
-        Option.unless(result.status == Status.Limit || result.status == Status.Timeout)(result.steps.toLong)
-      }
-    )
+    runs
+      .getOrElseUpdate(str.seq, mutable.Map.empty)
+      .getOrElseUpdate(
+        (count, limit, timeout, acceleration), {
+          val opts = Options(acceleration = acceleration, limit = limit, accelerationHitRatio = accelerationHitRatio)
+          val result = Interpreter.runWithTimeout(fuzz.program, str.copy(n = count).toUString, opts, timeout)
+          Option.unless(result.status == Status.Limit || result.status == Status.Timeout)(result.steps.toLong)
+        }
+      )
 
   /** Measures the growth of the steps of the string on the repeat counts from `from` up to `to`. */
   def measure(

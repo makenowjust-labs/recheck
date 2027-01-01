@@ -35,8 +35,8 @@ class FuzzCheckerSuite extends munit.FunSuite with RuntimeAttackerHelper:
   def random0: Random = new Random(0)
 
   /** Runs the fuzz checker on the pattern with the parameters, and tests whether it finds an attack. */
-  def checkWith(source: String, flags: String, params: Parameters): Boolean =
-    val ir = ReDoS.parse(source, flags, Dialect.JavaScript()).ir
+  def checkWith(source: String, flags: String, params: Parameters, dialect: Dialect = Dialect.JavaScript()): Boolean =
+    val ir = ReDoS.parse(source, flags, dialect).ir
     val (results, _, _) = FuzzChecker.check(
       ir,
       FuzzProgram.from(ir),
@@ -146,6 +146,11 @@ class FuzzCheckerSuite extends munit.FunSuite with RuntimeAttackerHelper:
   test("FuzzChecker.check: separate counts"):
     assert(check("^(?:a|a){21}b{25}$", ""))
     assert(!check("^(?:a|a){20}b{20}$", ""))
+
+  test("FuzzChecker.check: no growth of the seeds beyond the count"):
+    // The steps reach the limit only on a string without repetitions, extended from a seed.
+    val source = "^(::)?(((\\d{1,3}\\.){3}(\\d{1,3}){1})?([0-9a-f]){0,4}:{0,2}){1,8}(::)?$"
+    assert(checkWith(source, "", Parameters(maxIteration = 0), Dialect.Python()))
 
   test("FuzzChecker.check: exponential up to the count under a quadratic bound"):
     assert(check("^(?:a|a|a){16}$|^b{25}b{25}$", ""))
