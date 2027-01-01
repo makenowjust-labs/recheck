@@ -105,7 +105,7 @@ class AttackerSuite extends munit.FunSuite with RuntimeAttackerHelper:
     assertEquals(stepsOn(repeatOf('b', 1), 5), None)
     // A run is remembered by its arguments, whatever the repeat count of the string is.
     assertEquals(stepsOn(repeatOf('b', 100), DefaultIncubationLimit), Some(9L))
-    assertEquals(attacker.runs.size, 2)
+    assertEquals(attacker.runs.values.map(_.size).toSeq, Seq(2))
 
   test("Attacker#measure"):
     import Parameters.*
@@ -162,7 +162,7 @@ class AttackerSuite extends munit.FunSuite with RuntimeAttackerHelper:
     val cubic = bounded.measureFirst(repeatOf('b', 1), Parameters.DefaultIncubationLimit).get
     assertEquals(degreeOf(cubic), 3)
     assertEquals(bounded.confirm(repeatOf('b', 1), cubic), None)
-    assertEquals(bounded.runs.keys.map(_._2).max, cubic.last)
+    assertEquals(bounded.runs.values.flatMap(_.keys).map(_._1).max, cubic.last)
     // A string without repetitions is confirmed if its run stops.
     val exponential = attackerOf(ReDoS.parse("^(?:c|c)*$", "", Dialect.JavaScript()).ir)
     val measurement = Measurement(Growth.Exponential, 1, 0, true)
