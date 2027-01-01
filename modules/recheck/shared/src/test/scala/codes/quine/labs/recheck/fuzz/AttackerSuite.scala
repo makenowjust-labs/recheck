@@ -173,6 +173,41 @@ class AttackerSuite extends munit.FunSuite with FuzzHelper:
     // The attack without the literal does not run after the refuted one with it.
     assertEquals(attackOn("\\[.+?(?<!\\\\)\\n"), (None, 1))
 
+  test("Attacker#attack: the literals that an attack lacks change the growth"):
+    def attackOn(source: String, dialect: Dialect, isSlow: AttackPattern => Boolean) =
+      def execute(attack: AttackPattern): Option[RuntimeAttack] =
+        val result = if isSlow(attack) then RuntimeAttackResult.Timeout else RuntimeAttackResult.Finish(1.millis)
+        Some(RuntimeAttack("php v0", 1.second, result))
+      val ir = ReDoS.parse(source, "", dialect).ir
+      val str = FString(1, IndexedSeq(FString.Repeat(0, 1), FString.Wrap('a')))
+      attack(attackerOf(ir, Some(runtimeAttackerOf(ir, execute))), str)
+        .map(d => (d.complexity, d.attack.suffix.iterator.map(_.toChar).mkString))
+
+    def hasLiteral(attack: AttackPattern): Boolean = attack.suffix.iterator.nonEmpty
+    // The steps grow quadratically with `b`, so the exponential attack without it runs first.
+    val atomic = "(?>(?:[^b]|[^b])*b)\\d"
+    assertEquals(attackOn(atomic, Dialect.PCRE(), _ => true), Some((AttackComplexity.Exponential(true), "")))
+    assertEquals(attackOn(atomic, Dialect.PCRE(), hasLiteral), Some((AttackComplexity.Polynomial(2, true), "b")))
+    // The steps grow exponentially with `c`, whose refuted attack tells nothing about the quadratic one without it.
+    val lookAhead = "(?:a(?=a*c)|a(?=a*c))*c\\d"
+    assertEquals(
+      attackOn(lookAhead, Dialect.JavaScript(), _ => true),
+      Some((AttackComplexity.Exponential(true), "c"))
+    )
+    assertEquals(
+      attackOn(lookAhead, Dialect.JavaScript(), !hasLiteral(_)),
+      Some((AttackComplexity.Polynomial(2, true), ""))
+    )
+
+  test("Attacker#isAvoided: an attack refuted with the literals that it lacks"):
+    val ir = parse("\\[.+?(?<!\\\\)\\n")
+    val finish = Some(RuntimeAttack("php v0", 1.second, RuntimeAttackResult.Finish(1.millis)))
+    val attacker = attackerOf(ir, Some(runtimeAttackerOf(ir, _ => finish)))
+    val str = FString(1, IndexedSeq(FString.Repeat(0, 2), FString.Wrap('['), FString.Wrap('\\')))
+    assert(!attacker.isAvoided(str))
+    assertEquals(attack(attacker, str), None)
+    assert(attacker.isAvoided(str))
+
   test("Attacker#isAvoided"):
     val ir = parse("^(a|a)*$")
     val finish = Some(RuntimeAttack("node v0", 1.second, RuntimeAttackResult.Finish(1.millis)))

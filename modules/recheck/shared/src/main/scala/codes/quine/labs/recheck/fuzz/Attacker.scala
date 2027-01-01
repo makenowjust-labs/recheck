@@ -146,25 +146,30 @@ private[fuzz] final class Attacker(
       .getOrElse(str, Nil)
       .exists((complexity, attack, hotspot) => runtimeAttacker.isRefuted(complexity, attack, hotspot))
 
-  /** Runs the attack from the candidate with the literals that it lacks if any, and then the one from itself, and the
-    * one from its extended string if it fails (see [[attackExtended]]).
-    */
+  /** Runs the attacks from the candidate with the literals that it lacks if any, and from itself, the steeper first. */
   def attack(candidate: Candidate): Option[Diagnostics.Vulnerable] = interrupt:
     val str = candidate.str
     if failedFingerprints.contains(str.fingerprint) then return None
 
-    val completed = withMissingLiterals(candidate)
-    completed.flatMap(runAttack) match
-      case Some(Outcome.Succeeded(diagnostics)) => Some(diagnostics)
-      // An engine that is fast on a string with the literals is fast without them too.
-      case Some(Outcome.Refuted) if completed.exists(_.degree >= candidate.degree) =>
-        attacks(str) = completed.toList.flatMap(c => attacks(c.str)) ++ attacks.getOrElse(str, Nil)
-        None
-      case _ =>
-        runAttack(candidate) match
+    withMissingLiterals(candidate) match
+      case Some(completed) if completed.degree >= candidate.degree =>
+        runAttack(completed) match
           case Some(Outcome.Succeeded(diagnostics)) => Some(diagnostics)
-          case Some(Outcome.Refuted)                => None
-          case Some(Outcome.TooLong) | None         => attackExtended(candidate)
+          // An engine that is fast on a string with the literals is fast without them too, on as many repetitions.
+          case Some(Outcome.Refuted) if completed.degree == candidate.degree =>
+            attacks(str) = attacks(completed.str) ++ attacks.getOrElse(str, Nil)
+            None
+          case _ => attackAsIs(candidate)
+      case completed =>
+        attackAsIs(candidate).orElse:
+          completed.flatMap(runAttack).collect { case Outcome.Succeeded(diagnostics) => diagnostics }
+
+  /** Runs the attack from the candidate, and the one from its extended string if it fails (see [[attackExtended]]). */
+  private def attackAsIs(candidate: Candidate): Option[Diagnostics.Vulnerable] =
+    runAttack(candidate) match
+      case Some(Outcome.Succeeded(diagnostics)) => Some(diagnostics)
+      case Some(Outcome.Refuted)                => None
+      case Some(Outcome.TooLong) | None         => attackExtended(candidate)
 
   /** Runs the attack from the extended string of the candidate, if any (see [[Extender]]). */
   def attackExtended(candidate: Candidate): Option[Diagnostics.Vulnerable] = extender.extend(candidate).flatMap(attack)
