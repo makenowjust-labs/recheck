@@ -58,8 +58,9 @@ trait FuzzHelper extends RuntimeAttackerHelper:
   def seederOf(
       ir: IRPattern,
       runner: VMRunner,
-      upperBound: Option[Seq[Complexity.Vulnerable[UChar]]] = None
-  ): Seeder =
+      upperBound: Option[Seq[Complexity.Vulnerable[UChar]]] = None,
+      maxInitialGenerationSize: Int = Parameters.DefaultMaxInitialGenerationSize
+  )(using ctx: Context): Seeder =
     import Parameters.*
     new Seeder(
       ir,
@@ -72,7 +73,7 @@ trait FuzzHelper extends RuntimeAttackerHelper:
       incubationTimeout = Duration.Inf,
       maxDegree = DefaultMaxDegree,
       maxGeneStringSize = DefaultMaxGeneStringSize,
-      maxInitialGenerationSize = DefaultMaxInitialGenerationSize,
+      maxInitialGenerationSize = maxInitialGenerationSize,
       maxNFASize = DefaultMaxNFASize,
       maxSimpleRepeatCount = DefaultMaxSimpleRepeatCount
     )
