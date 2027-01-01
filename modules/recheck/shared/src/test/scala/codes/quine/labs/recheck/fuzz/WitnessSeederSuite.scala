@@ -38,7 +38,7 @@ class WitnessSeederSuite extends munit.FunSuite:
   def upperBound(source: String): Seq[Complexity.Vulnerable[UChar]] =
     import Parameters.*
     val ir = ReDoS.parse(source, "", Dialect.JavaScript()).ir
-    val bound = FuzzChecker.upperBound(
+    val bound = UpperBoundChecker.check(
       ir,
       alphabetRepresentative = DefaultAlphabetRepresentative,
       attackLimit = DefaultAttackLimit,

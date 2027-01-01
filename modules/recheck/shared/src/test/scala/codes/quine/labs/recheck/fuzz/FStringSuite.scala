@@ -50,6 +50,27 @@ class FStringSuite extends munit.FunSuite:
   test("FString#repeatSize"):
     assertEquals(FString(2, IndexedSeq(Wrap('a'), Repeat(0, 1), Wrap('b'), Wrap('c'))).repeatSize, 1)
 
+  test("FString#repeats"):
+    // The part of a repetition ends at the end of the string.
+    val str = FString(2, IndexedSeq(Repeat(-1, 2), Wrap('a'), Wrap('b'), Wrap('c'), Repeat(3, 5), Wrap('d')))
+    assertEquals(str.repeats, Seq((-1, 2), (3, 1)))
+
+  test("FString#sizeOn"):
+    val str = FString(2, IndexedSeq(Repeat(-1, 2), Wrap('a'), Wrap('b'), Wrap('c'), Repeat(3, 1), Wrap('d')))
+    for n <- 1 to 5 do assertEquals(str.sizeOn(n), str.copy(n = n).toUString.length.toLong)
+    // A repetition repeats no times on a count below its offset.
+    assertEquals(str.sizeOn(0), 4L)
+
+  test("FString#countBeyond"):
+    val str = FString(2, IndexedSeq(Repeat(-1, 2), Wrap('a'), Wrap('b'), Wrap('c'), Repeat(3, 1), Wrap('d')))
+    // The repetition of `ab` is of 12 characters on the count, and the one of `d` is of 10.
+    assertEquals(str.countBeyond(10), 8)
+    assertEquals(str.countBeyond(0), 2)
+
+  test("FString#countBeyondCopies"):
+    val str = FString(2, IndexedSeq(Repeat(-1, 2), Wrap('a'), Wrap('b'), Wrap('c'), Repeat(3, 1), Wrap('d')))
+    assertEquals(str.countBeyondCopies(10), 12)
+
   test("FString#apply"):
     assertEquals(FString(2, IndexedSeq(Wrap('a'), Wrap('b'), Wrap('c')))(1), Wrap('b'))
 

@@ -5,16 +5,13 @@ import scala.collection.mutable
 import scala.concurrent.duration.Duration
 import scala.util.Random
 
-import codes.quine.labs.recheck.automaton.AutomatonChecker
 import codes.quine.labs.recheck.automaton.Complexity
-import codes.quine.labs.recheck.automaton.EpsNFABuilder
 import codes.quine.labs.recheck.automaton.StepBound
 import codes.quine.labs.recheck.context.Context
 import codes.quine.labs.recheck.diagnostics.AttackComplexity
 import codes.quine.labs.recheck.diagnostics.Diagnostics
 import codes.quine.labs.recheck.diagnostics.Hotspot
 import codes.quine.labs.recheck.diagnostics.UpperBound
-import codes.quine.labs.recheck.exception.UnsupportedException
 import codes.quine.labs.recheck.fuzz.Attacker.Candidate
 import codes.quine.labs.recheck.fuzz.FuzzChecker.*
 import codes.quine.labs.recheck.parameters.AccelerationMode
@@ -37,8 +34,8 @@ object FuzzChecker:
   /** Checks whether RegExp is ReDoS vulnerable or not, and returns the diagnostics of the attacks it finds, the
     * complexity of the safety once they run out, and the upper bound, if any.
     *
-    * It checks the upper bound first (see [[upperBound]]), and it fuzzes only if the bound is not linear, from the
-    * witnesses of the bound and with no attack above it.
+    * It checks the upper bound first (see [[UpperBoundChecker]]), and it fuzzes only if the bound is not linear, from
+    * the witnesses of the bound and with no attack above it.
     *
     * `automatonAttacks` are the attacks that the automaton checker found, from the worst. If there is any, they are the
     * upper bound, and the bound is not checked.
@@ -86,7 +83,7 @@ object FuzzChecker:
       val bound =
         if automatonAttacks.nonEmpty then Some(automatonAttacks)
         else
-          upperBound(
+          UpperBoundChecker.check(
             ir,
             alphabetRepresentative = alphabetRepresentative,
             attackLimit = attackLimit,
@@ -107,7 +104,7 @@ object FuzzChecker:
       else if StepBound.maxStepsOf(ir) < attackLimit.min(exponentialAttackLimit) then
         ctx.log("fuzz: too few steps to reach the attack limit")
         (Iterator.empty, AttackComplexity.Safe(true), reported)
-      else if isLinearBeyondCounts(
+      else if UpperBoundChecker.isLinearBeyondCounts(
           ir,
           bound,
           attackLimit = attackLimit,
@@ -168,120 +165,6 @@ object FuzzChecker:
         )
         // The fuzzing starts on the first iteration, after the bound returns, so an error in it can report the bound.
         (Iterator(()).flatMap(_ => checker.check()), AttackComplexity.Safe(true), reported)
-
-  /** Checks the upper bound of the complexity of the pattern by the automaton checker on its simplified automata (see
-    * [[EpsNFABuilder.buildSimplified]] and [[IRPattern.approximateRepeats]]).
-    *
-    * It returns the vulnerable complexities of the bound from the worst, at most `maxInitialGenerationSize` but at
-    * least one if any, which are empty if the bound is linear, or `None` if there is no bound.
-    */
-  private[fuzz] def upperBound(
-      ir: IRPattern,
-      // Parameters:
-      alphabetRepresentative: AlphabetRepresentative,
-      attackLimit: Int,
-      exponentialAttackLimit: Int,
-      maxGeneStringSize: Int,
-      maxInitialGenerationSize: Int,
-      maxNFASize: Int,
-      maxRepeatCount: Int
-  )(using ctx: Context): Option[Seq[Complexity.Vulnerable[UChar]]] =
-    upperBoundOf(
-      ir,
-      ir.dropUniversalTail.approximateRepeats(maxRepeatCount),
-      maxInitialGenerationSize.max(1),
-      alphabetRepresentative = alphabetRepresentative,
-      attackLimit = attackLimit,
-      exponentialAttackLimit = exponentialAttackLimit,
-      maxGeneStringSize = maxGeneStringSize,
-      maxNFASize = maxNFASize,
-      maxRepeatCount = maxRepeatCount
-    )
-
-  /** Checks whether the steps of the pattern grow linearly on the strings longer than what its counts count, and cannot
-    * reach `attackLimit` on the shorter ones, so that the pattern has no attack to find.
-    */
-  private[fuzz] def isLinearBeyondCounts(
-      ir: IRPattern,
-      bound: Option[Seq[Complexity.Vulnerable[UChar]]],
-      // Parameters:
-      attackLimit: Int,
-      boundedWidthRatio: Double,
-      exponentialAttackLimit: Int,
-      maxGeneStringSize: Int,
-      maxNFASize: Int,
-      maxRepeatCount: Int
-  )(using ctx: Context): Boolean =
-    val degree = bound
-      .filter(_.forall(_.isInstanceOf[Complexity.Polynomial[?]]))
-      .map(_.collect { case p: Complexity.Polynomial[?] => p.degree }.max)
-    degree.exists: degree =>
-      val width = boundedWidthRatio * Attacker.boundedWidthOf(ir.node)
-      val reaches = ir.size * Math.pow(width, degree) >= attackLimit
-      val tail = ir.dropUniversalTail
-      val flattened = tail.flattenRepeats(maxRepeatCount)
-      // Without a repetition to flatten, the bound beyond the counts is `bound`.
-      // The characters of the witnesses do not matter to whether the bound is linear.
-      !reaches && flattened != tail.approximateRepeats(maxRepeatCount) &&
-      upperBoundOf(
-        ir,
-        flattened,
-        1,
-        alphabetRepresentative = AlphabetRepresentative.Smallest,
-        attackLimit = attackLimit,
-        exponentialAttackLimit = exponentialAttackLimit,
-        maxGeneStringSize = maxGeneStringSize,
-        maxNFASize = maxNFASize,
-        maxRepeatCount = maxRepeatCount
-      ).exists(_.isEmpty)
-
-  /** Checks the upper bound of the pattern on its approximated one, and returns the vulnerable complexities from the
-    * worst, up to `complexityCount`.
-    */
-  private def upperBoundOf(
-      ir: IRPattern,
-      approximated: IRPattern,
-      complexityCount: Int,
-      // Parameters:
-      alphabetRepresentative: AlphabetRepresentative,
-      attackLimit: Int,
-      exponentialAttackLimit: Int,
-      maxGeneStringSize: Int,
-      maxNFASize: Int,
-      maxRepeatCount: Int
-  )(using ctx: Context): Option[Seq[Complexity.Vulnerable[UChar]]] =
-    val bound =
-      try
-        val simplified = EpsNFABuilder.buildSimplified(approximated, false, maxNFASize)
-        Option.when(simplified.isUpperBound):
-          val orderedNFA = simplified.epsNFA.restrictInputs(simplified.orderedNFA)
-          // The look-ahead DFA of the upper bound has the single state.
-          // The complexities are taken here, since the search for them may throw `UnsupportedException` too.
-          AutomatonChecker
-            .check(
-              orderedNFA.mapAlphabet(alphabetRepresentative.of),
-              true,
-              maxDFASize = Int.MaxValue,
-              maxNFASize = maxNFASize
-            )
-            .collect { case v: Complexity.Vulnerable[UChar] => v }
-            .take(complexityCount)
-            .toVector
-      catch
-        case _: UnsupportedException => None
-    // A linear bound may hide a large constant (e.g. the `2^50` paths of `(a?){50}`).
-    def reaches: Boolean = StepBound.reaches(
-      ir,
-      attackLimit = attackLimit,
-      exponentialAttackLimit = exponentialAttackLimit,
-      maxGeneStringSize = maxGeneStringSize,
-      maxNFASize = maxNFASize,
-      maxRepeatCount = maxRepeatCount
-    )
-    if bound.exists(_.isEmpty) && reaches then
-      ctx.log("fuzz: no upper bound for too many steps")
-      None
-    else bound
 
   /** Trace is a summary of IR execution. */
   private[fuzz] final case class Trace(

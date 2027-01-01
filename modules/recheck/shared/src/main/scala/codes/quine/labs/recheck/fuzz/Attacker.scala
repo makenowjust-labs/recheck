@@ -231,7 +231,7 @@ private[fuzz] final class Attacker(
   /** Runs the attack from the extended string of the dropped candidate taking the most steps, once for the pattern. */
   def attackDropped(): Option[Diagnostics.Vulnerable] = interrupt:
     // The counts of the pattern stop the growth, so a string longer than its bounded width does not grow by them.
-    val candidates = dropped.toVector.filter(c => sizeOn(c.str, c.measurement.last + 1) <= boundedWidth)
+    val candidates = dropped.toVector.filter(c => c.str.sizeOn(c.measurement.last + 1) <= boundedWidth)
     dropped.clear()
     if hasTriedDropped || candidates.isEmpty then return None
 
@@ -370,12 +370,6 @@ private[fuzz] final class Attacker(
     val chars = fuzz.alphabet.pairs.map((set, _) => FString.Wrap(alphabetRepresentative.of(set))).distinct
     new StringExtender(chars, stepsOf, limit = exponentialAttackLimit, maxIteration = maxBoostIteration)
 
-  /** Returns the size of the input of the string on the repeat count. */
-  def sizeOn(str: FString, count: Int): Long =
-    val repeats = repeatsOf(str)
-    val fixedSize = str.size - repeats.size - repeats.map(_._2).sum
-    fixedSize + repeats.map((m, size) => (count.toLong + m).max(0) * size).sum
-
   /** Returns the steps of the string on the repeat count, or `None` if the run stops on the limit or the timeout. */
   def stepsOn(
       str: FString,
@@ -429,7 +423,7 @@ private[fuzz] final class Attacker(
     val acceleration = fuzz.accelerationOf(accelerationMode)
     measure(str, 1, Int.MaxValue, acceleration, limit, incubationTimeout).orElse:
       Option
-        .when(boundedWidth <= maxIncubationBoundedWidth)(countBeyond(str, boundedWidth))
+        .when(boundedWidth <= maxIncubationBoundedWidth)(str.countBeyond(boundedWidth))
         .flatMap(measure(str, _, Int.MaxValue, acceleration, limit, incubationTimeout))
 
   /** Measures the growth of the steps of the string on the repeat counts up to the largest one whose run ends, from its
@@ -489,11 +483,11 @@ private[fuzz] final class Attacker(
     // The steps change the growth a little after the repeated parts get longer than the bounded width, as the fixed
     // parts and the other repeated parts are read with them.
     val size = Math.ceil(boundedWidthRatio * boundedWidth).toInt
-    val isBeyond = measurement.first >= countBeyond(str, boundedWidth)
+    val isBeyond = measurement.first >= str.countBeyond(boundedWidth)
     val count =
       if measurement.growth == Growth.Exponential && isBeyond && !measurement.stops then measurement.last
       else
-        val least = countBeyond(str, size)
+        val least = str.countBeyond(size)
         val count = measurement.growth match
           case _: Growth.Polynomial => countFrom(least.max(2 * measurement.last))
           case Growth.Exponential   => countFrom(least.max(measurement.last + 1))
@@ -504,24 +498,10 @@ private[fuzz] final class Attacker(
     // reading the rest, so the growth may still change until the copies are more than the bounded width (e.g. the
     // match of `(?:\d+;){12}` succeeds on the twelfth `00000;`). A run with the smaller limit tells such a change.
     val copies = measurement.growth match
-      case _: Growth.Polynomial => countFrom(countBeyondCopies(str, size))
+      case _: Growth.Polynomial => countFrom(str.countBeyondCopies(size))
       case Growth.Exponential   => end
     if copies <= count || lastsOn(copies, measurementLimit) then Some(measurement)
     else measuredAgain(copies)
-
-  /** Returns the offset of the count and the size of the part of each repetition of the string. */
-  def repeatsOf(str: FString): Seq[(Int, Int)] =
-    str.seq.zipWithIndex.collect { case (FString.Repeat(m, size), pos) => (m, size.min(str.size - pos - 1)) }
-
-  /** Returns the least repeat count on which every repetition of the string, which has some, is longer than `size`. */
-  def countBeyond(str: FString, size: Int): Int =
-    repeatsOf(str).map((m, repeatSize) => size / repeatSize + 1 - m).max.max(1)
-
-  /** Returns the least repeat count on which every repetition of the string, which has some, repeats more than `size`
-    * times.
-    */
-  def countBeyondCopies(str: FString, size: Int): Int =
-    repeatsOf(str).map((m, _) => size + 1 - m).max.max(1)
 
   /** Returns the least repeat count on which the steps of the growth reach its limit (see [[attackLimitOf]]), or the
     * largest one within `maxAttackStringSize` if they do not there. It is `None` if no count of the growth is within
@@ -531,18 +511,17 @@ private[fuzz] final class Attacker(
     val limit = attackLimitOf(growth)
     growth match
       case Growth.Exponential =>
-        val repeatSize = repeatsOf(str).map(_._2).sum
-        val fixedSize = (sizeOn(str, 0) min Int.MaxValue).toInt
+        val repeatSize = str.repeats.map(_._2).sum
+        val fixedSize = (str.sizeOn(0) min Int.MaxValue).toInt
         val count = RepeatCount.exponential(fixedSize, repeatSize, limit, maxAttackStringSize).max(1)
-        Option.when(sizeOn(str, count) <= maxAttackStringSize)(count)
+        Option.when(str.sizeOn(count) <= maxAttackStringSize)(count)
       case p: Growth.Polynomial =>
         def reaches(k: Int): Boolean = p.stepsOn(p.start + k * p.stride) >= limit
         // The largest count whose string fits, where every part repeats.
-        val repeats = repeatsOf(str)
-        val growth = repeats.map(_._2).sum
+        val growth = str.repeats.map(_._2).sum
         val largest =
-          (maxAttackStringSize - sizeOn(str, 0) - repeats.map((m, size) => m.toLong.min(0) * size).sum) / growth
-        if largest < p.start || sizeOn(str, largest.toInt) > maxAttackStringSize then return None
+          (maxAttackStringSize - str.sizeOn(0) - str.repeats.map((m, size) => m.toLong.min(0) * size).sum) / growth
+        if largest < p.start || str.sizeOn(largest.toInt) > maxAttackStringSize then return None
         // The steps of a polynomial growing more than linearly increase on the counts.
         var low = 0
         var high = ((largest - p.start) / p.stride).toInt
@@ -576,7 +555,7 @@ private[fuzz] final class Attacker(
 
     // A string without counts to compare has the parts reading more times than its characters as the growing ones.
     val growing =
-      if heats.size == 1 then read.filter(heats.head(_) > sizeOn(str, counts.head))
+      if heats.size == 1 then read.filter(heats.head(_) > str.sizeOn(counts.head))
       else read.filter(loc => heats.exists(_(loc) != heats.head(loc)))
 
     val loops = fuzz.program.locationsInLoops(growing, read)

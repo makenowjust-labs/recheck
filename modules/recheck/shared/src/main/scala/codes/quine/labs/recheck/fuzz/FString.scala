@@ -30,6 +30,25 @@ final case class FString(n: Int, seq: IndexedSeq[FChar]):
   /** Counts [[FString.Repeat]] characters in this string. */
   def countRepeat: Int = seq.count(_.isInstanceOf[Repeat])
 
+  /** Returns the offset of the count and the size of the part of each repetition of this string. */
+  def repeats: Seq[(Int, Int)] =
+    seq.zipWithIndex.collect { case (Repeat(m, repeatSize), pos) => (m, repeatSize.min(size - pos - 1)) }
+
+  /** Returns the size of the input of this string on the repeat count. */
+  def sizeOn(count: Int): Long =
+    val fixedSize = size - repeats.size - repeats.map(_._2).sum
+    fixedSize + repeats.map((m, repeatSize) => (count.toLong + m).max(0) * repeatSize).sum
+
+  /** Returns the least repeat count on which every repetition of this string, which has some, is longer than `size`. */
+  def countBeyond(size: Int): Int =
+    repeats.map((m, repeatSize) => size / repeatSize + 1 - m).max.max(1)
+
+  /** Returns the least repeat count on which every repetition of this string, which has some, repeats more than `size`
+    * times.
+    */
+  def countBeyondCopies(size: Int): Int =
+    repeats.map((m, _) => size + 1 - m).max.max(1)
+
   /** Gets the `idx`-th character. */
   def apply(pos: Int): FChar = seq(pos)
 
