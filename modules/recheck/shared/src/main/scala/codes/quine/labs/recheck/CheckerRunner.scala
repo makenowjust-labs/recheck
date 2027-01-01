@@ -61,6 +61,7 @@ private[recheck] object CheckerRunner:
       execute,
       ir.readStartLocations(params.maxRefutedAttackPartSize),
       RuntimeAttacker.characteristicSets(ir, params.attackStringCharacteristics),
+      if params.runtimeAttack then ir.requiredLiterals else Seq.empty,
       ir.unitMode,
       limit = params.runtimeAttackLimit,
       maxSize = params.maxRuntimeAttackStringSize,

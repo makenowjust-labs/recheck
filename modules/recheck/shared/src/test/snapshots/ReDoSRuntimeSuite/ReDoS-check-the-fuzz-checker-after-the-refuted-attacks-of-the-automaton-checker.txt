@@ -45,8 +45,11 @@ Refuted attacks:
 - Complexity    : 2nd degree polynomial
   Attack string : 'dit_profileforms'.repeat(13694) + 'dit_profile'
   Runtime attack: refuted (finished in <time> ms on fake, timeout: 1000 ms)
+- Complexity    : 2nd degree polynomial
+  Attack string : 'dit_profileforms'.repeat(13694) + 'dit_profile\u2028formsedit_profile'
+  Runtime attack: refuted (finished in <time> ms on fake, timeout: 1000 ms)
 - Complexity    : 2nd degree polynomial (fuzz)
-  Attack string : 'forms'.repeat(24495) + '\u2028'
+  Attack string : 'forms'.repeat(24495) + '\u2028edit_profile'
   Runtime attack: refuted (finished in <time> ms on fake, timeout: 1000 ms)
 ---
 Input     : /forms.*edit_profile/
@@ -60,8 +63,11 @@ Refuted attacks:
 - Complexity    : 2nd degree polynomial
   Attack string : 'dit_profileforms'.repeat(13694) + 'dit_profile'
   Runtime attack: refuted (finished in <time> ms on fake, timeout: 1000 ms)
+- Complexity    : 2nd degree polynomial
+  Attack string : 'dit_profileforms'.repeat(13694) + 'dit_profile\u2028formsedit_profile'
+  Runtime attack: refuted (finished in <time> ms on fake, timeout: 1000 ms)
 - Complexity    : 2nd degree polynomial (fuzz)
-  Attack string : 'forms'.repeat(24495) + '\u2028'
+  Attack string : 'forms'.repeat(24495) + '\u2028edit_profile'
   Runtime attack: refuted (finished in <time> ms on fake, timeout: 1000 ms)
 ---
 Input  : /forms.*edit_profile/

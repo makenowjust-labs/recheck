@@ -64,7 +64,7 @@ class ReDoSRuntimeSuite extends munit.FunSuite with RuntimeHelper with SnapshotH
       // The fuzz checker finds another attack on the repetitions of `forms`, which do not read `edit_profile`.
       ReDoS.check(source, "", auto),
       // When the fuzz checker reaches the limit of the refuted attacks, the result is the one of the automaton checker.
-      ReDoS.check(source, "", auto.copy(maxRefutedAttacks = 2)),
+      ReDoS.check(source, "", auto.copy(maxRefutedAttacks = 3)),
       // The automaton checker that reaches the limit by itself has attacks left, so the fuzz checker does not run.
       ReDoS.check(source, "", auto.copy(maxRefutedAttacks = 1))
     )

@@ -7,3 +7,6 @@ private[fuzz] final case class Candidate(str: FString, measurement: Measurement)
 
   /** The degree of the growth. */
   def degree: Int = measurement.growth.degree
+
+  /** The repeat count of the string after the measured ones, on which the run of an exponential growth stops. */
+  def nextCount: Int = if str.isConstant then str.n else measurement.last + 1

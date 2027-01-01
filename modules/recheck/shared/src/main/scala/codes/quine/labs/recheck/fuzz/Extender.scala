@@ -54,8 +54,7 @@ private[fuzz] final class Extender(
   def extend(candidate: Candidate): Option[Candidate] = interrupt:
     if !isExtendable || candidate.measurement.growth != Growth.Exponential then return None
 
-    val count = if candidate.str.isConstant then candidate.str.n else candidate.measurement.last + 1
-    val str = FString(candidate.str.copy(n = count).toUString).seq
+    val str = FString(candidate.str.copy(n = candidate.nextCount).toUString).seq
     val start = reduce(str, IndexedSeq.empty)
     if !started.add(start) then return None
 

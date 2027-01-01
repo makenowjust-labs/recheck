@@ -142,12 +142,45 @@ private[fuzz] final class Attacker(
       .getOrElse(str, Nil)
       .exists((complexity, attack, hotspot) => runtimeAttacker.isRefuted(complexity, attack, hotspot))
 
-  /** Runs the attack from the candidate, and the one from its extended string if it fails (see [[attackExtended]]). */
+  /** Runs the attack from the candidate with the literals that it lacks if any, and then the one from itself, and the
+    * one from its extended string if it fails (see [[attackExtended]]).
+    */
   def attack(candidate: Candidate): Option[Diagnostics.Vulnerable] = interrupt:
     val str = candidate.str
-    val fingerprint = str.fingerprint
-    if failedFingerprints.contains(fingerprint) then return None
+    if failedFingerprints.contains(str.fingerprint) then return None
 
+    val completed = withMissingLiterals(candidate)
+    completed.flatMap(runAttack) match
+      case Some(Outcome.Succeeded(diagnostics)) => Some(diagnostics)
+      // An engine that is fast on a string with the literals is fast without them too.
+      case Some(Outcome.Refuted) if completed.exists(_.degree >= candidate.degree) =>
+        attacks(str) = completed.toList.flatMap(c => attacks(c.str)) ++ attacks.getOrElse(str, Nil)
+        None
+      case _ =>
+        runAttack(candidate) match
+          case Some(Outcome.Succeeded(diagnostics)) => Some(diagnostics)
+          case Some(Outcome.Refuted)                => None
+          case Some(Outcome.TooLong) | None         => attackExtended(candidate)
+
+  /** Runs the attack from the extended string of the candidate, if any (see [[Extender]]). */
+  def attackExtended(candidate: Candidate): Option[Diagnostics.Vulnerable] = extender.extend(candidate).flatMap(attack)
+
+  /** Returns the candidate of the string followed by the literals that it lacks (see
+    * [[RuntimeAttacker.missingLiterals]]), if any.
+    */
+  private def withMissingLiterals(candidate: Candidate): Option[Candidate] = interrupt:
+    val str = candidate.str
+    val attack = str.copy(n = candidate.nextCount).toAttackPattern(ir.unitMode)
+    val missing = runtimeAttacker.missingLiterals(attack).flatten.map(set => FString.Wrap(set.head))
+    val completed = FString(str.n, str.seq ++ missing)
+    if missing.isEmpty || !completed.admitsAnyRepeatCount(ir.unitMode) then None
+    else measurer.candidateOf(completed, completed.isConstant).flatMap(measurer.remeasure)
+
+  /** Runs the attack from the candidate, whose fingerprint is added to [[failedFingerprints]] if it fails, and returns
+    * its outcome, or `None` if it fails on the VM.
+    */
+  private def runAttack(candidate: Candidate): Option[Outcome] = interrupt:
+    val str = candidate.str
     log(s"""|fuzz: attack (growth: ${candidate.measurement.growth.show})
             |  string: $str""".stripMargin)
     val result =
@@ -160,15 +193,9 @@ private[fuzz] final class Attacker(
                 |  string: $attack""".stripMargin)
         (attackBound.complexityOf(measurement.growth), attack, hotspotOf(str, measurement))
     val outcome = result.map(runtimeAttacker.attack(_, _, _))
-    if outcome.forall(_ == Outcome.TooLong) then
-      failedFingerprints.add(fingerprint)
-      attackExtended(candidate)
-    else
-      attacks(str) = result.toList ++ attacks.getOrElse(str, Nil)
-      outcome.collect { case Outcome.Succeeded(diagnostics) => diagnostics }
-
-  /** Runs the attack from the extended string of the candidate, if any (see [[Extender]]). */
-  def attackExtended(candidate: Candidate): Option[Diagnostics.Vulnerable] = extender.extend(candidate).flatMap(attack)
+    if outcome.forall(_ == Outcome.TooLong) then failedFingerprints.add(str.fingerprint)
+    else attacks(str) = result.toList ++ attacks.getOrElse(str, Nil)
+    outcome
 
   /** Confirms that the growth of the measurement lasts beyond the bounded width of the pattern, and returns the
     * measurement there, or `None` if the steps do not grow more than linearly there, or cannot reach the limit of the

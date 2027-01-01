@@ -304,7 +304,7 @@ private[fuzz] final class FuzzChecker(
   /** Runs the attack from the extended string of the dropped candidate taking the most steps, once for the pattern. */
   def attackDropped(): Option[Diagnostics.Vulnerable] = interrupt:
     // The counts of the pattern stop the growth, so a string longer than its bounded width does not grow by them.
-    val candidates = dropped.toVector.filter(c => c.str.sizeOn(c.measurement.last + 1) <= measurer.boundedWidth)
+    val candidates = dropped.toVector.filter(c => c.str.sizeOn(c.nextCount) <= measurer.boundedWidth)
     dropped.clear()
     if hasTriedDropped || candidates.isEmpty then return None
 

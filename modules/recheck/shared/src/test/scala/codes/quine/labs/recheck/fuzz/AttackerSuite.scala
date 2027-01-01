@@ -4,6 +4,7 @@ package fuzz
 import scala.concurrent.duration.*
 
 import codes.quine.labs.recheck.diagnostics.AttackComplexity
+import codes.quine.labs.recheck.diagnostics.AttackPattern
 import codes.quine.labs.recheck.diagnostics.Diagnostics
 import codes.quine.labs.recheck.diagnostics.Hotspot
 import codes.quine.labs.recheck.diagnostics.RuntimeAttack
@@ -149,6 +150,27 @@ class AttackerSuite extends munit.FunSuite with FuzzHelper:
     val failed = attackerOf(parse("^b*b*$"))
     failed.failedFingerprints.add(repeatOf('b', 30).fingerprint)
     assertEquals(attack(failed, repeatOf('b', 1)), None)
+
+  test("Attacker#attack: the literals that an attack lacks"):
+    def attackOn(source: String): (Option[String], Int) =
+      var count = 0
+      // The runtime gives up before the matching on a string without `]`.
+      def execute(attack: AttackPattern): Option[RuntimeAttack] =
+        count += 1
+        val isSlow = attack.asUString.iterator.contains(']'.toInt)
+        val result = if isSlow then RuntimeAttackResult.Timeout else RuntimeAttackResult.Finish(1.millis)
+        Some(RuntimeAttack("php v0", 1.second, result))
+
+      val ir = parse(source)
+      val str = FString(1, IndexedSeq(FString.Repeat(0, 2), FString.Wrap('['), FString.Wrap('\\')))
+      val diagnostics = attack(attackerOf(ir, Some(runtimeAttackerOf(ir, execute))), str)
+      (diagnostics.map(_.attack.suffix.iterator.map(_.toChar).mkString), count)
+
+    assertEquals(attackOn("\\[.+?(?<!\\\\)\\]"), (Some("]"), 1))
+    // The match succeeds with the literal, so the attack without it runs.
+    assertEquals(attackOn("\\[.+?\\]"), (None, 1))
+    // The attack without the literal does not run after the refuted one with it.
+    assertEquals(attackOn("\\[.+?(?<!\\\\)\\n"), (None, 1))
 
   test("Attacker#isAvoided"):
     val ir = parse("^(a|a)*$")

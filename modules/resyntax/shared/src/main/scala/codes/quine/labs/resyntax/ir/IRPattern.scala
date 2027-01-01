@@ -404,6 +404,38 @@ final case class IRPattern(
   def literalSets: Set[CharSet] =
     node.collect { case Chars(set) if IRPattern.isOneCharUpToCase(set) => set }.toSet
 
+  /** Returns the runs of literal characters that every match reads, in the order of the pattern, as the sets of the
+    * characters (see [[literalSets]]).
+    */
+  def requiredLiterals: Seq[Seq[CharSet]] =
+    def literal(node: IRNode): Option[CharSet] = node.data match
+      case Chars(set) if IRPattern.isOneCharUpToCase(set) => Some(set)
+      case _                                              => None
+
+    @tailrec
+    def extract(ns: Seq[IRNode], runs: Seq[Seq[CharSet]] = Vector.empty): Seq[Seq[CharSet]] =
+      if ns.isEmpty then runs
+      else
+        val (literals, rest) = ns.span(literal(_).isDefined)
+        val (others, next) = rest.span(literal(_).isEmpty)
+        val run = literals.flatMap(literal)
+        extract(next, runs ++ Option.when(run.nonEmpty)(run) ++ others.flatMap(loop))
+
+    def loop(node: IRNode): Seq[Seq[CharSet]] = node.data match
+      case Sequence(ns)                                      => extract(ns)
+      case Chars(_)                                          => literal(node).map(Seq(_)).toSeq
+      case Capture(_, _, n)                                  => loop(n)
+      case Atomic(n)                                         => loop(n)
+      case Repeat(n, IRQuantifier.Exact(m)) if m > 0         => loop(n)
+      case Repeat(n, IRQuantifier.Unbounded(m, _)) if m > 0  => loop(n)
+      case Repeat(n, IRQuantifier.Bounded(m, _, _)) if m > 0 => loop(n)
+      case _                                                 => Seq.empty
+
+    val accepts = node.exists:
+      case BacktrackControl(IRBacktrackControl.Accept) => true
+      case _                                           => false
+    if accepts then Seq.empty else loop(node).distinct
+
 object IRPattern:
 
   /** Checks whether the node has an unbounded repetition, a back-reference or an unsupported node. */
