@@ -256,7 +256,7 @@ private[fuzz] final class FuzzChecker(
       ordered(pop.candidates.values.toVector).partition(c => attacker.attackBound.isSteepest(c.measurement.growth))
 
     def seeded: Iterator[Diagnostics.Vulnerable] =
-      seeder.analysisSeed(witnessSeed).foreach(pop.execute)
+      if !pop.isFull then seeder.analysisSeed(witnessSeed).foreach(pop.execute)
       val candidates = pop.candidates.iterator.collect:
         case (fingerprint, candidate) if !fingerprints.contains(fingerprint) => candidate
       (others ++ ordered(candidates.toVector)).sortBy(-_.degree).iterator.flatMap(attacker.attack)

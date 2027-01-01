@@ -46,6 +46,8 @@ private[fuzz] final class Seeder(
     * initial generation after the ones of the witnesses.
     */
   def analysisSeed(witnessSeed: Seq[FString]): Seq[FString] = interrupt:
+    if witnessSeed.size >= maxInitialGenerationSize then return Seq.empty
+
     log("fuzz: seeding start")
     val staticSeed = StaticSeeder.seed(
       ir,

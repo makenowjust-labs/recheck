@@ -44,9 +44,12 @@ private[fuzz] final class Population(
   /** The minimum rate of the traces. */
   private var minRate: Double = gen.minRate
 
+  /** Whether the candidates are as many as `maxAttackCandidates`, where no more string is executed. */
+  def isFull: Boolean = candidates.size >= maxAttackCandidates
+
   /** Executes the string and adds its result, and a candidate of an attack if its steps grow more than linearly. */
   def execute(raw: FString): Unit =
-    if candidates.size >= maxAttackCandidates then return
+    if isFull then return
     val str = raw.normalize
     if str.countRepeat >= maxDegree || !str.admitsAnyRepeatCount(runner.fuzz.alphabet.unitMode) then return
 

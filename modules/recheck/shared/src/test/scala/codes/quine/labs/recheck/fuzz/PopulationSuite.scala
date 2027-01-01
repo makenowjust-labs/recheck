@@ -70,8 +70,10 @@ class PopulationSuite extends munit.FunSuite with FuzzHelper:
     pop.execute(strs(0))
     pop.execute(strs(0).copy(n = 31))
     pop.execute(strs(0).copy(seq = FString.Repeat(2, 1) +: strs(0).seq.tail))
+    assert(!pop.isFull)
     assertEquals(candidatesOf(pop, strs*).map(_._1), strs.take(max))
     assertEquals(inputs.size, max + 2)
+    assert(pop.isFull)
 
   test("Population#execute: the growth of the steps"):
     val seq = repeatOf('a', 1).seq
