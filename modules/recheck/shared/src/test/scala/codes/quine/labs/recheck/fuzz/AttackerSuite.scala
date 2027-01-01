@@ -212,6 +212,33 @@ class AttackerSuite extends munit.FunSuite with RuntimeAttackerHelper:
     assertEquals(results.next().complexity, AttackComplexity.Exponential(true))
     assertEquals(results.next().complexity, AttackComplexity.Polynomial(2, true))
 
+  test("Attacker#attackDropped"):
+    // The ways are `4^8` on `a` however many times it repeats, and `4^16` with `b` after it.
+    val source = "^(?:(?:a|a|a|a){8}(?:b|b|b|b){8}|(?:c|c|c|c){8}(?:d|d|d|d){8})$"
+    def attackDropped(attacker: Attacker, str: FString): Option[AttackComplexity] =
+      assertEquals(attacker.ordered(candidatesOf(attacker, str)), Seq.empty)
+      assertEquals(attacker.dropped.map(_.str).toSeq, Seq(str))
+      val result = attacker.attackDropped().map(_.complexity)
+      assertEquals(attacker.dropped.toSeq, Seq.empty)
+      result
+
+    val attacker = attackerOf(ReDoS.parse(source, "", Dialect.JavaScript()).ir)
+    assertEquals(attackDropped(attacker, repeatOf('a', 1)), Some(AttackComplexity.Exponential(true)))
+    // A candidate is extended once for the pattern.
+    assertEquals(attackDropped(attacker, repeatOf('c', 1)), None)
+    // A string longer than the bounded width is not extended.
+    val long = FString(1, repeatOf('a', 1).seq ++ IndexedSeq.fill(32)(FString.Wrap('!')))
+    assertEquals(attackDropped(attackerOf(attacker.ir), long), None)
+
+  test("Attacker#attack: the dropped candidate after the others"):
+    val ir = ReDoS.parse("^(?:(?:a|a|a|a){8}(?:b|b|b|b){8}$|c*c*$)", "", Dialect.JavaScript()).ir
+    val attacker = attackerOf(ir)
+    val results = attacker.attack(candidatesOf(attacker, repeatOf('a', 1), repeatOf('c', 1)).iterator)
+    assertEquals(
+      results.map(_.complexity).toSeq,
+      Seq(AttackComplexity.Polynomial(2, true), AttackComplexity.Exponential(true))
+    )
+
   test("Attacker#additionsOf"):
     val attacker = attackerOf(ReDoS.parse("^a*b$", "", Dialect.JavaScript()).ir)
     val seq = IndexedSeq(FString.Repeat(0, 1), FString.Wrap('a'))

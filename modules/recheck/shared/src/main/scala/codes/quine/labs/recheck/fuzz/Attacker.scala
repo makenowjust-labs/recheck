@@ -187,6 +187,12 @@ private[fuzz] final class Attacker(
   /** The fingerprints of the candidates that [[boost]] tried. */
   val boostedFingerprints: mutable.Set[FString.Fingerprint] = mutable.Set.empty
 
+  /** The candidates growing exponentially whose growth does not last with the larger limit. */
+  val dropped: mutable.Buffer[Candidate] = mutable.Buffer.empty
+
+  /** Whether [[attackDropped]] extended a candidate. */
+  private var isDroppedExtended: Boolean = false
+
   /** Returns the step limit of the attacks of the growth. */
   def attackLimitOf(growth: Growth): Int = growth match
     case _: Growth.Polynomial => attackLimit
@@ -217,9 +223,23 @@ private[fuzz] final class Attacker(
           case _ => None
     measurement.map(Candidate(str, _))
 
-  /** Runs the attacks from the candidates, the steepest growth first. */
+  /** Runs the attacks from the candidates, the steepest growth first, and then the one from the dropped candidates. */
   def attack(candidates: Iterator[Candidate]): Iterator[Diagnostics.Vulnerable] = interrupt:
-    ordered(candidates.toVector).iterator.flatMap(tryAttack)
+    ordered(candidates.toVector).iterator.flatMap(tryAttack) ++ attackDropped()
+
+  /** Runs the attack from the extended string of the dropped candidate taking the most steps, once for the pattern. */
+  def attackDropped(): Option[Diagnostics.Vulnerable] = interrupt:
+    // The counts of the pattern stop the growth, so a string longer than its bounded width does not grow by them.
+    val candidates = dropped.toVector.filter(c => sizeOn(c.str, c.measurement.last + 1) <= boundedWidth)
+    dropped.clear()
+    if isDroppedExtended || candidates.isEmpty then return None
+
+    isDroppedExtended = true
+    extend(candidates.maxBy(maxStepsOn)).flatMap(tryAttack)
+
+  /** Returns the most steps of the runs of the candidate. */
+  private def maxStepsOn(candidate: Candidate): Long =
+    runs.iterator.collect { case ((seq, _, _, _, _), Some(steps)) if seq == candidate.str.seq => steps }.max
 
   /** Returns the candidates in the order of their attacks, the steepest growth first. */
   def ordered(candidates: Seq[Candidate]): Seq[Candidate] = interrupt:
@@ -237,7 +257,7 @@ private[fuzz] final class Attacker(
     */
   def remeasureOrFail(candidate: Candidate): Option[Candidate] =
     val remeasured = Option.unless(failedFingerprints.contains(candidate.str.fingerprint))(candidate).flatMap(remeasure)
-    if remeasured.isEmpty then failedFingerprints.add(candidate.str.fingerprint)
+    if remeasured.isEmpty && failedFingerprints.add(candidate.str.fingerprint) then dropped.addOne(candidate)
     remeasured
 
   /** Boosts the candidate by adding a character or a repetition to its string again and again, while the growth gets
