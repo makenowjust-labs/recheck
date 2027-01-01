@@ -172,12 +172,15 @@ class FuzzCheckerSuite extends munit.FunSuite with FuzzHelper:
       upperBound: Option[Seq[Complexity.Vulnerable[UChar]]] = None
   ): FuzzChecker =
     import Parameters.*
-    val attacker = attackerOf(ir, Some(runtimeAttackerOf(ir, execute)), upperBound)
+    val attackBound = AttackBound.of(upperBound, DefaultMaxDegree)
+    val attacker = attackerOf(ir, Some(runtimeAttackerOf(ir, execute)), attackBound)
     new FuzzChecker(
       ir,
       attacker.runner,
       random0,
       upperBound,
+      attacker.measurer,
+      boosterOf(attacker.measurer, attacker.runner.fuzz, attackBound),
       attacker,
       alphabetRepresentative = DefaultAlphabetRepresentative,
       crossoverSize = DefaultCrossoverSize,
@@ -238,6 +241,40 @@ class FuzzCheckerSuite extends munit.FunSuite with FuzzHelper:
     )
     // The match of the witness succeeds unless `xyz` follows, which makes the look-ahead fail.
     assertEquals(checkerOf(ir, upperBound = bound).init()._1.next().complexity, AttackComplexity.Exponential(true))
+
+  /** The candidates of the strings, whose runs do not stop. */
+  def measuredCandidatesOf(checker: FuzzChecker, strs: FString*): Seq[Candidate] =
+    strs.flatMap(checker.measurer.candidateOf(_, false))
+
+  test("FuzzChecker#attack: the steepest candidate first"):
+    val checker = checkerOf(parse("^(?:b*b*$|(?:c|c)*$)"))
+    val results = checker.attack(measuredCandidatesOf(checker, repeatOf('b', 1), repeatOf('c', 1)))
+    assertEquals(results.next().complexity, AttackComplexity.Exponential(true))
+    assertEquals(results.next().complexity, AttackComplexity.Polynomial(2, true))
+
+  test("FuzzChecker#attack: the dropped candidate after the others"):
+    val checker = checkerOf(parse("^(?:(?:a|a|a|a){8}(?:b|b|b|b){8}$|c*c*$)"))
+    val results = checker.attack(measuredCandidatesOf(checker, repeatOf('a', 1), repeatOf('c', 1)))
+    assertEquals(
+      results.map(_.complexity).toSeq,
+      Seq(AttackComplexity.Polynomial(2, true), AttackComplexity.Exponential(true))
+    )
+
+  test("FuzzChecker#attackDropped"):
+    // The ways are `4^8` on `a` however many times it repeats, and `4^16` with `b` after it.
+    val ir = parse("^(?:(?:a|a|a|a){8}(?:b|b|b|b){8}|(?:c|c|c|c){8}(?:d|d|d|d){8})$")
+    def attackDropped(checker: FuzzChecker, str: FString): Option[AttackComplexity] =
+      assertEquals(checker.ordered(measuredCandidatesOf(checker, str)), Seq.empty)
+      checker.attackDropped().map(_.complexity)
+
+    val checker = checkerOf(ir)
+    assertEquals(attackDropped(checker, repeatOf('a', 1)), Some(AttackComplexity.Exponential(true)))
+    // Extending a candidate is tried once for the pattern.
+    assertEquals(attackDropped(checker, repeatOf('c', 1)), None)
+    assertEquals(attackDropped(checkerOf(ir), repeatOf('c', 1)), Some(AttackComplexity.Exponential(true)))
+    // A string longer than the bounded width is not extended.
+    val long = FString(1, repeatOf('a', 1).seq ++ IndexedSeq.fill(32)(FString.Wrap('!')))
+    assertEquals(attackDropped(checkerOf(ir), long), None)
 
   /** The candidates after executing the strings. */
   def candidatesOf(checker: FuzzChecker, strs: FString*): Seq[Candidate] =

@@ -1,10 +1,10 @@
 package codes.quine.labs.recheck
 package fuzz
 
-import codes.quine.labs.recheck.automaton.Complexity
 import codes.quine.labs.recheck.automaton.Witness
 import codes.quine.labs.recheck.context.Context
 import codes.quine.labs.recheck.fuzz.Measurer.Measurement
+import codes.quine.labs.recheck.parameters.AccelerationMode
 import codes.quine.labs.recheck.parameters.Parameters
 import codes.quine.labs.recheck.verification.RuntimeAttacker
 import codes.quine.labs.recheck.verification.RuntimeAttackerHelper
@@ -23,10 +23,13 @@ trait FuzzHelper extends RuntimeAttackerHelper:
   def parse(source: String, flags: String = ""): IRPattern = ReDoS.parse(source, flags, Dialect.JavaScript()).ir
 
   /** Builds a runner of the pattern. */
-  def runnerOf(ir: IRPattern): VMRunner = new VMRunner(
+  def runnerOf(
+      ir: IRPattern,
+      accelerationMode: AccelerationMode = Parameters.DefaultAccelerationMode
+  ): VMRunner = new VMRunner(
     FuzzProgram.from(ir),
     accelerationHitRatio = Parameters.DefaultAccelerationHitRatio,
-    accelerationMode = Parameters.DefaultAccelerationMode
+    accelerationMode = accelerationMode
   )
 
   /** Builds a measurer of the pattern. */
@@ -48,13 +51,30 @@ trait FuzzHelper extends RuntimeAttackerHelper:
       maxIncubationBoundedWidth = DefaultMaxIncubationBoundedWidth
     )
 
+  /** Builds a booster of the candidates. */
+  def boosterOf(
+      measurer: Measurer,
+      fuzz: FuzzProgram,
+      attackBound: AttackBound = AttackBound.of(None, Parameters.DefaultMaxDegree),
+      maxBoostIteration: Int = Parameters.DefaultMaxBoostIteration
+  ): Booster =
+    import Parameters.*
+    new Booster(
+      fuzz,
+      measurer,
+      attackBound,
+      alphabetRepresentative = DefaultAlphabetRepresentative,
+      incubationLimit = DefaultIncubationLimit,
+      maxBoostIteration = maxBoostIteration,
+      maxDegree = DefaultMaxDegree
+    )
+
   /** Builds an attacker of the pattern. */
   def attackerOf(
       ir: IRPattern,
       runtimeAttacker: Option[RuntimeAttacker] = None,
-      upperBound: Option[Seq[Complexity.Vulnerable[UChar]]] = None,
-      maxAttackStringSize: Int = Parameters.DefaultMaxAttackStringSize,
-      maxBoostIteration: Int = Parameters.DefaultMaxBoostIteration
+      attackBound: AttackBound = AttackBound.of(None, Parameters.DefaultMaxDegree),
+      maxAttackStringSize: Int = Parameters.DefaultMaxAttackStringSize
   ): Attacker =
     import Parameters.*
     val runner = runnerOf(ir)
@@ -63,17 +83,15 @@ trait FuzzHelper extends RuntimeAttackerHelper:
       runner,
       measurerOf(ir, runner),
       runtimeAttacker.getOrElse(runtimeAttackerOf(ir)),
-      upperBound,
+      attackBound,
       alphabetRepresentative = DefaultAlphabetRepresentative,
       attackLimit = DefaultAttackLimit,
       attackTimeout = DefaultAttackTimeout,
       boundedWidthRatio = DefaultBoundedWidthRatio,
       exponentialAttackLimit = DefaultExponentialAttackLimit,
-      incubationLimit = DefaultIncubationLimit,
       incubationTimeout = DefaultIncubationTimeout,
       maxAttackStringSize = maxAttackStringSize,
-      maxBoostIteration = maxBoostIteration,
-      maxDegree = DefaultMaxDegree,
+      maxBoostIteration = DefaultMaxBoostIteration,
       maxGeneStringSize = DefaultMaxGeneStringSize
     )
 

@@ -127,22 +127,30 @@ object FuzzChecker:
           maxExtraDegree = maxExtraDegree,
           maxIncubationBoundedWidth = maxIncubationBoundedWidth
         )
+        val attackBound = AttackBound.of(bound, maxDegree)
+        lazy val booster = new Booster(
+          fuzz,
+          measurer,
+          attackBound,
+          alphabetRepresentative = alphabetRepresentative,
+          incubationLimit = incubationLimit,
+          maxBoostIteration = maxBoostIteration,
+          maxDegree = maxDegree
+        )
         lazy val attacker = new Attacker(
           ir,
           runner,
           measurer,
           runtimeAttacker,
-          bound,
+          attackBound,
           alphabetRepresentative = alphabetRepresentative,
           attackLimit = attackLimit,
           attackTimeout = attackTimeout,
           boundedWidthRatio = boundedWidthRatio,
           exponentialAttackLimit = exponentialAttackLimit,
-          incubationLimit = incubationLimit,
           incubationTimeout = incubationTimeout,
           maxAttackStringSize = maxAttackStringSize,
           maxBoostIteration = maxBoostIteration,
-          maxDegree = maxDegree,
           maxGeneStringSize = maxGeneStringSize
         )
         lazy val checker = new FuzzChecker(
@@ -150,6 +158,8 @@ object FuzzChecker:
           runner,
           random,
           bound,
+          measurer,
+          booster,
           attacker,
           alphabetRepresentative = alphabetRepresentative,
           crossoverSize = crossoverSize,
@@ -191,6 +201,8 @@ private[fuzz] final class FuzzChecker(
     val runner: VMRunner,
     val random: Random,
     val upperBound: Option[Seq[Complexity.Vulnerable[UChar]]],
+    val measurer: Measurer,
+    val booster: Booster,
     val attacker: Attacker,
     // Parameters:
     val alphabetRepresentative: AlphabetRepresentative,
@@ -221,6 +233,12 @@ private[fuzz] final class FuzzChecker(
   /** The parts of the pattern. */
   val parts: Seq[UString] = runner.fuzz.parts.toSeq
 
+  /** The candidates growing exponentially whose growth does not last with the larger limit. */
+  private val dropped: mutable.Buffer[Candidate] = mutable.Buffer.empty
+
+  /** Whether [[attackDropped]] tried to extend a candidate. */
+  private var hasTriedDropped: Boolean = false
+
   /** Runs this fuzzer. */
   def check(): Iterator[Diagnostics.Vulnerable] = interrupt:
     log(s"fuzz: start (acceleration: ${runner.acceleration})")
@@ -241,16 +259,48 @@ private[fuzz] final class FuzzChecker(
     val seed = witnessSeed()
     seed.foreach(pop.execute)
     val fingerprints = pop.candidates.keys.toSet
-    val (steepest, others) = attacker.ordered(pop.candidates.values.toVector).partition(attacker.isSteepest)
+    val (steepest, others) =
+      ordered(pop.candidates.values.toVector).partition(c => attacker.attackBound.isSteepest(c.measurement.growth))
 
     def seeded: Iterator[Diagnostics.Vulnerable] =
       seederSeed(seed).foreach(pop.execute)
       val candidates = pop.candidates.iterator.collect:
         case (fingerprint, candidate) if !fingerprints.contains(fingerprint) => candidate
-      (others ++ attacker.ordered(candidates.toVector)).sortBy(-_.degree).iterator.flatMap(attacker.tryAttack)
+      (others ++ ordered(candidates.toVector)).sortBy(-_.degree).iterator.flatMap(attacker.attack)
 
     // No seed of these seeders grows steeper, and they take long, so they run when the steepest attacks run out.
-    (steepest.iterator.flatMap(attacker.tryAttack) ++ seeded ++ attacker.attackDropped(), pop)
+    (steepest.iterator.flatMap(attacker.attack) ++ seeded ++ attackDropped(), pop)
+
+  /** Runs the attacks from the candidates, the steepest growth first, and then the one from the dropped candidates. */
+  def attack(candidates: Seq[Candidate]): Iterator[Diagnostics.Vulnerable] = interrupt:
+    ordered(candidates).iterator.flatMap(attacker.attack) ++ attackDropped()
+
+  /** Returns the candidates in the order of their attacks, the steepest growth first. */
+  def ordered(candidates: Seq[Candidate]): Seq[Candidate] = interrupt:
+    // The candidates are sorted before any attack, with the growth that the larger limit tells.
+    val sorted = candidates.flatMap(remeasureOrDrop).sortBy(-_.degree)
+    // The steepest one is boosted first, and it stays after the boosted one, whose attack may fail.
+    sorted.headOption.flatMap(booster.boost).toSeq ++ sorted
+
+  /** Measures the candidate again (see [[Measurer.remeasure]]), which is dropped if its steps do not grow more than
+    * linearly.
+    */
+  private def remeasureOrDrop(candidate: Candidate): Option[Candidate] =
+    val fingerprint = candidate.str.fingerprint
+    val remeasured =
+      Option.unless(attacker.failedFingerprints.contains(fingerprint))(candidate).flatMap(measurer.remeasure)
+    if remeasured.isEmpty && attacker.failedFingerprints.add(fingerprint) then dropped.addOne(candidate)
+    remeasured
+
+  /** Runs the attack from the extended string of the dropped candidate taking the most steps, once for the pattern. */
+  def attackDropped(): Option[Diagnostics.Vulnerable] = interrupt:
+    // The counts of the pattern stop the growth, so a string longer than its bounded width does not grow by them.
+    val candidates = dropped.toVector.filter(c => c.str.sizeOn(c.measurement.last + 1) <= measurer.boundedWidth)
+    dropped.clear()
+    if hasTriedDropped || candidates.isEmpty then return None
+
+    hasTriedDropped = true
+    attacker.attackExtended(candidates.maxBy(c => runner.maxStepsOf(c.str)))
 
   /** Computes the seeds of the witnesses of the upper bound (see [[WitnessSeeder]]). */
   def witnessSeed(): Seq[FString] =
@@ -311,7 +361,7 @@ private[fuzz] final class FuzzChecker(
     for _ <- 1 to crossoverSize do cross(gen, next)
     for _ <- 1 to mutationSize do mutate(gen, next)
 
-    (attacker.attack(next.candidates.valuesIterator), next)
+    (attack(next.candidates.values.toVector), next)
 
   /** Simulates a crossover. */
   def cross(gen: Generation, next: Population): Unit = interrupt:
@@ -485,16 +535,22 @@ private[fuzz] final class FuzzChecker(
 
       if str.isConstant && !stops then
         if reachesNew && !str.isEmpty then execute(FString(1, FString.Repeat(0, str.size) +: str.seq))
-      else attacker.candidateOf(str, stops).foreach(addCandidate)
+      else addCandidate(str, stops)
 
-    /** Adds the candidate, unless its fingerprint has one. */
-    private def addCandidate(candidate: Candidate): Unit =
-      val fingerprint = candidate.str.fingerprint
-      if !candidates.contains(fingerprint) then
-        log:
-          s"""|fuzz: candidate (growth: ${candidate.measurement.growth.show})
-              |  string: ${candidate.str}""".stripMargin
-        candidates(fingerprint) = candidate
+    /** Adds the candidate of the string if its steps grow more than linearly (see [[Measurer.candidateOf]]), unless its
+      * fingerprint has one or no attack runs from the fingerprint.
+      */
+    private def addCandidate(str: FString, stops: Boolean): Unit =
+      val fingerprint = str.fingerprint
+      if attacker.failedFingerprints.contains(fingerprint) then return
+      measurer.candidateOf(str, stops) match
+        case Some(candidate) if !candidates.contains(fingerprint) =>
+          log:
+            s"""|fuzz: candidate (growth: ${candidate.measurement.growth.show})
+                |  string: $str""".stripMargin
+          candidates(fingerprint) = candidate
+        case None if stops => attacker.failedFingerprints.add(fingerprint)
+        case _             => ()
 
     /** Records the execution result. */
     def add(str: FString, input: UString, result: Result): Unit =

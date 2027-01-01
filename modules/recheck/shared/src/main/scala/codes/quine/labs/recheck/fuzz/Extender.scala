@@ -3,42 +3,79 @@ package fuzz
 
 import scala.annotation.tailrec
 import scala.collection.mutable
+import scala.concurrent.duration.Duration
 
+import codes.quine.labs.recheck.automaton.StepBound
 import codes.quine.labs.recheck.context.Context
 import codes.quine.labs.recheck.fuzz.FString.FChar
+import codes.quine.labs.recheck.fuzz.Measurer.Measurement
+import codes.quine.labs.recheck.parameters.AlphabetRepresentative
+import codes.quine.labs.recheck.vm.Interpreter.Acceleration
+import codes.quine.labs.resyntax.ir.IRPattern
 
-/** StringExtender extends strings by adding characters while their steps increase, for the patterns whose parts need
-  * separate counts (e.g. `a` 21 times and `b` 22 times for `^(?:a|a){21}b{25}$`).
+/** Extender extends the strings of candidates whose attacks fail by adding characters while their steps increase, for
+  * the patterns whose parts need separate counts (e.g. `a` 21 times and `b` 22 times for `^(?:a|a){21}b{25}$`).
   */
-private[fuzz] final class StringExtender(
-    chars: Seq[FChar],
-    stepsOf: IndexedSeq[FChar] => Long,
+private[fuzz] final class Extender(
+    ir: IRPattern,
+    runner: VMRunner,
     // Parameters:
-    limit: Int,
-    maxIteration: Int
+    alphabetRepresentative: AlphabetRepresentative,
+    attackTimeout: Duration,
+    exponentialAttackLimit: Int,
+    maxAttackStringSize: Int,
+    maxBoostIteration: Int,
+    maxGeneStringSize: Int,
+    maxRuntimeAttackStringSize: Int
 )(using ctx: Context):
 
+  import ctx.*
+
   private type Chars = IndexedSeq[FChar]
+
+  /** The maximum size of the extended strings. */
+  private val maxSize: Int = (maxGeneStringSize - 1).min(maxAttackStringSize).min(maxRuntimeAttackStringSize)
+
+  /** The characters to add. */
+  private val chars: Seq[FChar] =
+    runner.fuzz.alphabet.pairs.map((set, _) => FString.Wrap(alphabetRepresentative.of(set))).distinct
+
+  /** Whether some string may be extended, where the runs without the memoization take too long to try many strings. */
+  private lazy val isExtendable: Boolean =
+    maxBoostIteration > 0 && runner.accelerationOnAttack != Acceleration.Off &&
+      StepBound.mayReach(ir, exponentialAttackLimit, maxGeneStringSize = maxGeneStringSize)
 
   /** The reduced strings that [[extend]] started from. */
   private val started: mutable.Set[Chars] = mutable.Set.empty
 
-  /** Extends the string to one whose steps reach the limit, or returns `None` if it finds none or it started from the
-    * same string before.
+  /** Extends the string of the candidate growing exponentially to a string without repetitions whose steps reach the
+    * limit, or returns `None` if it finds none or it started from the same string before.
     */
-  def extend(str: Chars): Option[Chars] =
-    if maxIteration <= 0 then return None
+  def extend(candidate: Candidate): Option[Candidate] = interrupt:
+    if !isExtendable || candidate.measurement.growth != Growth.Exponential then return None
+
+    val count = if candidate.str.isConstant then candidate.str.n else candidate.measurement.last + 1
+    val str = FString(candidate.str.copy(n = count).toUString).seq
     val start = reduce(str, IndexedSeq.empty)
     if !started.add(start) then return None
 
-    ctx.log(s"fuzz: extend ${FString(1, start)}")
+    log(s"fuzz: extend ${FString(1, start)}")
     // The match may succeed without the last character, which takes few steps (e.g. on `b` for `(?:bb)*b$`).
-    extendFrom(start, IndexedSeq.empty, str.takeRight(1), maxIteration)
+    extendFrom(start, IndexedSeq.empty, str.takeRight(1), maxBoostIteration)
+      .map(extended => Candidate(FString(1, extended), Measurement.ofConstant(1)))
+
+  /** Returns the steps on the string, which are 0 if it cannot be an attack. */
+  private def stepsOf(seq: Chars): Long = interrupt:
+    val str = FString(1, seq)
+    if seq.size > maxSize || !str.admitsAnyRepeatCount(ir.unitMode) then 0
+    else
+      val run = runner.run(str, runner.accelerationOnAttack, limit = exponentialAttackLimit, timeout = attackTimeout)
+      if run.stops then Long.MaxValue else run.steps
 
   /** Extends the string before the suffix, which becomes `nextSuffix` once no addition increases the steps. */
   @tailrec
   private def extendFrom(str: Chars, suffix: Chars, nextSuffix: Chars, iteration: Int): Option[Chars] =
-    if stepsOf(str ++ suffix) >= limit then Some(str ++ suffix)
+    if stepsOf(str ++ suffix) >= exponentialAttackLimit then Some(str ++ suffix)
     else if iteration <= 0 then None
     else
       add(str, suffix) match

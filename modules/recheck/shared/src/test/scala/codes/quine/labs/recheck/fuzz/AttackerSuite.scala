@@ -1,37 +1,15 @@
 package codes.quine.labs.recheck
 package fuzz
 
-import codes.quine.labs.recheck.automaton.Complexity
 import codes.quine.labs.recheck.diagnostics.AttackComplexity
+import codes.quine.labs.recheck.diagnostics.Diagnostics
 import codes.quine.labs.recheck.diagnostics.Hotspot
 import codes.quine.labs.recheck.fuzz.Measurer.Measurement
 import codes.quine.labs.recheck.parameters.Parameters
-import codes.quine.labs.resyntax.charset.UChar
 import codes.quine.labs.resyntax.charset.UString
 import codes.quine.labs.resyntax.dialect.Dialect
 
 class AttackerSuite extends munit.FunSuite with FuzzHelper:
-
-  test("Attacker#triesExponential"):
-    val ir = ReDoS.parse("^a*$", "", Dialect.JavaScript()).ir
-    def triesExponential(complexity: Complexity.Vulnerable[UChar]): Boolean =
-      attackerOf(ir, upperBound = Some(Seq(complexity))).triesExponential
-    assert(attackerOf(ir).triesExponential)
-    assert(triesExponential(Complexity.Exponential(witness)))
-    assert(!triesExponential(Complexity.Polynomial(2, witness)))
-
-  test("Attacker#maxTriedDegree"):
-    val ir = ReDoS.parse("^a*$", "", Dialect.JavaScript()).ir
-    def maxTriedDegree(upperBound: Option[Seq[Complexity.Vulnerable[UChar]]]): Int =
-      attackerOf(ir, upperBound = upperBound).maxTriedDegree
-
-    assertEquals(maxTriedDegree(None), Parameters.DefaultMaxDegree)
-    assertEquals(maxTriedDegree(Some(Seq(Complexity.Exponential(witness)))), Parameters.DefaultMaxDegree)
-    assertEquals(maxTriedDegree(Some(Seq(Complexity.Polynomial(3, witness), Complexity.Polynomial(2, witness)))), 3)
-    assertEquals(
-      maxTriedDegree(Some(Seq(Complexity.Polynomial(Parameters.DefaultMaxDegree + 1, witness)))),
-      Parameters.DefaultMaxDegree
-    )
 
   test("Attacker#confirm"):
     def confirm(source: String, str: FString): Option[Int] =
@@ -88,121 +66,28 @@ class AttackerSuite extends munit.FunSuite with FuzzHelper:
     assertEquals(attacker.attackCount(constant, Growth.Exponential), None)
     assertEquals(attacker.attackCount(FString(UString('b')), Growth.Exponential).isDefined, true)
 
-  /** The candidates of the strings, whose runs do not stop. */
-  def candidatesOf(attacker: Attacker, strs: FString*): Seq[Candidate] =
-    strs.flatMap(attacker.candidateOf(_, false))
+  /** Runs the attack from the string, whose run does not stop. */
+  def attack(attacker: Attacker, str: FString): Option[Diagnostics.Vulnerable] =
+    attacker.measurer.candidateOf(str, false).flatMap(attacker.attack)
 
-  test("Attacker#candidateOf"):
-    val attacker = attackerOf(ReDoS.parse("^(?:b*b*$|(?:c|c)*$)", "", Dialect.JavaScript()).ir)
-    assertEquals(candidatesOf(attacker, repeatOf('b', 1)).map(c => degreeOf(c.measurement)), Seq(2))
-    // A string whose steps grow linearly is not a candidate.
-    assertEquals(candidatesOf(attacker, FString(1000, IndexedSeq(FString.Repeat(0, 1), FString.Wrap('x')))), Seq.empty)
-    // A string without repetitions is a candidate if its run stops.
-    val constant = FString(UString.from(Seq.fill(40)('c'.toInt) :+ '!'.toInt))
-    assertEquals(attacker.candidateOf(constant, false), None)
-    assertEquals(attacker.candidateOf(constant, true).map(c => degreeOf(c.measurement)), Some(-1))
-
-  test("Attacker#attack: the steepest candidate first"):
-    val ir = ReDoS.parse("^(?:b*b*$|(?:c|c)*$)", "", Dialect.JavaScript()).ir
-    val attacker = attackerOf(ir)
-    val results = attacker.attack(candidatesOf(attacker, repeatOf('b', 1), repeatOf('c', 1)).iterator)
-    assertEquals(results.next().complexity, AttackComplexity.Exponential(true))
-    assertEquals(results.next().complexity, AttackComplexity.Polynomial(2, true))
-
-  test("Attacker#attackDropped"):
-    // The ways are `4^8` on `a` however many times it repeats, and `4^16` with `b` after it.
-    val source = "^(?:(?:a|a|a|a){8}(?:b|b|b|b){8}|(?:c|c|c|c){8}(?:d|d|d|d){8})$"
-    def attackDropped(attacker: Attacker, str: FString): Option[AttackComplexity] =
-      assertEquals(attacker.ordered(candidatesOf(attacker, str)), Seq.empty)
-      attacker.attackDropped().map(_.complexity)
-
-    val attacker = attackerOf(ReDoS.parse(source, "", Dialect.JavaScript()).ir)
-    assertEquals(attackDropped(attacker, repeatOf('a', 1)), Some(AttackComplexity.Exponential(true)))
-    // Extending a candidate is tried once for the pattern.
-    assertEquals(attackDropped(attacker, repeatOf('c', 1)), None)
-    assertEquals(attackDropped(attackerOf(attacker.ir), repeatOf('c', 1)), Some(AttackComplexity.Exponential(true)))
-    // A string longer than the bounded width is not extended.
-    val long = FString(1, repeatOf('a', 1).seq ++ IndexedSeq.fill(32)(FString.Wrap('!')))
-    assertEquals(attackDropped(attackerOf(attacker.ir), long), None)
-
-  test("Attacker#attack: the dropped candidate after the others"):
-    val ir = ReDoS.parse("^(?:(?:a|a|a|a){8}(?:b|b|b|b){8}$|c*c*$)", "", Dialect.JavaScript()).ir
-    val attacker = attackerOf(ir)
-    val results = attacker.attack(candidatesOf(attacker, repeatOf('a', 1), repeatOf('c', 1)).iterator)
-    assertEquals(
-      results.map(_.complexity).toSeq,
-      Seq(AttackComplexity.Polynomial(2, true), AttackComplexity.Exponential(true))
-    )
-
-  test("Attacker#additionsOf"):
-    val attacker = attackerOf(ReDoS.parse("^a*b$", "", Dialect.JavaScript()).ir)
-    val seq = IndexedSeq(FString.Repeat(0, 1), FString.Wrap('a'))
-    val additions = attacker.additionsOf(FString(5, seq))
-    // A character and its repetition are added at the start and at the end of the repetition.
-    assert(additions.contains(FString(1, FString.Wrap('b') +: seq)))
-    assert(additions.contains(FString(1, seq :+ FString.Wrap('b'))))
-    assert(additions.contains(FString(1, seq ++ IndexedSeq(FString.Repeat(0, 1), FString.Wrap('b')))))
-    assertEquals(additions.size, 2 * 2 * attacker.runner.fuzz.alphabet.pairs.size)
-
-  test("Attacker#boost"):
-    val attacker = attackerOf(ReDoS.parse("\\s*<(\\w+)(?:[^>]+)?>", "", Dialect.JavaScript()).ir)
-    // The steps of `<{n}0{n}` grow quadratically, where only the last `<` goes on to `\w+`.
-    val seq = IndexedSeq(FString.Repeat(0, 1), FString.Wrap('<'), FString.Repeat(0, 1), FString.Wrap('0'))
-    val candidate = candidatesOf(attacker, FString(1, seq)).head
-    assertEquals(degreeOf(candidate.measurement), 2)
-    // Without the repetition of `<`, a repetition of a space before it makes the steps cubic.
-    val boosted = attacker.boost(candidate).get
-    assertEquals(degreeOf(boosted.measurement), 3)
-    assertEquals(boosted.str.countRepeat, 2)
-    // A fingerprint is boosted once.
-    assertEquals(attacker.boost(candidate), None)
-    // No candidate is boosted with `maxBoostIteration` of 0.
-    val unboosted = attackerOf(attacker.ir, maxBoostIteration = 0)
-    assertEquals(unboosted.boost(candidatesOf(unboosted, FString(1, seq)).head), None)
-
-  test("Attacker#extend"):
-    def extend(
-        source: String,
-        c: Char,
-        upperBound: Option[Seq[Complexity.Vulnerable[UChar]]] = None,
-        maxAttackStringSize: Int = Parameters.DefaultMaxAttackStringSize,
-        maxBoostIteration: Int = Parameters.DefaultMaxBoostIteration
-    ): Option[String] =
-      val attacker = attackerOf(
-        ReDoS.parse(source, "", Dialect.JavaScript()).ir,
-        upperBound = upperBound,
-        maxAttackStringSize = maxAttackStringSize,
-        maxBoostIteration = maxBoostIteration
-      )
-      val candidate = Candidate(repeatOf(c, 1), Measurement(Growth.Exponential, 1, 10, true))
-      val extended = attacker.extend(candidate)
-      // A string is extended once.
-      assertEquals(attacker.extend(candidate), None)
-      extended.map(_.str.toUString.iterator.map(_.toChar).mkString)
+  test("Attacker#attack: the attack of the extended string after a failure"):
+    val candidate = Candidate(repeatOf('a', 1), Measurement(Growth.Exponential, 1, 10, true))
+    def attackSize(maxAttackStringSize: Int, attackBound: AttackBound = AttackBound(true, 4)): Option[Long] =
+      val ir = parse("^(?:a|a){21}b{25}$|^c{25}c{25}$")
+      val attacker = attackerOf(ir, attackBound = attackBound, maxAttackStringSize = maxAttackStringSize)
+      val result = attacker.attack(candidate)
+      assertEquals(attacker.attackExtended(candidate), None)
+      result.map(_.attack.size)
 
     // The steps are `2^22 - 2` on `a`, and `2^21` on each `b`.
-    assertEquals(extend("^(?:a|a){21}b{25}$", 'a'), Some("a" * 21 + "b" * 22))
-    assertEquals(extend("^(?:a|a){21}(?:bc){12}$", 'a'), Some("a" * 21 + "bc" * 11))
-    assertEquals(extend("^(?:a|a){21}(?=b{25}$)", 'a'), Some("a" * 21 + "b" * 22))
+    assertEquals(attackSize(maxAttackStringSize = 43), Some(43L))
+    assertEquals(attackSize(maxAttackStringSize = 42), None)
     // The steps grow exponentially up to the counts, even if the upper bound is polynomial.
-    val polynomial = Some(Seq(Complexity.Polynomial(2, witness)))
-    val alternatives = "^(?:a|a){21}b{25}$|^c{25}c{25}$"
-    assertEquals(extend(alternatives, 'a', upperBound = polynomial), Some("a" * 21 + "b" * 22))
-    // The string is within `maxAttackStringSize`.
-    assertEquals(extend("^(?:a|a){21}b{25}$", 'a', maxAttackStringSize = 43), Some("a" * 21 + "b" * 22))
-    assertEquals(extend("^(?:a|a){21}b{25}$", 'a', maxAttackStringSize = 42), None)
-    // The steps cannot reach the limit.
-    assertEquals(extend("^(?:a|a){20}b{20}$", 'a'), None)
-    assertEquals(extend("^(?:a|a){21}b{25}$", 'a', maxBoostIteration = 0), None)
-    // A string growing polynomially is not extended.
-    val attacker = attackerOf(ReDoS.parse("^(?:a|a){21}b{25}$", "", Dialect.JavaScript()).ir)
-    val quadratic = Measurement(Growth.Polynomial(1, 1, Vector(1, 3, 2)), 1, 10, false)
-    assertEquals(attacker.extend(Candidate(repeatOf('a', 1), quadratic)), None)
+    assertEquals(attackSize(maxAttackStringSize = 43, attackBound = AttackBound(false, 2)), Some(43L))
 
   /** Runs the attack on the pattern `from` again on the pattern `to`, and returns the complexity. */
   def attackAgain(from: String, to: String, str: FString): Option[AttackComplexity] =
-    val before = attackerOf(ReDoS.parse(from, "", Dialect.JavaScript()).ir)
-    val attack = before.attack(candidatesOf(before, str).iterator).next()
+    val before = attack(attackerOf(parse(from)), str).get
     val after = parse(to)
     import Parameters.*
     Attacker
@@ -210,8 +95,8 @@ class AttackerSuite extends munit.FunSuite with FuzzHelper:
         after,
         FuzzProgram.from(after),
         runtimeAttackerOf(after),
-        attack.complexity,
-        attack.attack,
+        before.complexity,
+        before.attack,
         accelerationHitRatio = DefaultAccelerationHitRatio,
         accelerationMode = DefaultAccelerationMode,
         alphabetRepresentative = DefaultAlphabetRepresentative,
@@ -247,23 +132,19 @@ class AttackerSuite extends munit.FunSuite with FuzzHelper:
 
   test("Attacker#attack: the degree is exact"):
     // The steps of the lower degrees are many, which a slope of the steps takes for the cubic growth.
-    val ir = ReDoS.parse("^(?:a|b)*[ab]*[ab]*[ab]*$", "", Dialect.JavaScript()).ir
-    val attacker = attackerOf(ir)
-    val results = attacker.attack(candidatesOf(attacker, repeatOf('a', 1)).iterator)
-    assertEquals(results.next().complexity, AttackComplexity.Polynomial(4, true))
+    val attacker = attackerOf(parse("^(?:a|b)*[ab]*[ab]*[ab]*$"))
+    assertEquals(attack(attacker, repeatOf('a', 1)).map(_.complexity), Some(AttackComplexity.Polynomial(4, true)))
 
   test("Attacker#attack: the fingerprints of failed attacks"):
     // The steps grow quadratically up to 100 characters, and the match succeeds on longer strings (#1310).
-    val ir = ReDoS.parse("[a-z0-9]{100,}", "", Dialect.JavaScript()).ir
-    val attacker = attackerOf(ir)
+    val attacker = attackerOf(parse("[a-z0-9]{100,}"))
     val str = FString(30, IndexedSeq(FString.Repeat(0, 1), FString.Wrap('a')))
-    val same = FString(15, IndexedSeq(FString.Repeat(0, 1), FString.Wrap('a'), FString.Repeat(0, 1), FString.Wrap('a')))
-    val candidates = candidatesOf(attacker, str)
-    assertEquals(candidates.map(_.str), Seq(str))
-    assertEquals(attacker.attack(candidates.iterator).toSeq, Seq.empty)
+    assertEquals(attack(attacker, str), None)
     assertEquals(attacker.failedFingerprints.toSet, Set(str.fingerprint))
-    // A string of the fingerprint is not a candidate any more.
-    assertEquals(candidatesOf(attacker, same), Seq.empty)
+    // No attack runs from a string of a failed fingerprint.
+    val failed = attackerOf(parse("^b*b*$"))
+    failed.failedFingerprints.add(repeatOf('b', 30).fingerprint)
+    assertEquals(attack(failed, repeatOf('b', 1)), None)
 
   test("Attacker#hotspotOf"):
     val source = "^x*(?:a|a)*b*b*$"

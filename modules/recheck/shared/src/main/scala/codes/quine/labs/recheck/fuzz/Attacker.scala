@@ -4,7 +4,6 @@ package fuzz
 import scala.collection.mutable
 import scala.concurrent.duration.Duration
 
-import codes.quine.labs.recheck.automaton.Complexity
 import codes.quine.labs.recheck.automaton.StepBound
 import codes.quine.labs.recheck.context.Context
 import codes.quine.labs.recheck.diagnostics.AttackComplexity
@@ -19,9 +18,7 @@ import codes.quine.labs.recheck.parameters.AccelerationMode
 import codes.quine.labs.recheck.parameters.AlphabetRepresentative
 import codes.quine.labs.recheck.verification.RuntimeAttacker
 import codes.quine.labs.recheck.verification.RuntimeAttacker.Outcome
-import codes.quine.labs.recheck.vm.Interpreter.Acceleration
 import codes.quine.labs.resyntax.ast.SourceLocation
-import codes.quine.labs.resyntax.charset.UChar
 import codes.quine.labs.resyntax.ir.IRPattern
 
 /** Attacker types and utilities. */
@@ -73,24 +70,22 @@ object Attacker:
       runner,
       measurer,
       runtimeAttacker,
-      None,
+      AttackBound.of(None, maxDegree),
       alphabetRepresentative = alphabetRepresentative,
       attackLimit = attackLimit,
       attackTimeout = attackTimeout,
       boundedWidthRatio = boundedWidthRatio,
       exponentialAttackLimit = exponentialAttackLimit,
-      incubationLimit = incubationLimit,
       incubationTimeout = incubationTimeout,
       maxAttackStringSize = maxAttackStringSize,
       maxBoostIteration = maxBoostIteration,
-      maxDegree = maxDegree,
       maxGeneStringSize = maxGeneStringSize
     )
     val str = FString.from(attack)
     measurer
       .candidateOf(str, str.isConstant)
       .flatMap(measurer.remeasure)
-      .flatMap(attacker.tryAttack)
+      .flatMap(attacker.attack)
       .filter(_.complexity == complexity)
 
 /** Attacker runs the attacks from the strings whose steps grow more than linearly. */
@@ -99,31 +94,20 @@ private[fuzz] final class Attacker(
     val runner: VMRunner,
     val measurer: Measurer,
     val runtimeAttacker: RuntimeAttacker,
-    val upperBound: Option[Seq[Complexity.Vulnerable[UChar]]],
+    val attackBound: AttackBound,
     // Parameters:
     val alphabetRepresentative: AlphabetRepresentative,
     val attackLimit: Int,
     val attackTimeout: Duration,
     val boundedWidthRatio: Double,
     val exponentialAttackLimit: Int,
-    val incubationLimit: Int,
     val incubationTimeout: Duration,
     val maxAttackStringSize: Int,
     val maxBoostIteration: Int,
-    val maxDegree: Int,
     val maxGeneStringSize: Int
 )(using val ctx: Context):
 
   import ctx.*
-
-  /** Whether to try an exponential attack, which the upper bound may rule out. */
-  val triesExponential: Boolean = upperBound.forall(_.exists(_.isInstanceOf[Complexity.Exponential[?]]))
-
-  /** The maximum degree of the polynomial attacks to try, which the upper bound may lower. */
-  val maxTriedDegree: Int = upperBound match
-    case Some(vulnerable) if !triesExponential =>
-      vulnerable.collect { case p: Complexity.Polynomial[?] => p.degree }.max.min(maxDegree)
-    case _ => maxDegree
 
   /** The upper bound of the steps on the strings of any length (see [[StepBound.maxStepsOf]]). */
   val maxSteps: Double = StepBound.maxStepsOf(ir)
@@ -131,17 +115,21 @@ private[fuzz] final class Attacker(
   /** The attacks from each string. */
   val attacks: mutable.Map[FString, List[AttackResult]] = mutable.Map.empty
 
-  /** The fingerprints of the candidates whose attacks fail. */
+  /** The fingerprints of the strings to run no attack from, as their steps do not grow enough or their attacks fail. */
   val failedFingerprints: mutable.Set[FString.Fingerprint] = mutable.Set.empty
 
-  /** The fingerprints of the candidates that [[boost]] tried. */
-  val boostedFingerprints: mutable.Set[FString.Fingerprint] = mutable.Set.empty
-
-  /** The candidates growing exponentially whose growth does not last with the larger limit. */
-  private val dropped: mutable.Buffer[Candidate] = mutable.Buffer.empty
-
-  /** Whether [[attackDropped]] tried to extend a candidate. */
-  private var hasTriedDropped: Boolean = false
+  /** The extender of the strings whose attacks fail. */
+  private val extender: Extender = new Extender(
+    ir,
+    runner,
+    alphabetRepresentative = alphabetRepresentative,
+    attackTimeout = attackTimeout,
+    exponentialAttackLimit = exponentialAttackLimit,
+    maxAttackStringSize = maxAttackStringSize,
+    maxBoostIteration = maxBoostIteration,
+    maxGeneStringSize = maxGeneStringSize,
+    maxRuntimeAttackStringSize = runtimeAttacker.maxSize
+  )
 
   /** Returns the step limit of the attacks of the growth. */
   def attackLimitOf(growth: Growth): Int = growth match
@@ -154,105 +142,8 @@ private[fuzz] final class Attacker(
       .getOrElse(str, Nil)
       .exists((complexity, attack, hotspot) => runtimeAttacker.isRefuted(complexity, attack, hotspot))
 
-  /** Returns the candidate of the string (see [[Measurer.candidateOf]]), whose fingerprint is added to
-    * [[failedFingerprints]] if its run stopped but its steps do not grow more than linearly.
-    */
-  def candidateOf(str: FString, stops: Boolean): Option[Candidate] =
-    val fingerprint = str.fingerprint
-    if failedFingerprints.contains(fingerprint) then return None
-
-    val candidate = measurer.candidateOf(str, stops)
-    if stops && candidate.isEmpty then failedFingerprints.add(fingerprint)
-    candidate
-
-  /** Runs the attacks from the candidates, the steepest growth first, and then the one from the dropped candidates. */
-  def attack(candidates: Iterator[Candidate]): Iterator[Diagnostics.Vulnerable] = interrupt:
-    ordered(candidates.toVector).iterator.flatMap(tryAttack) ++ attackDropped()
-
-  /** Runs the attack from the extended string of the dropped candidate taking the most steps, once for the pattern. */
-  def attackDropped(): Option[Diagnostics.Vulnerable] = interrupt:
-    // The counts of the pattern stop the growth, so a string longer than its bounded width does not grow by them.
-    val candidates = dropped.toVector.filter(c => c.str.sizeOn(c.measurement.last + 1) <= measurer.boundedWidth)
-    dropped.clear()
-    if hasTriedDropped || candidates.isEmpty then return None
-
-    hasTriedDropped = true
-    extend(candidates.maxBy(c => runner.maxStepsOf(c.str))).flatMap(tryAttack)
-
-  /** Returns the candidates in the order of their attacks, the steepest growth first. */
-  def ordered(candidates: Seq[Candidate]): Seq[Candidate] = interrupt:
-    // The candidates are sorted before any attack, with the growth that the larger limit tells.
-    val sorted = candidates.flatMap(remeasureOrFail).sortBy(-_.degree)
-    // The steepest one is boosted first (see [[boost]]), and it stays after the boosted one, whose attack may fail.
-    sorted.headOption.flatMap(boost).toSeq ++ sorted
-
-  /** Whether the growth of the candidate is the steepest one of the attacks to try. */
-  def isSteepest(candidate: Candidate): Boolean =
-    if triesExponential then candidate.measurement.growth == Growth.Exponential else candidate.degree >= maxTriedDegree
-
-  /** Measures the candidate again (see [[Measurer.remeasure]]), whose fingerprint is added to [[failedFingerprints]] if
-    * its steps do not grow more than linearly.
-    */
-  def remeasureOrFail(candidate: Candidate): Option[Candidate] =
-    val remeasured =
-      Option.unless(failedFingerprints.contains(candidate.str.fingerprint))(candidate).flatMap(measurer.remeasure)
-    if remeasured.isEmpty && failedFingerprints.add(candidate.str.fingerprint) then dropped.addOne(candidate)
-    remeasured
-
-  /** Boosts the candidate by adding a character or a repetition to its string again and again, while the growth gets
-    * steeper, and returns the steepest one, or `None` if none is steeper.
-    */
-  def boost(candidate: Candidate): Option[Candidate] = interrupt:
-    val target = maxTriedDegree
-    if maxBoostIteration <= 0 || !boostedFingerprints.add(candidate.str.fingerprint) then return None
-
-    def measured(str: FString): Option[Candidate] =
-      val admits = str.countRepeat < maxDegree && str.admitsAnyRepeatCount(ir.unitMode)
-      Option
-        .when(admits)(str)
-        .flatMap(measurer.measureFirst(_, incubationLimit))
-        .filter(_.growth.isSuperLinear)
-        .map(Candidate(str, _))
-        // A run that stops tells nothing of the growth until it is measured with the larger limit.
-        .flatMap: candidate =>
-          if triesExponential then measurer.remeasure(candidate)
-          else Option.unless(candidate.measurement.stops)(candidate)
-
-    // The string without the repetitions that the growth does not need, which may keep an addition from boosting it
-    // (e.g. `<` repeated in `<{n}0{n}` for `\s*<\w+[^>]+>`, where only the last `<` goes on).
-    def reduced(candidate: Candidate): Candidate =
-      val positions = candidate.str.seq.indices.filter(candidate.str.seq(_).isInstanceOf[FString.Repeat]).reverse
-      positions.foldLeft(candidate): (current, pos) =>
-        measured(current.str.delete(pos, 1)).filter(_.degree >= current.degree).getOrElse(current)
-
-    var best = reduced(candidate)
-    var continues = true
-    var iteration = 0
-    while continues && iteration < maxBoostIteration && best.degree < target do
-      // The first of the steepest ones, for the same result on each run.
-      val next =
-        additionsOf(best.str).iterator.flatMap(measured).foldLeft(best)((x, y) => if y.degree > x.degree then y else x)
-      continues = next ne best
-      best = if continues then reduced(next) else best
-      iteration += 1
-    Option.when(best.degree > candidate.degree)(best)
-
-  /** Returns the strings adding a character, or a repetition of a character, to the string at its start, its end and
-    * the ends of its repetitions.
-    */
-  def additionsOf(str: FString): Seq[FString] =
-    val chars = runner.fuzz.alphabet.pairs.map((set, _) => alphabetRepresentative.of(set)).distinct
-    val ends = str.seq.zipWithIndex.collect:
-      case (FString.Repeat(_, size), pos) => Seq(pos, (pos + 1 + size).min(str.size))
-    val positions = (0 +: ends.flatten :+ str.size).distinct.sorted
-    for
-      pos <- positions
-      c <- chars
-      part <- Seq(IndexedSeq(FString.Wrap(c)), IndexedSeq(FString.Repeat(0, 1), FString.Wrap(c)))
-    yield str.copy(n = 1).insert(pos, part)
-
-  /** Runs the attack from the candidate, whose fingerprint is added to [[failedFingerprints]] if it fails. */
-  def tryAttack(candidate: Candidate): Option[Diagnostics.Vulnerable] = interrupt:
+  /** Runs the attack from the candidate, and the one from its extended string if it fails (see [[attackExtended]]). */
+  def attack(candidate: Candidate): Option[Diagnostics.Vulnerable] = interrupt:
     val str = candidate.str
     val fingerprint = str.fingerprint
     if failedFingerprints.contains(fingerprint) then return None
@@ -263,52 +154,21 @@ private[fuzz] final class Attacker(
       for
         measurement <- confirm(str, candidate.measurement)
         count <- attackCount(str, measurement.growth)
-        complexity = measurement.growth match
-          case p: Growth.Polynomial                   => AttackComplexity.Polynomial(p.degree.min(maxTriedDegree), true)
-          case Growth.Exponential if triesExponential => AttackComplexity.Exponential(true)
-          case Growth.Exponential                     => AttackComplexity.Polynomial(maxTriedDegree, true)
         attack = str.copy(n = count).toAttackPattern(ir.unitMode)
       yield
         log(s"""|fuzz: attack succeeded (growth: ${measurement.growth.show})
                 |  string: $attack""".stripMargin)
-        (complexity, attack, hotspotOf(str, measurement))
+        (attackBound.complexityOf(measurement.growth), attack, hotspotOf(str, measurement))
     val outcome = result.map(runtimeAttacker.attack(_, _, _))
     if outcome.forall(_ == Outcome.TooLong) then
       failedFingerprints.add(fingerprint)
-      extend(candidate).flatMap(tryAttack)
+      attackExtended(candidate)
     else
       attacks(str) = result.toList ++ attacks.getOrElse(str, Nil)
       outcome.collect { case Outcome.Succeeded(diagnostics) => diagnostics }
 
-  /** Extends the string of the candidate growing exponentially, whose attack fails, to a string without repetitions
-    * whose steps reach the limit (see [[StringExtender]]).
-    */
-  def extend(candidate: Candidate): Option[Candidate] = interrupt:
-    // The runs without the memoization take too long to try many strings.
-    val memoizes = runner.accelerationOnAttack != Acceleration.Off
-    val mayReach = StepBound.mayReach(ir, exponentialAttackLimit, maxGeneStringSize = maxGeneStringSize)
-    if !memoizes || !mayReach || candidate.measurement.growth != Growth.Exponential then return None
-
-    val str = candidate.str
-    val count = if str.isConstant then str.n else candidate.measurement.last + 1
-    extender
-      .extend(FString(str.copy(n = count).toUString).seq)
-      .map(seq => Candidate(FString(1, seq), Measurement.ofConstant(1)))
-
-  /** The extender of the strings of the failed attacks, where the steps of a string that cannot be an attack are 0. */
-  private lazy val extender: StringExtender =
-    val maxSize = (maxGeneStringSize - 1).min(maxAttackStringSize).min(runtimeAttacker.maxSize)
-
-    def stepsOf(seq: IndexedSeq[FString.FChar]): Long = interrupt:
-      val str = FString(1, seq)
-      if seq.size > maxSize || !str.admitsAnyRepeatCount(ir.unitMode) then 0
-      else
-        val run =
-          runner.run(str, runner.accelerationOnAttack, limit = exponentialAttackLimit, timeout = attackTimeout)
-        if run.stops then Long.MaxValue else run.steps
-
-    val chars = runner.fuzz.alphabet.pairs.map((set, _) => FString.Wrap(alphabetRepresentative.of(set))).distinct
-    new StringExtender(chars, stepsOf, limit = exponentialAttackLimit, maxIteration = maxBoostIteration)
+  /** Runs the attack from the extended string of the candidate, if any (see [[Extender]]). */
+  def attackExtended(candidate: Candidate): Option[Diagnostics.Vulnerable] = extender.extend(candidate).flatMap(attack)
 
   /** Confirms that the growth of the measurement lasts beyond the bounded width of the pattern, and returns the
     * measurement there, or `None` if the steps do not grow more than linearly there, or cannot reach the limit of the
