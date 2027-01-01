@@ -235,9 +235,8 @@ private[fuzz] final class FuzzChecker(
     gen,
     runner,
     measurer,
+    attacker,
     inputs,
-    attacker.failedFingerprints,
-    attacker.isAvoided,
     incubationLimit = incubationLimit,
     incubationTimeout = incubationTimeout,
     maxAttackCandidates = maxAttackCandidates,
@@ -297,10 +296,12 @@ private[fuzz] final class FuzzChecker(
     * linearly.
     */
   private def remeasureOrDrop(candidate: Candidate): Option[Candidate] =
-    val fingerprint = candidate.str.fingerprint
-    val remeasured =
-      Option.unless(attacker.failedFingerprints.contains(fingerprint))(candidate).flatMap(measurer.remeasure)
-    if remeasured.isEmpty && attacker.failedFingerprints.add(fingerprint) then dropped.addOne(candidate)
+    if attacker.isExcluded(candidate.str) then return None
+
+    val remeasured = measurer.remeasure(candidate)
+    if remeasured.isEmpty then
+      attacker.exclude(candidate.str)
+      dropped.addOne(candidate)
     remeasured
 
   /** Runs the attack from the extended string of the dropped candidate taking the most steps, once for the pattern. */

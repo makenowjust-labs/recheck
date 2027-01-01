@@ -118,8 +118,8 @@ private[fuzz] final class Attacker(
   /** The attacks from each string. */
   val attacks: mutable.Map[FString, List[AttackResult]] = mutable.Map.empty
 
-  /** The fingerprints of the strings to run no attack from, as their steps do not grow enough or their attacks fail. */
-  val failedFingerprints: mutable.Set[FString.Fingerprint] = mutable.Set.empty
+  /** The fingerprints of the strings to run no attack from. */
+  private val excludedFingerprints: mutable.Set[FString.Fingerprint] = mutable.Set.empty
 
   /** The extender of the strings whose attacks fail. */
   private val extender: Extender = new Extender(
@@ -140,6 +140,12 @@ private[fuzz] final class Attacker(
     case _: Growth.Polynomial => attackLimit
     case Growth.Exponential   => exponentialAttackLimit
 
+  /** Whether no attack runs from the strings of the same fingerprint (see [[exclude]]). */
+  def isExcluded(str: FString): Boolean = excludedFingerprints.contains(str.fingerprint)
+
+  /** Excludes the strings of the same fingerprint, as their steps do not grow enough or their attacks fail. */
+  def exclude(str: FString): Unit = excludedFingerprints.add(str.fingerprint)
+
   /** Whether an attack from the string is avoided, since the runtime refuted the same one. */
   def isAvoided(str: FString): Boolean =
     attacks
@@ -149,7 +155,7 @@ private[fuzz] final class Attacker(
   /** Runs the attacks from the candidate with the literals that it lacks if any, and from itself, the steeper first. */
   def attack(candidate: Candidate): Option[Diagnostics.Vulnerable] = interrupt:
     val str = candidate.str
-    if failedFingerprints.contains(str.fingerprint) then return None
+    if isExcluded(str) then return None
 
     withMissingLiterals(candidate) match
       case Some(completed) if completed.degree >= candidate.degree =>
@@ -185,8 +191,8 @@ private[fuzz] final class Attacker(
     if missing.isEmpty || !completed.admitsAnyRepeatCount(ir.unitMode) then None
     else measurer.candidateOf(completed, completed.isConstant).flatMap(measurer.remeasure)
 
-  /** Runs the attack from the candidate, whose fingerprint is added to [[failedFingerprints]] if it fails, and returns
-    * its outcome, or `None` if it fails on the VM.
+  /** Runs the attack from the candidate, which is excluded if it fails, and returns its outcome, or `None` if it fails
+    * on the VM.
     */
   private def runAttack(candidate: Candidate): Option[Outcome] = interrupt:
     val str = candidate.str
@@ -202,7 +208,7 @@ private[fuzz] final class Attacker(
                 |  string: $attack""".stripMargin)
         (attackBound.complexityOf(measurement.growth), attack, hotspotOf(str, measurement))
     val outcome = result.map(runtimeAttacker.attack(_, _, _))
-    if outcome.forall(_ == Outcome.TooLong) then failedFingerprints.add(str.fingerprint)
+    if outcome.forall(_ == Outcome.TooLong) then exclude(str)
     else attacks(str) = result.toList ++ attacks.getOrElse(str, Nil)
     outcome
 

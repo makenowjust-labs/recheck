@@ -2,8 +2,10 @@ package codes.quine.labs.recheck
 package fuzz
 
 import scala.collection.mutable
-import scala.concurrent.duration.Duration
+import scala.concurrent.duration.*
 
+import codes.quine.labs.recheck.diagnostics.RuntimeAttack
+import codes.quine.labs.recheck.diagnostics.RuntimeAttackResult
 import codes.quine.labs.recheck.fuzz.Generation.Trace
 import codes.quine.labs.recheck.parameters.Parameters
 import codes.quine.labs.resyntax.charset.UString
@@ -15,9 +17,8 @@ class PopulationSuite extends munit.FunSuite with FuzzHelper:
       source: String,
       flags: String = "",
       gen: Generation = Generation.empty,
+      attacker: Option[Attacker] = None,
       inputs: mutable.Set[UString] = mutable.Set.empty,
-      failedFingerprints: mutable.Set[FString.Fingerprint] = mutable.Set.empty,
-      isAvoided: FString => Boolean = _ => false,
       maxGenerationSize: Int = Parameters.DefaultMaxGenerationSize
   ): Population =
     import Parameters.*
@@ -27,9 +28,8 @@ class PopulationSuite extends munit.FunSuite with FuzzHelper:
       gen,
       runner,
       measurerOf(ir, runner),
+      attacker.getOrElse(attackerOf(ir)),
       inputs,
-      failedFingerprints,
-      isAvoided,
       incubationLimit = DefaultIncubationLimit,
       incubationTimeout = Duration.Inf,
       maxAttackCandidates = DefaultMaxAttackCandidates,
@@ -104,24 +104,32 @@ class PopulationSuite extends munit.FunSuite with FuzzHelper:
     // The string reaches no new coverage item.
     assertEquals(candidatesOf(pop, FString(UString('f', 'o', 'o', 'x', 'x', 'x'))).map(_._1), Seq(whole))
 
-  test("Population#execute: the fingerprints to run no attack from"):
-    val str = repeatOf('a', 30)
-    val pop = populationOf("^(?:a|a)*$", failedFingerprints = mutable.Set(str.fingerprint))
-    assertEquals(candidatesOf(pop, str), Seq.empty)
+  test("Population#execute: the excluded strings"):
+    val source = "^(?:a|a)*$"
+    val attacker = attackerOf(parse(source))
+    attacker.exclude(repeatOf('a', 1))
+    assertEquals(candidatesOf(populationOf(source, attacker = Some(attacker)), repeatOf('a', 30)), Seq.empty)
     // The run stops for the steps on each character, though they grow linearly.
-    val failed = mutable.Set.empty[FString.Fingerprint]
-    val linear = populationOf(s"^(?:${"(?=a)" * 20}a)*$$", failedFingerprints = failed)
+    val linearSource = s"^(?:${"(?=a)" * 20}a)*$$"
+    val linearAttacker = attackerOf(parse(linearSource))
+    val linear = populationOf(linearSource, attacker = Some(linearAttacker))
     assertEquals(candidatesOf(linear, repeatOf('a', 10)), Seq.empty)
-    assertEquals(failed.toSet, Set.empty)
+    assert(!linearAttacker.isExcluded(repeatOf('a', 1)))
     assertEquals(candidatesOf(linear, repeatOf('a', 2000)), Seq.empty)
-    assertEquals(failed.toSet, Set(repeatOf('a', 1).fingerprint))
+    assert(linearAttacker.isExcluded(repeatOf('a', 1)))
 
   test("Population#toGeneration: strings with an avoided attack rank last"):
-    val strs = Seq(1, 2, 3).map(n => FString(n, IndexedSeq(FString.Repeat(0, 1), FString.Wrap('a'))))
+    val source = "^(a|a)*$"
+    val ir = parse(source)
+    val finish = Some(RuntimeAttack("node v0", 1.second, RuntimeAttackResult.Finish(1.millis)))
+    val attacker = attackerOf(ir, Some(runtimeAttackerOf(ir, _ => finish)))
+    val strs = Seq(1, 2, 3).map(repeatOf('a', _))
     val traces = strs.zip(Seq(3.0, 2.0, 1.0)).map((s, rate) => Trace(s, rate, 0, Set.empty)).toIndexedSeq
     def generationOf(traces: IndexedSeq[Trace]): Generation =
       val gen = Generation(0, traces, Set.empty)
-      populationOf("^(a|a)*$", gen = gen, isAvoided = _ == strs(0), maxGenerationSize = 2).toGeneration
+      populationOf(source, gen = gen, attacker = Some(attacker), maxGenerationSize = 2).toGeneration
+    assertEquals(generationOf(traces), Generation(2, traces.take(2), Set.empty))
+    assertEquals(measurerOf(ir, runnerOf(ir)).candidateOf(strs(0), false).flatMap(attacker.attack), None)
     assertEquals(generationOf(traces), Generation(1, traces.drop(1), Set.empty))
     // A string with an avoided attack remains when the generation has room.
     assertEquals(generationOf(traces.take(1)).traces, traces.take(1))

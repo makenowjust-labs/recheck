@@ -141,16 +141,17 @@ class AttackerSuite extends munit.FunSuite with FuzzHelper:
     val attacker = attackerOf(parse("^(?:a|b)*[ab]*[ab]*[ab]*$"))
     assertEquals(attack(attacker, repeatOf('a', 1)).map(_.complexity), Some(AttackComplexity.Polynomial(4, true)))
 
-  test("Attacker#attack: the fingerprints of failed attacks"):
+  test("Attacker#attack: the excluded strings"):
     // The steps grow quadratically up to 100 characters, and the match succeeds on longer strings (#1310).
     val attacker = attackerOf(parse("[a-z0-9]{100,}"))
     val str = FString(30, IndexedSeq(FString.Repeat(0, 1), FString.Wrap('a')))
+    assert(!attacker.isExcluded(str))
     assertEquals(attack(attacker, str), None)
-    assertEquals(attacker.failedFingerprints.toSet, Set(str.fingerprint))
-    // No attack runs from a string of a failed fingerprint.
-    val failed = attackerOf(parse("^b*b*$"))
-    failed.failedFingerprints.add(repeatOf('b', 30).fingerprint)
-    assertEquals(attack(failed, repeatOf('b', 1)), None)
+    assert(attacker.isExcluded(str))
+    // No attack runs from a string of the same fingerprint.
+    val excluding = attackerOf(parse("^b*b*$"))
+    excluding.exclude(repeatOf('b', 30))
+    assertEquals(attack(excluding, repeatOf('b', 1)), None)
 
   test("Attacker#attack: the literals that an attack lacks"):
     def attackOn(source: String): (Option[String], Int) =

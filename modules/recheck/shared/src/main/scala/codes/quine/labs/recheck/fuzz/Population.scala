@@ -13,16 +13,14 @@ import codes.quine.labs.resyntax.charset.UString
 
 /** Population executes strings from a generation to make the next one, and collects the candidates of the attacks.
   *
-  * `inputs` are the strings executed in the check, and `failedFingerprints` are the ones to run no attack from (see
-  * [[Attacker.failedFingerprints]]), which the populations of the check share.
+  * `inputs` are the strings executed in the check, which its populations share.
   */
 private[fuzz] final class Population(
     gen: Generation,
     runner: VMRunner,
     measurer: Measurer,
+    attacker: Attacker,
     inputs: mutable.Set[UString],
-    failedFingerprints: mutable.Set[FString.Fingerprint],
-    isAvoided: FString => Boolean,
     // Parameters:
     incubationLimit: Int,
     incubationTimeout: Duration,
@@ -35,7 +33,7 @@ private[fuzz] final class Population(
   /** The traces of the executed strings. */
   val traces: mutable.Set[Trace] = mutable.Set.from(gen.traces)
 
-  /** The strings whose steps grow more than linearly, one for each fingerprint whose attacks have not failed. */
+  /** The strings whose steps grow more than linearly, one for each fingerprint that the attacker does not exclude. */
   val candidates: mutable.LinkedHashMap[FString.Fingerprint, Candidate] = mutable.LinkedHashMap.empty
 
   /** What the runs of the traces cover. */
@@ -84,21 +82,22 @@ private[fuzz] final class Population(
       covered.addAll(result.coverage)
 
   /** Adds the candidate of the string if its steps grow more than linearly (see [[Measurer.candidateOf]]), unless its
-    * fingerprint has one or no attack runs from the fingerprint.
+    * fingerprint has one or the attacker excludes it.
     */
   private def addCandidate(str: FString, stops: Boolean): Unit =
+    if attacker.isExcluded(str) then return
+
     val fingerprint = str.fingerprint
-    if failedFingerprints.contains(fingerprint) then return
     measurer.candidateOf(str, stops) match
       case Some(candidate) if !candidates.contains(fingerprint) =>
         ctx.log:
           s"""|fuzz: candidate (growth: ${candidate.measurement.growth.show})
               |  string: $str""".stripMargin
         candidates(fingerprint) = candidate
-      case None if stops => failedFingerprints.add(fingerprint)
+      case None if stops => attacker.exclude(str)
       case _             => ()
 
   /** Converts this to [[Generation]], in which strings with an avoided attack rank last. */
   def toGeneration: Generation =
-    val ranked = traces.toIndexedSeq.sortBy(t => (isAvoided(t.str), -t.rate)).slice(0, maxGenerationSize)
+    val ranked = traces.toIndexedSeq.sortBy(t => (attacker.isAvoided(t.str), -t.rate)).slice(0, maxGenerationSize)
     Generation(ranked.map(_.rate).minOption.getOrElse(0.0), ranked, ranked.iterator.flatMap(_.coverage).toSet)
