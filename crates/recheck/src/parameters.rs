@@ -98,6 +98,12 @@ pub struct Parameters {
     /// It is smaller than [`attack_limit`](Self::attack_limit), since the engines take more time for a step on such a short string.
     pub exponential_attack_limit: i32,
 
+    /// The upper limit of the iterations of the VM's loop when the fuzz checker adds characters to the string of a failed attack.
+    ///
+    /// It is for the total of the runs for a failed attack, and the fuzz checker goes on to the next candidate over it.
+    /// It is not on the steps, since the acceleration counts many of them without running them.
+    pub extension_limit: i32,
+
     /// The upper limit of the VM's steps when the fuzz checker runs a gene string on incubation.
     ///
     /// Static seeding also sizes its seed strings to reach this number of steps.
@@ -288,6 +294,7 @@ impl Default for Parameters {
             dynamic_seeding_limit: 1000,
             dynamic_seeding_timeout: Some(Duration::from_millis(100)),
             exponential_attack_limit: 50000000,
+            extension_limit: 10000000,
             incubation_limit: 25000,
             incubation_timeout: Some(Duration::from_millis(250)),
             max_attack_candidates: 8,

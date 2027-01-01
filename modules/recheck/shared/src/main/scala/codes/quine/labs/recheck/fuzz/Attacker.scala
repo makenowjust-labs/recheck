@@ -31,9 +31,6 @@ import codes.quine.labs.resyntax.ir.IRQuantifier
 /** Attacker types and utilities. */
 object Attacker:
 
-  /** The default of the iterations of the VM over which an extension of a string gives up. */
-  private[fuzz] val DefaultMaxExtensionIterations = 10_000_000L
-
   /** A type alias for an attack that reaches the limit on the VM. */
   type AttackResult = (AttackComplexity.Vulnerable, AttackPattern, Hotspot)
 
@@ -88,6 +85,7 @@ object Attacker:
       attackTimeout: Duration,
       boundedWidthRatio: Double,
       exponentialAttackLimit: Int,
+      extensionLimit: Int,
       incubationLimit: Int,
       incubationTimeout: Duration,
       maxAttackStringSize: Int,
@@ -109,6 +107,7 @@ object Attacker:
       attackTimeout = attackTimeout,
       boundedWidthRatio = boundedWidthRatio,
       exponentialAttackLimit = exponentialAttackLimit,
+      extensionLimit = extensionLimit,
       incubationLimit = incubationLimit,
       incubationTimeout = incubationTimeout,
       maxAttackStringSize = maxAttackStringSize,
@@ -133,7 +132,6 @@ private[fuzz] final class Attacker(
     val fuzz: FuzzProgram,
     val runtimeAttacker: RuntimeAttacker,
     val upperBound: Option[Seq[Complexity.Vulnerable[UChar]]],
-    maxExtensionIterations: Long = DefaultMaxExtensionIterations,
     // Parameters:
     val accelerationHitRatio: Double,
     val accelerationMode: AccelerationMode,
@@ -142,6 +140,7 @@ private[fuzz] final class Attacker(
     val attackTimeout: Duration,
     val boundedWidthRatio: Double,
     val exponentialAttackLimit: Int,
+    val extensionLimit: Int,
     val incubationLimit: Int,
     val incubationTimeout: Duration,
     val maxAttackStringSize: Int,
@@ -349,10 +348,10 @@ private[fuzz] final class Attacker(
   private var iterations: Long = 0
 
   /** The total iterations over which the current extension gives up. */
-  private var extensionLimit: Long = 0
+  private var maxIterations: Long = 0
 
   /** Extends the string of the candidate growing exponentially, whose attack fails, to a string without repetitions
-    * whose steps reach the limit (see [[StringExtender]]), or gives up over `maxExtensionIterations`.
+    * whose steps reach the limit (see [[StringExtender]]), or gives up over `extensionLimit`.
     */
   def extend(candidate: Candidate): Option[Candidate] = interrupt:
     // The runs without the memoization take too long to try many strings.
@@ -362,7 +361,7 @@ private[fuzz] final class Attacker(
 
     val str = candidate.str
     val count = if str.isConstant then str.n else candidate.measurement.last + 1
-    extensionLimit = iterations + maxExtensionIterations
+    maxIterations = iterations + extensionLimit
     extender
       .extend(FString(str.copy(n = count).toUString).seq)
       .map(seq => Candidate(FString(1, seq), Measurement.ofConstant(1)))
@@ -375,7 +374,7 @@ private[fuzz] final class Attacker(
 
     def stepsOf(seq: IndexedSeq[FString.FChar]): Long = interrupt:
       val str = FString(1, seq)
-      if iterations > extensionLimit || seq.size > maxSize || !str.admitsAnyRepeatCount(ir.unitMode) then 0
+      if iterations > maxIterations || seq.size > maxSize || !str.admitsAnyRepeatCount(ir.unitMode) then 0
       else
         stepsOn(str, 1, fuzz.accelerationOnAttackOf(accelerationMode), exponentialAttackLimit, attackTimeout)
           .getOrElse(Long.MaxValue)
