@@ -277,12 +277,13 @@ A candidate may also be improved around the attack.
   Some attacks need a different count for each part.
   For example, `/^(?:a|a){21}b{25}$/` is slow on `a` repeated 21 times and `b` repeated 22 times, but not on longer repetitions, because the matching fails soon when there are too many `a`s.
   So when an exponential attack fails, the fuzz checker stops growing the string with $n$, and instead adds characters and copies of its parts while the number of the steps increases.
-  It tries many strings for this, so it gives up and goes on to the next candidate when the VM has worked on them over [`maxExtensionVMIteration`](../parameters.mdx#maxextensionvmiteration).
+  It tries many strings for this, so it gives up and goes on to the next candidate when the VM has run more than [`maxExtensionVMIteration`](../parameters.mdx#maxextensionvmiteration) iterations on them.
 
 With the [runtime-attack verification](../diagnostics/runtime-attack-verification.mdx), the attack string is also run on the real engine.
 If the engine finishes it fast, the attack is refuted, and the fuzz checker goes on looking for another attack.
-An engine may give up at once on an input without a literal that every match needs (e.g. `]` for `/\[.+?(?<!\\)\]/`), so the fuzz checker adds such literals to the end of the attack string first.
-When the attack fails with them, or its steps grow more slowly, it also tries the string without them.
+An engine may give up at once on an input without a literal that every match needs (e.g. `]` for `/\[.+?(?<!\\)\]/`), so the fuzz checker first adds such literals to the end of the attack string.
+If the engine refutes the attack with them, the fuzz checker does not try the string without them, unless the steps grow differently on it.
+If the steps grow more slowly with the literals, it tries the string without them first.
 
 ## Counting Steps Fast
 

@@ -73,10 +73,13 @@ private[fuzz] final class Extender(
     extendFrom(start, IndexedSeq.empty, str.takeRight(1), maxBoostRounds)
       .map(extended => Candidate(FString(1, extended), Measurement.ofConstant(1)))
 
-  /** Returns the steps on the string, which are 0 if it cannot be an attack, or once the extension gives up. */
+  /** Returns the steps on the string, which are 0 if it cannot be an attack, or if it is new once the extension gives
+    * up.
+    */
   private def stepsOf(seq: Chars): Long = interrupt:
     val str = FString(1, seq)
-    if iterations > maxExtensionVMIteration || seq.size > maxSize || !str.admitsAnyRepeatCount(ir.unitMode) then 0
+    val givesUp = iterations > maxExtensionVMIteration && !extensionRuns.contains(seq)
+    if givesUp || seq.size > maxSize || !str.admitsAnyRepeatCount(ir.unitMode) then 0
     else
       val run = runner.run(str, runner.accelerationOnAttack, limit = exponentialAttackLimit, timeout = attackTimeout)
       if extensionRuns.add(seq) then iterations += run.iterations

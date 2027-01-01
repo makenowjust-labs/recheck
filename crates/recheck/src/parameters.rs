@@ -134,10 +134,10 @@ pub struct Parameters {
     /// The maximum degree to be considered in fuzzing.
     pub max_degree: i32,
 
-    /// The maximum number of the iterations of the VM's loop when the fuzz checker adds characters to the string of a failed attack.
+    /// The maximum number of iterations of the VM for extending the string of a failed attack.
     ///
-    /// It is for the total of the runs for a failed attack, and the fuzz checker goes on to the next candidate over it.
-    /// It is not on the steps, since the acceleration counts many of them without running them.
+    /// It limits the total of all the runs for one failed attack, and the fuzz checker goes on to the next candidate when they exceed it.
+    /// Unlike a limit on the steps, it also limits the time, since the acceleration counts many steps without running them.
     #[serde(rename = "maxExtensionVMIteration")]
     pub max_extension_vm_iteration: i32,
 
