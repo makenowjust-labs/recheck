@@ -11,7 +11,7 @@ import codes.quine.labs.resyntax.charset.UnitMode
 class DynamicSeederSuite extends munit.FunSuite with FuzzHelper:
 
   test("DynamicSeeder.seed"):
-    def seed(source: String, flags: String): Set[String] =
+    def seed(source: String, flags: String): Seq[String] =
       val seeds = DynamicSeeder.seed(
         runnerOf(parse(source, flags)),
         limit = Parameters.DefaultDynamicSeedingLimit,
@@ -21,18 +21,20 @@ class DynamicSeederSuite extends munit.FunSuite with FuzzHelper:
       )
       seeds.map(_.toString)
 
-    assertEquals(seed("^(a|b)$", ""), Set("''", "'a'", "'b'"))
-    assertEquals(seed("^(a|b)$", "i"), Set("''", "'A'", "'B'"))
-    assertEquals(seed("^(A|B)$", "iu"), Set("''", "'A'", "'B'"))
-    assertEquals(seed("^[ab]$", ""), Set("''", "'a'"))
-    assertEquals(seed("^[^ab]$", ""), Set("''", "'あ'"))
-    assertEquals(seed("^(a)\\1$", ""), Set("''", "'a'", "'aa'"))
-    assertEquals(seed("^a*$", ""), Set("''", "'あ'", "'a'"))
+    // The seeds are in the order of their runs.
+    assertEquals(seed("^(a|b)$", ""), Seq("''", "'a'", "'b'"))
+    assertEquals(seed("^(a|b)$", "i"), Seq("''", "'A'", "'B'"))
+    assertEquals(seed("^(A|B)$", "iu"), Seq("''", "'A'", "'B'"))
+    assertEquals(seed("^[ab]$", ""), Seq("''", "'a'"))
+    assertEquals(seed("^[^ab]$", ""), Seq("''", "'あ'"))
+    assertEquals(seed("^(a)\\1$", ""), Seq("''", "'a'", "'aa'"))
+    // The string comes before the one with the repeated part of its loops.
+    assertEquals(seed("^a*$", ""), Seq("''", "'a'", "'a'", "'あ'"))
     // A counted repetition of a read has no loop, so it makes no repeated part.
-    assertEquals(seed("^a{2}$", ""), Set("''", "'a'", "'aa'"))
-    assertEquals(seed("^(a?){50}a{50}$", ""), Set("''", "'a'", "'aa'", "'a'.repeat(2)"))
+    assertEquals(seed("^a{2}$", ""), Seq("''", "'a'", "'aa'"))
+    assertEquals(seed("^(a?){50}a{50}$", ""), Seq("''", "'a'", "'a'", "'aa'", "'a'.repeat(2)"))
     // A high surrogate followed by a low surrogate is one code point with `u`, so the patch inserting it is discarded.
-    assertEquals(seed("^[\\uD800-\\uDBFF][\\uDC00-\\uDFFF]$", "u"), Set("''", "'\\uD800'"))
+    assertEquals(seed("^[\\uD800-\\uDBFF][\\uDC00-\\uDFFF]$", "u"), Seq("''", "'\\uD800'"))
 
   test("DynamicSeeder.Patch.InsertChar#apply"):
     assertEquals(

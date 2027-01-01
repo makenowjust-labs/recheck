@@ -30,7 +30,7 @@ Dialect       : javascript
 Usage         : match
 Status        : vulnerable
 Complexity    : exponential (fuzz)
-Attack string : 'aaaaaaaaaaaaaaa'.repeat(27) + 'aあ'
+Attack string : 'aaaaa'.repeat(29) + 'aあ'
 Hotspot       : /^(?:<hot>a</>|<hot>a</>|<hot>a</>){20}$/
 Checker       : fuzz
 ---

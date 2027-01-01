@@ -3,7 +3,7 @@ Dialect       : pcre
 Usage         : match
 Status        : vulnerable
 Complexity    : exponential (fuzz)
-Attack string : str_repeat('a', 31)
+Attack string : str_repeat('a', 32) . 'c'
 Hotspot       : /^(?*(?:<hot>a</>|<hot>a</>)*)c/
 Checker       : fuzz
 ---

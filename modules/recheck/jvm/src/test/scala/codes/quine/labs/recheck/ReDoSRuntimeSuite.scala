@@ -61,7 +61,7 @@ class ReDoSRuntimeSuite extends munit.FunSuite with RuntimeHelper with SnapshotH
       // The fuzz checker does not run when the automaton checker finds no attack, or when its attack is not refuted.
       ReDoS.check("^a*$", "", auto),
       ReDoS.check("^(?:a|a)*$", "", auto.copy(runtimeAttack = false)),
-      // The fuzz checker finds another attack on the repetitions of `formsi`, which do not read `edit_profile`.
+      // The fuzz checker finds another attack on the repetitions of `forms`, which do not read `edit_profile`.
       ReDoS.check(source, "", auto),
       // When the fuzz checker reaches the limit of the refuted attacks, the result is the one of the automaton checker.
       ReDoS.check(source, "", auto.copy(maxRefutedAttacks = 2)),

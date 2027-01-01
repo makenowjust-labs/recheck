@@ -28,11 +28,11 @@ object DynamicSeeder:
       timeout: Duration,
       alphabetRepresentative: AlphabetRepresentative,
       maxInitialGenerationSize: Int
-  )(using ctx: Context): Set[FString] = ctx.interrupt:
+  )(using ctx: Context): Seq[FString] = ctx.interrupt:
     import ctx.*
 
     val alphabet = runner.fuzz.alphabet
-    val set = mutable.Set.empty[FString]
+    val set = mutable.LinkedHashSet.empty[FString]
     val added = mutable.Set.empty[UString]
     val queue = mutable.Queue.empty[(UString, Option[CoverageLocation])]
     val covered = mutable.Set.empty[CoverageItem]
@@ -61,7 +61,7 @@ object DynamicSeeder:
             if result.status == Status.Limit || result.status == Status.Timeout then
               set.add(FString(input))
               set.add(FString.build(input, result.loops))
-              return set.toSet
+              return set.toSeq
 
             // If the input string can reach a new pc,
             // it should be added to a seed set.
@@ -78,7 +78,7 @@ object DynamicSeeder:
                     queue.enqueue((patched, Some(failedPoint.target)))
                     added.add(patched)
 
-    set.toSet
+    set.toSeq
 
   /** Patch is a patch to reach a new pc. */
   private[fuzz] sealed abstract class Patch extends Serializable with Product:

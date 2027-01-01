@@ -46,7 +46,7 @@ Refuted attacks:
   Attack string : 'dit_profileforms'.repeat(13694) + 'dit_profile'
   Runtime attack: refuted (finished in <time> ms on fake, timeout: 1000 ms)
 - Complexity    : 2nd degree polynomial (fuzz)
-  Attack string : 'formsi'.repeat(22361) + '\u2028'
+  Attack string : 'forms'.repeat(24495) + '\u2028'
   Runtime attack: refuted (finished in <time> ms on fake, timeout: 1000 ms)
 ---
 Input     : /forms.*edit_profile/
@@ -61,7 +61,7 @@ Refuted attacks:
   Attack string : 'dit_profileforms'.repeat(13694) + 'dit_profile'
   Runtime attack: refuted (finished in <time> ms on fake, timeout: 1000 ms)
 - Complexity    : 2nd degree polynomial (fuzz)
-  Attack string : 'formsi'.repeat(22361) + '\u2028'
+  Attack string : 'forms'.repeat(24495) + '\u2028'
   Runtime attack: refuted (finished in <time> ms on fake, timeout: 1000 ms)
 ---
 Input  : /forms.*edit_profile/

@@ -69,7 +69,7 @@ private[fuzz] final class Seeder(
         )
         staticSeed ++ dynamicSeed
       else staticSeed
-    val seed = (analysisSeed -- witnessSeed).take(maxInitialGenerationSize - witnessSeed.size).toSeq
+    val seed = analysisSeed.distinct.diff(witnessSeed).take(maxInitialGenerationSize - witnessSeed.size)
 
     log(s"""|fuzz: seeding finish
             |  size: ${witnessSeed.size + seed.size}""".stripMargin)

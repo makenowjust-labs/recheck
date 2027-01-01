@@ -30,7 +30,7 @@ object StaticSeeder:
       maxSimpleRepeatCount: Int
   )(using
       ctx: Context
-  ): Set[FString] = ctx.interrupt:
+  ): Seq[FString] = ctx.interrupt:
     try
       // The inner expressions of the look-behinds read forward as look-aheads, on the paths where the ambiguities are.
       val simplified = EpsNFABuilder.buildSimplified(
@@ -45,7 +45,7 @@ object StaticSeeder:
       val seeder = new StaticSeeder(
         orderedNFA.alphabet,
         orderedNFA.stateSet,
-        orderedNFA.inits.toSet,
+        orderedNFA.inits,
         orderedNFA.acceptSet,
         orderedNFA.toGraph,
         highs,
@@ -55,12 +55,12 @@ object StaticSeeder:
     catch
       case ex: UnsupportedException =>
         ctx.log(s"fuzz: static seeding gives up (${ex.getMessage})")
-        Set.empty
+        Seq.empty
 
 private[fuzz] class StaticSeeder[A, Q](
     val alphabet: Set[A],
     val stateSet: Set[Q],
-    val initSet: Set[Q],
+    val inits: Seq[Q],
     val acceptSet: Set[Q],
     val graph: Graph[Q, A],
     /** The high surrogates that the kinds of the alphabet tell apart. */
@@ -70,6 +70,16 @@ private[fuzz] class StaticSeeder[A, Q](
 )(using ctx: Context):
 
   import ctx.*
+
+  /** The set of [[inits]]. */
+  val initSet: Set[Q] = inits.toSet
+
+  /** The states reachable from [[inits]], the nearest first. */
+  val reachableStates: Seq[Q] = interrupt:
+    val states = mutable.LinkedHashSet.from(inits)
+    val queue = mutable.Queue.from(states)
+    while queue.nonEmpty do for (_, q) <- graph.neighbors(queue.dequeue()) do if states.add(q) then queue.enqueue(q)
+    states.toSeq
 
   /** A reversed graph of [[graph]]. */
   val reverseGraph = graph.reverse
@@ -90,19 +100,19 @@ private[fuzz] class StaticSeeder[A, Q](
       .mapValues(_.groupMap(_._1)(_._2))
       .toMap
 
-  /** Generates the initial generation. */
+  /** Generates the initial generation, the seeds of the states nearer to the start of the pattern first. */
   def seed( /* Parameters: */ limit: Int, maxSize: Int, maxInitialGenerationSize: Int)(using
       ev: A =:= UChar
-  ): Set[FString] =
-    outsMap.iterator
-      .filter(_._2.nonEmpty)
-      .flatMap:
-        case (q0, _) =>
-          val idas = findTinyIDA(q0).map(construct(_, RepeatCount.polynomial(2, _, _, limit, maxSize)))
-          val edas = findTinyEDA(q0).map(construct(_, RepeatCount.exponential(_, _, limit, maxSize)))
-          idas ++ edas
+  ): Seq[FString] =
+    reachableStates.iterator
+      .filter(outsMap(_).nonEmpty)
+      .flatMap: q0 =>
+        val idas = findTinyIDA(q0).map(construct(_, RepeatCount.polynomial(2, _, _, limit, maxSize)))
+        val edas = findTinyEDA(q0).map(construct(_, RepeatCount.exponential(_, _, limit, maxSize)))
+        idas ++ edas
       .take(maxInitialGenerationSize)
-      .toSet
+      .toSeq
+      .distinct
 
   /** Returns all possible tiny EDAs from `q0`. */
   def findTinyEDA(q0: Q): Iterator[(Seq[A], Seq[A], Seq[A])] =

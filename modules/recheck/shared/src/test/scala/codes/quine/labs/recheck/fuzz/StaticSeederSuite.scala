@@ -14,6 +14,9 @@ class StaticSeederSuite extends munit.FunSuite:
 
   test("StaticSeeder.seed"):
     def seed(source: String, flags: String, dialect: Dialect = Dialect.JavaScript()): Set[String] =
+      seedInOrder(source, flags, dialect).toSet
+
+    def seedInOrder(source: String, flags: String, dialect: Dialect = Dialect.JavaScript()): Seq[String] =
       val result =
         for ir <- Try(ReDoS.parse(source, flags, dialect).ir)
         yield StaticSeeder.seed(
@@ -52,6 +55,14 @@ class StaticSeederSuite extends munit.FunSuite:
 
     // A dead suffix is not `,`, which lets the look-ahead succeed and the match end.
     assertEquals(seed("^a+a+(?=,)", ""), Set("'a' + 'a'.repeat(224) + 'あ'", "'a' + 'a'.repeat(15) + 'あ'"))
+
+    // The seeds of the states nearer to the start come first.
+    val ordered = seedInOrder("^a+a+b+b+c+c+d+d+e+e+$", "")
+    assertEquals(ordered.distinct, ordered)
+    assertEquals(
+      ordered.map(s => "(.)'\\.repeat".r.findAllMatchIn(s).map(_.group(1)).mkString).distinct,
+      Seq("a", "b", "c", "d", "e")
+    )
 
     assertEquals(seed("^a(?=a)$", ""), Set.empty[String])
     assertEquals(seed("^a(?<=a)$", ""), Set.empty[String])
