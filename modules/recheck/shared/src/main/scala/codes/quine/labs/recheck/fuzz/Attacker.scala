@@ -344,11 +344,8 @@ private[fuzz] final class Attacker(
       attacks(str) = result.toList ++ attacks.getOrElse(str, Nil)
       outcome.collect { case Outcome.Succeeded(diagnostics) => diagnostics }
 
-  /** The total iterations of the VM on the runs of [[stepsOn]]. */
+  /** The iterations of the VM on the runs of [[stepsOn]] since the last extension started. */
   private var iterations: Long = 0
-
-  /** The total iterations over which the current extension gives up. */
-  private var maxIterations: Long = 0
 
   /** Extends the string of the candidate growing exponentially, whose attack fails, to a string without repetitions
     * whose steps reach the limit (see [[StringExtender]]), or gives up over `maxExtensionVMIteration`.
@@ -361,7 +358,7 @@ private[fuzz] final class Attacker(
 
     val str = candidate.str
     val count = if str.isConstant then str.n else candidate.measurement.last + 1
-    maxIterations = iterations + maxExtensionVMIteration
+    iterations = 0
     extender
       .extend(FString(str.copy(n = count).toUString).seq)
       .map(seq => Candidate(FString(1, seq), Measurement.ofConstant(1)))
@@ -374,7 +371,7 @@ private[fuzz] final class Attacker(
 
     def stepsOf(seq: IndexedSeq[FString.FChar]): Long = interrupt:
       val str = FString(1, seq)
-      if iterations > maxIterations || seq.size > maxSize || !str.admitsAnyRepeatCount(ir.unitMode) then 0
+      if iterations > maxExtensionVMIteration || seq.size > maxSize || !str.admitsAnyRepeatCount(ir.unitMode) then 0
       else
         stepsOn(str, 1, fuzz.accelerationOnAttackOf(accelerationMode), exponentialAttackLimit, attackTimeout)
           .getOrElse(Long.MaxValue)
