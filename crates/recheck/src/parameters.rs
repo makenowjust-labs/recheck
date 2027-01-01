@@ -98,12 +98,6 @@ pub struct Parameters {
     /// It is smaller than [`attack_limit`](Self::attack_limit), since the engines take more time for a step on such a short string.
     pub exponential_attack_limit: i32,
 
-    /// The upper limit of the iterations of the VM's loop when the fuzz checker adds characters to the string of a failed attack.
-    ///
-    /// It is for the total of the runs for a failed attack, and the fuzz checker goes on to the next candidate over it.
-    /// It is not on the steps, since the acceleration counts many of them without running them.
-    pub extension_limit: i32,
-
     /// The upper limit of the VM's steps when the fuzz checker runs a gene string on incubation.
     ///
     /// Static seeding also sizes its seed strings to reach this number of steps.
@@ -139,6 +133,13 @@ pub struct Parameters {
 
     /// The maximum degree to be considered in fuzzing.
     pub max_degree: i32,
+
+    /// The maximum number of the iterations of the VM's loop when the fuzz checker adds characters to the string of a failed attack.
+    ///
+    /// It is for the total of the runs for a failed attack, and the fuzz checker goes on to the next candidate over it.
+    /// It is not on the steps, since the acceleration counts many of them without running them.
+    #[serde(rename = "maxExtensionVMIteration")]
+    pub max_extension_vm_iteration: i32,
 
     /// The maximum number of degrees above [`max_degree`](Self::max_degree) that the fuzz checker tells from the exponential growth.
     ///
@@ -294,7 +295,6 @@ impl Default for Parameters {
             dynamic_seeding_limit: 1000,
             dynamic_seeding_timeout: Some(Duration::from_millis(100)),
             exponential_attack_limit: 50000000,
-            extension_limit: 10000000,
             incubation_limit: 25000,
             incubation_timeout: Some(Duration::from_millis(250)),
             max_attack_candidates: 8,
@@ -303,6 +303,7 @@ impl Default for Parameters {
             max_boost_iteration: 10,
             max_dfa_size: 20000,
             max_degree: 4,
+            max_extension_vm_iteration: 10000000,
             max_extra_degree: 3,
             max_gene_string_size: 2400,
             max_generation_size: 100,

@@ -27,7 +27,7 @@ class AttackerSuite extends munit.FunSuite with RuntimeAttackerHelper:
       maxExtraDegree: Int = Parameters.DefaultMaxExtraDegree,
       maxAttackStringSize: Int = Parameters.DefaultMaxAttackStringSize,
       maxBoostIteration: Int = Parameters.DefaultMaxBoostIteration,
-      extensionLimit: Int = Parameters.DefaultExtensionLimit
+      maxExtensionVMIteration: Int = Parameters.DefaultMaxExtensionVMIteration
   ): Attacker =
     import Parameters.*
     new Attacker(
@@ -42,12 +42,12 @@ class AttackerSuite extends munit.FunSuite with RuntimeAttackerHelper:
       attackTimeout = DefaultAttackTimeout,
       boundedWidthRatio = DefaultBoundedWidthRatio,
       exponentialAttackLimit = DefaultExponentialAttackLimit,
-      extensionLimit = extensionLimit,
       incubationLimit = DefaultIncubationLimit,
       incubationTimeout = DefaultIncubationTimeout,
       maxAttackStringSize = maxAttackStringSize,
       maxBoostIteration = maxBoostIteration,
       maxDegree = DefaultMaxDegree,
+      maxExtensionVMIteration = maxExtensionVMIteration,
       maxExtraDegree = maxExtraDegree,
       maxGeneStringSize = DefaultMaxGeneStringSize,
       maxIncubationBoundedWidth = DefaultMaxIncubationBoundedWidth
@@ -272,14 +272,14 @@ class AttackerSuite extends munit.FunSuite with RuntimeAttackerHelper:
         upperBound: Option[Seq[Complexity.Vulnerable[UChar]]] = None,
         maxAttackStringSize: Int = Parameters.DefaultMaxAttackStringSize,
         maxBoostIteration: Int = Parameters.DefaultMaxBoostIteration,
-        extensionLimit: Int = Parameters.DefaultExtensionLimit
+        maxExtensionVMIteration: Int = Parameters.DefaultMaxExtensionVMIteration
     ): Option[String] =
       val attacker = attackerOf(
         ReDoS.parse(source, "", Dialect.JavaScript()).ir,
         upperBound = upperBound,
         maxAttackStringSize = maxAttackStringSize,
         maxBoostIteration = maxBoostIteration,
-        extensionLimit = extensionLimit
+        maxExtensionVMIteration = maxExtensionVMIteration
       )
       val candidate = Candidate(repeatOf(c, 1), Measurement(Growth.Exponential, 1, 10, true))
       val extended = attacker.extend(candidate)
@@ -302,7 +302,7 @@ class AttackerSuite extends munit.FunSuite with RuntimeAttackerHelper:
     assertEquals(extend("^(?:a|a){20}b{20}$", 'a'), None)
     assertEquals(extend("^(?:a|a){21}b{25}$", 'a', maxBoostIteration = 0), None)
     // The runs take too many iterations in total.
-    assertEquals(extend("^(?:a|a){21}b{25}$", 'a', extensionLimit = 1000), None)
+    assertEquals(extend("^(?:a|a){21}b{25}$", 'a', maxExtensionVMIteration = 1000), None)
     // A string growing polynomially is not extended.
     val attacker = attackerOf(ReDoS.parse("^(?:a|a){21}b{25}$", "", Dialect.JavaScript()).ir)
     val quadratic = Measurement(Growth.Polynomial(1, 1, Vector(1, 3, 2)), 1, 10, false)
@@ -327,12 +327,12 @@ class AttackerSuite extends munit.FunSuite with RuntimeAttackerHelper:
         attackTimeout = after.attackTimeout,
         boundedWidthRatio = after.boundedWidthRatio,
         exponentialAttackLimit = after.exponentialAttackLimit,
-        extensionLimit = after.extensionLimit,
         incubationLimit = after.incubationLimit,
         incubationTimeout = after.incubationTimeout,
         maxAttackStringSize = after.maxAttackStringSize,
         maxBoostIteration = after.maxBoostIteration,
         maxDegree = after.maxDegree,
+        maxExtensionVMIteration = after.maxExtensionVMIteration,
         maxExtraDegree = after.maxExtraDegree,
         maxGeneStringSize = after.maxGeneStringSize,
         maxIncubationBoundedWidth = after.maxIncubationBoundedWidth

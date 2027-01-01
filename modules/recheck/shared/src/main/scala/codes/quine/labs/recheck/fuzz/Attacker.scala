@@ -85,12 +85,12 @@ object Attacker:
       attackTimeout: Duration,
       boundedWidthRatio: Double,
       exponentialAttackLimit: Int,
-      extensionLimit: Int,
       incubationLimit: Int,
       incubationTimeout: Duration,
       maxAttackStringSize: Int,
       maxBoostIteration: Int,
       maxDegree: Int,
+      maxExtensionVMIteration: Int,
       maxExtraDegree: Int,
       maxGeneStringSize: Int,
       maxIncubationBoundedWidth: Int
@@ -107,12 +107,12 @@ object Attacker:
       attackTimeout = attackTimeout,
       boundedWidthRatio = boundedWidthRatio,
       exponentialAttackLimit = exponentialAttackLimit,
-      extensionLimit = extensionLimit,
       incubationLimit = incubationLimit,
       incubationTimeout = incubationTimeout,
       maxAttackStringSize = maxAttackStringSize,
       maxBoostIteration = maxBoostIteration,
       maxDegree = maxDegree,
+      maxExtensionVMIteration = maxExtensionVMIteration,
       maxExtraDegree = maxExtraDegree,
       maxGeneStringSize = maxGeneStringSize,
       maxIncubationBoundedWidth = maxIncubationBoundedWidth
@@ -140,12 +140,12 @@ private[fuzz] final class Attacker(
     val attackTimeout: Duration,
     val boundedWidthRatio: Double,
     val exponentialAttackLimit: Int,
-    val extensionLimit: Int,
     val incubationLimit: Int,
     val incubationTimeout: Duration,
     val maxAttackStringSize: Int,
     val maxBoostIteration: Int,
     val maxDegree: Int,
+    val maxExtensionVMIteration: Int,
     val maxExtraDegree: Int,
     val maxGeneStringSize: Int,
     val maxIncubationBoundedWidth: Int
@@ -351,7 +351,7 @@ private[fuzz] final class Attacker(
   private var maxIterations: Long = 0
 
   /** Extends the string of the candidate growing exponentially, whose attack fails, to a string without repetitions
-    * whose steps reach the limit (see [[StringExtender]]), or gives up over `extensionLimit`.
+    * whose steps reach the limit (see [[StringExtender]]), or gives up over `maxExtensionVMIteration`.
     */
   def extend(candidate: Candidate): Option[Candidate] = interrupt:
     // The runs without the memoization take too long to try many strings.
@@ -361,7 +361,7 @@ private[fuzz] final class Attacker(
 
     val str = candidate.str
     val count = if str.isConstant then str.n else candidate.measurement.last + 1
-    maxIterations = iterations + extensionLimit
+    maxIterations = iterations + maxExtensionVMIteration
     extender
       .extend(FString(str.copy(n = count).toUString).seq)
       .map(seq => Candidate(FString(1, seq), Measurement.ofConstant(1)))
