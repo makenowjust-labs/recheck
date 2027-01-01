@@ -1,5 +1,9 @@
 # dev
 
+Fixes:
+
+- [#2177](https://github.com/makenowjust-labs/recheck/pull/2177) Find the attacks on strings whose growth stops at the counts of the pattern ([@makenowjust](https://github.com/makenowjust))
+
 Misc:
 
 - [#2174](https://github.com/makenowjust-labs/recheck/pull/2174) Add a blog article about v5.0.0 ([@makenowjust](https://github.com/makenowjust))
