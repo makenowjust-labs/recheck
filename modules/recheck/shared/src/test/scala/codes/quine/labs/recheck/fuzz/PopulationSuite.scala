@@ -129,7 +129,7 @@ class PopulationSuite extends munit.FunSuite with FuzzHelper:
       val gen = Generation(0, traces, Set.empty)
       populationOf(source, gen = gen, attacker = Some(attacker), maxGenerationSize = 2).toGeneration
     assertEquals(generationOf(traces), Generation(2, traces.take(2), Set.empty))
-    assertEquals(measurerOf(ir, runnerOf(ir)).candidateOf(strs(0), false).flatMap(attacker.attack), None)
+    assertEquals(measuredCandidateOf(ir, strs(0)).flatMap(attacker.attack), None)
     assertEquals(generationOf(traces), Generation(1, traces.drop(1), Set.empty))
     // A string with an avoided attack remains when the generation has room.
     assertEquals(generationOf(traces.take(1)).traces, traces.take(1))

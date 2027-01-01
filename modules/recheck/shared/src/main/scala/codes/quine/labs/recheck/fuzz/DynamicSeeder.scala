@@ -18,7 +18,7 @@ import codes.quine.labs.resyntax.ir.alphabet.CharKind
 import codes.quine.labs.resyntax.ir.alphabet.PatternAlphabet
 
 /** DynamicSeeder computes an initial generation for the pattern with dynamic analysis. */
-object DynamicSeeder:
+private[fuzz] object DynamicSeeder:
 
   /** Computes an initial generation of the program. */
   def seed(

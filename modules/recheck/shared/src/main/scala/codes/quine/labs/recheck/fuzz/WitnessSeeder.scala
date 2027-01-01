@@ -14,7 +14,7 @@ import codes.quine.labs.resyntax.ir.IRNodeData
 import codes.quine.labs.resyntax.ir.IRPattern
 
 /** WitnessSeeder computes an initial generation from the witnesses of the vulnerable complexities. */
-object WitnessSeeder:
+private[fuzz] object WitnessSeeder:
 
   /** Computes the seeds of the witnesses of the complexities, the ones for the look-behinds (see [[separatedSeed]]),
     * and the ones with other suffixes for the seeds whose matches succeed (see [[suffixedSeed]]), up to

@@ -62,7 +62,7 @@ private[fuzz] final class Measurer(
   val boundedWidth: Int = boundedWidthOf(ir.node)
 
   /** The largest degree of the polynomial growth that a measurement tells from the exponential one. */
-  val measuredDegree: Int = maxDegree + maxExtraDegree
+  private val measuredDegree: Int = maxDegree + maxExtraDegree
 
   /** The step limit of the runs that measure a growth again after a run stopped. */
   val measurementLimit: Int =

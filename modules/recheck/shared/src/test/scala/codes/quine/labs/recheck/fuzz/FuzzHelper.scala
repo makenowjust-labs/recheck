@@ -100,15 +100,16 @@ trait FuzzHelper extends RuntimeAttackerHelper:
   def attackerOf(
       ir: IRPattern,
       runtimeAttacker: Option[RuntimeAttacker] = None,
+      runner: Option[VMRunner] = None,
       attackBound: AttackBound = AttackBound.of(None, Parameters.DefaultMaxDegree),
       maxAttackStringSize: Int = Parameters.DefaultMaxAttackStringSize
   ): Attacker =
     import Parameters.*
-    val runner = runnerOf(ir)
+    val attackRunner = runner.getOrElse(runnerOf(ir))
     new Attacker(
       ir,
-      runner,
-      measurerOf(ir, runner),
+      attackRunner,
+      measurerOf(ir, attackRunner),
       runtimeAttacker.getOrElse(runtimeAttackerOf(ir)),
       attackBound,
       alphabetRepresentative = DefaultAlphabetRepresentative,
@@ -122,6 +123,14 @@ trait FuzzHelper extends RuntimeAttackerHelper:
       maxExtensionVMIteration = DefaultMaxExtensionVMIteration,
       maxGeneStringSize = DefaultMaxGeneStringSize
     )
+
+  /** Measures the growth of the string on the pattern. */
+  def measure(ir: IRPattern, str: FString): Measurement =
+    measurerOf(ir, runnerOf(ir)).measureFirst(str, Parameters.DefaultIncubationLimit).get
+
+  /** The candidate of the string, whose run does not stop, if its steps on the pattern grow more than linearly. */
+  def measuredCandidateOf(ir: IRPattern, str: FString): Option[Candidate] =
+    measurerOf(ir, runnerOf(ir)).candidateOf(str, false)
 
   /** A witness of `^a*$` for the upper bounds in the tests. */
   val witness: Witness[UChar] = Witness(Seq((Seq.empty, Seq('a'))), Seq('!'))

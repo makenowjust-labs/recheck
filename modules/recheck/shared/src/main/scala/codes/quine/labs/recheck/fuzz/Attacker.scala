@@ -92,28 +92,28 @@ object Attacker:
 
 /** Attacker runs the attacks from the strings whose steps grow more than linearly. */
 private[fuzz] final class Attacker(
-    val ir: IRPattern,
-    val runner: VMRunner,
-    val measurer: Measurer,
-    val runtimeAttacker: RuntimeAttacker,
-    val attackBound: AttackBound,
+    ir: IRPattern,
+    runner: VMRunner,
+    measurer: Measurer,
+    runtimeAttacker: RuntimeAttacker,
+    attackBound: AttackBound,
     // Parameters:
-    val alphabetRepresentative: AlphabetRepresentative,
-    val attackLimit: Int,
-    val attackTimeout: Duration,
-    val boundedWidthRatio: Double,
-    val exponentialAttackLimit: Int,
-    val incubationTimeout: Duration,
-    val maxAttackStringSize: Int,
-    val maxBoostRounds: Int,
-    val maxExtensionVMIteration: Int,
-    val maxGeneStringSize: Int
-)(using val ctx: Context):
+    alphabetRepresentative: AlphabetRepresentative,
+    attackLimit: Int,
+    attackTimeout: Duration,
+    boundedWidthRatio: Double,
+    exponentialAttackLimit: Int,
+    incubationTimeout: Duration,
+    maxAttackStringSize: Int,
+    maxBoostRounds: Int,
+    maxExtensionVMIteration: Int,
+    maxGeneStringSize: Int
+)(using ctx: Context):
 
   import ctx.*
 
   /** The upper bound of the steps on the strings of any length (see [[StepBound.maxStepsOf]]). */
-  val maxSteps: Double = StepBound.maxStepsOf(ir)
+  private val maxSteps: Double = StepBound.maxStepsOf(ir)
 
   /** The attacks from each string. */
   val attacks: mutable.Map[FString, List[AttackResult]] = mutable.Map.empty
@@ -136,7 +136,7 @@ private[fuzz] final class Attacker(
   )
 
   /** Returns the step limit of the attacks of the growth. */
-  def attackLimitOf(growth: Growth): Int = growth match
+  private def attackLimitOf(growth: Growth): Int = growth match
     case _: Growth.Polynomial => attackLimit
     case Growth.Exponential   => exponentialAttackLimit
 

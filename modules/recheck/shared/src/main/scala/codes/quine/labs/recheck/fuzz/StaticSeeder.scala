@@ -13,7 +13,7 @@ import codes.quine.labs.resyntax.charset.UChar
 import codes.quine.labs.resyntax.ir.IRPattern
 
 /** StaticSeeder computes an initial generation for the pattern with static analysis. */
-object StaticSeeder:
+private[fuzz] object StaticSeeder:
 
   /** Computes an initial generation of the pattern from the ambiguities of its simplified automata (see
     * [[EpsNFABuilder.buildSimplified]] and [[IRPattern.approximateRepeats]]), which is empty if the automata would be

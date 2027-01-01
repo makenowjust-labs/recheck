@@ -110,78 +110,81 @@ object FuzzChecker:
         ctx.log("fuzz: linear upper bound beyond the counts")
         (Iterator.empty, AttackComplexity.Safe(true), reported)
       else
-        val runner =
-          new VMRunner(fuzz, accelerationHitRatio = accelerationHitRatio, accelerationMode = accelerationMode)
-        lazy val measurer = new Measurer(
-          ir,
-          runner,
-          attackLimit = attackLimit,
-          exponentialAttackLimit = exponentialAttackLimit,
-          incubationLimit = incubationLimit,
-          incubationTimeout = incubationTimeout,
-          maxDegree = maxDegree,
-          maxExtraDegree = maxExtraDegree,
-          maxIncubationBoundedWidth = maxIncubationBoundedWidth
-        )
-        val attackBound = AttackBound.of(bound, maxDegree)
-        lazy val booster = new Booster(
-          fuzz,
-          measurer,
-          attackBound,
-          alphabetRepresentative = alphabetRepresentative,
-          incubationLimit = incubationLimit,
-          maxBoostRounds = maxBoostRounds,
-          maxDegree = maxDegree
-        )
-        lazy val attacker = new Attacker(
-          ir,
-          runner,
-          measurer,
-          runtimeAttacker,
-          attackBound,
-          alphabetRepresentative = alphabetRepresentative,
-          attackLimit = attackLimit,
-          attackTimeout = attackTimeout,
-          boundedWidthRatio = boundedWidthRatio,
-          exponentialAttackLimit = exponentialAttackLimit,
-          incubationTimeout = incubationTimeout,
-          maxAttackStringSize = maxAttackStringSize,
-          maxBoostRounds = maxBoostRounds,
-          maxExtensionVMIteration = maxExtensionVMIteration,
-          maxGeneStringSize = maxGeneStringSize
-        )
-        lazy val seeder = new Seeder(
-          ir,
-          runner,
-          bound,
-          alphabetRepresentative = alphabetRepresentative,
-          dynamicSeedingLimit = dynamicSeedingLimit,
-          dynamicSeedingTimeout = dynamicSeedingTimeout,
-          incubationLimit = incubationLimit,
-          incubationTimeout = incubationTimeout,
-          maxDegree = maxDegree,
-          maxGeneStringSize = maxGeneStringSize,
-          maxInitialGenerationSize = maxInitialGenerationSize,
-          maxNFASize = maxNFASize,
-          maxSimpleRepeatCount = maxSimpleRepeatCount
-        )
-        lazy val checker = new FuzzChecker(
-          runner,
-          measurer,
-          seeder,
-          new Mutator(random, fuzz, alphabetRepresentative = alphabetRepresentative),
-          booster,
-          attacker,
-          crossoverSize = crossoverSize,
-          incubationLimit = incubationLimit,
-          incubationTimeout = incubationTimeout,
-          maxAttackCandidates = maxAttackCandidates,
-          maxDegree = maxDegree,
-          maxGeneStringSize = maxGeneStringSize,
-          maxGenerationSize = maxGenerationSize,
-          maxIteration = maxIteration,
-          mutationSize = mutationSize
-        )
+        def checker: FuzzChecker =
+          val runner =
+            new VMRunner(fuzz, accelerationHitRatio = accelerationHitRatio, accelerationMode = accelerationMode)
+          val measurer = new Measurer(
+            ir,
+            runner,
+            attackLimit = attackLimit,
+            exponentialAttackLimit = exponentialAttackLimit,
+            incubationLimit = incubationLimit,
+            incubationTimeout = incubationTimeout,
+            maxDegree = maxDegree,
+            maxExtraDegree = maxExtraDegree,
+            maxIncubationBoundedWidth = maxIncubationBoundedWidth
+          )
+          val seeder = new Seeder(
+            ir,
+            runner,
+            bound,
+            alphabetRepresentative = alphabetRepresentative,
+            dynamicSeedingLimit = dynamicSeedingLimit,
+            dynamicSeedingTimeout = dynamicSeedingTimeout,
+            incubationLimit = incubationLimit,
+            incubationTimeout = incubationTimeout,
+            maxDegree = maxDegree,
+            maxGeneStringSize = maxGeneStringSize,
+            maxInitialGenerationSize = maxInitialGenerationSize,
+            maxNFASize = maxNFASize,
+            maxSimpleRepeatCount = maxSimpleRepeatCount
+          )
+          val attackBound = AttackBound.of(bound, maxDegree)
+          val booster = new Booster(
+            fuzz,
+            measurer,
+            attackBound,
+            alphabetRepresentative = alphabetRepresentative,
+            incubationLimit = incubationLimit,
+            maxBoostRounds = maxBoostRounds,
+            maxDegree = maxDegree
+          )
+          val attacker = new Attacker(
+            ir,
+            runner,
+            measurer,
+            runtimeAttacker,
+            attackBound,
+            alphabetRepresentative = alphabetRepresentative,
+            attackLimit = attackLimit,
+            attackTimeout = attackTimeout,
+            boundedWidthRatio = boundedWidthRatio,
+            exponentialAttackLimit = exponentialAttackLimit,
+            incubationTimeout = incubationTimeout,
+            maxAttackStringSize = maxAttackStringSize,
+            maxBoostRounds = maxBoostRounds,
+            maxExtensionVMIteration = maxExtensionVMIteration,
+            maxGeneStringSize = maxGeneStringSize
+          )
+          new FuzzChecker(
+            runner,
+            measurer,
+            seeder,
+            new Mutator(random, fuzz, alphabetRepresentative = alphabetRepresentative),
+            booster,
+            attacker,
+            attackBound,
+            crossoverSize = crossoverSize,
+            incubationLimit = incubationLimit,
+            incubationTimeout = incubationTimeout,
+            maxAttackCandidates = maxAttackCandidates,
+            maxDegree = maxDegree,
+            maxGeneStringSize = maxGeneStringSize,
+            maxGenerationSize = maxGenerationSize,
+            maxIteration = maxIteration,
+            mutationSize = mutationSize
+          )
+
         // The fuzzing starts on the first iteration, after the bound returns, so an error in it can report the bound.
         (Iterator(()).flatMap(_ => checker.check()), AttackComplexity.Safe(true), reported)
 
@@ -189,23 +192,24 @@ object FuzzChecker:
   * more than linearly.
   */
 private[fuzz] final class FuzzChecker(
-    val runner: VMRunner,
-    val measurer: Measurer,
-    val seeder: Seeder,
-    val mutator: Mutator,
-    val booster: Booster,
-    val attacker: Attacker,
+    runner: VMRunner,
+    measurer: Measurer,
+    seeder: Seeder,
+    mutator: Mutator,
+    booster: Booster,
+    attacker: Attacker,
+    attackBound: AttackBound,
     // Parameters:
-    val crossoverSize: Int,
-    val incubationLimit: Int,
-    val incubationTimeout: Duration,
-    val maxAttackCandidates: Int,
-    val maxDegree: Int,
-    val maxGeneStringSize: Int,
-    val maxGenerationSize: Int,
-    val maxIteration: Int,
-    val mutationSize: Int
-)(using val ctx: Context):
+    crossoverSize: Int,
+    incubationLimit: Int,
+    incubationTimeout: Duration,
+    maxAttackCandidates: Int,
+    maxDegree: Int,
+    maxGeneStringSize: Int,
+    maxGenerationSize: Int,
+    maxIteration: Int,
+    mutationSize: Int
+)(using ctx: Context):
 
   import ctx.*
 
@@ -231,7 +235,7 @@ private[fuzz] final class FuzzChecker(
       iterResults
 
   /** Returns a population to make the next generation of the generation. */
-  def populationOf(gen: Generation): Population = new Population(
+  private def populationOf(gen: Generation): Population = new Population(
     gen,
     runner,
     measurer,
@@ -254,7 +258,7 @@ private[fuzz] final class FuzzChecker(
     witnessSeed.foreach(pop.execute)
     val fingerprints = pop.candidates.keys.toSet
     val (steepest, others) =
-      ordered(pop.candidates.values.toVector).partition(c => attacker.attackBound.isSteepest(c.measurement.growth))
+      ordered(pop.candidates.values.toVector).partition(c => attackBound.isSteepest(c.measurement.growth))
 
     def seeded: Iterator[Diagnostics.Vulnerable] =
       if !pop.isFull then seeder.analysisSeed(witnessSeed).foreach(pop.execute)
@@ -266,7 +270,7 @@ private[fuzz] final class FuzzChecker(
     (steepest.iterator.flatMap(attacker.attack) ++ seeded ++ attackDropped(), pop)
 
   /** Iterates a generation. */
-  def iterate(i: Int, gen: Generation): (Iterator[Diagnostics.Vulnerable], Population) = interrupt:
+  private def iterate(i: Int, gen: Generation): (Iterator[Diagnostics.Vulnerable], Population) = interrupt:
     val next = populationOf(gen)
     if gen.traces.isEmpty then return (Iterator.empty, next)
 

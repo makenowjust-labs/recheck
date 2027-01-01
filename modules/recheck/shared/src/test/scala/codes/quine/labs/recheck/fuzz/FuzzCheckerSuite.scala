@@ -160,16 +160,17 @@ class FuzzCheckerSuite extends munit.FunSuite with FuzzHelper:
   /** Builds a checker of the pattern with the default parameters, except the given ones. */
   def checkerOf(ir: IRPattern, upperBound: Option[Seq[Complexity.Vulnerable[UChar]]] = None): FuzzChecker =
     import Parameters.*
+    val runner = runnerOf(ir)
+    val measurer = measurerOf(ir, runner)
     val attackBound = AttackBound.of(upperBound, DefaultMaxDegree)
-    val attacker = attackerOf(ir, attackBound = attackBound)
-    val fuzz = attacker.runner.fuzz
     new FuzzChecker(
-      attacker.runner,
-      attacker.measurer,
-      seederOf(ir, attacker.runner, upperBound),
-      new Mutator(random0, fuzz, alphabetRepresentative = DefaultAlphabetRepresentative),
-      boosterOf(attacker.measurer, fuzz, attackBound),
-      attacker,
+      runner,
+      measurer,
+      seederOf(ir, runner, upperBound),
+      new Mutator(random0, runner.fuzz, alphabetRepresentative = DefaultAlphabetRepresentative),
+      boosterOf(measurer, runner.fuzz, attackBound),
+      attackerOf(ir, runner = Some(runner), attackBound = attackBound),
+      attackBound,
       crossoverSize = DefaultCrossoverSize,
       incubationLimit = DefaultIncubationLimit,
       incubationTimeout = Duration.Inf,
@@ -183,22 +184,23 @@ class FuzzCheckerSuite extends munit.FunSuite with FuzzHelper:
 
   test("FuzzChecker#init: the seeds of the analyses run after the steepest attacks from the upper bound"):
     val ir = parse("^a*a*$")
+    val quadratic = Some(Seq(Complexity.Polynomial(2, witness)))
+    val exponential = Some(Seq(Complexity.Exponential(witness)))
     // Tests whether the population has a seed of the analyses, which the witnesses do not have.
-    def hasAnalysisSeed(checker: FuzzChecker, pop: Population): Boolean =
-      checker.seeder.analysisSeed(checker.seeder.witnessSeed()).exists(str => pop.traces.exists(_.str == str))
+    def hasAnalysisSeed(seeder: Seeder, pop: Population): Boolean =
+      seeder.analysisSeed(seeder.witnessSeed()).exists(str => pop.traces.exists(_.str == str))
 
-    val checker = checkerOf(ir, Some(Seq(Complexity.Polynomial(2, witness))))
-    val (results, pop) = checker.init()
+    val seeder = seederOf(ir, runnerOf(ir), quadratic)
+    val (results, pop) = checkerOf(ir, quadratic).init()
     assertEquals(results.next().complexity, AttackComplexity.Polynomial(2, true))
-    assertEquals(pop.traces.map(_.str).toSet, checker.seeder.witnessSeed().toSet)
+    assertEquals(pop.traces.map(_.str).toSet, seeder.witnessSeed().toSet)
     // They run when the attacks run out.
     results.toSeq
-    assert(hasAnalysisSeed(checker, pop))
+    assert(hasAnalysisSeed(seeder, pop))
     // A candidate below the steepest growth of an exponential upper bound waits for them.
-    val waiting = checkerOf(ir, Some(Seq(Complexity.Exponential(witness))))
-    val (waitingResults, waitingPop) = waiting.init()
+    val (waitingResults, waitingPop) = checkerOf(ir, exponential).init()
     assertEquals(waitingResults.next().complexity, AttackComplexity.Polynomial(2, true))
-    assert(hasAnalysisSeed(waiting, waitingPop))
+    assert(hasAnalysisSeed(seederOf(ir, runnerOf(ir), exponential), waitingPop))
 
   test("FuzzChecker#init: the seeds of other suffixes"):
     import Parameters.*
@@ -216,19 +218,15 @@ class FuzzCheckerSuite extends munit.FunSuite with FuzzHelper:
     // The match of the witness succeeds unless `xyz` follows, which makes the look-ahead fail.
     assertEquals(checkerOf(ir, upperBound = bound).init()._1.next().complexity, AttackComplexity.Exponential(true))
 
-  /** The candidates of the strings, whose runs do not stop. */
-  def measuredCandidatesOf(checker: FuzzChecker, strs: FString*): Seq[Candidate] =
-    strs.flatMap(checker.measurer.candidateOf(_, false))
-
   test("FuzzChecker#attack: the steepest candidate first"):
-    val checker = checkerOf(parse("^(?:b*b*$|(?:c|c)*$)"))
-    val results = checker.attack(measuredCandidatesOf(checker, repeatOf('b', 1), repeatOf('c', 1)))
+    val ir = parse("^(?:b*b*$|(?:c|c)*$)")
+    val results = checkerOf(ir).attack(Seq('b', 'c').flatMap(c => measuredCandidateOf(ir, repeatOf(c, 1))))
     assertEquals(results.next().complexity, AttackComplexity.Exponential(true))
     assertEquals(results.next().complexity, AttackComplexity.Polynomial(2, true))
 
   test("FuzzChecker#attack: the dropped candidate after the others"):
-    val checker = checkerOf(parse("^(?:(?:a|a|a|a){8}(?:b|b|b|b){8}$|c*c*$)"))
-    val results = checker.attack(measuredCandidatesOf(checker, repeatOf('a', 1), repeatOf('c', 1)))
+    val ir = parse("^(?:(?:a|a|a|a){8}(?:b|b|b|b){8}$|c*c*$)")
+    val results = checkerOf(ir).attack(Seq('a', 'c').flatMap(c => measuredCandidateOf(ir, repeatOf(c, 1))))
     assertEquals(
       results.map(_.complexity).toSeq,
       Seq(AttackComplexity.Polynomial(2, true), AttackComplexity.Exponential(true))
@@ -238,7 +236,7 @@ class FuzzCheckerSuite extends munit.FunSuite with FuzzHelper:
     // The ways are `4^8` on `a` however many times it repeats, and `4^16` with `b` after it.
     val ir = parse("^(?:(?:a|a|a|a){8}(?:b|b|b|b){8}|(?:c|c|c|c){8}(?:d|d|d|d){8})$")
     def attackDropped(checker: FuzzChecker, str: FString): Option[AttackComplexity] =
-      assertEquals(checker.ordered(measuredCandidatesOf(checker, str)), Seq.empty)
+      assertEquals(checker.ordered(measuredCandidateOf(ir, str).toSeq), Seq.empty)
       checker.attackDropped().map(_.complexity)
 
     val checker = checkerOf(ir)

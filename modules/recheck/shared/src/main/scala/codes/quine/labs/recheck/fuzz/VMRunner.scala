@@ -23,8 +23,8 @@ private[fuzz] object VMRunner:
 private[fuzz] final class VMRunner(
     val fuzz: FuzzProgram,
     // Parameters:
-    val accelerationHitRatio: Double,
-    val accelerationMode: AccelerationMode
+    accelerationHitRatio: Double,
+    accelerationMode: AccelerationMode
 )(using ctx: Context):
 
   /** The acceleration of the runs, except the ones that confirm an attack string. */
