@@ -312,12 +312,30 @@ private[fuzz] final class Attacker(
       part <- Seq(IndexedSeq(FString.Wrap(c)), IndexedSeq(FString.Repeat(0, 1), FString.Wrap(c)))
     yield str.copy(n = 1).insert(pos, part)
 
-  /** Runs the attack from the candidate, whose fingerprint is added to [[failedFingerprints]] if it fails. */
+  /** Runs the attack from the candidate with the literals that it lacks if any, and then the one from itself, which is
+    * extended if it fails (see [[extend]]).
+    */
   def tryAttack(candidate: Candidate): Option[Diagnostics.Vulnerable] = interrupt:
-    val str = candidate.str
-    val fingerprint = str.fingerprint
-    if failedFingerprints.contains(fingerprint) then return None
+    if failedFingerprints.contains(candidate.str.fingerprint) then return None
 
+    val completed = withMissingLiterals(candidate)
+    completed.flatMap(runAttack) match
+      case Some(Outcome.Succeeded(diagnostics)) => Some(diagnostics)
+      // An engine that is fast on a string with the literals is fast without them too.
+      case Some(Outcome.Refuted) if completed.exists(_.degree >= candidate.degree) =>
+        attacks(candidate.str) = completed.toList.flatMap(c => attacks(c.str)) ++ attacks.getOrElse(candidate.str, Nil)
+        None
+      case _ =>
+        runAttack(candidate) match
+          case Some(Outcome.Succeeded(diagnostics)) => Some(diagnostics)
+          case Some(Outcome.Refuted)                => None
+          case Some(Outcome.TooLong) | None         => extend(candidate).flatMap(tryAttack)
+
+  /** Runs the attack from the candidate, whose fingerprint is added to [[failedFingerprints]] if it fails, and returns
+    * its outcome, or `None` if it fails on the VM.
+    */
+  private def runAttack(candidate: Candidate): Option[Outcome] = interrupt:
+    val str = candidate.str
     log(s"""|fuzz: attack (growth: ${candidate.measurement.growth.show})
             |  string: $str""".stripMargin)
     val result =
@@ -334,12 +352,24 @@ private[fuzz] final class Attacker(
                 |  string: $attack""".stripMargin)
         (complexity, attack, hotspotOf(str, measurement))
     val outcome = result.map(runtimeAttacker.attack(_, _, _))
-    if outcome.forall(_ == Outcome.TooLong) then
-      failedFingerprints.add(fingerprint)
-      extend(candidate).flatMap(tryAttack)
-    else
-      attacks(str) = result.toList ++ attacks.getOrElse(str, Nil)
-      outcome.collect { case Outcome.Succeeded(diagnostics) => diagnostics }
+    if outcome.forall(_ == Outcome.TooLong) then failedFingerprints.add(str.fingerprint)
+    else attacks(str) = result.toList ++ attacks.getOrElse(str, Nil)
+    outcome
+
+  /** Returns the repeat count of the string of the candidate on which its run stops. */
+  private def stoppingCount(candidate: Candidate): Int =
+    if candidate.str.isConstant then candidate.str.n else candidate.measurement.last + 1
+
+  /** Returns the candidate of the string followed by the literals that it lacks (see
+    * [[RuntimeAttacker.missingLiterals]]), if any.
+    */
+  private def withMissingLiterals(candidate: Candidate): Option[Candidate] = interrupt:
+    val str = candidate.str
+    val attack = str.copy(n = stoppingCount(candidate)).toAttackPattern(ir.unitMode)
+    val missing = runtimeAttacker.missingLiterals(attack).flatten.map(set => FString.Wrap(set.head))
+    val completed = FString(str.n, str.seq ++ missing)
+    if missing.isEmpty || !completed.admitsAnyRepeatCount(ir.unitMode) then None
+    else candidateOf(completed, completed.isConstant).flatMap(remeasure)
 
   /** Extends the string of the candidate growing exponentially, whose attack fails, to a string without repetitions
     * whose steps reach the limit (see [[StringExtender]]).
@@ -351,9 +381,8 @@ private[fuzz] final class Attacker(
     if !memoizes || !mayReach || candidate.measurement.growth != Growth.Exponential then return None
 
     val str = candidate.str
-    val count = if str.isConstant then str.n else candidate.measurement.last + 1
     extender
-      .extend(FString(str.copy(n = count).toUString).seq)
+      .extend(FString(str.copy(n = stoppingCount(candidate)).toUString).seq)
       .map(seq => Candidate(FString(1, seq), Measurement.ofConstant(1)))
 
   /** The extender of the strings of the failed attacks, where the steps of a string that cannot be an attack are 0. */

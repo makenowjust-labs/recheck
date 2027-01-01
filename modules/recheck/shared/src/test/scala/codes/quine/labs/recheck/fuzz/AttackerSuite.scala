@@ -1,11 +1,16 @@
 package codes.quine.labs.recheck
 package fuzz
 
+import scala.concurrent.duration.*
+
 import codes.quine.labs.recheck.automaton.Complexity
 import codes.quine.labs.recheck.automaton.Witness
 import codes.quine.labs.recheck.context.Context
 import codes.quine.labs.recheck.diagnostics.AttackComplexity
+import codes.quine.labs.recheck.diagnostics.AttackPattern
 import codes.quine.labs.recheck.diagnostics.Hotspot
+import codes.quine.labs.recheck.diagnostics.RuntimeAttack
+import codes.quine.labs.recheck.diagnostics.RuntimeAttackResult
 import codes.quine.labs.recheck.fuzz.Attacker.Candidate
 import codes.quine.labs.recheck.fuzz.Attacker.Measurement
 import codes.quine.labs.recheck.parameters.Parameters
@@ -26,13 +31,14 @@ class AttackerSuite extends munit.FunSuite with RuntimeAttackerHelper:
       upperBound: Option[Seq[Complexity.Vulnerable[UChar]]] = None,
       maxExtraDegree: Int = Parameters.DefaultMaxExtraDegree,
       maxAttackStringSize: Int = Parameters.DefaultMaxAttackStringSize,
-      maxBoostIteration: Int = Parameters.DefaultMaxBoostIteration
+      maxBoostIteration: Int = Parameters.DefaultMaxBoostIteration,
+      execute: AttackPattern => Option[RuntimeAttack] = _ => None
   ): Attacker =
     import Parameters.*
     new Attacker(
       ir,
       FuzzProgram.from(ir),
-      runtimeAttackerOf(ir),
+      runtimeAttackerOf(ir, execute),
       upperBound,
       accelerationHitRatio = DefaultAccelerationHitRatio,
       accelerationMode = DefaultAccelerationMode,
@@ -366,6 +372,27 @@ class AttackerSuite extends munit.FunSuite with RuntimeAttackerHelper:
     assertEquals(attacker.failedFingerprints.toSet, Set(str.fingerprint))
     // A string of the fingerprint is not a candidate any more.
     assertEquals(candidatesOf(attacker, same), Seq.empty)
+
+  test("Attacker#attack: the literals that an attack lacks"):
+    def attackOn(source: String): (Option[String], Int) =
+      var count = 0
+      // The runtime gives up before the matching on a string without `]`.
+      def execute(attack: AttackPattern): Option[RuntimeAttack] =
+        count += 1
+        val isSlow = attack.asUString.iterator.contains(']'.toInt)
+        val result = if isSlow then RuntimeAttackResult.Timeout else RuntimeAttackResult.Finish(1.millis)
+        Some(RuntimeAttack("php v0", 1.second, result))
+
+      val attacker = attackerOf(ReDoS.parse(source, "", Dialect.JavaScript()).ir, execute = execute)
+      val str = FString(1, IndexedSeq(FString.Repeat(0, 2), FString.Wrap('['), FString.Wrap('\\')))
+      val diagnostics = attacker.attack(candidatesOf(attacker, str).iterator).nextOption()
+      (diagnostics.map(_.attack.suffix.iterator.map(_.toChar).mkString), count)
+
+    assertEquals(attackOn("\\[.+?(?<!\\\\)\\]"), (Some("]"), 1))
+    // The match succeeds with the literal, so the attack without it runs.
+    assertEquals(attackOn("\\[.+?\\]"), (None, 1))
+    // The attack without the literal does not run after the refuted one with it.
+    assertEquals(attackOn("\\[.+?(?<!\\\\)\\n"), (None, 1))
 
   test("Attacker#hotspotOf"):
     val source = "^x*(?:a|a)*b*b*$"

@@ -28,6 +28,7 @@ trait RuntimeAttackerHelper:
       execute,
       Set.empty,
       Seq.empty,
+      ir.requiredLiterals,
       ir.unitMode,
       Parameters.DefaultRuntimeAttackLimit,
       maxRuntimeAttackStringSize,

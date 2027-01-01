@@ -2,6 +2,7 @@ package codes.quine.labs.recheck
 package diagnostics
 
 import codes.quine.labs.recheck.exception.UnexpectedException
+import codes.quine.labs.resyntax.charset.CharSet
 import codes.quine.labs.resyntax.charset.UString
 import codes.quine.labs.resyntax.charset.UnitMode
 
@@ -103,6 +104,22 @@ class AttackPatternSuite extends munit.FunSuite:
       1
     )
     assertEquals(attack.asUString, UnitMode.UTF16.decode("abcdcdcdef"))
+
+  test("AttackPattern#contains"):
+    def sets(str: String): Seq[CharSet] = str.map(c => CharSet.single(c))
+
+    for (bias, n) <- Seq((0, 100), (-98, 100)) do
+      val attack = AttackPattern(
+        Seq((UnitMode.UTF16.decode("ab"), UnitMode.UTF16.decode("cd"), bias)),
+        UnitMode.UTF16.decode("ef"),
+        n
+      )
+      for str <- Seq("", "ab", "bcdc", "dcdef") do assert(attack.contains(sets(str)), str)
+      for str <- Seq("x", "abe", "efa") do assert(!attack.contains(sets(str)), str)
+      assert(attack.contains(Seq(CharSet.of('D', 'd'), CharSet.of('E', 'e'))))
+    // A pump that repeats no times is not in the string.
+    val attack = AttackPattern(Seq((UString.empty, UString('a'), 0)), UString('b'), 0)
+    assert(!attack.contains(sets("a")))
 
   test("AttackPattern#toString"):
     val attack1 = AttackPattern(

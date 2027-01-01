@@ -2,6 +2,7 @@ package codes.quine.labs.recheck
 package diagnostics
 
 import codes.quine.labs.recheck.exception.UnexpectedException
+import codes.quine.labs.resyntax.charset.CharSet
 import codes.quine.labs.resyntax.charset.UString
 import codes.quine.labs.resyntax.charset.UTF16Encoding
 import codes.quine.labs.resyntax.charset.UnitMode
@@ -92,6 +93,13 @@ final case class AttackPattern(pumps: Seq[(UString, UString, Int)], suffix: UStr
     str.addAll(suffix.iterator)
 
     UString.from(str.result())
+
+  /** Checks whether the string has characters of the sets in a row. */
+  def contains(sets: Seq[CharSet]): Boolean =
+    // More copies of a pump than the sets make no other part of the size.
+    val copies = sets.size + 1L - pumps.map(_._3).minOption.getOrElse(0)
+    val str = copy(n = copies.min(n).toInt).asUString
+    (0 to str.length - sets.size).exists(pos => sets.indices.forall(i => sets(i).contains(str(pos + i))))
 
   /** Returns the string representation of this in the style. */
   def toString(style: AttackPatternStyle): String =
