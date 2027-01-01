@@ -188,10 +188,10 @@ private[fuzz] final class Attacker(
   val boostedFingerprints: mutable.Set[FString.Fingerprint] = mutable.Set.empty
 
   /** The candidates growing exponentially whose growth does not last with the larger limit. */
-  val dropped: mutable.Buffer[Candidate] = mutable.Buffer.empty
+  private val dropped: mutable.Buffer[Candidate] = mutable.Buffer.empty
 
-  /** Whether [[attackDropped]] extended a candidate. */
-  private var isDroppedExtended: Boolean = false
+  /** Whether [[attackDropped]] tried to extend a candidate. */
+  private var hasTriedDropped: Boolean = false
 
   /** Returns the step limit of the attacks of the growth. */
   def attackLimitOf(growth: Growth): Int = growth match
@@ -232,9 +232,9 @@ private[fuzz] final class Attacker(
     // The counts of the pattern stop the growth, so a string longer than its bounded width does not grow by them.
     val candidates = dropped.toVector.filter(c => sizeOn(c.str, c.measurement.last + 1) <= boundedWidth)
     dropped.clear()
-    if isDroppedExtended || candidates.isEmpty then return None
+    if hasTriedDropped || candidates.isEmpty then return None
 
-    isDroppedExtended = true
+    hasTriedDropped = true
     extend(candidates.maxBy(maxStepsOn)).flatMap(tryAttack)
 
   /** Returns the most steps of the runs of the candidate. */
