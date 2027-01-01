@@ -197,6 +197,25 @@ private[fuzz] final class Attacker(
   /** Whether [[attackDropped]] tried to extend a candidate. */
   private var hasTriedDropped: Boolean = false
 
+  /** The iterations of the VM on the runs of [[stepsOn]] since the last extension started. */
+  private var iterations: Long = 0
+
+  /** The extender of the strings of the failed attacks, where the steps of a string that cannot be an attack are 0, and
+    * so are those of any string once the extension gives up.
+    */
+  private lazy val extender: StringExtender =
+    val maxSize = (maxGeneStringSize - 1).min(maxAttackStringSize).min(runtimeAttacker.maxSize)
+
+    def stepsOf(seq: IndexedSeq[FString.FChar]): Long = interrupt:
+      val str = FString(1, seq)
+      if iterations > maxExtensionVMIteration || seq.size > maxSize || !str.admitsAnyRepeatCount(ir.unitMode) then 0
+      else
+        stepsOn(str, 1, fuzz.accelerationOnAttackOf(accelerationMode), exponentialAttackLimit, attackTimeout)
+          .getOrElse(Long.MaxValue)
+
+    val chars = fuzz.alphabet.pairs.map((set, _) => FString.Wrap(alphabetRepresentative.of(set))).distinct
+    new StringExtender(chars, stepsOf, limit = exponentialAttackLimit, maxIteration = maxBoostIteration)
+
   /** Returns the step limit of the attacks of the growth. */
   def attackLimitOf(growth: Growth): Int = growth match
     case _: Growth.Polynomial => attackLimit
@@ -344,9 +363,6 @@ private[fuzz] final class Attacker(
       attacks(str) = result.toList ++ attacks.getOrElse(str, Nil)
       outcome.collect { case Outcome.Succeeded(diagnostics) => diagnostics }
 
-  /** The iterations of the VM on the runs of [[stepsOn]] since the last extension started. */
-  private var iterations: Long = 0
-
   /** Extends the string of the candidate growing exponentially, whose attack fails, to a string without repetitions
     * whose steps reach the limit (see [[StringExtender]]), or gives up over `maxExtensionVMIteration`.
     */
@@ -362,22 +378,6 @@ private[fuzz] final class Attacker(
     extender
       .extend(FString(str.copy(n = count).toUString).seq)
       .map(seq => Candidate(FString(1, seq), Measurement.ofConstant(1)))
-
-  /** The extender of the strings of the failed attacks, where the steps of a string that cannot be an attack are 0, and
-    * so are those of any string once the extension gives up.
-    */
-  private lazy val extender: StringExtender =
-    val maxSize = (maxGeneStringSize - 1).min(maxAttackStringSize).min(runtimeAttacker.maxSize)
-
-    def stepsOf(seq: IndexedSeq[FString.FChar]): Long = interrupt:
-      val str = FString(1, seq)
-      if iterations > maxExtensionVMIteration || seq.size > maxSize || !str.admitsAnyRepeatCount(ir.unitMode) then 0
-      else
-        stepsOn(str, 1, fuzz.accelerationOnAttackOf(accelerationMode), exponentialAttackLimit, attackTimeout)
-          .getOrElse(Long.MaxValue)
-
-    val chars = fuzz.alphabet.pairs.map((set, _) => FString.Wrap(alphabetRepresentative.of(set))).distinct
-    new StringExtender(chars, stepsOf, limit = exponentialAttackLimit, maxIteration = maxBoostIteration)
 
   /** Returns the size of the input of the string on the repeat count. */
   def sizeOn(str: FString, count: Int): Long =
