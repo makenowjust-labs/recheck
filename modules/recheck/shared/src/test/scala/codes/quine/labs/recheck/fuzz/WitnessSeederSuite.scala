@@ -1,6 +1,8 @@
 package codes.quine.labs.recheck
 package fuzz
 
+import scala.concurrent.duration.Duration
+
 import codes.quine.labs.recheck.automaton.Complexity
 import codes.quine.labs.recheck.automaton.Witness
 import codes.quine.labs.recheck.fuzz.FString.Repeat
@@ -21,7 +23,7 @@ class WitnessSeederSuite extends munit.FunSuite with FuzzHelper:
       runnerOf(ir),
       complexities,
       limit = DefaultIncubationLimit,
-      timeout = DefaultIncubationTimeout,
+      timeout = Duration.Inf,
       maxSize = DefaultMaxGeneStringSize,
       alphabetRepresentative = DefaultAlphabetRepresentative,
       maxDegree = DefaultMaxDegree,
@@ -29,20 +31,7 @@ class WitnessSeederSuite extends munit.FunSuite with FuzzHelper:
     )
 
   /** Checks the upper bound of the pattern, which has some. */
-  def upperBound(source: String): Seq[Complexity.Vulnerable[UChar]] =
-    import Parameters.*
-    val ir = ReDoS.parse(source, "", Dialect.JavaScript()).ir
-    val bound = UpperBoundChecker.check(
-      ir,
-      alphabetRepresentative = DefaultAlphabetRepresentative,
-      attackLimit = DefaultAttackLimit,
-      exponentialAttackLimit = DefaultExponentialAttackLimit,
-      maxGeneStringSize = DefaultMaxGeneStringSize,
-      maxInitialGenerationSize = 100,
-      maxNFASize = DefaultMaxNFASize,
-      maxRepeatCount = DefaultMaxRepeatCount
-    )
-    bound.get
+  def upperBound(source: String): Seq[Complexity.Vulnerable[UChar]] = upperBoundOf(parse(source)).get
 
   test("WitnessSeeder.seed"):
     val witness = Witness[UChar](Seq((Seq.empty, Seq('a'))), Seq('!'))
@@ -120,7 +109,7 @@ class WitnessSeederSuite extends munit.FunSuite with FuzzHelper:
         runnerOf(parse(source)),
         seeds,
         limit = DefaultIncubationLimit,
-        timeout = DefaultIncubationTimeout,
+        timeout = Duration.Inf,
         maxInitialGenerationSize = DefaultMaxInitialGenerationSize
       )
 

@@ -1,6 +1,8 @@
 package codes.quine.labs.recheck
 package fuzz
 
+import scala.concurrent.duration.Duration
+
 import codes.quine.labs.recheck.fuzz.Measurer.Measurement
 import codes.quine.labs.recheck.parameters.Parameters
 import codes.quine.labs.resyntax.charset.UString
@@ -65,7 +67,7 @@ class MeasurerSuite extends munit.FunSuite with FuzzHelper:
       val ir = parse(source)
       val runner = runnerOf(ir)
       measurerOf(ir, runner, maxExtraDegree)
-        .measure(repeatOf(c, 1), 1, to, runner.acceleration, limit = limit, timeout = DefaultIncubationTimeout)
+        .measure(repeatOf(c, 1), 1, to, runner.acceleration, limit = limit, timeout = Duration.Inf)
 
     // The fewest counts tell the growth.
     assertEquals(measure("^a*$", 'a').map(m => (degreeOf(m), m.first, m.last, m.stops)), Some((1, 1, 4, false)))

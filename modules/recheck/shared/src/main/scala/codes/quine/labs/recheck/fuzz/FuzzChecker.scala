@@ -72,7 +72,7 @@ object FuzzChecker:
       ctx: Context
   ): (Iterator[Diagnostics.Vulnerable], AttackComplexity.Safe, Option[UpperBound]) =
     ctx.interrupt:
-      val bound =
+      val upperBound =
         if automatonAttacks.nonEmpty then Some(automatonAttacks)
         else
           UpperBoundChecker.check(
@@ -86,11 +86,11 @@ object FuzzChecker:
             maxRepeatCount = maxRepeatCount
           )
       // The first complexity is the worst.
-      val reported = bound.map:
+      val reported = upperBound.map:
         _.headOption.fold(UpperBound(AttackComplexity.Linear, Hotspot.empty))(v =>
           UpperBound(v.toAttackComplexity, v.hotspot)
         )
-      if bound.exists(_.isEmpty) then
+      if upperBound.exists(_.isEmpty) then
         ctx.log("fuzz: linear upper bound")
         (Iterator.empty, AttackComplexity.Safe(false), reported)
       else if StepBound.maxStepsOf(ir) < attackLimit.min(exponentialAttackLimit) then
@@ -98,7 +98,7 @@ object FuzzChecker:
         (Iterator.empty, AttackComplexity.Safe(true), reported)
       else if UpperBoundChecker.isLinearBeyondCounts(
           ir,
-          bound,
+          upperBound,
           attackLimit = attackLimit,
           boundedWidthRatio = boundedWidthRatio,
           exponentialAttackLimit = exponentialAttackLimit,
@@ -127,7 +127,7 @@ object FuzzChecker:
           val seeder = new Seeder(
             ir,
             runner,
-            bound,
+            upperBound,
             alphabetRepresentative = alphabetRepresentative,
             dynamicSeedingLimit = dynamicSeedingLimit,
             dynamicSeedingTimeout = dynamicSeedingTimeout,
@@ -139,7 +139,7 @@ object FuzzChecker:
             maxNFASize = maxNFASize,
             maxSimpleRepeatCount = maxSimpleRepeatCount
           )
-          val attackBound = AttackBound.of(bound, maxDegree)
+          val attackBound = AttackBound.of(upperBound, maxDegree)
           val booster = new Booster(
             fuzz,
             measurer,
@@ -316,4 +316,4 @@ private[fuzz] final class FuzzChecker(
     if hasTriedDropped || candidates.isEmpty then return None
 
     hasTriedDropped = true
-    attacker.attackExtended(candidates.maxBy(c => runner.maxStepsOf(c.str)))
+    attacker.attackExtended(candidates.maxBy(c => runner.maxRunStepsOf(c.str)))

@@ -111,28 +111,27 @@ object RuntimeAttacker:
         atoms.filterNot(atom => literals.exists(atom.subsetOf))
       case AttackStringCharacteristics.Alphabet => atoms
 
-  /** AttackKey identifies an attack by the degree of the polynomial complexity (or `None` for the exponential one), the
-    * spots of the hotspot and the characteristics of the attack string.
-    *
-    * The warm and cold spots tell apart the attacks that grow at the same hot spots through different parts of the
-    * pattern, one of which an engine may refute while it confirms another (e.g. `x[^∆]*∆y` on `'x'.repeat(n)`, which V8
-    * refutes as a Latin-1 string, and on a string with `∆`).
-    *
-    * The spots are the ones at `readStarts`, the locations where the engine starts to read the pattern (see
-    * [[IRPattern.readStartLocations]]), which have a part of the pattern as its characters read first up to
-    * `maxRefutedAttackPartSize`. The attacks that differ only in how many characters of a part they read after them are
-    * the same one (e.g. `form.*edit_profile` on the repetitions of `formedit` and of `formedit_p`).
-    *
-    * The characteristics are the indices of `sets` (see [[characteristicSets]]) that have a character of the attack
-    * string.
-    *
-    * `hasRequiredLiterals` is whether the attack string has all the literals that every match reads, since an engine
-    * may fail at once on a string without one (e.g. PCRE2 on the repetitions of `[` for `\[.+?\]`).
-    */
+  /** AttackKey identifies the attacks that are the same one for the runtime. */
   private[recheck] final case class AttackKey(
+      /** The degree of the polynomial complexity, or `None` for the exponential one. */
       degree: Option[Int],
+      /** The spots of the hotspot at the locations where the engine starts to read the pattern (see
+        * [[IRPattern.readStartLocations]]), which have a part of the pattern as its characters read first up to
+        * `maxRefutedAttackPartSize`.
+        *
+        * The attacks that differ only in how many characters of a part they read after them are the same one (e.g.
+        * `form.*edit_profile` on the repetitions of `formedit` and of `formedit_p`).
+        *
+        * The warm and cold spots tell apart the attacks that grow at the same hot spots through different parts of the
+        * pattern, one of which an engine may refute while it confirms another (e.g. `x[^∆]*∆y` on `'x'.repeat(n)`,
+        * which V8 refutes as a Latin-1 string, and on a string with `∆`).
+        */
       spots: Seq[Hotspot.Spot],
+      /** The indices of the sets (see [[characteristicSets]]) that have a character of the attack string. */
       characteristics: Set[Int],
+      /** Whether the attack string has all the literals that every match reads, since an engine may fail at once on a
+        * string without one (e.g. PCRE2 on the repetitions of `[` for `\[.+?\]`).
+        */
       hasRequiredLiterals: Boolean
   )
 

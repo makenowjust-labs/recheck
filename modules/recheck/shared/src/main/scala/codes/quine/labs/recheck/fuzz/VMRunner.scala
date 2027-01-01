@@ -48,7 +48,7 @@ private[fuzz] final class VMRunner(
       )
 
   /** Returns the most steps of the runs of [[run]] that end on the sequence of the string, which has some. */
-  def maxStepsOf(str: FString): Int = runs(str.seq).values.filterNot(_.stops).map(_.steps).max
+  def maxRunStepsOf(str: FString): Int = runs(str.seq).values.filterNot(_.stops).map(_.steps).max
 
   /** Runs the program on the input, and returns the whole result, which is not remembered. */
   def resultOf(

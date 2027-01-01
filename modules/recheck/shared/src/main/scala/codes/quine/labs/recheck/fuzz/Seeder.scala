@@ -58,18 +58,17 @@ private[fuzz] final class Seeder(
       maxNFASize = maxNFASize,
       maxSimpleRepeatCount = maxSimpleRepeatCount
     )
-    val analysisSeed =
-      if staticSeed.size < maxInitialGenerationSize then
-        val dynamicSeed = DynamicSeeder.seed(
+    val dynamicSeed =
+      if staticSeed.size >= maxInitialGenerationSize then Seq.empty
+      else
+        DynamicSeeder.seed(
           runner,
           limit = dynamicSeedingLimit,
           timeout = dynamicSeedingTimeout,
           alphabetRepresentative = alphabetRepresentative,
           maxInitialGenerationSize = maxInitialGenerationSize - staticSeed.size
         )
-        staticSeed ++ dynamicSeed
-      else staticSeed
-    val seed = analysisSeed.distinct.diff(witnessSeed).take(maxInitialGenerationSize - witnessSeed.size)
+    val seed = (staticSeed ++ dynamicSeed).distinct.diff(witnessSeed).take(maxInitialGenerationSize - witnessSeed.size)
 
     log(s"""|fuzz: seeding finish
             |  size: ${witnessSeed.size + seed.size}""".stripMargin)

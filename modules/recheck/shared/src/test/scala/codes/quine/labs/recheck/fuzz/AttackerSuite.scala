@@ -39,9 +39,9 @@ class AttackerSuite extends munit.FunSuite with FuzzHelper:
     val runner = runnerOf(bounded)
     val cubic = measurerOf(bounded, runner).measureFirst(repeatOf('b', 1), Parameters.DefaultIncubationLimit).get
     assertEquals(degreeOf(cubic), 3)
-    val steps = runner.maxStepsOf(repeatOf('b', 1))
+    val steps = runner.maxRunStepsOf(repeatOf('b', 1))
     assertEquals(attackerOf(bounded, runner = Some(runner)).confirm(repeatOf('b', 1), cubic), None)
-    assertEquals(runner.maxStepsOf(repeatOf('b', 1)), steps)
+    assertEquals(runner.maxRunStepsOf(repeatOf('b', 1)), steps)
     // A string without repetitions is confirmed if its run stops.
     val exponential = attackerOf(parse("^(?:c|c)*$"))
     val measurement = Measurement(Growth.Exponential, 1, 0, true)

@@ -96,7 +96,7 @@ final case class AttackPattern(pumps: Seq[(UString, UString, Int)], suffix: UStr
 
   /** Checks whether the string has characters of the sets in a row. */
   def contains(sets: Seq[CharSet]): Boolean =
-    // More copies of a pump than the sets make no other part of the size.
+    // Characters as many as the sets lie on at most as many copies of a pump, so more copies make no new ones.
     val copies = sets.size + 1L - pumps.map(_._3).minOption.getOrElse(0)
     val str = copy(n = copies.min(n).toInt).asUString
     (0 to str.length - sets.size).exists(pos => sets.indices.forall(i => sets(i).contains(str(pos + i))))

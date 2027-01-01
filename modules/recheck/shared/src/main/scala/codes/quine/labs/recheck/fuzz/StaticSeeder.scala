@@ -100,6 +100,17 @@ private[fuzz] class StaticSeeder[A, Q](
       .mapValues(_.groupMap(_._1)(_._2))
       .toMap
 
+  /** A map from a state to a map from a character to the next states. */
+  private val nextMap: Map[Q, Map[A, Seq[Q]]] = interrupt:
+    graph.neighbors.view.mapValues(_.groupMap(_._1)(_._2)).toMap
+
+  /** A map from a state to the characters to accepting states. */
+  private val endingChars: Map[Q, Set[A]] = interrupt:
+    graph.neighbors.view.mapValues(_.collect { case (a, q1) if acceptSet.contains(q1) => a }.toSet).toMap
+
+  /** The paths from a state to a state that is not accepting, which [[deadPath]] finds without a dead character. */
+  private val deadPathCache: mutable.Map[Q, Option[Seq[A]]] = mutable.Map.empty
+
   /** Generates the initial generation, the seeds of the states nearer to the start of the pattern first. */
   def seed( /* Parameters: */ limit: Int, maxSize: Int, maxInitialGenerationSize: Int)(using
       ev: A =:= UChar
@@ -157,14 +168,6 @@ private[fuzz] class StaticSeeder[A, Q](
     if a == b && q1s.contains(q3) && q2s.contains(q0) then Some(Seq(a))
     else path(q1s, q2s).map(w => a +: w :+ b)
 
-  /** A map from a state to a map from a character to the next states. */
-  private val nextMap: Map[Q, Map[A, Seq[Q]]] = interrupt:
-    graph.neighbors.view.mapValues(_.groupMap(_._1)(_._2)).toMap
-
-  /** A map from a state to the characters to accepting states. */
-  private val endingChars: Map[Q, Set[A]] = interrupt:
-    graph.neighbors.view.mapValues(_.collect { case (a, q1) if acceptSet.contains(q1) => a }.toSet).toMap
-
   /** Returns the states after reading the word from the states. */
   def read(qs: Set[Q], w: Seq[A]): Set[Q] =
     w.foldLeft(qs)((qs, a) => qs.flatMap(q => nextMap.get(q).flatMap(_.get(a)).getOrElse(Seq.empty)))
@@ -193,9 +196,6 @@ private[fuzz] class StaticSeeder[A, Q](
           q,
           interrupt(reverseGraph.path(stateSet.diff(acceptSet), q).map(_._1.map(_._2).reverse))
         )
-
-  /** The paths from a state to a state that is not accepting, which [[deadPath]] finds without a dead character. */
-  private val deadPathCache: mutable.Map[Q, Option[Seq[A]]] = mutable.Map.empty
 
   /** Constructs an FString from an EDA/IDA triple. */
   def construct(t: (Seq[A], Seq[A], Seq[A]), f: (Int, Int) => Int)(using ev: A =:= UChar): FString =

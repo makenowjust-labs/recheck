@@ -1,10 +1,12 @@
 package codes.quine.labs.recheck
 package fuzz
 
+import scala.collection.mutable
 import scala.concurrent.duration.*
 import scala.util.Random
 
 import codes.quine.labs.recheck.automaton.Complexity
+import codes.quine.labs.recheck.context.Context
 import codes.quine.labs.recheck.diagnostics.AttackComplexity
 import codes.quine.labs.recheck.parameters.Parameters
 import codes.quine.labs.resyntax.charset.UChar
@@ -158,7 +160,11 @@ class FuzzCheckerSuite extends munit.FunSuite with FuzzHelper:
     assert(!checkWith("^(?:a|a|a){16}$", "", Parameters(maxAttackStringSize = 10)))
 
   /** Builds a checker of the pattern with the default parameters, except the given ones. */
-  def checkerOf(ir: IRPattern, upperBound: Option[Seq[Complexity.Vulnerable[UChar]]] = None): FuzzChecker =
+  def checkerOf(
+      ir: IRPattern,
+      upperBound: Option[Seq[Complexity.Vulnerable[UChar]]] = None,
+      maxAttackCandidates: Int = Parameters.DefaultMaxAttackCandidates
+  )(using ctx: Context): FuzzChecker =
     import Parameters.*
     val runner = runnerOf(ir)
     val measurer = measurerOf(ir, runner)
@@ -174,7 +180,7 @@ class FuzzCheckerSuite extends munit.FunSuite with FuzzHelper:
       crossoverSize = DefaultCrossoverSize,
       incubationLimit = DefaultIncubationLimit,
       incubationTimeout = Duration.Inf,
-      maxAttackCandidates = DefaultMaxAttackCandidates,
+      maxAttackCandidates = maxAttackCandidates,
       maxDegree = DefaultMaxDegree,
       maxGeneStringSize = DefaultMaxGeneStringSize,
       maxGenerationSize = DefaultMaxGenerationSize,
@@ -203,20 +209,21 @@ class FuzzCheckerSuite extends munit.FunSuite with FuzzHelper:
     assert(hasAnalysisSeed(seederOf(ir, runnerOf(ir), exponential), waitingPop))
 
   test("FuzzChecker#init: the seeds of other suffixes"):
-    import Parameters.*
-    val ir = ReDoS.parse("^(?:a|a)*(?!.*xyz)", "", Dialect.JavaScript()).ir
-    val bound = UpperBoundChecker.check(
-      ir,
-      alphabetRepresentative = DefaultAlphabetRepresentative,
-      attackLimit = DefaultAttackLimit,
-      exponentialAttackLimit = DefaultExponentialAttackLimit,
-      maxGeneStringSize = DefaultMaxGeneStringSize,
-      maxInitialGenerationSize = 100,
-      maxNFASize = DefaultMaxNFASize,
-      maxRepeatCount = DefaultMaxRepeatCount
-    )
+    val ir = parse("^(?:a|a)*(?!.*xyz)")
     // The match of the witness succeeds unless `xyz` follows, which makes the look-ahead fail.
-    assertEquals(checkerOf(ir, upperBound = bound).init()._1.next().complexity, AttackComplexity.Exponential(true))
+    assertEquals(checkerOf(ir, upperBoundOf(ir)).init()._1.next().complexity, AttackComplexity.Exponential(true))
+
+  test("FuzzChecker#init: no seeds of the analyses for a full population"):
+    val messages = mutable.Buffer.empty[String]
+    given ctx: Context = Context(logger = Some(messages += _))
+    val ir = parse("^a*a*$")
+    def seedsOn(maxAttackCandidates: Int): Boolean =
+      messages.clear()
+      val upperBound = Some(Seq(Complexity.Polynomial(2, witness)))
+      checkerOf(ir, upperBound, maxAttackCandidates = maxAttackCandidates).init()._1.toSeq
+      messages.contains("fuzz: seeding start")
+    assert(!seedsOn(1))
+    assert(seedsOn(100))
 
   test("FuzzChecker#attack: the steepest candidate first"):
     val ir = parse("^(?:b*b*$|(?:c|c)*$)")

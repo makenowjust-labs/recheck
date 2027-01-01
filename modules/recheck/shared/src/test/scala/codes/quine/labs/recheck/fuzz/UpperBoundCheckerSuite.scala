@@ -1,32 +1,14 @@
 package codes.quine.labs.recheck
 package fuzz
 
-import codes.quine.labs.recheck.context.Context
 import codes.quine.labs.recheck.diagnostics.AttackComplexity
 import codes.quine.labs.recheck.parameters.Parameters
 import codes.quine.labs.resyntax.charset.UChar
 import codes.quine.labs.resyntax.dialect.Dialect
-import codes.quine.labs.resyntax.ir.IRPattern
 
-class UpperBoundCheckerSuite extends munit.FunSuite:
-
-  /** A default context. */
-  given ctx: Context = Context()
+class UpperBoundCheckerSuite extends munit.FunSuite with FuzzHelper:
 
   test("UpperBoundChecker.check"):
-    import Parameters.*
-    def upperBoundOf(ir: IRPattern, maxInitialGenerationSize: Int) =
-      UpperBoundChecker.check(
-        ir,
-        alphabetRepresentative = DefaultAlphabetRepresentative,
-        attackLimit = DefaultAttackLimit,
-        exponentialAttackLimit = DefaultExponentialAttackLimit,
-        maxGeneStringSize = DefaultMaxGeneStringSize,
-        maxInitialGenerationSize = maxInitialGenerationSize,
-        maxNFASize = DefaultMaxNFASize,
-        maxRepeatCount = DefaultMaxRepeatCount
-      )
-
     def upperBound(source: String, dialect: Dialect = Dialect.JavaScript(), maxInitialGenerationSize: Int = 100) =
       upperBoundOf(ReDoS.parse(source, "", dialect).ir, maxInitialGenerationSize)
 
@@ -59,26 +41,15 @@ class UpperBoundCheckerSuite extends munit.FunSuite:
       AttackComplexity.Polynomial(2, false)
     )
     // The repetition of any character at the end matches any rest, so it does not make the bound quadratic.
-    val tail = ReDoS.parse("^.*?(?:ab).*$", "s", Dialect.JavaScript()).ir
-    assertEquals(upperBoundOf(tail, 100), Some(Seq.empty))
+    assertEquals(upperBoundOf(parse("^.*?(?:ab).*$", "s")), Some(Seq.empty))
 
   test("UpperBoundChecker.isLinearBeyondCounts"):
     import Parameters.*
     def isLinearBeyondCounts(source: String, boundedWidthRatio: Double = DefaultBoundedWidthRatio): Boolean =
-      val ir = ReDoS.parse(source, "", Dialect.JavaScript()).ir
-      val bound = UpperBoundChecker.check(
-        ir,
-        alphabetRepresentative = DefaultAlphabetRepresentative,
-        attackLimit = DefaultAttackLimit,
-        exponentialAttackLimit = DefaultExponentialAttackLimit,
-        maxGeneStringSize = DefaultMaxGeneStringSize,
-        maxInitialGenerationSize = 100,
-        maxNFASize = DefaultMaxNFASize,
-        maxRepeatCount = DefaultMaxRepeatCount
-      )
+      val ir = parse(source)
       UpperBoundChecker.isLinearBeyondCounts(
         ir,
-        bound,
+        upperBoundOf(ir),
         attackLimit = DefaultAttackLimit,
         boundedWidthRatio = boundedWidthRatio,
         exponentialAttackLimit = DefaultExponentialAttackLimit,

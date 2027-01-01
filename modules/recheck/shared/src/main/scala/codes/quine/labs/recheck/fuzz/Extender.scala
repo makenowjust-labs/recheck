@@ -40,8 +40,9 @@ private[fuzz] final class Extender(
   /** The characters to add. */
   private val chars: Seq[FChar] = runner.fuzz.charsOf(alphabetRepresentative).map(FString.Wrap(_))
 
-  /** Whether some string may be extended, where the runs without the memoization take too long to try many strings. */
+  /** Whether some string may be extended. */
   private lazy val isExtendable: Boolean =
+    // The runs without the memoization take too long to try many strings.
     maxBoostRounds > 0 && runner.accelerationOnAttack != Acceleration.Off &&
       StepBound.mayReach(ir, exponentialAttackLimit, maxGeneStringSize = maxGeneStringSize)
 

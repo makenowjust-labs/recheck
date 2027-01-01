@@ -50,7 +50,7 @@ private[fuzz] object UpperBoundChecker:
     */
   def isLinearBeyondCounts(
       ir: IRPattern,
-      bound: Option[Seq[Complexity.Vulnerable[UChar]]],
+      upperBound: Option[Seq[Complexity.Vulnerable[UChar]]],
       // Parameters:
       attackLimit: Int,
       boundedWidthRatio: Double,
@@ -59,7 +59,7 @@ private[fuzz] object UpperBoundChecker:
       maxNFASize: Int,
       maxRepeatCount: Int
   )(using ctx: Context): Boolean =
-    val degree = bound
+    val degree = upperBound
       .filter(_.forall(_.isInstanceOf[Complexity.Polynomial[?]]))
       .map(_.collect { case p: Complexity.Polynomial[?] => p.degree }.max)
     degree.exists: degree =>
@@ -67,7 +67,7 @@ private[fuzz] object UpperBoundChecker:
       val reaches = ir.size * Math.pow(width, degree) >= attackLimit
       val tail = ir.dropUniversalTail
       val flattened = tail.flattenRepeats(maxRepeatCount)
-      // Without a repetition to flatten, the bound beyond the counts is `bound`.
+      // Without a repetition to flatten, the bound beyond the counts is `upperBound`.
       // The characters of the witnesses do not matter to whether the bound is linear.
       !reaches && flattened != tail.approximateRepeats(maxRepeatCount) &&
       checkApproximated(

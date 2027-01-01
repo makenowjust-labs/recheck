@@ -64,7 +64,7 @@ private[fuzz] final class Measurer(
   /** The largest degree of the polynomial growth that a measurement tells from the exponential one. */
   private val measuredDegree: Int = maxDegree + maxExtraDegree
 
-  /** The step limit of the runs that measure a growth again after a run stopped. */
+  /** The step limit of the runs that measure a growth again, or confirm it, beyond `incubationLimit`. */
   val measurementLimit: Int =
     Math.min(attackLimit.min(exponentialAttackLimit).toDouble, incubationLimit * Math.pow(2, maxDegree + 1)).toInt
 

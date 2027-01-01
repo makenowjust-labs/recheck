@@ -54,6 +54,20 @@ trait FuzzHelper extends RuntimeAttackerHelper:
       maxIncubationBoundedWidth = DefaultMaxIncubationBoundedWidth
     )
 
+  /** Checks the upper bound of the pattern. */
+  def upperBoundOf(ir: IRPattern, maxInitialGenerationSize: Int = 100): Option[Seq[Complexity.Vulnerable[UChar]]] =
+    import Parameters.*
+    UpperBoundChecker.check(
+      ir,
+      alphabetRepresentative = DefaultAlphabetRepresentative,
+      attackLimit = DefaultAttackLimit,
+      exponentialAttackLimit = DefaultExponentialAttackLimit,
+      maxGeneStringSize = DefaultMaxGeneStringSize,
+      maxInitialGenerationSize = maxInitialGenerationSize,
+      maxNFASize = DefaultMaxNFASize,
+      maxRepeatCount = DefaultMaxRepeatCount
+    )
+
   /** Builds a seeder of the pattern under the upper bound. */
   def seederOf(
       ir: IRPattern,
