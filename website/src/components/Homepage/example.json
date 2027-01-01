@@ -27,7 +27,7 @@
     "maxAttackCandidates": 8,
     "maxAttackStringSize": 300000,
     "maxBackReferenceStrings": 100,
-    "maxBoostRounds": 10,
+    "maxBoostIteration": 10,
     "maxDFASize": 20000,
     "maxDegree": 4,
     "maxExtraDegree": 3,
