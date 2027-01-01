@@ -1,6 +1,8 @@
 package codes.quine.labs.recheck
 package fuzz
 
+import scala.concurrent.duration.Duration
+
 import codes.quine.labs.recheck.fuzz.Measurer.Measurement
 import codes.quine.labs.recheck.parameters.AccelerationMode
 import codes.quine.labs.recheck.parameters.Parameters
@@ -21,7 +23,7 @@ class ExtenderSuite extends munit.FunSuite with FuzzHelper:
       ir,
       runnerOf(ir, accelerationMode),
       alphabetRepresentative = DefaultAlphabetRepresentative,
-      attackTimeout = DefaultAttackTimeout,
+      attackTimeout = Duration.Inf,
       exponentialAttackLimit = DefaultExponentialAttackLimit,
       maxAttackStringSize = maxAttackStringSize,
       maxBoostIteration = maxBoostIteration,

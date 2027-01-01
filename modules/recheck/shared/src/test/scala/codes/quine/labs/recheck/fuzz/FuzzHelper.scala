@@ -1,6 +1,9 @@
 package codes.quine.labs.recheck
 package fuzz
 
+import scala.concurrent.duration.Duration
+
+import codes.quine.labs.recheck.automaton.Complexity
 import codes.quine.labs.recheck.automaton.Witness
 import codes.quine.labs.recheck.context.Context
 import codes.quine.labs.recheck.fuzz.Measurer.Measurement
@@ -45,10 +48,33 @@ trait FuzzHelper extends RuntimeAttackerHelper:
       attackLimit = DefaultAttackLimit,
       exponentialAttackLimit = DefaultExponentialAttackLimit,
       incubationLimit = DefaultIncubationLimit,
-      incubationTimeout = DefaultIncubationTimeout,
+      incubationTimeout = Duration.Inf,
       maxDegree = DefaultMaxDegree,
       maxExtraDegree = maxExtraDegree,
       maxIncubationBoundedWidth = DefaultMaxIncubationBoundedWidth
+    )
+
+  /** Builds a seeder of the pattern under the upper bound. */
+  def seederOf(
+      ir: IRPattern,
+      runner: VMRunner,
+      upperBound: Option[Seq[Complexity.Vulnerable[UChar]]] = None
+  ): Seeder =
+    import Parameters.*
+    new Seeder(
+      ir,
+      runner,
+      upperBound,
+      alphabetRepresentative = DefaultAlphabetRepresentative,
+      dynamicSeedingLimit = DefaultDynamicSeedingLimit,
+      dynamicSeedingTimeout = Duration.Inf,
+      incubationLimit = DefaultIncubationLimit,
+      incubationTimeout = Duration.Inf,
+      maxDegree = DefaultMaxDegree,
+      maxGeneStringSize = DefaultMaxGeneStringSize,
+      maxInitialGenerationSize = DefaultMaxInitialGenerationSize,
+      maxNFASize = DefaultMaxNFASize,
+      maxSimpleRepeatCount = DefaultMaxSimpleRepeatCount
     )
 
   /** Builds a booster of the candidates. */
@@ -86,10 +112,10 @@ trait FuzzHelper extends RuntimeAttackerHelper:
       attackBound,
       alphabetRepresentative = DefaultAlphabetRepresentative,
       attackLimit = DefaultAttackLimit,
-      attackTimeout = DefaultAttackTimeout,
+      attackTimeout = Duration.Inf,
       boundedWidthRatio = DefaultBoundedWidthRatio,
       exponentialAttackLimit = DefaultExponentialAttackLimit,
-      incubationTimeout = DefaultIncubationTimeout,
+      incubationTimeout = Duration.Inf,
       maxAttackStringSize = maxAttackStringSize,
       maxBoostIteration = DefaultMaxBoostIteration,
       maxGeneStringSize = DefaultMaxGeneStringSize

@@ -1,9 +1,13 @@
 package codes.quine.labs.recheck
 package fuzz
 
+import scala.concurrent.duration.*
+
 import codes.quine.labs.recheck.diagnostics.AttackComplexity
 import codes.quine.labs.recheck.diagnostics.Diagnostics
 import codes.quine.labs.recheck.diagnostics.Hotspot
+import codes.quine.labs.recheck.diagnostics.RuntimeAttack
+import codes.quine.labs.recheck.diagnostics.RuntimeAttackResult
 import codes.quine.labs.recheck.fuzz.Measurer.Measurement
 import codes.quine.labs.recheck.parameters.Parameters
 import codes.quine.labs.resyntax.charset.UString
@@ -101,11 +105,11 @@ class AttackerSuite extends munit.FunSuite with FuzzHelper:
         accelerationMode = DefaultAccelerationMode,
         alphabetRepresentative = DefaultAlphabetRepresentative,
         attackLimit = DefaultAttackLimit,
-        attackTimeout = DefaultAttackTimeout,
+        attackTimeout = Duration.Inf,
         boundedWidthRatio = DefaultBoundedWidthRatio,
         exponentialAttackLimit = DefaultExponentialAttackLimit,
         incubationLimit = DefaultIncubationLimit,
-        incubationTimeout = DefaultIncubationTimeout,
+        incubationTimeout = Duration.Inf,
         maxAttackStringSize = DefaultMaxAttackStringSize,
         maxBoostIteration = DefaultMaxBoostIteration,
         maxDegree = DefaultMaxDegree,
@@ -145,6 +149,19 @@ class AttackerSuite extends munit.FunSuite with FuzzHelper:
     val failed = attackerOf(parse("^b*b*$"))
     failed.failedFingerprints.add(repeatOf('b', 30).fingerprint)
     assertEquals(attack(failed, repeatOf('b', 1)), None)
+
+  test("Attacker#isAvoided"):
+    val ir = parse("^(a|a)*$")
+    val finish = Some(RuntimeAttack("node v0", 1.second, RuntimeAttackResult.Finish(1.millis)))
+    val attacker = attackerOf(ir, Some(runtimeAttackerOf(ir, _ => finish)))
+    // The runtime refutes the attack.
+    assertEquals(attack(attacker, repeatOf('a', 1)), None)
+    assert(attacker.isAvoided(repeatOf('a', 1)))
+    assert(!attacker.isAvoided(repeatOf('a', 2)))
+    // An attack of another complexity is not the refuted one.
+    val (_, pattern, hotspot) = attacker.attacks(repeatOf('a', 1)).head
+    attacker.attacks(repeatOf('a', 2)) = List((AttackComplexity.Polynomial(2, true), pattern, hotspot))
+    assert(!attacker.isAvoided(repeatOf('a', 2)))
 
   test("Attacker#hotspotOf"):
     val source = "^x*(?:a|a)*b*b*$"
