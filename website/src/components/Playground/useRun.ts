@@ -105,10 +105,11 @@ export const useRun = <M extends Mode>(runner: Runner<M>): Run<M> => {
     if (request === null) return;
     setRecorded(snapshot);
     setRecordedUrl(window.location.href);
+    const { build = defaultBuild, input, params = {} } = request;
     methods.reset({
-      input: request.input,
-      ...formValues(request.params),
-      version: formatBuild(buildOf(formatBuild(request.build))),
+      input,
+      ...formValues(params),
+      version: formatBuild(buildOf(formatBuild(build))),
       ...ownValues(snapshot),
     });
   }, []);

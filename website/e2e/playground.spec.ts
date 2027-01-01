@@ -580,6 +580,23 @@ test("passes the input between the check and the repair", async ({ page }) => {
   await expect(page.locator(".badge", { hasText: "safe" })).toBeVisible();
 });
 
+test("takes the input of the example on the top page", async ({ page }) => {
+  await page.goto("");
+  await page.getByRole("link", { name: "Open in the Playground" }).click();
+  await page.waitForURL(/\/playground\/#input=/);
+  await waitForReady(page);
+  await expect(input(page)).toHaveValue("/^(\\w+\\s?)+$/");
+  await expect(resultTitles(page)).toHaveCount(0);
+  const version = page.getByLabel("recheck version");
+  const labels = await version.locator("option").allTextContents();
+  await expect(version).toHaveValue(labels[0]!);
+  await expect(page.locator('select[name="dialect"]')).toHaveValue(
+    "javascript",
+  );
+  await check(page);
+  await expect(page.locator(".badge", { hasText: "vulnerable" })).toBeVisible();
+});
+
 test("cancels the check while the release is loaded", async ({ page, cdn }) => {
   let release = () => {};
   const released = new Promise<void>((resolve) => (release = resolve));
