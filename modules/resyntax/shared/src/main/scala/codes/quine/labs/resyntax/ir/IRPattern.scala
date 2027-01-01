@@ -341,19 +341,14 @@ final case class IRPattern(
     * character.
     */
   def parts: Set[UString] =
-    def literal(node: IRNode): Option[UChar] = node.data match
-      case Chars(set) if IRPattern.isOneCharUpToCase(set) =>
-        Some(set.head)
-      case _ => None
-
     @tailrec
     def extract(ns: Seq[IRNode], parts: Set[UString] = Set.empty): Set[UString] =
       if ns.isEmpty then parts
       else
-        val (literals, rest) = ns.span(literal(_).isDefined)
-        val part = UString.from(literals.flatMap(literal))
+        val (literals, rest) = ns.span(IRPattern.literalOf(_).isDefined)
+        val part = UString.from(literals.flatMap(IRPattern.literalOf).map(_.head))
         val newParts = parts ++ (if part.length > 1 then Set(part) else Set.empty)
-        extract(rest.dropWhile(literal(_).isEmpty), newParts)
+        extract(rest.dropWhile(IRPattern.literalOf(_).isEmpty), newParts)
 
     def loop(node: IRNode): Set[UString] = node.data match
       case Sequence(ns) => extract(ns) ++ ns.flatMap(loop).toSet
@@ -368,19 +363,15 @@ final case class IRPattern(
     * The engine reads such a run from its first character, or from its last one in a look-behind matched backward.
     */
   def readStartLocations(partSize: Int): Set[SourceLocation] =
-    def isLiteral(node: IRNode): Boolean = node.data match
-      case Chars(set) => IRPattern.isOneCharUpToCase(set)
-      case _          => false
-
     def isBackward(matching: IRLookBehindMatch): Boolean = matching == IRLookBehindMatch.Backward
 
     @tailrec
     def extract(ns: Seq[IRNode], back: Boolean, starts: Set[SourceLocation] = Set.empty): Set[SourceLocation] =
       if ns.isEmpty then starts
       else
-        val (literals, rest) = ns.span(isLiteral)
+        val (literals, rest) = ns.span(IRPattern.literalOf(_).isDefined)
         val firsts = if back then literals.takeRight(partSize) else literals.take(partSize)
-        val (others, next) = rest.span(!isLiteral(_))
+        val (others, next) = rest.span(IRPattern.literalOf(_).isEmpty)
         extract(next, back, starts ++ firsts.flatMap(_.loc.toOption) ++ others.flatMap(loop(_, back)))
 
     def loop(node: IRNode, back: Boolean): Set[SourceLocation] = node.data match
@@ -408,22 +399,18 @@ final case class IRPattern(
     * characters (see [[literalSets]]).
     */
   def requiredLiterals: Seq[Seq[CharSet]] =
-    def literal(node: IRNode): Option[CharSet] = node.data match
-      case Chars(set) if IRPattern.isOneCharUpToCase(set) => Some(set)
-      case _                                              => None
-
     @tailrec
     def extract(ns: Seq[IRNode], runs: Seq[Seq[CharSet]] = Vector.empty): Seq[Seq[CharSet]] =
       if ns.isEmpty then runs
       else
-        val (literals, rest) = ns.span(literal(_).isDefined)
-        val (others, next) = rest.span(literal(_).isEmpty)
-        val run = literals.flatMap(literal)
+        val (literals, rest) = ns.span(IRPattern.literalOf(_).isDefined)
+        val (others, next) = rest.span(IRPattern.literalOf(_).isEmpty)
+        val run = literals.flatMap(IRPattern.literalOf)
         extract(next, runs ++ Option.when(run.nonEmpty)(run) ++ others.flatMap(loop))
 
     def loop(node: IRNode): Seq[Seq[CharSet]] = node.data match
       case Sequence(ns)                                      => extract(ns)
-      case Chars(_)                                          => literal(node).map(Seq(_)).toSeq
+      case Chars(_)                                          => IRPattern.literalOf(node).map(Seq(_)).toSeq
       case Capture(_, _, n)                                  => loop(n)
       case Atomic(n)                                         => loop(n)
       case Repeat(n, IRQuantifier.Exact(m)) if m > 0         => loop(n)
@@ -468,6 +455,11 @@ object IRPattern:
     case IRQuantifier.Unbounded(_, strategy)  => IRQuantifier.Unbounded(1, strategy)
     case IRQuantifier.Bounded(0, _, strategy) => IRQuantifier.Bounded(0, 1, strategy)
     case IRQuantifier.Bounded(_, _, _)        => IRQuantifier.Exact(1)
+
+  /** Returns the set of the node if it is a literal character (see [[IRPattern.literalSets]]). */
+  private def literalOf(node: IRNode): Option[CharSet] = node.data match
+    case Chars(set) if isOneCharUpToCase(set) => Some(set)
+    case _                                    => None
 
   /** Checks whether the set is one character or the case variants of one character, as a literal is. */
   private def isOneCharUpToCase(set: CharSet): Boolean =

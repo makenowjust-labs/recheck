@@ -83,10 +83,8 @@ object Attacker:
       maxExtensionVMIteration = maxExtensionVMIteration,
       maxGeneStringSize = maxGeneStringSize
     )
-    val str = FString.from(attack)
     measurer
-      .candidateOf(str, str.isConstant)
-      .flatMap(measurer.remeasure)
+      .candidateToAttack(FString.from(attack))
       .flatMap(attacker.attack)
       .filter(_.complexity == complexity)
 
@@ -189,7 +187,7 @@ private[fuzz] final class Attacker(
     val missing = runtimeAttacker.missingLiterals(attack).flatten.map(set => FString.Wrap(set.head))
     val completed = FString(str.n, str.seq ++ missing)
     if missing.isEmpty || !completed.admitsAnyRepeatCount(ir.unitMode) then None
-    else measurer.candidateOf(completed, completed.isConstant).flatMap(measurer.remeasure)
+    else measurer.candidateToAttack(completed)
 
   /** Runs the attack from the candidate, which is excluded if it fails, and returns its outcome, or `None` if it fails
     * on the VM.

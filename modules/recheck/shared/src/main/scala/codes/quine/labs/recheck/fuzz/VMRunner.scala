@@ -10,7 +10,6 @@ import codes.quine.labs.recheck.parameters.AccelerationMode
 import codes.quine.labs.recheck.vm.Interpreter
 import codes.quine.labs.recheck.vm.Interpreter.Acceleration
 import codes.quine.labs.recheck.vm.Interpreter.Options
-import codes.quine.labs.recheck.vm.Interpreter.Status
 import codes.quine.labs.resyntax.charset.UString
 
 /** VMRunner types. */
@@ -44,8 +43,7 @@ private[fuzz] final class VMRunner(
       .getOrElseUpdate(
         (str.n, acceleration, limit, timeout), {
           val result = resultOf(str.toUString, acceleration, limit = limit, timeout = timeout)
-          val stops = result.status == Status.Limit || result.status == Status.Timeout
-          Run(result.steps, result.iterations, stops)
+          Run(result.steps, result.iterations, result.stops)
         }
       )
 

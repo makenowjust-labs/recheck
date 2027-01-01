@@ -38,8 +38,7 @@ private[fuzz] final class Extender(
   private val maxSize: Int = (maxGeneStringSize - 1).min(maxAttackStringSize).min(maxRuntimeAttackStringSize)
 
   /** The characters to add. */
-  private val chars: Seq[FChar] =
-    runner.fuzz.alphabet.pairs.map((set, _) => FString.Wrap(alphabetRepresentative.of(set))).distinct
+  private val chars: Seq[FChar] = runner.fuzz.charsOf(alphabetRepresentative).map(FString.Wrap(_))
 
   /** Whether some string may be extended, where the runs without the memoization take too long to try many strings. */
   private lazy val isExtendable: Boolean =

@@ -2,9 +2,11 @@ package codes.quine.labs.recheck.fuzz
 
 import codes.quine.labs.recheck.context.Context
 import codes.quine.labs.recheck.parameters.AccelerationMode
+import codes.quine.labs.recheck.parameters.AlphabetRepresentative
 import codes.quine.labs.recheck.vm.Interpreter.Acceleration
 import codes.quine.labs.recheck.vm.Program
 import codes.quine.labs.recheck.vm.ProgramBuilder
+import codes.quine.labs.resyntax.charset.UChar
 import codes.quine.labs.resyntax.charset.UString
 import codes.quine.labs.resyntax.ir.IRPattern
 import codes.quine.labs.resyntax.ir.alphabet.PatternAlphabet
@@ -22,6 +24,10 @@ final case class FuzzProgram(program: Program, alphabet: PatternAlphabet, parts:
     accelerationMode match
       case AccelerationMode.Auto | AccelerationMode.On if program.meta.allowsMemoization => Acceleration.On
       case _                                                                             => Acceleration.Off
+
+  /** Returns the characters that represent the alphabet. */
+  def charsOf( /* Parameters: */ alphabetRepresentative: AlphabetRepresentative): Seq[UChar] =
+    alphabet.pairs.map((set, _) => alphabetRepresentative.of(set)).distinct
 
 object FuzzProgram:
 

@@ -90,6 +90,11 @@ private[fuzz] final class Measurer(
         .filter(_.growth.isSuperLinear)
         .map(measurement => candidate.copy(measurement = measurement))
 
+  /** Returns the candidate to attack from a string that did not run, where one without repetitions is taken as its run
+    * stops, which the attack confirms.
+    */
+  def candidateToAttack(str: FString): Option[Candidate] = candidateOf(str, str.isConstant).flatMap(remeasure)
+
   /** Measures the growth of the steps of the string on its first repeat counts, or on the first ones beyond the bounded
     * width of the pattern up to `maxIncubationBoundedWidth` if they tell none.
     */

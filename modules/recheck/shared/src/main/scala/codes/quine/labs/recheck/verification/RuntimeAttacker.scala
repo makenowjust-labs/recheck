@@ -44,7 +44,11 @@ final class RuntimeAttacker(
   /** Whether an attack of the complexity, the string and the hotspot is the same as a refuted one (see [[AttackKey]]).
     */
   def isRefuted(complexity: AttackComplexity.Vulnerable, attack: AttackPattern, hotspot: Hotspot): Boolean =
-    refutedKeys.contains(AttackKey(complexity, attack, hotspot, readStarts, sets, requiredLiterals))
+    refutedKeys.contains(keyOf(complexity, attack, hotspot))
+
+  /** Returns the key of the attack. */
+  private def keyOf(complexity: AttackComplexity.Vulnerable, attack: AttackPattern, hotspot: Hotspot): AttackKey =
+    AttackKey(complexity, attack, hotspot, readStarts, sets, requiredLiterals)
 
   /** Returns the literals that every match reads (see [[IRPattern.requiredLiterals]]) and the attack string lacks. */
   def missingLiterals(attack: AttackPattern): Seq[Seq[CharSet]] = requiredLiterals.filterNot(attack.contains)
@@ -63,7 +67,7 @@ final class RuntimeAttacker(
         )
       return Outcome.TooLong
 
-    val key = AttackKey(complexity, adjusted, hotspot, readStarts, sets, requiredLiterals)
+    val key = keyOf(complexity, adjusted, hotspot)
     if refutedKeys.contains(key) then
       ctx.log("runtime attack: skip the same attack as a refuted one")
       Outcome.Refuted

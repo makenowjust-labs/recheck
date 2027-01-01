@@ -132,7 +132,10 @@ object Interpreter:
       failedPoints: Set[FailedPoint],
       coverage: Set[CoverageItem],
       heatmap: Map[SourceLocation, Int]
-  )
+  ):
+
+    /** Whether the run stopped on the limit or the timeout. */
+    def stops: Boolean = status == Status.Limit || status == Status.Timeout
 
   /** Status is a matching status. */
   sealed abstract class Status extends Product with Serializable

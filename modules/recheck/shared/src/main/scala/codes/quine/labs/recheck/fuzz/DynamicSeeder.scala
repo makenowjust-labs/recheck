@@ -10,7 +10,6 @@ import codes.quine.labs.recheck.vm.Inst.ReadKind
 import codes.quine.labs.recheck.vm.Interpreter.CoverageItem
 import codes.quine.labs.recheck.vm.Interpreter.CoverageLocation
 import codes.quine.labs.recheck.vm.Interpreter.FailedPoint
-import codes.quine.labs.recheck.vm.Interpreter.Status
 import codes.quine.labs.resyntax.charset.CharSet
 import codes.quine.labs.resyntax.charset.UChar
 import codes.quine.labs.resyntax.charset.UString
@@ -58,7 +57,7 @@ private[fuzz] object DynamicSeeder:
               limit = limit,
               timeout = timeout
             )
-            if result.status == Status.Limit || result.status == Status.Timeout then
+            if result.stops then
               set.add(FString(input))
               set.add(FString.build(input, result.loops))
               return set.toSeq

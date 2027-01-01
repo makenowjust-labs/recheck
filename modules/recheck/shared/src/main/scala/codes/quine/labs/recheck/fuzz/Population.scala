@@ -8,7 +8,6 @@ import codes.quine.labs.recheck.context.Context
 import codes.quine.labs.recheck.fuzz.Generation.Trace
 import codes.quine.labs.recheck.vm.Interpreter.CoverageItem
 import codes.quine.labs.recheck.vm.Interpreter.Result
-import codes.quine.labs.recheck.vm.Interpreter.Status
 import codes.quine.labs.resyntax.charset.UString
 
 /** Population executes strings from a generation to make the next one, and collects the candidates of the attacks.
@@ -64,7 +63,7 @@ private[fuzz] final class Population(
         limit = incubationLimit,
         timeout = incubationTimeout
       )
-      stops = result.status == Status.Limit || result.status == Status.Timeout
+      stops = result.stops
       reachesNew = !result.coverage.subsetOf(covered)
       addTrace(str, input, result)
 

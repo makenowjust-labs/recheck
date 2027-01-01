@@ -47,7 +47,7 @@ private[fuzz] final class Booster(
     * the ends of its repetitions.
     */
   def additionsOf(str: FString): Seq[FString] =
-    val chars = fuzz.alphabet.pairs.map((set, _) => alphabetRepresentative.of(set)).distinct
+    val chars = fuzz.charsOf(alphabetRepresentative)
     val ends = str.seq.zipWithIndex.collect:
       case (FString.Repeat(_, size), pos) => Seq(pos, (pos + 1 + size).min(str.size))
     val positions = (0 +: ends.flatten :+ str.size).distinct.sorted
