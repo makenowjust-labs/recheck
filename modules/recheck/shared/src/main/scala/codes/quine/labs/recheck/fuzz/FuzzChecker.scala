@@ -55,8 +55,9 @@ object FuzzChecker:
       incubationTimeout: Duration,
       maxAttackCandidates: Int,
       maxAttackStringSize: Int,
-      maxBoostIteration: Int,
+      maxBoostRounds: Int,
       maxDegree: Int,
+      maxExtensionVMIteration: Int,
       maxExtraDegree: Int,
       maxGeneStringSize: Int,
       maxGenerationSize: Int,
@@ -129,7 +130,7 @@ object FuzzChecker:
           attackBound,
           alphabetRepresentative = alphabetRepresentative,
           incubationLimit = incubationLimit,
-          maxBoostIteration = maxBoostIteration,
+          maxBoostRounds = maxBoostRounds,
           maxDegree = maxDegree
         )
         lazy val attacker = new Attacker(
@@ -145,7 +146,8 @@ object FuzzChecker:
           exponentialAttackLimit = exponentialAttackLimit,
           incubationTimeout = incubationTimeout,
           maxAttackStringSize = maxAttackStringSize,
-          maxBoostIteration = maxBoostIteration,
+          maxBoostRounds = maxBoostRounds,
+          maxExtensionVMIteration = maxExtensionVMIteration,
           maxGeneStringSize = maxGeneStringSize
         )
         lazy val seeder = new Seeder(

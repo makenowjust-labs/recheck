@@ -13,9 +13,9 @@ class VMRunnerSuite extends munit.FunSuite with FuzzHelper:
     def run(str: FString, limit: Int = DefaultIncubationLimit): Run =
       runner.run(str, runner.acceleration, limit = limit, timeout = DefaultIncubationTimeout)
 
-    assertEquals(run(repeatOf('b', 3)), Run(9, false))
+    assertEquals(run(repeatOf('b', 3)), Run(9, 22, false))
     assertEquals(run(repeatOf('b', 3), limit = 5).stops, true)
-    assertEquals(run(repeatOf('b', 4)), Run(14, false))
+    assertEquals(run(repeatOf('b', 4)), Run(14, 28, false))
     // A run is remembered by its arguments.
     val run3 = run(repeatOf('b', 3))
     assert(run(repeatOf('b', 3)) eq run3)

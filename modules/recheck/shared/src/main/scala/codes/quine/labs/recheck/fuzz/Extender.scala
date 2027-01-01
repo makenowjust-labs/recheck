@@ -24,7 +24,8 @@ private[fuzz] final class Extender(
     attackTimeout: Duration,
     exponentialAttackLimit: Int,
     maxAttackStringSize: Int,
-    maxBoostIteration: Int,
+    maxBoostRounds: Int,
+    maxExtensionVMIteration: Int,
     maxGeneStringSize: Int,
     maxRuntimeAttackStringSize: Int
 )(using ctx: Context):
@@ -42,44 +43,54 @@ private[fuzz] final class Extender(
 
   /** Whether some string may be extended, where the runs without the memoization take too long to try many strings. */
   private lazy val isExtendable: Boolean =
-    maxBoostIteration > 0 && runner.accelerationOnAttack != Acceleration.Off &&
+    maxBoostRounds > 0 && runner.accelerationOnAttack != Acceleration.Off &&
       StepBound.mayReach(ir, exponentialAttackLimit, maxGeneStringSize = maxGeneStringSize)
 
   /** The reduced strings that [[extend]] started from. */
   private val started: mutable.Set[Chars] = mutable.Set.empty
 
+  /** The strings that the current extension ran. */
+  private val extensionRuns: mutable.Set[Chars] = mutable.Set.empty
+
+  /** The iterations of the VM on [[extensionRuns]]. */
+  private var iterations: Long = 0
+
   /** Extends the string of the candidate growing exponentially to a string without repetitions whose steps reach the
-    * limit, or returns `None` if it finds none or it started from the same string before.
+    * limit, or returns `None` if it finds none, it gives up over `maxExtensionVMIteration`, or it started from the same
+    * string before.
     */
   def extend(candidate: Candidate): Option[Candidate] = interrupt:
     if !isExtendable || candidate.measurement.growth != Growth.Exponential then return None
 
+    extensionRuns.clear()
+    iterations = 0
     val str = FString(candidate.str.copy(n = candidate.nextCount).toUString).seq
     val start = reduce(str, IndexedSeq.empty)
     if !started.add(start) then return None
 
     log(s"fuzz: extend ${FString(1, start)}")
     // The match may succeed without the last character, which takes few steps (e.g. on `b` for `(?:bb)*b$`).
-    extendFrom(start, IndexedSeq.empty, str.takeRight(1), maxBoostIteration)
+    extendFrom(start, IndexedSeq.empty, str.takeRight(1), maxBoostRounds)
       .map(extended => Candidate(FString(1, extended), Measurement.ofConstant(1)))
 
-  /** Returns the steps on the string, which are 0 if it cannot be an attack. */
+  /** Returns the steps on the string, which are 0 if it cannot be an attack, or once the extension gives up. */
   private def stepsOf(seq: Chars): Long = interrupt:
     val str = FString(1, seq)
-    if seq.size > maxSize || !str.admitsAnyRepeatCount(ir.unitMode) then 0
+    if iterations > maxExtensionVMIteration || seq.size > maxSize || !str.admitsAnyRepeatCount(ir.unitMode) then 0
     else
       val run = runner.run(str, runner.accelerationOnAttack, limit = exponentialAttackLimit, timeout = attackTimeout)
+      if extensionRuns.add(seq) then iterations += run.iterations
       if run.stops then Long.MaxValue else run.steps
 
   /** Extends the string before the suffix, which becomes `nextSuffix` once no addition increases the steps. */
   @tailrec
-  private def extendFrom(str: Chars, suffix: Chars, nextSuffix: Chars, iteration: Int): Option[Chars] =
+  private def extendFrom(str: Chars, suffix: Chars, nextSuffix: Chars, rounds: Int): Option[Chars] =
     if stepsOf(str ++ suffix) >= exponentialAttackLimit then Some(str ++ suffix)
-    else if iteration <= 0 then None
+    else if rounds <= 0 then None
     else
       add(str, suffix) match
-        case Some(added)            => extendFrom(added, suffix, nextSuffix, iteration - 1)
-        case None if suffix.isEmpty => extendFrom(str, nextSuffix, nextSuffix, iteration - 1)
+        case Some(added)            => extendFrom(added, suffix, nextSuffix, rounds - 1)
+        case None if suffix.isEmpty => extendFrom(str, nextSuffix, nextSuffix, rounds - 1)
         case None                   => None
 
   /** Adds the character that increases the steps the most, and the copies of the characters before it. */

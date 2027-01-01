@@ -16,8 +16,8 @@ import codes.quine.labs.resyntax.charset.UString
 /** VMRunner types. */
 private[fuzz] object VMRunner:
 
-  /** Run is the steps of a run, with whether it stopped on the limit or the timeout. */
-  final case class Run(steps: Int, stops: Boolean)
+  /** Run is the steps and the iterations of a run, with whether it stopped on the limit or the timeout. */
+  final case class Run(steps: Int, iterations: Int, stops: Boolean)
 
 /** VMRunner runs the program of a pattern on the VM, and remembers the steps on each string, for one check. */
 private[fuzz] final class VMRunner(
@@ -44,7 +44,8 @@ private[fuzz] final class VMRunner(
       .getOrElseUpdate(
         (str.n, acceleration, limit, timeout), {
           val result = resultOf(str.toUString, acceleration, limit = limit, timeout = timeout)
-          Run(result.steps, result.status == Status.Limit || result.status == Status.Timeout)
+          val stops = result.status == Status.Limit || result.status == Status.Timeout
+          Run(result.steps, result.iterations, stops)
         }
       )
 

@@ -82,7 +82,7 @@ trait FuzzHelper extends RuntimeAttackerHelper:
       measurer: Measurer,
       fuzz: FuzzProgram,
       attackBound: AttackBound = AttackBound.of(None, Parameters.DefaultMaxDegree),
-      maxBoostIteration: Int = Parameters.DefaultMaxBoostIteration
+      maxBoostRounds: Int = Parameters.DefaultMaxBoostRounds
   ): Booster =
     import Parameters.*
     new Booster(
@@ -91,7 +91,7 @@ trait FuzzHelper extends RuntimeAttackerHelper:
       attackBound,
       alphabetRepresentative = DefaultAlphabetRepresentative,
       incubationLimit = DefaultIncubationLimit,
-      maxBoostIteration = maxBoostIteration,
+      maxBoostRounds = maxBoostRounds,
       maxDegree = DefaultMaxDegree
     )
 
@@ -117,7 +117,8 @@ trait FuzzHelper extends RuntimeAttackerHelper:
       exponentialAttackLimit = DefaultExponentialAttackLimit,
       incubationTimeout = Duration.Inf,
       maxAttackStringSize = maxAttackStringSize,
-      maxBoostIteration = DefaultMaxBoostIteration,
+      maxBoostRounds = DefaultMaxBoostRounds,
+      maxExtensionVMIteration = DefaultMaxExtensionVMIteration,
       maxGeneStringSize = DefaultMaxGeneStringSize
     )
 

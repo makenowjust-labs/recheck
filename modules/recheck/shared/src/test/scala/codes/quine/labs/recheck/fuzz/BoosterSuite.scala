@@ -29,6 +29,6 @@ class BoosterSuite extends munit.FunSuite with FuzzHelper:
     assertEquals(boosted.str.countRepeat, 2)
     // A fingerprint is boosted once.
     assertEquals(booster.boost(candidate), None)
-    // No candidate is boosted above the bound of the attacks, nor with `maxBoostIteration` of 0.
+    // No candidate is boosted above the bound of the attacks, nor with `maxBoostRounds` of 0.
     assertEquals(boosterOf(measurer, runner.fuzz, AttackBound(false, 2)).boost(candidate), None)
-    assertEquals(boosterOf(measurer, runner.fuzz, maxBoostIteration = 0).boost(candidate), None)
+    assertEquals(boosterOf(measurer, runner.fuzz, maxBoostRounds = 0).boost(candidate), None)

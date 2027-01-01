@@ -14,7 +14,8 @@ class ExtenderSuite extends munit.FunSuite with FuzzHelper:
       source: String,
       accelerationMode: AccelerationMode = Parameters.DefaultAccelerationMode,
       maxAttackStringSize: Int = Parameters.DefaultMaxAttackStringSize,
-      maxBoostIteration: Int = Parameters.DefaultMaxBoostIteration,
+      maxBoostRounds: Int = Parameters.DefaultMaxBoostRounds,
+      maxExtensionVMIteration: Int = Parameters.DefaultMaxExtensionVMIteration,
       maxRuntimeAttackStringSize: Int = Parameters.DefaultMaxRuntimeAttackStringSize
   ): Extender =
     import Parameters.*
@@ -26,7 +27,8 @@ class ExtenderSuite extends munit.FunSuite with FuzzHelper:
       attackTimeout = Duration.Inf,
       exponentialAttackLimit = DefaultExponentialAttackLimit,
       maxAttackStringSize = maxAttackStringSize,
-      maxBoostIteration = maxBoostIteration,
+      maxBoostRounds = maxBoostRounds,
+      maxExtensionVMIteration = maxExtensionVMIteration,
       maxGeneStringSize = DefaultMaxGeneStringSize,
       maxRuntimeAttackStringSize = maxRuntimeAttackStringSize
     )
@@ -45,7 +47,7 @@ class ExtenderSuite extends munit.FunSuite with FuzzHelper:
     assertEquals(extend(extenderOf("^(?:a|a){21}(?=b{25}$)")), Some("a" * 21 + "b" * 22))
     // The steps cannot reach the limit.
     assertEquals(extend(extenderOf("^(?:a|a){20}b{20}$")), None)
-    assertEquals(extend(extenderOf("^(?:a|a){21}b{25}$", maxBoostIteration = 0)), None)
+    assertEquals(extend(extenderOf("^(?:a|a){21}b{25}$", maxBoostRounds = 0)), None)
     assertEquals(extend(extenderOf("^(?:a|a){21}b{25}$", accelerationMode = AccelerationMode.Off)), None)
 
   test("Extender#extend: the size of the string"):
@@ -54,6 +56,16 @@ class ExtenderSuite extends munit.FunSuite with FuzzHelper:
     assertEquals(extend(extenderOf(source, maxAttackStringSize = 42)), None)
     assertEquals(extend(extenderOf(source, maxRuntimeAttackStringSize = 43)), Some("a" * 21 + "b" * 22))
     assertEquals(extend(extenderOf(source, maxRuntimeAttackStringSize = 42)), None)
+
+  test("Extender#extend: the runs take too many iterations"):
+    val source = "^(?:(?:a|a){21}b{25}|(?:c|c){21}d{25})$"
+    assertEquals(extend(extenderOf(source, maxExtensionVMIteration = 1000)), None)
+    // The iterations are of each extension, so the one of `c` needs as many as the one of `a`.
+    def extendBoth(maxExtensionVMIteration: Int): Seq[Boolean] =
+      val extender = extenderOf(source, maxExtensionVMIteration = maxExtensionVMIteration)
+      Seq('a', 'c').map(c => extender.extend(candidateOf(c)).nonEmpty)
+    val least = Iterator.from(1).map(_ * 10000).find(extendBoth(_).head).get
+    assertEquals(extendBoth(least + least / 10), Seq(true, true))
 
   test("Extender#extend: a string is extended once"):
     val extender = extenderOf("^(?:a|a){21}b{25}$")

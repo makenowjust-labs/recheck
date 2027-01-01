@@ -47,8 +47,9 @@ object Attacker:
       incubationLimit: Int,
       incubationTimeout: Duration,
       maxAttackStringSize: Int,
-      maxBoostIteration: Int,
+      maxBoostRounds: Int,
       maxDegree: Int,
+      maxExtensionVMIteration: Int,
       maxExtraDegree: Int,
       maxGeneStringSize: Int,
       maxIncubationBoundedWidth: Int
@@ -78,7 +79,8 @@ object Attacker:
       exponentialAttackLimit = exponentialAttackLimit,
       incubationTimeout = incubationTimeout,
       maxAttackStringSize = maxAttackStringSize,
-      maxBoostIteration = maxBoostIteration,
+      maxBoostRounds = maxBoostRounds,
+      maxExtensionVMIteration = maxExtensionVMIteration,
       maxGeneStringSize = maxGeneStringSize
     )
     val str = FString.from(attack)
@@ -103,7 +105,8 @@ private[fuzz] final class Attacker(
     val exponentialAttackLimit: Int,
     val incubationTimeout: Duration,
     val maxAttackStringSize: Int,
-    val maxBoostIteration: Int,
+    val maxBoostRounds: Int,
+    val maxExtensionVMIteration: Int,
     val maxGeneStringSize: Int
 )(using val ctx: Context):
 
@@ -126,7 +129,8 @@ private[fuzz] final class Attacker(
     attackTimeout = attackTimeout,
     exponentialAttackLimit = exponentialAttackLimit,
     maxAttackStringSize = maxAttackStringSize,
-    maxBoostIteration = maxBoostIteration,
+    maxBoostRounds = maxBoostRounds,
+    maxExtensionVMIteration = maxExtensionVMIteration,
     maxGeneStringSize = maxGeneStringSize,
     maxRuntimeAttackStringSize = runtimeAttacker.maxSize
   )

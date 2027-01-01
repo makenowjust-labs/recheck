@@ -16,7 +16,7 @@ private[fuzz] final class Booster(
     // Parameters:
     alphabetRepresentative: AlphabetRepresentative,
     incubationLimit: Int,
-    maxBoostIteration: Int,
+    maxBoostRounds: Int,
     maxDegree: Int
 )(using ctx: Context):
 
@@ -29,18 +29,18 @@ private[fuzz] final class Booster(
     * steeper, and returns the steepest one, or `None` if none is steeper.
     */
   def boost(candidate: Candidate): Option[Candidate] = interrupt:
-    if maxBoostIteration <= 0 || !boostedFingerprints.add(candidate.str.fingerprint) then return None
+    if maxBoostRounds <= 0 || !boostedFingerprints.add(candidate.str.fingerprint) then return None
 
     var best = reduce(candidate)
     var continues = true
-    var iteration = 0
-    while continues && iteration < maxBoostIteration && best.degree < attackBound.maxTriedDegree do
+    var round = 0
+    while continues && round < maxBoostRounds && best.degree < attackBound.maxTriedDegree do
       // The first of the steepest ones, for the same result on each run.
       val next =
         additionsOf(best.str).iterator.flatMap(measure).foldLeft(best)((x, y) => if y.degree > x.degree then y else x)
       continues = next ne best
       best = if continues then reduce(next) else best
-      iteration += 1
+      round += 1
     Option.when(best.degree > candidate.degree)(best)
 
   /** Returns the strings adding a character, or a repetition of a character, to the string at its start, its end and

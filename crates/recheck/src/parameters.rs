@@ -120,12 +120,12 @@ pub struct Parameters {
     /// With more strings, or back-references that it does not expand, the automaton checker bounds the complexity from above, and the fuzz checker decides it (see [How a Check Works](https://makenowjust-labs.github.io/recheck/docs/internals/how-a-check-works)).
     pub max_back_reference_strings: i32,
 
-    /// The maximum number of times that the fuzz checker boosts an attack candidate.
+    /// The maximum number of rounds in which the fuzz checker boosts an attack candidate.
     ///
-    /// Each time, it adds a character or a repetition of a character to the string of the steepest candidate, and it goes on from the one whose steps grow steeper.
+    /// In each round, it adds a character or a repetition of a character to the string of the steepest candidate, and it goes on from the one whose steps grow steeper.
     /// It also adds characters to the string of a failed attack in the same way, to reach the limit of the steps with a fixed string.
     /// With `0`, it attacks with the candidates as they are.
-    pub max_boost_iteration: i32,
+    pub max_boost_rounds: i32,
 
     /// The maximum size of the DFA up to which the automaton checker is used.
     #[serde(rename = "maxDFASize")]
@@ -133,6 +133,13 @@ pub struct Parameters {
 
     /// The maximum degree to be considered in fuzzing.
     pub max_degree: i32,
+
+    /// The maximum number of the iterations of the VM's loop when the fuzz checker adds characters to the string of a failed attack.
+    ///
+    /// It is for the total of the runs for a failed attack, and the fuzz checker goes on to the next candidate over it.
+    /// It is not on the steps, since the acceleration counts many of them without running them.
+    #[serde(rename = "maxExtensionVMIteration")]
+    pub max_extension_vm_iteration: i32,
 
     /// The maximum number of degrees above [`max_degree`](Self::max_degree) that the fuzz checker tells from the exponential growth.
     ///
@@ -293,9 +300,10 @@ impl Default for Parameters {
             max_attack_candidates: 8,
             max_attack_string_size: 300000,
             max_back_reference_strings: 100,
-            max_boost_iteration: 10,
+            max_boost_rounds: 10,
             max_dfa_size: 20000,
             max_degree: 4,
+            max_extension_vm_iteration: 20000000,
             max_extra_degree: 3,
             max_gene_string_size: 2400,
             max_generation_size: 100,

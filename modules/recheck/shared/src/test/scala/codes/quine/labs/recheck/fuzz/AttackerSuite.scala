@@ -112,8 +112,9 @@ class AttackerSuite extends munit.FunSuite with FuzzHelper:
         incubationLimit = DefaultIncubationLimit,
         incubationTimeout = Duration.Inf,
         maxAttackStringSize = DefaultMaxAttackStringSize,
-        maxBoostIteration = DefaultMaxBoostIteration,
+        maxBoostRounds = DefaultMaxBoostRounds,
         maxDegree = DefaultMaxDegree,
+        maxExtensionVMIteration = DefaultMaxExtensionVMIteration,
         maxExtraDegree = DefaultMaxExtraDegree,
         maxGeneStringSize = DefaultMaxGeneStringSize,
         maxIncubationBoundedWidth = DefaultMaxIncubationBoundedWidth
