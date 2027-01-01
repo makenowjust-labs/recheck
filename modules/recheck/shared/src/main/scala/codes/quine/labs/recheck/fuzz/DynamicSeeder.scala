@@ -5,14 +5,11 @@ import scala.collection.mutable
 import scala.concurrent.duration.Duration
 
 import codes.quine.labs.recheck.context.Context
-import codes.quine.labs.recheck.parameters.AccelerationMode
 import codes.quine.labs.recheck.parameters.AlphabetRepresentative
 import codes.quine.labs.recheck.vm.Inst.ReadKind
-import codes.quine.labs.recheck.vm.Interpreter
 import codes.quine.labs.recheck.vm.Interpreter.CoverageItem
 import codes.quine.labs.recheck.vm.Interpreter.CoverageLocation
 import codes.quine.labs.recheck.vm.Interpreter.FailedPoint
-import codes.quine.labs.recheck.vm.Interpreter.Options
 import codes.quine.labs.recheck.vm.Interpreter.Status
 import codes.quine.labs.resyntax.charset.CharSet
 import codes.quine.labs.resyntax.charset.UChar
@@ -25,34 +22,24 @@ object DynamicSeeder:
 
   /** Computes an initial generation of the program. */
   def seed(
-      fuzz: FuzzProgram,
+      runner: VMRunner,
       // Parameters:
       limit: Int,
       timeout: Duration,
-      accelerationHitRatio: Double,
-      accelerationMode: AccelerationMode,
       alphabetRepresentative: AlphabetRepresentative,
       maxInitialGenerationSize: Int
   )(using ctx: Context): Set[FString] = ctx.interrupt:
     import ctx.*
 
+    val alphabet = runner.fuzz.alphabet
     val set = mutable.Set.empty[FString]
     val added = mutable.Set.empty[UString]
     val queue = mutable.Queue.empty[(UString, Option[CoverageLocation])]
     val covered = mutable.Set.empty[CoverageItem]
 
-    val opts = Options(
-      acceleration = fuzz.accelerationOf(accelerationMode),
-      needsLoopAnalysis = true,
-      needsFailedPoints = true,
-      needsCoverage = true,
-      limit = limit,
-      accelerationHitRatio = accelerationHitRatio
-    )
-
     interrupt:
       queue.enqueue((UString.empty, None))
-      for (ch, _) <- fuzz.alphabet.pairs do
+      for (ch, _) <- alphabet.pairs do
         val s = UString(alphabetRepresentative.of(ch))
         queue.enqueue((s, None))
         added.add(s)
@@ -62,7 +49,15 @@ object DynamicSeeder:
           val (input, target) = queue.dequeue()
 
           if target.forall(loc => !covered.contains(CoverageItem(loc, true))) then
-            val result = Interpreter.runWithTimeout(fuzz.program, input, opts, timeout)
+            val result = runner.resultOf(
+              input,
+              runner.acceleration,
+              needsLoopAnalysis = true,
+              needsFailedPoints = true,
+              needsCoverage = true,
+              limit = limit,
+              timeout = timeout
+            )
             if result.status == Status.Limit || result.status == Status.Timeout then
               set.add(FString(input))
               set.add(FString.build(input, result.loops))
@@ -77,8 +72,8 @@ object DynamicSeeder:
               for failedPoint <- result.failedPoints do
                 if !covered.contains(CoverageItem(failedPoint.target, true)) then
                   for
-                    patched <- Patch.build(failedPoint, fuzz.alphabet, alphabetRepresentative).apply(input)
-                    if FString(patched).admitsAnyRepeatCount(fuzz.alphabet.unitMode) && !added.contains(patched)
+                    patched <- Patch.build(failedPoint, alphabet, alphabetRepresentative).apply(input)
+                    if FString(patched).admitsAnyRepeatCount(alphabet.unitMode) && !added.contains(patched)
                   do
                     queue.enqueue((patched, Some(failedPoint.target)))
                     added.add(patched)

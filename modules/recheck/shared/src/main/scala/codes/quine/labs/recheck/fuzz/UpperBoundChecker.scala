@@ -63,7 +63,7 @@ private[fuzz] object UpperBoundChecker:
       .filter(_.forall(_.isInstanceOf[Complexity.Polynomial[?]]))
       .map(_.collect { case p: Complexity.Polynomial[?] => p.degree }.max)
     degree.exists: degree =>
-      val width = boundedWidthRatio * Attacker.boundedWidthOf(ir.node)
+      val width = boundedWidthRatio * Measurer.boundedWidthOf(ir.node)
       val reaches = ir.size * Math.pow(width, degree) >= attackLimit
       val tail = ir.dropUniversalTail
       val flattened = tail.flattenRepeats(maxRepeatCount)

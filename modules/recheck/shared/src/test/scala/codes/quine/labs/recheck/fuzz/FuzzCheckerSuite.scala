@@ -6,30 +6,22 @@ import scala.concurrent.duration.*
 import scala.util.Random
 
 import codes.quine.labs.recheck.automaton.Complexity
-import codes.quine.labs.recheck.automaton.Witness
-import codes.quine.labs.recheck.context.Context
 import codes.quine.labs.recheck.diagnostics.AttackComplexity
 import codes.quine.labs.recheck.diagnostics.AttackPattern
 import codes.quine.labs.recheck.diagnostics.Hotspot
 import codes.quine.labs.recheck.diagnostics.RuntimeAttack
 import codes.quine.labs.recheck.diagnostics.RuntimeAttackResult
-import codes.quine.labs.recheck.fuzz.Attacker.Candidate
-import codes.quine.labs.recheck.fuzz.Attacker.Measurement
 import codes.quine.labs.recheck.fuzz.FuzzChecker.Trace
 import codes.quine.labs.recheck.parameters.Parameters
 import codes.quine.labs.recheck.verification.RuntimeAttacker
-import codes.quine.labs.recheck.verification.RuntimeAttackerHelper
 import codes.quine.labs.resyntax.charset.UChar
 import codes.quine.labs.resyntax.charset.UString
 import codes.quine.labs.resyntax.dialect.Dialect
 import codes.quine.labs.resyntax.ir.IRPattern
 
-class FuzzCheckerSuite extends munit.FunSuite with RuntimeAttackerHelper:
+class FuzzCheckerSuite extends munit.FunSuite with FuzzHelper:
 
   override val munitTimeout: Duration = 120.seconds
-
-  /** A default context. */
-  given ctx: Context = Context()
 
   /** A fixed seed random instance for deterministic test. */
   def random0: Random = new Random(0)
@@ -180,36 +172,13 @@ class FuzzCheckerSuite extends munit.FunSuite with RuntimeAttackerHelper:
       upperBound: Option[Seq[Complexity.Vulnerable[UChar]]] = None
   ): FuzzChecker =
     import Parameters.*
-    val fuzz = FuzzProgram.from(ir)
-    val attacker = new Attacker(
-      ir,
-      fuzz,
-      runtimeAttackerOf(ir, execute),
-      upperBound,
-      accelerationHitRatio = DefaultAccelerationHitRatio,
-      accelerationMode = DefaultAccelerationMode,
-      alphabetRepresentative = DefaultAlphabetRepresentative,
-      attackLimit = DefaultAttackLimit,
-      attackTimeout = DefaultAttackTimeout,
-      boundedWidthRatio = DefaultBoundedWidthRatio,
-      exponentialAttackLimit = DefaultExponentialAttackLimit,
-      incubationLimit = DefaultIncubationLimit,
-      incubationTimeout = DefaultIncubationTimeout,
-      maxAttackStringSize = DefaultMaxAttackStringSize,
-      maxBoostIteration = DefaultMaxBoostIteration,
-      maxDegree = DefaultMaxDegree,
-      maxExtraDegree = DefaultMaxExtraDegree,
-      maxGeneStringSize = DefaultMaxGeneStringSize,
-      maxIncubationBoundedWidth = DefaultMaxIncubationBoundedWidth
-    )
+    val attacker = attackerOf(ir, Some(runtimeAttackerOf(ir, execute)), upperBound)
     new FuzzChecker(
       ir,
-      fuzz,
+      attacker.runner,
       random0,
       upperBound,
       attacker,
-      accelerationHitRatio = DefaultAccelerationHitRatio,
-      accelerationMode = DefaultAccelerationMode,
       alphabetRepresentative = DefaultAlphabetRepresentative,
       crossoverSize = DefaultCrossoverSize,
       dynamicSeedingLimit = DefaultDynamicSeedingLimit,
@@ -226,9 +195,6 @@ class FuzzCheckerSuite extends munit.FunSuite with RuntimeAttackerHelper:
       maxSimpleRepeatCount = DefaultMaxSimpleRepeatCount,
       mutationSize = DefaultMutationSize
     )
-
-  /** A witness of `^a*$` for the upper bounds in the tests. */
-  val witness: Witness[UChar] = Witness(Seq((Seq.empty, Seq('a'))), Seq('!'))
 
   test("FuzzChecker#seederSeed"):
     val ir = ReDoS.parse("^a*$", "", Dialect.JavaScript()).ir
@@ -272,11 +238,6 @@ class FuzzCheckerSuite extends munit.FunSuite with RuntimeAttackerHelper:
     )
     // The match of the witness succeeds unless `xyz` follows, which makes the look-ahead fail.
     assertEquals(checkerOf(ir, upperBound = bound).init()._1.next().complexity, AttackComplexity.Exponential(true))
-
-  /** The degree of the polynomial growth, or `-1` for the exponential one. */
-  def degreeOf(measurement: Measurement): Int = measurement.growth match
-    case p: Growth.Polynomial => p.degree
-    case Growth.Exponential   => -1
 
   /** The candidates after executing the strings. */
   def candidatesOf(checker: FuzzChecker, strs: FString*): Seq[Candidate] =
@@ -329,11 +290,10 @@ class FuzzCheckerSuite extends munit.FunSuite with RuntimeAttackerHelper:
     assertEquals(quadratic.inputs.toSet, Set(UString('a', '!')))
     val linear = checkerOf(ReDoS.parse("^a*$", "", Dialect.JavaScript()).ir)
     assertEquals(candidatesOf(linear, FString(1, seq), FString(1000, seq)), Seq.empty)
-    // The growth is measured once for a sequence, even after the run of the input.
+    // The growth is measured even after the run of the input.
     val checker = checkerOf(ReDoS.parse("^a*a*$", "", Dialect.JavaScript()).ir)
     val candidates = candidatesOf(checker, FString(UString('a', '!')), FString(1, seq), FString(3, seq))
     assertEquals(candidates.map(_.str), Seq(FString(1, seq)))
-    assertEquals(checker.attacker.measurements.keySet.toSet, Set(seq, FString.Repeat(0, 2) +: seq.tail))
 
   test("FuzzChecker#Population#execute: a string whose run stops without the growth on the first counts"):
     // The steps grow on the counts beyond the bounded width of the pattern only, which the first counts are not.
@@ -352,7 +312,7 @@ class FuzzCheckerSuite extends munit.FunSuite with RuntimeAttackerHelper:
     assertEquals(pop.candidates.values.map(_.str).toSeq, Seq(FString(1, whole)))
     // The string reaches no new coverage item.
     pop.execute(FString(UString('f', 'o', 'o', 'x', 'x', 'x')))
-    assertEquals(checker.attacker.measurements.keySet.toSet, Set(whole))
+    assertEquals(pop.candidates.values.map(_.str).toSeq, Seq(FString(1, whole)))
 
   test("FuzzChecker#Population#execute: no candidate of a fingerprint whose attack failed"):
     val ir = ReDoS.parse("^(?:a|a)*$", "", Dialect.JavaScript()).ir

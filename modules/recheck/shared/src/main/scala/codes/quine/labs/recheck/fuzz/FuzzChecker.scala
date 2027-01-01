@@ -12,17 +12,13 @@ import codes.quine.labs.recheck.diagnostics.AttackComplexity
 import codes.quine.labs.recheck.diagnostics.Diagnostics
 import codes.quine.labs.recheck.diagnostics.Hotspot
 import codes.quine.labs.recheck.diagnostics.UpperBound
-import codes.quine.labs.recheck.fuzz.Attacker.Candidate
 import codes.quine.labs.recheck.fuzz.FuzzChecker.*
 import codes.quine.labs.recheck.parameters.AccelerationMode
 import codes.quine.labs.recheck.parameters.AlphabetRepresentative
 import codes.quine.labs.recheck.verification.RuntimeAttacker
-import codes.quine.labs.recheck.vm.Interpreter
 import codes.quine.labs.recheck.vm.Interpreter.CoverageItem
-import codes.quine.labs.recheck.vm.Interpreter.Options
 import codes.quine.labs.recheck.vm.Interpreter.Result
 import codes.quine.labs.recheck.vm.Interpreter.Status
-import codes.quine.labs.recheck.vm.Program
 import codes.quine.labs.resyntax.charset.UChar
 import codes.quine.labs.resyntax.charset.UString
 import codes.quine.labs.resyntax.ir.IRPattern
@@ -118,13 +114,25 @@ object FuzzChecker:
         ctx.log("fuzz: linear upper bound beyond the counts")
         (Iterator.empty, AttackComplexity.Safe(true), reported)
       else
+        val runner =
+          new VMRunner(fuzz, accelerationHitRatio = accelerationHitRatio, accelerationMode = accelerationMode)
+        lazy val measurer = new Measurer(
+          ir,
+          runner,
+          attackLimit = attackLimit,
+          exponentialAttackLimit = exponentialAttackLimit,
+          incubationLimit = incubationLimit,
+          incubationTimeout = incubationTimeout,
+          maxDegree = maxDegree,
+          maxExtraDegree = maxExtraDegree,
+          maxIncubationBoundedWidth = maxIncubationBoundedWidth
+        )
         lazy val attacker = new Attacker(
           ir,
-          fuzz,
+          runner,
+          measurer,
           runtimeAttacker,
           bound,
-          accelerationHitRatio = accelerationHitRatio,
-          accelerationMode = accelerationMode,
           alphabetRepresentative = alphabetRepresentative,
           attackLimit = attackLimit,
           attackTimeout = attackTimeout,
@@ -135,18 +143,14 @@ object FuzzChecker:
           maxAttackStringSize = maxAttackStringSize,
           maxBoostIteration = maxBoostIteration,
           maxDegree = maxDegree,
-          maxExtraDegree = maxExtraDegree,
-          maxGeneStringSize = maxGeneStringSize,
-          maxIncubationBoundedWidth = maxIncubationBoundedWidth
+          maxGeneStringSize = maxGeneStringSize
         )
         lazy val checker = new FuzzChecker(
           ir,
-          fuzz,
+          runner,
           random,
           bound,
           attacker,
-          accelerationHitRatio = accelerationHitRatio,
-          accelerationMode = accelerationMode,
           alphabetRepresentative = alphabetRepresentative,
           crossoverSize = crossoverSize,
           dynamicSeedingLimit = dynamicSeedingLimit,
@@ -184,13 +188,11 @@ object FuzzChecker:
 /** FuzzChecker is a ReDoS vulnerable RegExp checker based on fuzzing. */
 private[fuzz] final class FuzzChecker(
     val ir: IRPattern,
-    val fuzz: FuzzProgram,
+    val runner: VMRunner,
     val random: Random,
     val upperBound: Option[Seq[Complexity.Vulnerable[UChar]]],
     val attacker: Attacker,
     // Parameters:
-    val accelerationHitRatio: Double,
-    val accelerationMode: AccelerationMode,
     val alphabetRepresentative: AlphabetRepresentative,
     val crossoverSize: Int,
     val dynamicSeedingLimit: Int,
@@ -213,18 +215,15 @@ private[fuzz] final class FuzzChecker(
   /** A set that holds strings once executed. */
   val inputs: mutable.Set[UString] = mutable.Set.empty
 
-  /** An alias to `fuzz.program`. */
-  def program: Program = fuzz.program
+  /** The alphabet of the pattern. */
+  def alphabet: PatternAlphabet = runner.fuzz.alphabet
 
-  /** An alias to `fuzz.alphabet`. */
-  def alphabet: PatternAlphabet = fuzz.alphabet
-
-  /** A sequence of `fuzz.parts` */
-  val parts: Seq[UString] = fuzz.parts.toSeq
+  /** The parts of the pattern. */
+  val parts: Seq[UString] = runner.fuzz.parts.toSeq
 
   /** Runs this fuzzer. */
   def check(): Iterator[Diagnostics.Vulnerable] = interrupt:
-    log(s"fuzz: start (acceleration: ${fuzz.accelerationOf(accelerationMode)})")
+    log(s"fuzz: start (acceleration: ${runner.acceleration})")
 
     val (initResults, initPop) = init()
     var pop = initPop
@@ -257,13 +256,11 @@ private[fuzz] final class FuzzChecker(
   def witnessSeed(): Seq[FString] =
     WitnessSeeder.seed(
       ir,
-      fuzz,
+      runner,
       upperBound.toSeq.flatten,
       limit = incubationLimit,
       timeout = incubationTimeout,
       maxSize = maxGeneStringSize,
-      accelerationHitRatio = accelerationHitRatio,
-      accelerationMode = accelerationMode,
       alphabetRepresentative = alphabetRepresentative,
       maxDegree = maxDegree,
       maxInitialGenerationSize = maxInitialGenerationSize
@@ -286,11 +283,9 @@ private[fuzz] final class FuzzChecker(
     val seederSeed =
       if staticSeed.size < maxInitialGenerationSize then
         val dynamicSeed = DynamicSeeder.seed(
-          fuzz,
+          runner,
           limit = dynamicSeedingLimit,
           timeout = dynamicSeedingTimeout,
-          accelerationHitRatio = accelerationHitRatio,
-          accelerationMode = accelerationMode,
           alphabetRepresentative = alphabetRepresentative,
           maxInitialGenerationSize = maxInitialGenerationSize - staticSeed.size
         )
@@ -477,13 +472,13 @@ private[fuzz] final class FuzzChecker(
       var stops = false
       var reachesNew = false
       if !inputs.contains(input) then
-        val opts = Options(
-          acceleration = fuzz.accelerationOf(accelerationMode),
+        val result = runner.resultOf(
+          input,
+          runner.acceleration,
           needsCoverage = true,
           limit = incubationLimit,
-          accelerationHitRatio = accelerationHitRatio
+          timeout = incubationTimeout
         )
-        val result = Interpreter.runWithTimeout(program, input, opts, incubationTimeout)
         stops = result.status == Status.Limit || result.status == Status.Timeout
         reachesNew = !result.coverage.subsetOf(visited)
         add(str, input, result)

@@ -2,68 +2,28 @@ package codes.quine.labs.recheck
 package fuzz
 
 import codes.quine.labs.recheck.automaton.Complexity
-import codes.quine.labs.recheck.automaton.Witness
-import codes.quine.labs.recheck.context.Context
 import codes.quine.labs.recheck.diagnostics.AttackComplexity
 import codes.quine.labs.recheck.diagnostics.Hotspot
-import codes.quine.labs.recheck.fuzz.Attacker.Candidate
-import codes.quine.labs.recheck.fuzz.Attacker.Measurement
+import codes.quine.labs.recheck.fuzz.Measurer.Measurement
 import codes.quine.labs.recheck.parameters.Parameters
-import codes.quine.labs.recheck.verification.RuntimeAttackerHelper
 import codes.quine.labs.resyntax.charset.UChar
 import codes.quine.labs.resyntax.charset.UString
 import codes.quine.labs.resyntax.dialect.Dialect
-import codes.quine.labs.resyntax.ir.IRPattern
 
-class AttackerSuite extends munit.FunSuite with RuntimeAttackerHelper:
-
-  /** A default context. */
-  given ctx: Context = Context()
-
-  /** Builds an attacker of the pattern with the default parameters, except the given ones. */
-  def attackerOf(
-      ir: IRPattern,
-      upperBound: Option[Seq[Complexity.Vulnerable[UChar]]] = None,
-      maxExtraDegree: Int = Parameters.DefaultMaxExtraDegree,
-      maxAttackStringSize: Int = Parameters.DefaultMaxAttackStringSize,
-      maxBoostIteration: Int = Parameters.DefaultMaxBoostIteration
-  ): Attacker =
-    import Parameters.*
-    new Attacker(
-      ir,
-      FuzzProgram.from(ir),
-      runtimeAttackerOf(ir),
-      upperBound,
-      accelerationHitRatio = DefaultAccelerationHitRatio,
-      accelerationMode = DefaultAccelerationMode,
-      alphabetRepresentative = DefaultAlphabetRepresentative,
-      attackLimit = DefaultAttackLimit,
-      attackTimeout = DefaultAttackTimeout,
-      boundedWidthRatio = DefaultBoundedWidthRatio,
-      exponentialAttackLimit = DefaultExponentialAttackLimit,
-      incubationLimit = DefaultIncubationLimit,
-      incubationTimeout = DefaultIncubationTimeout,
-      maxAttackStringSize = maxAttackStringSize,
-      maxBoostIteration = maxBoostIteration,
-      maxDegree = DefaultMaxDegree,
-      maxExtraDegree = maxExtraDegree,
-      maxGeneStringSize = DefaultMaxGeneStringSize,
-      maxIncubationBoundedWidth = DefaultMaxIncubationBoundedWidth
-    )
-
-  /** A witness of `^a*$` for the upper bounds in the tests. */
-  val witness: Witness[UChar] = Witness(Seq((Seq.empty, Seq('a'))), Seq('!'))
+class AttackerSuite extends munit.FunSuite with FuzzHelper:
 
   test("Attacker#triesExponential"):
     val ir = ReDoS.parse("^a*$", "", Dialect.JavaScript()).ir
+    def triesExponential(complexity: Complexity.Vulnerable[UChar]): Boolean =
+      attackerOf(ir, upperBound = Some(Seq(complexity))).triesExponential
     assert(attackerOf(ir).triesExponential)
-    assert(attackerOf(ir, Some(Seq(Complexity.Exponential(witness)))).triesExponential)
-    assert(!attackerOf(ir, Some(Seq(Complexity.Polynomial(2, witness)))).triesExponential)
+    assert(triesExponential(Complexity.Exponential(witness)))
+    assert(!triesExponential(Complexity.Polynomial(2, witness)))
 
   test("Attacker#maxTriedDegree"):
     val ir = ReDoS.parse("^a*$", "", Dialect.JavaScript()).ir
     def maxTriedDegree(upperBound: Option[Seq[Complexity.Vulnerable[UChar]]]): Int =
-      attackerOf(ir, upperBound).maxTriedDegree
+      attackerOf(ir, upperBound = upperBound).maxTriedDegree
 
     assertEquals(maxTriedDegree(None), Parameters.DefaultMaxDegree)
     assertEquals(maxTriedDegree(Some(Seq(Complexity.Exponential(witness)))), Parameters.DefaultMaxDegree)
@@ -73,77 +33,13 @@ class AttackerSuite extends munit.FunSuite with RuntimeAttackerHelper:
       Parameters.DefaultMaxDegree
     )
 
-  /** A string of `n` repetitions of the character, followed by `!`. */
-  def repeatOf(c: Char, n: Int): FString =
-    FString(n, IndexedSeq(FString.Repeat(0, 1), FString.Wrap(c), FString.Wrap('!')))
-
-  /** The degree of the polynomial growth, or `-1` for the exponential one. */
-  def degreeOf(measurement: Measurement): Int = measurement.growth match
-    case p: Growth.Polynomial => p.degree
-    case Growth.Exponential   => -1
-
-  test("Attacker.boundedWidthOf"):
-    def boundedWidthOf(source: String, flags: String = ""): Int =
-      Attacker.boundedWidthOf(ReDoS.parse(source, flags, Dialect.JavaScript()).ir.node)
-    assertEquals(boundedWidthOf("abc"), 3)
-    assertEquals(boundedWidthOf("ab|cde"), 3)
-    // A repetition without the largest count iterates the least times, or once.
-    assertEquals(boundedWidthOf("a*b+c?"), 3)
-    assertEquals(boundedWidthOf("a{3}b{2,5}c{4,}"), 12)
-    assertEquals(boundedWidthOf("(?:ab{3}){2}"), 8)
-    // A class of strings is as wide as its longest string.
-    assertEquals(boundedWidthOf("[\\q{abc|d}]e", "v"), 4)
-
-  test("Attacker#stepsOn"):
-    import Parameters.*
-    val attacker = attackerOf(ReDoS.parse("^b*b*$", "", Dialect.JavaScript()).ir)
-    def stepsOn(str: FString, limit: Int): Option[Long] =
-      attacker.stepsOn(str, 3, attacker.fuzz.accelerationOf(DefaultAccelerationMode), limit, DefaultIncubationTimeout)
-
-    assertEquals(stepsOn(repeatOf('b', 1), DefaultIncubationLimit), Some(9L))
-    // A run that stops on the limit has no steps.
-    assertEquals(stepsOn(repeatOf('b', 1), 5), None)
-    // A run is remembered by its arguments, whatever the repeat count of the string is.
-    assertEquals(stepsOn(repeatOf('b', 100), DefaultIncubationLimit), Some(9L))
-    assertEquals(attacker.runs.values.map(_.size).toSeq, Seq(2))
-
-  test("Attacker#measure"):
-    import Parameters.*
-    val ir = ReDoS.parse("^(?:a*$|b*b*$|(?:c|c)*$|(?:dd)*(?:dd)*$)", "", Dialect.JavaScript()).ir
-    val attacker = attackerOf(ir)
-    def measureBy(attacker: Attacker, c: Char, limit: Int, to: Int): Option[Measurement] =
-      val acceleration = attacker.fuzz.accelerationOf(DefaultAccelerationMode)
-      attacker.measure(repeatOf(c, 1), 1, to, acceleration, limit, DefaultIncubationTimeout)
-
-    def measure(c: Char, limit: Int = DefaultIncubationLimit, to: Int = Int.MaxValue): Option[Measurement] =
-      measureBy(attacker, c, limit, to)
-
-    // The fewest counts tell the growth.
-    assertEquals(measure('a').map(m => (degreeOf(m), m.first, m.last, m.stops)), Some((1, 1, 4, false)))
-    assertEquals(measure('b').map(m => (degreeOf(m), m.first, m.last, m.stops)), Some((2, 1, 5, false)))
-    assertEquals(measure('c').map(m => (degreeOf(m), m.first, m.stops)), Some((-1, 1, false)))
-    // A run that stops tells the exponential growth.
-    assertEquals(measure('c', limit = 100).map(m => (degreeOf(m), m.stops)), Some((-1, true)))
-    // The steps are a polynomial on every second count when a loop reads the repeated part twice.
-    assertEquals(measure('d').map(_.growth).collect { case p: Growth.Polynomial => (p.degree, p.stride) }, Some((2, 2)))
-    // A polynomial of a degree above `maxDegree` plus `maxExtraDegree` is taken for the exponential growth.
-    val quintic = ReDoS.parse("^a*a*a*a*a*$", "", Dialect.JavaScript()).ir
-    def degreeWith(maxExtraDegree: Int): Option[Int] =
-      val attacker = attackerOf(quintic, maxExtraDegree = maxExtraDegree)
-      measureBy(attacker, 'a', DefaultIncubationLimit, Int.MaxValue).map(degreeOf)
-    assertEquals(degreeWith(DefaultMaxExtraDegree), Some(5))
-    assertEquals(degreeWith(0), Some(-1))
-    // The counts above `to` do not run.
-    assertEquals(measure('b', to = 4), None)
-
-  test("Attacker#measureBelow"):
-    val attacker = attackerOf(ReDoS.parse("^b*b*$", "", Dialect.JavaScript()).ir)
-    assertEquals(attacker.measureBelow(repeatOf('b', 100)).map(m => (degreeOf(m), m.first, m.last)), Some((2, 91, 95)))
-
   test("Attacker#confirm"):
     def confirm(source: String, str: FString): Option[Int] =
       val attacker = attackerOf(ReDoS.parse(source, "", Dialect.JavaScript()).ir)
-      attacker.measureFirst(str, Parameters.DefaultIncubationLimit).flatMap(attacker.confirm(str, _)).map(degreeOf)
+      attacker.measurer
+        .measureFirst(str, Parameters.DefaultIncubationLimit)
+        .flatMap(attacker.confirm(str, _))
+        .map(degreeOf)
 
     assertEquals(confirm("^b*b*$", repeatOf('b', 1)), Some(2))
     assertEquals(confirm("^(?:c|c)*$", repeatOf('c', 1)), Some(-1))
@@ -159,10 +55,11 @@ class AttackerSuite extends munit.FunSuite with RuntimeAttackerHelper:
     assertEquals(confirm("^(?:\\d+;)*(?:\\d+;)*$", FString(1, copies.seq :+ FString.Wrap('!'))), Some(2))
     // The steps cannot reach the limit of the polynomial growth.
     val bounded = attackerOf(ReDoS.parse("^b{0,500}b{0,500}b{0,500}$", "", Dialect.JavaScript()).ir)
-    val cubic = bounded.measureFirst(repeatOf('b', 1), Parameters.DefaultIncubationLimit).get
+    val cubic = bounded.measurer.measureFirst(repeatOf('b', 1), Parameters.DefaultIncubationLimit).get
     assertEquals(degreeOf(cubic), 3)
+    val steps = bounded.runner.maxStepsOf(repeatOf('b', 1))
     assertEquals(bounded.confirm(repeatOf('b', 1), cubic), None)
-    assertEquals(bounded.runs.values.flatMap(_.keys).map(_._1).max, cubic.last)
+    assertEquals(bounded.runner.maxStepsOf(repeatOf('b', 1)), steps)
     // A string without repetitions is confirmed if its run stops.
     val exponential = attackerOf(ReDoS.parse("^(?:c|c)*$", "", Dialect.JavaScript()).ir)
     val measurement = Measurement(Growth.Exponential, 1, 0, true)
@@ -245,7 +142,7 @@ class AttackerSuite extends munit.FunSuite with RuntimeAttackerHelper:
     assert(additions.contains(FString(1, FString.Wrap('b') +: seq)))
     assert(additions.contains(FString(1, seq :+ FString.Wrap('b'))))
     assert(additions.contains(FString(1, seq ++ IndexedSeq(FString.Repeat(0, 1), FString.Wrap('b')))))
-    assertEquals(additions.size, 2 * 2 * attacker.fuzz.alphabet.pairs.size)
+    assertEquals(additions.size, 2 * 2 * attacker.runner.fuzz.alphabet.pairs.size)
 
   test("Attacker#boost"):
     val attacker = attackerOf(ReDoS.parse("\\s*<(\\w+)(?:[^>]+)?>", "", Dialect.JavaScript()).ir)
@@ -306,29 +203,30 @@ class AttackerSuite extends munit.FunSuite with RuntimeAttackerHelper:
   def attackAgain(from: String, to: String, str: FString): Option[AttackComplexity] =
     val before = attackerOf(ReDoS.parse(from, "", Dialect.JavaScript()).ir)
     val attack = before.attack(candidatesOf(before, str).iterator).next()
-    val after = attackerOf(ReDoS.parse(to, "", Dialect.JavaScript()).ir)
+    val after = parse(to)
+    import Parameters.*
     Attacker
       .attackAgain(
-        after.ir,
-        after.fuzz,
-        after.runtimeAttacker,
+        after,
+        FuzzProgram.from(after),
+        runtimeAttackerOf(after),
         attack.complexity,
         attack.attack,
-        accelerationHitRatio = after.accelerationHitRatio,
-        accelerationMode = after.accelerationMode,
-        alphabetRepresentative = after.alphabetRepresentative,
-        attackLimit = after.attackLimit,
-        attackTimeout = after.attackTimeout,
-        boundedWidthRatio = after.boundedWidthRatio,
-        exponentialAttackLimit = after.exponentialAttackLimit,
-        incubationLimit = after.incubationLimit,
-        incubationTimeout = after.incubationTimeout,
-        maxAttackStringSize = after.maxAttackStringSize,
-        maxBoostIteration = after.maxBoostIteration,
-        maxDegree = after.maxDegree,
-        maxExtraDegree = after.maxExtraDegree,
-        maxGeneStringSize = after.maxGeneStringSize,
-        maxIncubationBoundedWidth = after.maxIncubationBoundedWidth
+        accelerationHitRatio = DefaultAccelerationHitRatio,
+        accelerationMode = DefaultAccelerationMode,
+        alphabetRepresentative = DefaultAlphabetRepresentative,
+        attackLimit = DefaultAttackLimit,
+        attackTimeout = DefaultAttackTimeout,
+        boundedWidthRatio = DefaultBoundedWidthRatio,
+        exponentialAttackLimit = DefaultExponentialAttackLimit,
+        incubationLimit = DefaultIncubationLimit,
+        incubationTimeout = DefaultIncubationTimeout,
+        maxAttackStringSize = DefaultMaxAttackStringSize,
+        maxBoostIteration = DefaultMaxBoostIteration,
+        maxDegree = DefaultMaxDegree,
+        maxExtraDegree = DefaultMaxExtraDegree,
+        maxGeneStringSize = DefaultMaxGeneStringSize,
+        maxIncubationBoundedWidth = DefaultMaxIncubationBoundedWidth
       )
       .map(_.complexity)
 
@@ -371,7 +269,7 @@ class AttackerSuite extends munit.FunSuite with RuntimeAttackerHelper:
     val source = "^x*(?:a|a)*b*b*$"
     val attacker = attackerOf(ReDoS.parse(source, "", Dialect.JavaScript()).ir)
     val str = FString(1, IndexedSeq(FString.Wrap('x'), FString.Repeat(0, 1), FString.Wrap('b'), FString.Wrap('!')))
-    val measurement = attacker.measureFirst(str, Parameters.DefaultIncubationLimit).get
+    val measurement = attacker.measurer.measureFirst(str, Parameters.DefaultIncubationLimit).get
     // Both of `b*` read the repeated `b`, the more the more it repeats, and `x*` reads `x` once.
     assertEquals(
       attacker.hotspotOf(str, measurement),
@@ -384,7 +282,7 @@ class AttackerSuite extends munit.FunSuite with RuntimeAttackerHelper:
     import Hotspot.{Cold, Hot, Spot, Warm}
     def hotspot(source: String, str: FString): Hotspot =
       val attacker = attackerOf(ReDoS.parse(source, "", Dialect.JavaScript()).ir)
-      attacker.hotspotOf(str, attacker.measureFirst(str, Parameters.DefaultIncubationLimit).get)
+      attacker.hotspotOf(str, attacker.measurer.measureFirst(str, Parameters.DefaultIncubationLimit).get)
     def wrap(s: String): IndexedSeq[FString.FChar] = s.map(c => FString.Wrap(c.toInt))
 
     // Each start of the search reads `{{` on the way to the loop, and each backtracking reads the first `}` after it.
@@ -418,7 +316,7 @@ class AttackerSuite extends munit.FunSuite with RuntimeAttackerHelper:
     val source = "^(?:xy|x\\s*\\s*$)"
     val attacker = attackerOf(ReDoS.parse(source, "", Dialect.JavaScript()).ir)
     val str = FString(1, IndexedSeq(FString.Wrap('x'), FString.Repeat(0, 1), FString.Wrap(' '), FString.Wrap('!')))
-    val measurement = attacker.measureFirst(str, Parameters.DefaultIncubationLimit).get
+    val measurement = attacker.measurer.measureFirst(str, Parameters.DefaultIncubationLimit).get
     // The first `x` is read too, though the matching does not go on from it to the hot `\s*`, and `y` is not read.
     assertEquals(
       attacker.hotspotOf(str, measurement),
