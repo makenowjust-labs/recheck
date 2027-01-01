@@ -64,6 +64,10 @@ class StaticSeederSuite extends munit.FunSuite:
       Seq("a", "b", "c", "d", "e")
     )
 
+    // Nothing is read from the start.
+    assertEquals(seed("^$(?:a|a)*b", ""), Set.empty[String])
+    assertEquals(seed("^[](?:a|a)*b", ""), Set.empty[String])
+
     assertEquals(seed("^a(?=a)$", ""), Set.empty[String])
     assertEquals(seed("^a(?<=a)$", ""), Set.empty[String])
 

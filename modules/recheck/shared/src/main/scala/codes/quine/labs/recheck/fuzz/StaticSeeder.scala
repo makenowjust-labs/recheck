@@ -105,7 +105,8 @@ private[fuzz] class StaticSeeder[A, Q](
       ev: A =:= UChar
   ): Seq[FString] =
     reachableStates.iterator
-      .filter(outsMap(_).nonEmpty)
+      // An initial state without transitions is not a vertex of the graph (e.g. on `^$a`).
+      .filter(outsMap.get(_).exists(_.nonEmpty))
       .flatMap: q0 =>
         val idas = findTinyIDA(q0).map(construct(_, RepeatCount.polynomial(2, _, _, limit, maxSize)))
         val edas = findTinyEDA(q0).map(construct(_, RepeatCount.exponential(_, _, limit, maxSize)))
