@@ -218,26 +218,54 @@ private[fuzz] final class Attacker(
       .flatMap(measurer.candidateToAttack)
     completed.find(_.degree >= candidate.degree).orElse(completed.maxByOption(_.degree))
 
-  /** Runs the attack from the candidate, which is excluded if it fails, and returns its outcome, or `None` if it fails
-    * on the VM.
+  /** Runs the attack from the candidate, and returns its outcome, or `None` if it fails on the VM.
+    *
+    * An attack to skip is told from its measurement, since most of the attacks after a refuted one are skipped, and the
+    * confirmation on the VM takes many steps.
     */
   private def runAttack(candidate: Candidate): Option[Outcome] = interrupt:
+    val skipped =
+      for
+        result <- if runtimeAttacker.hasRefuted then attackOf(candidate.str, candidate.measurement) else None
+        outcome <- runtimeAttacker.skip.tupled(result)(runConfirmed(candidate)(runtimeAttacker.attack))
+      yield
+        addAttack(candidate.str, result)
+        outcome
+    skipped.orElse:
+      runConfirmed(candidate): (complexity, attack, hotspot) =>
+        def run = runtimeAttacker.attack(complexity, attack, hotspot)
+        runtimeAttacker.skip(complexity, attack, hotspot)(Some(run)).getOrElse(run)
+
+  /** Runs the attack from the candidate by `run` if the VM confirms it, and returns its outcome, or `None` if it fails
+    * on the VM. The candidate is excluded if it fails.
+    */
+  private def runConfirmed(candidate: Candidate)(
+      run: (AttackComplexity.Vulnerable, AttackPattern, Hotspot) => Outcome
+  ): Option[Outcome] = interrupt:
     val str = candidate.str
     log(s"""|fuzz: attack (growth: ${candidate.measurement.growth.show})
             |  string: $str""".stripMargin)
     val result =
       for
         measurement <- confirm(str, candidate.measurement)
-        count <- attackCount(str, measurement.growth)
-        attack = str.copy(n = count).toAttackPattern(ir.unitMode)
+        result <- attackOf(str, measurement)
       yield
         log(s"""|fuzz: attack succeeded (growth: ${measurement.growth.show})
-                |  string: $attack""".stripMargin)
-        (attackBound.complexityOf(measurement.growth), attack, hotspotOf(str, measurement))
-    val outcome = result.map(runtimeAttacker.attack(_, _, _, defers = true))
-    if outcome.forall(_ == Outcome.TooLong) then exclude(str)
-    else attacks(str) = result.toList ++ attacks.getOrElse(str, Nil)
+                |  string: ${result._2}""".stripMargin)
+        result
+    val outcome = result.map(run.tupled)
+    if outcome.forall(_ == Outcome.TooLong) then exclude(str) else result.foreach(addAttack(str, _))
     outcome
+
+  /** Returns the attack that the measurement of the string gives, if its string is within `maxAttackStringSize`. */
+  private def attackOf(str: FString, measurement: Measurement): Option[AttackResult] =
+    attackCount(str, measurement.growth).map: count =>
+      val attack = str.copy(n = count).toAttackPattern(ir.unitMode)
+      (attackBound.complexityOf(measurement.growth), attack, hotspotOf(str, measurement))
+
+  /** Adds the attack to the ones from the string. */
+  private def addAttack(str: FString, result: AttackResult): Unit =
+    attacks(str) = result :: attacks.getOrElse(str, Nil)
 
   /** Confirms that the growth of the measurement lasts beyond the bounded width of the pattern, and returns the
     * measurement there, or `None` if the steps do not grow more than linearly there, or cannot reach the limit of the

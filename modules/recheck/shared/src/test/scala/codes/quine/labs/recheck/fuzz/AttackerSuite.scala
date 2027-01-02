@@ -220,6 +220,26 @@ class AttackerSuite extends munit.FunSuite with FuzzHelper:
       Some((AttackComplexity.Polynomial(2, true), ""))
     )
 
+  test("Attacker#attack: the skipped attacks are not confirmed on the VM"):
+    val ir = parse("^b*b*$")
+    val finish = Some(RuntimeAttack("node v0", 1.second, RuntimeAttackResult.Finish(1.millis)))
+    val runner = runnerOf(ir)
+    val attacker = attackerOf(ir, Some(runtimeAttackerOf(ir, _ => finish)), Some(runner))
+
+    /** Whether the VM runs the string on a larger repeat count than the measured ones for the attack. */
+    def confirms(str: FString): Boolean =
+      val candidate = measurerOf(ir, runner).candidateOf(str, false).get
+      val steps = runner.maxRunStepsOf(str)
+      assertEquals(attacker.attack(candidate), None)
+      assert(attacker.isAvoided(str))
+      runner.maxRunStepsOf(str) > steps
+
+    assert(confirms(repeatOf('b', 1)))
+    // The attack of `bb` is the same as the refuted one of `b`.
+    assert(
+      !confirms(FString(1, IndexedSeq(FString.Repeat(0, 2), FString.Wrap('b'), FString.Wrap('b'), FString.Wrap('!'))))
+    )
+
   test("Attacker#isAvoided: an attack refuted with the literals that it lacks"):
     val ir = parse("\\[.+?(?<!\\\\)\\n")
     val finish = Some(RuntimeAttack("php v0", 1.second, RuntimeAttackResult.Finish(1.millis)))

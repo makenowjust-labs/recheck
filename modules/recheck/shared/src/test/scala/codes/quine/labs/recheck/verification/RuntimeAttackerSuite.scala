@@ -151,12 +151,20 @@ class RuntimeAttackerSuite extends munit.FunSuite:
   def deferringAttackerOf(results: Option[RuntimeAttack]*): RuntimeAttacker =
     val b = IRRequiredLiterals.of(Seq(CharSet.single('b')))
     val (_, attacker) = runtimeAttackerOf(Seq(finish, finish) ++ results, requiredLiterals = b)
-    def attackWith(degree: Int, suffix: String): Outcome =
-      attacker.attack(AttackComplexity.Polynomial(degree, false), attackOf("", "a", suffix, 1), hotspot, defers = true)
-
+    assert(!attacker.hasRefuted)
     for degree <- Seq(3, 2) do
-      assertEquals(attackWith(degree, "c"), Outcome.Refuted)
-      for _ <- 1 to 2 do assertEquals(attackWith(degree, "b"), Outcome.Deferred)
+      val complexity = AttackComplexity.Polynomial(degree, false)
+      def run(suffix: String): Outcome = attacker.attack(complexity, attackOf("", "a", suffix, 1), hotspot)
+      def skip(suffix: String): Option[Outcome] =
+        attacker.skip(complexity, attackOf("", "a", suffix, 1), hotspot)(Some(run(suffix)))
+
+      assertEquals(skip("c"), None)
+      assertEquals(run("c"), Outcome.Refuted)
+      assert(attacker.hasRefuted)
+      assertEquals(skip("c"), Some(Outcome.Refuted))
+      for _ <- 1 to 2 do assertEquals(skip("b"), Some(Outcome.Deferred))
+      // The attack tells that its string is too long.
+      assertEquals(skip("b" * 11), None)
     attacker
 
   test("RuntimeAttacker#attackNextDeferred"):

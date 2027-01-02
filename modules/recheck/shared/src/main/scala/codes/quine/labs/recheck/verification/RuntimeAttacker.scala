@@ -42,15 +42,17 @@ final class RuntimeAttacker(
   /** The places of the refuted attacks (see [[AttackKey.place]]). */
   private val refutedPlaces: mutable.Set[(Option[Int], Seq[Hotspot.Spot])] = mutable.Set.empty
 
-  /** The deferred attacks by their keys, in the order of the checking. */
-  private val deferredAttacks: mutable.LinkedHashMap[AttackKey, (AttackComplexity.Vulnerable, AttackPattern, Hotspot)] =
-    mutable.LinkedHashMap.empty
+  /** The functions to run the deferred attacks by their keys, in the order of the checking. */
+  private val deferredAttacks: mutable.LinkedHashMap[AttackKey, () => Option[Outcome]] = mutable.LinkedHashMap.empty
 
   /** The number of the refuted attacks at the end of the last [[attackNextDeferred]]. */
   private var lastRefutedCount: Int = 0
 
   /** Whether the state has the warning of an attack string that is too long, which only the first one gives. */
   private var warnedTooLong: Boolean = false
+
+  /** Whether the runtime refuted an attack. */
+  def hasRefuted: Boolean = refutedKeys.nonEmpty
 
   /** Whether an attack of the complexity, the string and the hotspot is the same as a refuted one (see [[AttackKey]]).
     */
@@ -64,16 +66,26 @@ final class RuntimeAttacker(
   /** Returns the literals that every match reads (see [[IRPattern.requiredLiterals]]) and the attack string lacks. */
   def missingLiterals(attack: AttackPattern): IRRequiredLiterals = attack.missingLiterals(requiredLiterals)
 
-  /** Runs the attack on the runtime, whose string repeats as many times as the runtime needs up to `maxSize`.
-    *
-    * With `defers`, an attack at the same place as a refuted one is deferred, since the runtime mostly refutes it too.
+  /** Returns the outcome of the attack if it does not run now: it is the same as a refuted one, or it is deferred with
+    * `run`, as it is at the same place as a refuted one, which the runtime mostly refutes too.
     */
-  def attack(
-      complexity: AttackComplexity.Vulnerable,
-      attack: AttackPattern,
-      hotspot: Hotspot,
-      defers: Boolean = false
-  ): Outcome =
+  def skip(complexity: AttackComplexity.Vulnerable, attack: AttackPattern, hotspot: Hotspot)(
+      run: => Option[Outcome]
+  ): Option[Outcome] =
+    val adjusted = attack.adjust(complexity, unitMode, limit, maxSize)
+    val key = keyOf(complexity, adjusted, hotspot)
+    if adjusted.size > maxSize then None
+    else if refutedKeys.contains(key) then
+      ctx.log("runtime attack: skip the same attack as a refuted one")
+      Some(Outcome.Refuted)
+    else if refutedPlaces.contains(key.place) then
+      ctx.log("runtime attack: defer the attack at the same place as a refuted one")
+      deferredAttacks.getOrElseUpdate(key, () => run)
+      Some(Outcome.Deferred)
+    else None
+
+  /** Runs the attack on the runtime, whose string repeats as many times as the runtime needs up to `maxSize`. */
+  def attack(complexity: AttackComplexity.Vulnerable, attack: AttackPattern, hotspot: Hotspot): Outcome =
     val adjusted = attack.adjust(complexity, unitMode, limit, maxSize)
     if adjusted.size > maxSize then
       ctx.log("runtime attack: skip an attack string that is too long")
@@ -90,10 +102,6 @@ final class RuntimeAttacker(
     if refutedKeys.contains(key) then
       ctx.log("runtime attack: skip the same attack as a refuted one")
       Outcome.Refuted
-    else if defers && refutedPlaces.contains(key.place) then
-      ctx.log("runtime attack: defer the attack at the same place as a refuted one")
-      deferredAttacks.getOrElseUpdate(key, (complexity, adjusted, hotspot))
-      Outcome.Deferred
     else
       execute(adjusted) match
         case Some(runtimeAttack) if !runtimeAttack.isConfirmed =>
@@ -118,11 +126,9 @@ final class RuntimeAttacker(
   /** Runs the first one of the deferred attacks if any. */
   private def attackFirstDeferred(): Option[Diagnostics.Vulnerable] =
     deferredAttacks.headOption.flatMap:
-      case (key, (complexity, pattern, hotspot)) =>
+      case (key, run) =>
         deferredAttacks.remove(key)
-        attack(complexity, pattern, hotspot) match
-          case Outcome.Succeeded(diagnostics) => Some(diagnostics)
-          case _                              => None
+        run().collect { case Outcome.Succeeded(diagnostics) => diagnostics }
 
 object RuntimeAttacker:
 
