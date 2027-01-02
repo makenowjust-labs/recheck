@@ -237,11 +237,11 @@ private[fuzz] final class Attacker(
       case Growth.Exponential   => target.min(end)
 
     // Runs the string on the count, and tells whether the growth lasts on it: the run stops, or its steps are the ones
-    // of the polynomial.
+    // of the polynomial, which tell nothing within the bounded width (`end` may be there).
     def lastsOn(count: Int, /* Parameters: */ limit: Int): Boolean =
       val run = runOn(count, limit)
       run.stops || (measurement.growth match
-        case p: Growth.Polynomial => p.stepsOn(count) == run.steps
+        case p: Growth.Polynomial => count >= str.countBeyond(measurer.boundedWidth) && p.stepsOn(count) == run.steps
         case Growth.Exponential   => false)
 
     def measuredAgain(count: Int): Option[Measurement] =
