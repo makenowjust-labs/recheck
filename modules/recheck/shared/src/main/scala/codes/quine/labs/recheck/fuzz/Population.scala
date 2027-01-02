@@ -8,6 +8,7 @@ import codes.quine.labs.recheck.context.Context
 import codes.quine.labs.recheck.fuzz.Generation.Trace
 import codes.quine.labs.recheck.vm.Interpreter.CoverageItem
 import codes.quine.labs.recheck.vm.Interpreter.Result
+import codes.quine.labs.resyntax.charset.UChar
 import codes.quine.labs.resyntax.charset.UString
 
 /** Population executes strings from a generation to make the next one, and collects the candidates of the attacks.
@@ -35,14 +36,19 @@ private[fuzz] final class Population(
   /** The strings whose steps grow more than linearly, one for each fingerprint that the attacker does not exclude. */
   val candidates: mutable.LinkedHashMap[FString.Fingerprint, Candidate] = mutable.LinkedHashMap.empty
 
+  /** The repeated parts of each candidate. */
+  private val candidateParts: mutable.Set[Seq[IndexedSeq[UChar]]] = mutable.Set.empty
+
   /** What the runs of the traces cover. */
   private val covered: mutable.Set[CoverageItem] = mutable.Set.from(gen.covered)
 
   /** The minimum rate of the traces. */
   private var minRate: Double = gen.minRate
 
-  /** Whether the candidates are as many as `maxAttackCandidates`, where no more string is executed. */
-  def isFull: Boolean = candidates.size >= maxAttackCandidates
+  /** Whether the candidates have as many kinds of repeated parts as `maxAttackCandidates`, where no more string is
+    * executed.
+    */
+  def isFull: Boolean = candidateParts.size >= maxAttackCandidates
 
   /** Executes the string and adds its result, and a candidate of an attack if its steps grow more than linearly. */
   def execute(raw: FString): Unit =
@@ -93,6 +99,7 @@ private[fuzz] final class Population(
           s"""|fuzz: candidate (growth: ${candidate.measurement.growth.show})
               |  string: $str""".stripMargin
         candidates(fingerprint) = candidate
+        candidateParts.add(fingerprint.repeatedParts)
       case None if stops => attacker.exclude(str)
       case _             => ()
 

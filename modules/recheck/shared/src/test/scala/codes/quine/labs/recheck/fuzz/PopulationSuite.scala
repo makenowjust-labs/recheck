@@ -62,17 +62,21 @@ class PopulationSuite extends munit.FunSuite with FuzzHelper:
 
   test("Population#execute: candidates"):
     val inputs = mutable.Set.empty[UString]
-    val pop = populationOf("^(?:a|a)*$", inputs = inputs)
+    val pop = populationOf("^(?:[a-z]|[a-z])*$", inputs = inputs)
     val max = Parameters.DefaultMaxAttackCandidates
-    val strs = (1 to max + 1).map: k =>
-      FString(30, IndexedSeq(FString.Repeat(0, 1), FString.Wrap('a'), FString.Wrap('a' + k)))
-    // The same fingerprint is one candidate, and no string runs after `maxAttackCandidates` candidates.
+    val strs = (0 to max).map: k =>
+      FString(30, IndexedSeq(FString.Repeat(0, 1), FString.Wrap('a' + k), FString.Wrap('!')))
+    // The same fingerprint is one candidate.
     pop.execute(strs(0))
     pop.execute(strs(0).copy(n = 31))
     pop.execute(strs(0).copy(seq = FString.Repeat(2, 1) +: strs(0).seq.tail))
+    // The candidates of the same repeated parts count once, and no string runs after `maxAttackCandidates` of them.
+    val sameParts = strs(0).copy(seq = strs(0).seq.init :+ FString.Wrap('?'))
+    pop.execute(sameParts)
+    assertEquals(candidatesOf(pop, strs.take(max - 1)*).size, max)
     assert(!pop.isFull)
-    assertEquals(candidatesOf(pop, strs*).map(_._1), strs.take(max))
-    assertEquals(inputs.size, max + 2)
+    assertEquals(candidatesOf(pop, strs*).map(_._1), strs(0) +: sameParts +: strs.slice(1, max))
+    assertEquals(inputs.size, max + 3)
     assert(pop.isFull)
 
   test("Population#execute: the growth of the steps"):

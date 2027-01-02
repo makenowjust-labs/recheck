@@ -109,7 +109,7 @@ pub struct Parameters {
     #[serde(serialize_with = "codec::serialize_duration")]
     pub incubation_timeout: Option<Duration>,
 
-    /// The maximum number of attack candidates, the strings whose steps grow more than linearly as they repeat, that each generation collects on fuzzing before the attacks.
+    /// The maximum number of attack candidates, the strings whose steps grow more than linearly as they repeat, that each generation collects on fuzzing before the attacks. The ones repeating the same parts count as one.
     pub max_attack_candidates: i32,
 
     /// The maximum length of the attack string on fuzzing.
