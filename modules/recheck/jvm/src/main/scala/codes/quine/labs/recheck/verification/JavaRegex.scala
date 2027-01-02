@@ -89,7 +89,11 @@ private[verification] object JavaRegex:
     */
   final private class StoppableText(text: String) extends CharSequence:
 
-    /** Whether the matching must stop, which is not volatile since it would make the matching much slower. */
+    /** Whether the matching must stop.
+      *
+      * It is not volatile, since reading a volatile field for each character makes the matching much slower. The
+      * matching thread may see the change late, but the result does not wait for the thread to stop.
+      */
     private var stopped: Boolean = false
 
     def stop(): Unit = stopped = true
