@@ -143,6 +143,12 @@ describe("paramsOf", () => {
         (dialects === null || dialects.includes("perl")),
     );
     expect(paramsOf({ type: "release", version: "5.0.0" }, "perl")).toEqual(
+      perl.filter(
+        ({ name }) =>
+          !["maxBoostRounds", "maxExtensionVMIteration"].includes(name),
+      ),
+    );
+    expect(paramsOf({ type: "release", version: "5.1.0" }, "perl")).toEqual(
       perl,
     );
     expect(paramsOf(dev, "perl")).toEqual(perl);

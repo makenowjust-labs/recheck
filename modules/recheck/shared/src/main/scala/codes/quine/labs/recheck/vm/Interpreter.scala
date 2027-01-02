@@ -75,7 +75,7 @@ object Interpreter:
   ): Result =
     timeout match
       case d if d < Duration.Zero =>
-        Result(Status.Timeout, None, Set.empty, Seq.empty, Seq.empty, 0, Seq.empty, Set.empty, Set.empty, Map.empty)
+        Result(Status.Timeout, None, Set.empty, Seq.empty, Seq.empty, 0, 0, Seq.empty, Set.empty, Set.empty, Map.empty)
       case _: Duration.Infinite => run(program, input, options)
       case d                    =>
         if (ctx.deadline ne null) && ctx.deadline.timeLeft < d then run(program, input, options)
@@ -126,11 +126,16 @@ object Interpreter:
       /** The captures of each match, if the options need them. */
       matchCaptures: Seq[Seq[Int]],
       steps: Int,
+      /** The iterations of the run loop, which the memoization saves unlike the steps. */
+      iterations: Int,
       loops: Seq[(Int, Int)],
       failedPoints: Set[FailedPoint],
       coverage: Set[CoverageItem],
       heatmap: Map[SourceLocation, Int]
-  )
+  ):
+
+    /** Whether the run stopped on the limit or the timeout. */
+    def stops: Boolean = status == Status.Limit || status == Status.Timeout
 
   /** Status is a matching status. */
   sealed abstract class Status extends Product with Serializable
@@ -504,6 +509,7 @@ private[vm] class Interpreter(program: Program, input: UString, options: Options
       matches.toSeq,
       matchCaptures.toSeq,
       steps,
+      iterations,
       loops,
       failedPoints.toSet,
       coverage,

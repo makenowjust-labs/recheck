@@ -168,6 +168,7 @@ class InterpreterSuite extends munit.FunSuite:
         Seq((0, 4)),
         Seq(Seq(0, 4, 0, 2, 2, 4)),
         14,
+        28,
         Seq((0, 4), (1, 2), (2, 3), (3, 4)),
         Set(
           FailedPoint(CoverageLocation(6, Vector.empty), 4, ReadKind.Char('a'), None),
@@ -763,7 +764,9 @@ class InterpreterSuite extends munit.FunSuite:
     )
     for (source, dialect, input) <- cases do
       val expected = run(source, dialect, input, Acceleration.Off)
-      assertEquals(run(source, dialect, input, Acceleration.Delayed), expected, s"/$source/ in $dialect on $input")
+      val delayed = run(source, dialect, input, Acceleration.Delayed)
+      assert(delayed.iterations < expected.iterations, s"/$source/ in $dialect on $input")
+      assertEquals(delayed.copy(iterations = expected.iterations), expected, s"/$source/ in $dialect on $input")
 
   test("ProgramBuilder.build: unsupported"):
     val ir = ReDoS.parse("a(?R)?", "", PCRE()).ir

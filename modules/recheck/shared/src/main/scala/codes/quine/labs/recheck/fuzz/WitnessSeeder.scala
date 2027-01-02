@@ -6,10 +6,7 @@ import scala.concurrent.duration.Duration
 import codes.quine.labs.recheck.automaton.Complexity
 import codes.quine.labs.recheck.context.Context
 import codes.quine.labs.recheck.diagnostics.RepeatCount
-import codes.quine.labs.recheck.parameters.AccelerationMode
 import codes.quine.labs.recheck.parameters.AlphabetRepresentative
-import codes.quine.labs.recheck.vm.Interpreter
-import codes.quine.labs.recheck.vm.Interpreter.Options
 import codes.quine.labs.recheck.vm.Interpreter.Status
 import codes.quine.labs.resyntax.charset.UChar
 import codes.quine.labs.resyntax.ir.IRNode
@@ -17,7 +14,7 @@ import codes.quine.labs.resyntax.ir.IRNodeData
 import codes.quine.labs.resyntax.ir.IRPattern
 
 /** WitnessSeeder computes an initial generation from the witnesses of the vulnerable complexities. */
-object WitnessSeeder:
+private[fuzz] object WitnessSeeder:
 
   /** Computes the seeds of the witnesses of the complexities, the ones for the look-behinds (see [[separatedSeed]]),
     * and the ones with other suffixes for the seeds whose matches succeed (see [[suffixedSeed]]), up to
@@ -25,14 +22,12 @@ object WitnessSeeder:
     */
   def seed(
       ir: IRPattern,
-      fuzz: FuzzProgram,
+      runner: VMRunner,
       complexities: Seq[Complexity.Vulnerable[UChar]],
       // Parameters:
       limit: Int,
       timeout: Duration,
       maxSize: Int,
-      accelerationHitRatio: Double,
-      accelerationMode: AccelerationMode,
       alphabetRepresentative: AlphabetRepresentative,
       maxDegree: Int,
       maxInitialGenerationSize: Int
@@ -41,7 +36,7 @@ object WitnessSeeder:
     val seeds = complexities.map(buildSeeds(_, limit, maxSize, maxDegree))
     val separated = separatedSeed(
       ir,
-      fuzz,
+      runner.fuzz,
       complexities,
       limit = limit,
       maxSize = maxSize,
@@ -50,12 +45,10 @@ object WitnessSeeder:
     val witnessSeed =
       (seeds.map(_.head) ++ seeds.flatMap(_.tail) ++ separated).distinct.take(maxInitialGenerationSize)
     witnessSeed ++ suffixedSeed(
-      fuzz,
+      runner,
       witnessSeed,
       limit = limit,
       timeout = timeout,
-      accelerationHitRatio = accelerationHitRatio,
-      accelerationMode = accelerationMode,
       maxInitialGenerationSize = maxInitialGenerationSize
     )
 
@@ -121,25 +114,21 @@ object WitnessSeeder:
     * repetition, up to `maxInitialGenerationSize` with `seeds`.
     */
   private[fuzz] def suffixedSeed(
-      fuzz: FuzzProgram,
+      runner: VMRunner,
       seeds: Seq[FString],
       // Parameters:
       limit: Int,
       timeout: Duration,
-      accelerationHitRatio: Double,
-      accelerationMode: AccelerationMode,
       maxInitialGenerationSize: Int
   )(using ctx: Context): Seq[FString] = ctx.interrupt:
-    val opts = Options(
-      acceleration = fuzz.accelerationOf(accelerationMode),
-      limit = limit,
-      accelerationHitRatio = accelerationHitRatio
-    )
-    val suffixes = fuzz.parts.toSeq.map(_.iterator.map(FString.Wrap(_)).toIndexedSeq)
+    def succeeds(seed: FString): Boolean =
+      runner.resultOf(seed.toUString, runner.acceleration, limit = limit, timeout = timeout).status == Status.Ok
+
+    val suffixes = runner.fuzz.parts.toSeq.map(_.iterator.map(FString.Wrap(_)).toIndexedSeq)
     seeds
       .distinctBy(_.seq)
       .iterator
-      .filter(seed => Interpreter.runWithTimeout(fuzz.program, seed.toUString, opts, timeout).status == Status.Ok)
+      .filter(succeeds)
       .flatMap: seed =>
         val end = seed.seq.zipWithIndex.collect { case (FString.Repeat(_, size), pos) => pos + 1 + size }.last
         suffixes.map(suffix => FString(seed.n, seed.seq.take(end) ++ suffix))

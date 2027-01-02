@@ -6,30 +6,16 @@ import scala.concurrent.duration.*
 import scala.util.Random
 
 import codes.quine.labs.recheck.automaton.Complexity
-import codes.quine.labs.recheck.automaton.Witness
 import codes.quine.labs.recheck.context.Context
 import codes.quine.labs.recheck.diagnostics.AttackComplexity
-import codes.quine.labs.recheck.diagnostics.AttackPattern
-import codes.quine.labs.recheck.diagnostics.Hotspot
-import codes.quine.labs.recheck.diagnostics.RuntimeAttack
-import codes.quine.labs.recheck.diagnostics.RuntimeAttackResult
-import codes.quine.labs.recheck.fuzz.Attacker.Candidate
-import codes.quine.labs.recheck.fuzz.Attacker.Measurement
-import codes.quine.labs.recheck.fuzz.FuzzChecker.Trace
 import codes.quine.labs.recheck.parameters.Parameters
-import codes.quine.labs.recheck.verification.RuntimeAttacker
-import codes.quine.labs.recheck.verification.RuntimeAttackerHelper
 import codes.quine.labs.resyntax.charset.UChar
-import codes.quine.labs.resyntax.charset.UString
 import codes.quine.labs.resyntax.dialect.Dialect
 import codes.quine.labs.resyntax.ir.IRPattern
 
-class FuzzCheckerSuite extends munit.FunSuite with RuntimeAttackerHelper:
+class FuzzCheckerSuite extends munit.FunSuite with FuzzHelper:
 
   override val munitTimeout: Duration = 120.seconds
-
-  /** A default context. */
-  given ctx: Context = Context()
 
   /** A fixed seed random instance for deterministic test. */
   def random0: Random = new Random(0)
@@ -57,8 +43,9 @@ class FuzzCheckerSuite extends munit.FunSuite with RuntimeAttackerHelper:
       incubationTimeout = params.incubationTimeout,
       maxAttackCandidates = params.maxAttackCandidates,
       maxAttackStringSize = params.maxAttackStringSize,
-      maxBoostIteration = params.maxBoostIteration,
+      maxBoostRounds = params.maxBoostRounds,
       maxDegree = params.maxDegree,
+      maxExtensionVMIteration = params.maxExtensionVMIteration,
       maxExtraDegree = params.maxExtraDegree,
       maxGeneStringSize = params.maxGeneStringSize,
       maxGenerationSize = params.maxGenerationSize,
@@ -175,303 +162,95 @@ class FuzzCheckerSuite extends munit.FunSuite with RuntimeAttackerHelper:
   /** Builds a checker of the pattern with the default parameters, except the given ones. */
   def checkerOf(
       ir: IRPattern,
-      maxGenerationSize: Int = Parameters.DefaultMaxGenerationSize,
-      execute: AttackPattern => Option[RuntimeAttack] = _ => None,
-      upperBound: Option[Seq[Complexity.Vulnerable[UChar]]] = None
-  ): FuzzChecker =
+      upperBound: Option[Seq[Complexity.Vulnerable[UChar]]] = None,
+      maxAttackCandidates: Int = Parameters.DefaultMaxAttackCandidates
+  )(using ctx: Context): FuzzChecker =
     import Parameters.*
-    val fuzz = FuzzProgram.from(ir)
-    val attacker = new Attacker(
-      ir,
-      fuzz,
-      runtimeAttackerOf(ir, execute),
-      upperBound,
-      accelerationHitRatio = DefaultAccelerationHitRatio,
-      accelerationMode = DefaultAccelerationMode,
-      alphabetRepresentative = DefaultAlphabetRepresentative,
-      attackLimit = DefaultAttackLimit,
-      attackTimeout = DefaultAttackTimeout,
-      boundedWidthRatio = DefaultBoundedWidthRatio,
-      exponentialAttackLimit = DefaultExponentialAttackLimit,
-      incubationLimit = DefaultIncubationLimit,
-      incubationTimeout = DefaultIncubationTimeout,
-      maxAttackStringSize = DefaultMaxAttackStringSize,
-      maxBoostIteration = DefaultMaxBoostIteration,
-      maxDegree = DefaultMaxDegree,
-      maxExtraDegree = DefaultMaxExtraDegree,
-      maxGeneStringSize = DefaultMaxGeneStringSize,
-      maxIncubationBoundedWidth = DefaultMaxIncubationBoundedWidth
-    )
+    val runner = runnerOf(ir)
+    val measurer = measurerOf(ir, runner)
+    val attackBound = AttackBound.of(upperBound, DefaultMaxDegree)
     new FuzzChecker(
-      ir,
-      fuzz,
-      random0,
-      upperBound,
-      attacker,
-      accelerationHitRatio = DefaultAccelerationHitRatio,
-      accelerationMode = DefaultAccelerationMode,
-      alphabetRepresentative = DefaultAlphabetRepresentative,
+      runner,
+      measurer,
+      seederOf(ir, runner, upperBound),
+      new Mutator(random0, runner.fuzz, alphabetRepresentative = DefaultAlphabetRepresentative),
+      boosterOf(measurer, runner.fuzz, attackBound),
+      attackerOf(ir, runner = Some(runner), attackBound = attackBound),
+      attackBound,
       crossoverSize = DefaultCrossoverSize,
-      dynamicSeedingLimit = DefaultDynamicSeedingLimit,
-      dynamicSeedingTimeout = DefaultDynamicSeedingTimeout,
       incubationLimit = DefaultIncubationLimit,
-      incubationTimeout = DefaultIncubationTimeout,
-      maxAttackCandidates = DefaultMaxAttackCandidates,
+      incubationTimeout = Duration.Inf,
+      maxAttackCandidates = maxAttackCandidates,
       maxDegree = DefaultMaxDegree,
       maxGeneStringSize = DefaultMaxGeneStringSize,
-      maxGenerationSize = maxGenerationSize,
-      maxInitialGenerationSize = DefaultMaxInitialGenerationSize,
+      maxGenerationSize = DefaultMaxGenerationSize,
       maxIteration = DefaultMaxIteration,
-      maxNFASize = DefaultMaxNFASize,
-      maxSimpleRepeatCount = DefaultMaxSimpleRepeatCount,
       mutationSize = DefaultMutationSize
     )
 
-  test("FuzzChecker.upperBound"):
-    import Parameters.*
-    def upperBoundOf(ir: IRPattern, maxInitialGenerationSize: Int) =
-      FuzzChecker.upperBound(
-        ir,
-        alphabetRepresentative = DefaultAlphabetRepresentative,
-        attackLimit = DefaultAttackLimit,
-        exponentialAttackLimit = DefaultExponentialAttackLimit,
-        maxGeneStringSize = DefaultMaxGeneStringSize,
-        maxInitialGenerationSize = maxInitialGenerationSize,
-        maxNFASize = DefaultMaxNFASize,
-        maxRepeatCount = DefaultMaxRepeatCount
-      )
+  test("FuzzChecker#init: the seeds of the analyses run after the steepest attacks from the upper bound"):
+    val ir = parse("^a*a*$")
+    val quadratic = Some(Seq(Complexity.Polynomial(2, witness)))
+    val exponential = Some(Seq(Complexity.Exponential(witness)))
+    // Tests whether the population has a seed of the analyses, which the witnesses do not have.
+    def hasAnalysisSeed(seeder: Seeder, pop: Population): Boolean =
+      seeder.analysisSeed(seeder.witnessSeed()).exists(str => pop.traces.exists(_.str == str))
 
-    def upperBound(source: String, dialect: Dialect = Dialect.JavaScript(), maxInitialGenerationSize: Int = 100) =
-      upperBoundOf(ReDoS.parse(source, "", dialect).ir, maxInitialGenerationSize)
-
-    // The bound replaces the back-reference with a copy of `a*`, so the worst is cubic.
-    val cubic = upperBound("^(a*)a*\\1b").get
-    assertEquals(cubic.head.toAttackComplexity, AttackComplexity.Polynomial(3, false))
-    // The look-ahead DFA of the bound tells no failure, so the suffix is a character that the last state cannot read.
-    assert(cubic.forall(_.witness.suffix.nonEmpty))
-    // One comes even without an initial generation, which tells the complexity of the bound.
-    assertEquals(upperBound("^(a+)\\1*$", maxInitialGenerationSize = 0).get.size, 1)
-    // The loops that the longest chain does not go through have their chains too.
-    val quadratic = upperBound("^a*b*[^\\n]*!").get
-    assertEquals(quadratic.map(_.toAttackComplexity).distinct, Seq(AttackComplexity.Polynomial(2, false)))
-    assertEquals(quadratic.flatMap(_.witness.pumps.map(_._2)).toSet, Set(Seq[UChar]('a'), Seq[UChar]('b')))
-    // A linear bound has none.
-    assertEquals(upperBound("^([a-z]+)=\\1$"), Some(Seq.empty))
-    // A non-atomic look-around makes no bound.
-    assertEquals(upperBound("^(?*a+)b+$", Dialect.PCRE()), None)
-    // Nor do the `2^50` paths of `(a?){50}`, whose repetition stays.
-    assertEquals(upperBound("^(a?){50}a{50}$"), None)
-    // The repetition in a look-behind stays too, but it has the only path.
-    assertEquals(upperBound("^a*(?<=a{30})b"), Some(Seq.empty))
-    // A linear bound would hide the `3^20` paths too, but the other bounds stay.
-    assertEquals(upperBound("^(?:a|a|a){20}b*$"), None)
-    // The steps are `2^22 - 2` and `2^21 * 25`, where the bound approximates `b{25}` by `b+`.
-    assertEquals(upperBound("^(?:a|a){21}b{25}$"), None)
-    assertEquals(upperBound("^(?:a|a){20}b{25}$"), Some(Seq.empty))
-    assertEquals(
-      upperBound("^(?:a|a|a){20}b*b*$").get.head.toAttackComplexity,
-      AttackComplexity.Polynomial(2, false)
-    )
-    // The repetition of any character at the end matches any rest, so it does not make the bound quadratic.
-    val tail = ReDoS.parse("^.*?(?:ab).*$", "s", Dialect.JavaScript()).ir
-    assertEquals(upperBoundOf(tail, 100), Some(Seq.empty))
-
-  test("FuzzChecker.isLinearBeyondCounts"):
-    import Parameters.*
-    def isLinearBeyondCounts(source: String, boundedWidthRatio: Double = DefaultBoundedWidthRatio): Boolean =
-      val ir = ReDoS.parse(source, "", Dialect.JavaScript()).ir
-      val bound = FuzzChecker.upperBound(
-        ir,
-        alphabetRepresentative = DefaultAlphabetRepresentative,
-        attackLimit = DefaultAttackLimit,
-        exponentialAttackLimit = DefaultExponentialAttackLimit,
-        maxGeneStringSize = DefaultMaxGeneStringSize,
-        maxInitialGenerationSize = 100,
-        maxNFASize = DefaultMaxNFASize,
-        maxRepeatCount = DefaultMaxRepeatCount
-      )
-      FuzzChecker.isLinearBeyondCounts(
-        ir,
-        bound,
-        attackLimit = DefaultAttackLimit,
-        boundedWidthRatio = boundedWidthRatio,
-        exponentialAttackLimit = DefaultExponentialAttackLimit,
-        maxGeneStringSize = DefaultMaxGeneStringSize,
-        maxNFASize = DefaultMaxNFASize,
-        maxRepeatCount = DefaultMaxRepeatCount
-      )
-
-    // The steps grow quadratically only up to 100 characters after `=` (#1310).
-    assert(isLinearBeyondCounts("^.*?=[^&]{100}!"))
-    // The steps on so many characters reach the limit.
-    assert(!isLinearBeyondCounts("^.*?=[^&]{30000}!"))
-    assert(!isLinearBeyondCounts("^.*?=[^&]{100}!", boundedWidthRatio = 1000))
-    // So do the steps of the counts, whatever the degree is.
-    assert(!isLinearBeyondCounts("^(?:a|a){18}b{0,24}b{0,25}$"))
-    assert(isLinearBeyondCounts("^(?:a|a){10}b{0,24}b{0,25}$"))
-    // The repetitions iterating once are many, whose counts add up to 25.
-    assert(isLinearBeyondCounts("^(?:a{25}|" + (1 to 24).map(i => s"b{$i}c").mkString("|") + "|.*?=[^&]{100}!)"))
-    // The repetition is not the only loop reading the characters again.
-    assert(!isLinearBeyondCounts("^.*?=[^&]{100}[^&]*!"))
-    assert(!isLinearBeyondCounts("^.*?=[^&]*!"))
-    // The first repetition enters `a{2,100}` again and again, so both read `aab` repeated to any length.
-    assert(!isLinearBeyondCounts("^(?:a{2,100}b)*(?:aab)*$"))
-    // The steps of an exponential bound may reach the limit on a few characters.
-    assert(!isLinearBeyondCounts("^(?:a|a){40}$"))
-    assert(!isLinearBeyondCounts("^(a?){50}a{50}$"))
-
-  /** A witness of `^a*$` for the upper bounds in the tests. */
-  val witness: Witness[UChar] = Witness(Seq((Seq.empty, Seq('a'))), Seq('!'))
-
-  test("FuzzChecker#seederSeed"):
-    val ir = ReDoS.parse("^a*$", "", Dialect.JavaScript()).ir
-    val checker = checkerOf(ir, upperBound = Some(Seq(Complexity.Polynomial(3, witness))))
-    val witnessSeed = checker.witnessSeed()
-    assert(witnessSeed.nonEmpty)
-    // The seeds are the ones without the upper bound, except the seeds of the witnesses.
-    val seederSeed = checkerOf(ir).seederSeed(Seq.empty)
-    assert(seederSeed.nonEmpty)
-    assertEquals(checker.seederSeed(witnessSeed).toSet, seederSeed.toSet -- witnessSeed)
-    assertEquals(checker.seederSeed(seederSeed).toSet, Set.empty)
-
-  test("FuzzChecker#init: the static and dynamic seeders run after the steepest attacks from the upper bound"):
-    val ir = ReDoS.parse("^a*a*$", "", Dialect.JavaScript()).ir
-    val checker = checkerOf(ir, upperBound = Some(Seq(Complexity.Polynomial(2, witness))))
-    val (results, pop) = checker.init()
+    val seeder = seederOf(ir, runnerOf(ir), quadratic)
+    val (results, pop) = checkerOf(ir, quadratic).init()
     assertEquals(results.next().complexity, AttackComplexity.Polynomial(2, true))
-    val witnessSeed = checker.witnessSeed()
-    assertEquals(pop.set.map(_.str).toSet, witnessSeed.toSet)
-    // The seeds of the seeders run when the attacks run out.
+    assertEquals(pop.traces.map(_.str).toSet, seeder.witnessSeed().toSet)
+    // They run when the attacks run out.
     results.toSeq
-    assert(checker.seederSeed(witnessSeed).exists(str => pop.set.exists(_.str == str)))
-    // A candidate below the steepest growth of an exponential upper bound waits for the seeds of the seeders.
-    val waiting = checkerOf(ir, upperBound = Some(Seq(Complexity.Exponential(witness))))
-    val (waitingResults, waitingPop) = waiting.init()
+    assert(hasAnalysisSeed(seeder, pop))
+    // A candidate below the steepest growth of an exponential upper bound waits for them.
+    val (waitingResults, waitingPop) = checkerOf(ir, exponential).init()
     assertEquals(waitingResults.next().complexity, AttackComplexity.Polynomial(2, true))
-    assert(waiting.seederSeed(waiting.witnessSeed()).exists(str => waitingPop.set.exists(_.str == str)))
+    assert(hasAnalysisSeed(seederOf(ir, runnerOf(ir), exponential), waitingPop))
 
   test("FuzzChecker#init: the seeds of other suffixes"):
-    import Parameters.*
-    val ir = ReDoS.parse("^(?:a|a)*(?!.*xyz)", "", Dialect.JavaScript()).ir
-    val bound = FuzzChecker.upperBound(
-      ir,
-      alphabetRepresentative = DefaultAlphabetRepresentative,
-      attackLimit = DefaultAttackLimit,
-      exponentialAttackLimit = DefaultExponentialAttackLimit,
-      maxGeneStringSize = DefaultMaxGeneStringSize,
-      maxInitialGenerationSize = 100,
-      maxNFASize = DefaultMaxNFASize,
-      maxRepeatCount = DefaultMaxRepeatCount
-    )
+    val ir = parse("^(?:a|a)*(?!.*xyz)")
     // The match of the witness succeeds unless `xyz` follows, which makes the look-ahead fail.
-    assertEquals(checkerOf(ir, upperBound = bound).init()._1.next().complexity, AttackComplexity.Exponential(true))
+    assertEquals(checkerOf(ir, upperBoundOf(ir)).init()._1.next().complexity, AttackComplexity.Exponential(true))
 
-  /** The degree of the polynomial growth, or `-1` for the exponential one. */
-  def degreeOf(measurement: Measurement): Int = measurement.growth match
-    case p: Growth.Polynomial => p.degree
-    case Growth.Exponential   => -1
+  test("FuzzChecker#init: no seeds of the analyses for a full population"):
+    val messages = mutable.Buffer.empty[String]
+    given ctx: Context = Context(logger = Some(messages += _))
+    val ir = parse("^a*a*$")
+    def seedsOn(maxAttackCandidates: Int): Boolean =
+      messages.clear()
+      val upperBound = Some(Seq(Complexity.Polynomial(2, witness)))
+      checkerOf(ir, upperBound, maxAttackCandidates = maxAttackCandidates).init()._1.toSeq
+      messages.contains("fuzz: seeding start")
+    assert(!seedsOn(1))
+    assert(seedsOn(100))
 
-  /** The candidates after executing the strings. */
-  def candidatesOf(checker: FuzzChecker, strs: FString*): Seq[Candidate] =
-    val pop = new checker.Population(0, mutable.Set.empty, mutable.Set.empty)
-    strs.foreach(pop.execute)
-    pop.candidates.values.toSeq
+  test("FuzzChecker#attack: the steepest candidate first"):
+    val ir = parse("^(?:b*b*$|(?:c|c)*$)")
+    val results = checkerOf(ir).attack(Seq('b', 'c').flatMap(c => measuredCandidateOf(ir, repeatOf(c, 1))))
+    assertEquals(results.next().complexity, AttackComplexity.Exponential(true))
+    assertEquals(results.next().complexity, AttackComplexity.Polynomial(2, true))
 
-  test("FuzzChecker#Population#execute: strings that some repeat count makes no string of the mode"):
-    val ir = ReDoS.parse("^[\\uD800-\\uDBFF]*[\\uDC00-\\uDFFF]*$", "u", Dialect.JavaScript()).ir
-    val (high, low) = (FString.Wrap(0xd800), FString.Wrap(0xdc00))
-    // A high surrogate followed by a low surrogate is one code point in `UTF16CodePoint`, so the string is discarded.
-    for seq <- Seq(
-        IndexedSeq(high, low),
-        IndexedSeq(high, FString.Repeat(0, 1), low),
-        IndexedSeq(FString.Repeat(0, 2), low, high)
-      )
-    do
-      val checker = checkerOf(ir)
-      val pop = new checker.Population(0, mutable.Set.empty, mutable.Set.empty)
-      pop.execute(FString(1, seq))
-      assertEquals(checker.inputs.toSet, Set.empty, seq)
-    val checker = checkerOf(ir)
-    val pop = new checker.Population(0, mutable.Set.empty, mutable.Set.empty)
-    pop.execute(FString(1, IndexedSeq(low, high)))
-    assertEquals(checker.inputs.toSet, Set(UString(0xdc00, 0xd800)))
-
-  test("FuzzChecker#Population#execute: candidates"):
-    val ir = ReDoS.parse("^(?:a|a)*$", "", Dialect.JavaScript()).ir
-    val checker = checkerOf(ir)
-    val pop = new checker.Population(0, mutable.Set.empty, mutable.Set.empty)
-    val max = Parameters.DefaultMaxAttackCandidates
-    val strs = (1 to max + 1).map: k =>
-      FString(30, IndexedSeq(FString.Repeat(0, 1), FString.Wrap('a'), FString.Wrap('a' + k)))
-    // The same fingerprint is one candidate, and no string runs after `maxAttackCandidates` candidates.
-    pop.execute(strs(0))
-    pop.execute(strs(0).copy(n = 31))
-    pop.execute(strs(0).copy(seq = FString.Repeat(2, 1) +: strs(0).seq.tail))
-    strs.foreach(pop.execute)
-    assertEquals(pop.candidates.values.map(_.str).toSeq, strs.take(max))
-    assertEquals(checker.inputs.size, max + 2)
-
-  test("FuzzChecker#Population#execute: the growth of the steps"):
-    val seq = IndexedSeq(FString.Repeat(0, 1), FString.Wrap('a'), FString.Wrap('!'))
-    // A string of a few steps is a candidate when its steps grow more than linearly.
-    val quadratic = checkerOf(ReDoS.parse("^a*a*$", "", Dialect.JavaScript()).ir)
+  test("FuzzChecker#attack: the dropped candidate after the others"):
+    val ir = parse("^(?:(?:a|a|a|a){8}(?:b|b|b|b){8}$|c*c*$)")
+    val results = checkerOf(ir).attack(Seq('a', 'c').flatMap(c => measuredCandidateOf(ir, repeatOf(c, 1))))
     assertEquals(
-      candidatesOf(quadratic, FString(1, seq)).map(c => (c.str, degreeOf(c.measurement))),
-      Seq((FString(1, seq), 2))
+      results.map(_.complexity).toSeq,
+      Seq(AttackComplexity.Polynomial(2, true), AttackComplexity.Exponential(true))
     )
-    assertEquals(quadratic.inputs.toSet, Set(UString('a', '!')))
-    val linear = checkerOf(ReDoS.parse("^a*$", "", Dialect.JavaScript()).ir)
-    assertEquals(candidatesOf(linear, FString(1, seq), FString(1000, seq)), Seq.empty)
-    // The growth is measured once for a sequence, even after the run of the input.
-    val checker = checkerOf(ReDoS.parse("^a*a*$", "", Dialect.JavaScript()).ir)
-    val candidates = candidatesOf(checker, FString(UString('a', '!')), FString(1, seq), FString(3, seq))
-    assertEquals(candidates.map(_.str), Seq(FString(1, seq)))
-    assertEquals(checker.attacker.measurements.keySet.toSet, Set(seq, FString.Repeat(0, 2) +: seq.tail))
 
-  test("FuzzChecker#Population#execute: a string whose run stops without the growth on the first counts"):
-    // The steps grow on the counts beyond the bounded width of the pattern only, which the first counts are not.
-    val checker = checkerOf(ReDoS.parse("^(?:a{300}a*a*)?$", "", Dialect.JavaScript()).ir)
-    val seq = IndexedSeq(FString.Repeat(0, 1), FString.Wrap('a'), FString.Wrap('!'))
-    assertEquals(candidatesOf(checker, FString(1, seq)), Seq.empty)
-    val candidates = candidatesOf(checker, FString(1000, seq))
-    assertEquals(candidates.map(c => (c.str, degreeOf(c.measurement))), Seq((FString(1000, seq), 2)))
+  test("FuzzChecker#attackDropped"):
+    // The ways are `4^8` on `a` however many times it repeats, and `4^16` with `b` after it.
+    val ir = parse("^(?:(?:a|a|a|a){8}(?:b|b|b|b){8}|(?:c|c|c|c){8}(?:d|d|d|d){8})$")
+    def attackDropped(checker: FuzzChecker, str: FString): Option[AttackComplexity] =
+      assertEquals(checker.ordered(measuredCandidateOf(ir, str).toSeq), Seq.empty)
+      checker.attackDropped().map(_.complexity)
 
-  test("FuzzChecker#Population#execute: a string reaching a new coverage item repeats as a whole"):
-    val checker = checkerOf(ReDoS.parse("foo.+bar", "", Dialect.JavaScript()).ir)
-    val pop = new checker.Population(0, mutable.Set.empty, mutable.Set.empty)
-    val str = FString(UString('f', 'o', 'o', 'x', 'x'))
-    val whole = FString.Repeat(0, 5) +: str.seq
-    pop.execute(str)
-    assertEquals(pop.candidates.values.map(_.str).toSeq, Seq(FString(1, whole)))
-    // The string reaches no new coverage item.
-    pop.execute(FString(UString('f', 'o', 'o', 'x', 'x', 'x')))
-    assertEquals(checker.attacker.measurements.keySet.toSet, Set(whole))
-
-  test("FuzzChecker#Population#execute: no candidate of a fingerprint whose attack failed"):
-    val ir = ReDoS.parse("^(?:a|a)*$", "", Dialect.JavaScript()).ir
     val checker = checkerOf(ir)
-    val pop = new checker.Population(0, mutable.Set.empty, mutable.Set.empty)
-    val str = FString(30, IndexedSeq(FString.Repeat(0, 1), FString.Wrap('a'), FString.Wrap('!')))
-    checker.attacker.failedFingerprints.add(str.fingerprint)
-    pop.execute(str)
-    assert(pop.candidates.isEmpty)
-
-  test("FuzzChecker#Population#toGeneration: strings with an avoided attack rank last"):
-    val ir = ReDoS.parse("^(a|a)*$", "", Dialect.JavaScript()).ir
-    val finish = Some(RuntimeAttack("node v0", 1.second, RuntimeAttackResult.Finish(1.millis)))
-    val attack = AttackPattern(Seq((UString(), UString('a'), 0)), UString(), 1)
-    val checker = checkerOf(ir, 2, _ => finish)
-    // The runtime refutes the exponential attack.
-    assertEquals(
-      checker.attacker.runtimeAttacker.attack(AttackComplexity.Exponential(true), attack, Hotspot.empty),
-      RuntimeAttacker.Outcome.Refuted
-    )
-    val strs = Seq(1, 2, 3).map(n => FString(n, IndexedSeq(FString.Repeat(0, 1), FString.Wrap('a'))))
-    val traces = strs.zip(Seq(3.0, 2.0, 1.0)).map((s, rate) => Trace(s, rate, 0, Set.empty))
-    val pop = new checker.Population(0, mutable.Set.from(traces), mutable.Set.empty)
-    checker.attacker.attacks(strs(0)) = List((AttackComplexity.Exponential(true), attack, Hotspot.empty))
-    checker.attacker.attacks(strs(1)) = List((AttackComplexity.Polynomial(2, true), attack, Hotspot.empty))
-    assertEquals(pop.toGeneration.traces.map(_.str), IndexedSeq(strs(1), strs(2)))
-    // A string with an avoided attack remains when the generation has room.
-    val all = new checker.Population(0, mutable.Set.from(traces.take(1)), mutable.Set.empty)
-    assertEquals(all.toGeneration.traces.map(_.str), IndexedSeq(strs(0)))
+    assertEquals(attackDropped(checker, repeatOf('a', 1)), Some(AttackComplexity.Exponential(true)))
+    // Extending a candidate is tried once for the pattern.
+    assertEquals(attackDropped(checker, repeatOf('c', 1)), None)
+    assertEquals(attackDropped(checkerOf(ir), repeatOf('c', 1)), Some(AttackComplexity.Exponential(true)))
+    // A string longer than the bounded width is not extended.
+    val long = FString(1, repeatOf('a', 1).seq ++ IndexedSeq.fill(32)(FString.Wrap('!')))
+    assertEquals(attackDropped(checkerOf(ir), long), None)

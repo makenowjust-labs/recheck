@@ -3,7 +3,9 @@ package codes.quine.labs.recheck.fuzz
 import codes.quine.labs.recheck.ReDoS
 import codes.quine.labs.recheck.context.Context
 import codes.quine.labs.recheck.parameters.AccelerationMode
+import codes.quine.labs.recheck.parameters.AlphabetRepresentative
 import codes.quine.labs.recheck.vm.Interpreter.Acceleration
+import codes.quine.labs.resyntax.charset.UChar
 import codes.quine.labs.resyntax.dialect.Dialect
 
 class FuzzProgramSuite extends munit.FunSuite:
@@ -26,6 +28,11 @@ class FuzzProgramSuite extends munit.FunSuite:
     // The verbs and the non-atomic look-arounds do not allow memoization.
     for source <- Seq("a(*PRUNE)b", "(a)(*PRUNE)\\1", "(*napla:a)a"); mode <- AccelerationMode.values do
       assertEquals(from(source, "", Dialect.PCRE()).accelerationOf(mode), Acceleration.Off, s"$source in $mode")
+
+  test("FuzzProgram#charsOf"):
+    val chars = from("^[ab]*c$", "").charsOf(AlphabetRepresentative.Smallest)
+    assertEquals(Seq[UChar]('a', 'b', 'c').filter(chars.contains), Seq[UChar]('a', 'c'))
+    assertEquals(chars.distinct, chars)
 
   test("FuzzProgram#accelerationOnAttackOf"):
     val fuzz = from("(foo)\\1", "")

@@ -618,6 +618,27 @@ class IRPatternSuite extends munit.FunSuite:
   // A literal character of a case-insensitive pattern has its case variants.
   check("IRPattern#literalSets", "i")(_.literalSets)("a[bc]" -> Set(CharSet.of('A', 'a')))
 
+  def literals(strs: String*): Seq[Seq[CharSet]] = strs.map(_.map(c => CharSet.single(c)))
+
+  check("IRPattern#requiredLiterals")(_.requiredLiterals)(
+    "ab.c" -> literals("ab", "c"),
+    "a.a" -> literals("a"),
+    "a(bc)(?:d)" -> literals("a", "bc", "d"),
+    "(?:ab)+c{2}d{2,3}" -> literals("ab", "c", "d"),
+    "a*b?c{0}d{0,2}" -> Seq.empty,
+    "a|b" -> Seq.empty,
+    // The characters that a look-around reads are not of the match.
+    "(?=a)(?<!b)[cd]" -> Seq.empty
+  )
+
+  check("IRPattern#requiredLiterals", "i")(_.requiredLiterals)("a\\d" -> Seq(Seq(CharSet.of('A', 'a'))))
+
+  check("IRPattern#requiredLiterals", "", Dialect.PCRE())(_.requiredLiterals)(
+    "(?>a)b" -> literals("a", "b"),
+    // The match may end before the rest.
+    "a(?:b|(*ACCEPT))c" -> Seq.empty
+  )
+
   check("IRPattern#captureCount")(_.captureCount)(
     "(.)|(.)" -> 2,
     "(.)(.)" -> 2,
