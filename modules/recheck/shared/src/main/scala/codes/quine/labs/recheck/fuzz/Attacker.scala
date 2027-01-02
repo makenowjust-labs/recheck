@@ -176,7 +176,12 @@ private[fuzz] final class Attacker(
       case Some(Outcome.TooLong) | None         => attackExtended(candidate)
 
   /** Runs the attack from the extended string of the candidate, if any (see [[Extender]]). */
-  def attackExtended(candidate: Candidate): Option[Diagnostics.Vulnerable] = extender.extend(candidate).flatMap(attack)
+  def attackExtended(candidate: Candidate): Option[Diagnostics.Vulnerable] =
+    extender.extend(candidate).filter(extended => !isWithinPolynomialBound(extended.str)).flatMap(attack)
+
+  /** Whether the polynomial upper bound, if any, allows `exponentialAttackLimit` steps on the constant string. */
+  private def isWithinPolynomialBound(str: FString): Boolean =
+    !attackBound.triesExponential && Math.pow(str.size, attackBound.maxTriedDegree) >= exponentialAttackLimit
 
   /** Returns the candidate of the string followed by the literals that it lacks (see
     * [[RuntimeAttacker.missingLiterals]]), if any.

@@ -89,6 +89,12 @@ class AttackerSuite extends munit.FunSuite with FuzzHelper:
     // The steps grow exponentially up to the counts, even if the upper bound is polynomial.
     assertEquals(attackSize(maxAttackStringSize = 43, attackBound = AttackBound(false, 2)), Some(43L))
 
+  test("Attacker#attackExtended: the steps within the polynomial upper bound"):
+    val ir = parse("^a{0,500}a{0,500}a{0,500}$")
+    val candidate = Candidate(repeatOf('a', 50), Measurement(Growth.Exponential, 1, 50, true))
+    assertEquals(attackerOf(ir, attackBound = AttackBound(false, 3)).attackExtended(candidate), None)
+    assert(attackerOf(ir, attackBound = AttackBound(true, 4)).attackExtended(candidate).isDefined)
+
   /** Runs the attack on the pattern `from` again on the pattern `to`, and returns the complexity. */
   def attackAgain(from: String, to: String, str: FString): Option[AttackComplexity] =
     val (before, after) = (parse(from), parse(to))
