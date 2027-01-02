@@ -287,6 +287,10 @@ It chooses these characters so that the steps still grow as fast if possible, si
 If the engine refutes the attack with them, the fuzz checker does not try the string without them, unless the steps grow differently on it.
 If the steps grow more slowly with the literals, it tries the string without them first.
 
+Most of the attacks with the same degree and hot spots as a refuted one are refuted too, while the number of the refuted attacks is limited by [`maxRefutedAttacks`](../parameters.mdx#maxrefutedattacks).
+So the fuzz checker defers such an attack, and tries the ones at other hot spots first.
+It runs one of the deferred attacks after each generation in which no attack is refuted, and the rest of them at the end.
+
 ## Counting Steps Fast
 
 The fuzz checker runs the matching many times, and each run may take many steps.

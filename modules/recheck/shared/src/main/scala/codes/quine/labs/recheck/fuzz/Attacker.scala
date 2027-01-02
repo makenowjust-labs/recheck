@@ -161,7 +161,7 @@ private[fuzz] final class Attacker(
         runAttack(completed) match
           case Some(Outcome.Succeeded(diagnostics)) => Some(diagnostics)
           // An engine that is fast on a string with the literals is fast without them too, on as many repetitions.
-          case Some(Outcome.Refuted) if completed.degree == candidate.degree =>
+          case Some(Outcome.Refuted | Outcome.Deferred) if completed.degree == candidate.degree =>
             attacks(str) = attacks(completed.str) ++ attacks.getOrElse(str, Nil)
             None
           case _ => attackAsIs(candidate)
@@ -172,9 +172,15 @@ private[fuzz] final class Attacker(
   /** Runs the attack from the candidate, and the one from its extended string if it fails (see [[attackExtended]]). */
   private def attackAsIs(candidate: Candidate): Option[Diagnostics.Vulnerable] =
     runAttack(candidate) match
-      case Some(Outcome.Succeeded(diagnostics)) => Some(diagnostics)
-      case Some(Outcome.Refuted)                => None
-      case Some(Outcome.TooLong) | None         => attackExtended(candidate)
+      case Some(Outcome.Succeeded(diagnostics))     => Some(diagnostics)
+      case Some(Outcome.Refuted | Outcome.Deferred) => None
+      case Some(Outcome.TooLong) | None             => attackExtended(candidate)
+
+  /** Runs the next deferred attack (see [[RuntimeAttacker.attackNextDeferred]]). */
+  def attackNextDeferred(): Option[Diagnostics.Vulnerable] = runtimeAttacker.attackNextDeferred()
+
+  /** Runs all the deferred attacks. */
+  def attackDeferred(): Iterator[Diagnostics.Vulnerable] = runtimeAttacker.attackDeferred()
 
   /** Runs the attack from the extended string of the candidate, if any (see [[Extender]]). */
   def attackExtended(candidate: Candidate): Option[Diagnostics.Vulnerable] =
@@ -228,7 +234,7 @@ private[fuzz] final class Attacker(
         log(s"""|fuzz: attack succeeded (growth: ${measurement.growth.show})
                 |  string: $attack""".stripMargin)
         (attackBound.complexityOf(measurement.growth), attack, hotspotOf(str, measurement))
-    val outcome = result.map(runtimeAttacker.attack(_, _, _))
+    val outcome = result.map(runtimeAttacker.attack(_, _, _, defers = true))
     if outcome.forall(_ == Outcome.TooLong) then exclude(str)
     else attacks(str) = result.toList ++ attacks.getOrElse(str, Nil)
     outcome

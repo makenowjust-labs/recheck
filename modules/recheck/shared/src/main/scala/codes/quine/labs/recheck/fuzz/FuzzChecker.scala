@@ -228,11 +228,12 @@ private[fuzz] final class FuzzChecker(
 
     val (initResults, initPop) = init()
     var pop = initPop
-    initResults ++ (1 to maxIteration).iterator.flatMap: i =>
+    val results = (1 to maxIteration).iterator.flatMap: i =>
       // `Population` is mutable and `Iterator` is lazy, so `pop.toGeneration` runs after the previous iteration.
       val (iterResults, iterPop) = iterate(i, pop.toGeneration)
       pop = iterPop
-      iterResults
+      iterResults ++ attacker.attackNextDeferred()
+    initResults ++ attacker.attackNextDeferred() ++ results ++ attacker.attackDeferred()
 
   /** Returns a population to make the next generation of the generation. */
   private def populationOf(gen: Generation): Population = new Population(

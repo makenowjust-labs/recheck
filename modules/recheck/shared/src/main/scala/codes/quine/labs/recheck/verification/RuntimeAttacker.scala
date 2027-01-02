@@ -39,6 +39,16 @@ final class RuntimeAttacker(
   /** The keys of the attacks that the runtime refuted. */
   private val refutedKeys: mutable.Set[AttackKey] = mutable.Set.empty
 
+  /** The places of the refuted attacks (see [[AttackKey.place]]). */
+  private val refutedPlaces: mutable.Set[(Option[Int], Seq[Hotspot.Spot])] = mutable.Set.empty
+
+  /** The deferred attacks by their keys, in the order of the checking. */
+  private val deferredAttacks: mutable.LinkedHashMap[AttackKey, (AttackComplexity.Vulnerable, AttackPattern, Hotspot)] =
+    mutable.LinkedHashMap.empty
+
+  /** The number of the refuted attacks at the end of the last [[attackNextDeferred]]. */
+  private var lastRefutedCount: Int = 0
+
   /** Whether the state has the warning of an attack string that is too long, which only the first one gives. */
   private var warnedTooLong: Boolean = false
 
@@ -54,8 +64,16 @@ final class RuntimeAttacker(
   /** Returns the literals that every match reads (see [[IRPattern.requiredLiterals]]) and the attack string lacks. */
   def missingLiterals(attack: AttackPattern): IRRequiredLiterals = attack.missingLiterals(requiredLiterals)
 
-  /** Runs the attack on the runtime, whose string repeats as many times as the runtime needs up to `maxSize`. */
-  def attack(complexity: AttackComplexity.Vulnerable, attack: AttackPattern, hotspot: Hotspot): Outcome =
+  /** Runs the attack on the runtime, whose string repeats as many times as the runtime needs up to `maxSize`.
+    *
+    * With `defers`, an attack at the same place as a refuted one is deferred, since the runtime mostly refutes it too.
+    */
+  def attack(
+      complexity: AttackComplexity.Vulnerable,
+      attack: AttackPattern,
+      hotspot: Hotspot,
+      defers: Boolean = false
+  ): Outcome =
     val adjusted = attack.adjust(complexity, unitMode, limit, maxSize)
     if adjusted.size > maxSize then
       ctx.log("runtime attack: skip an attack string that is too long")
@@ -72,15 +90,39 @@ final class RuntimeAttacker(
     if refutedKeys.contains(key) then
       ctx.log("runtime attack: skip the same attack as a refuted one")
       Outcome.Refuted
+    else if defers && refutedPlaces.contains(key.place) then
+      ctx.log("runtime attack: defer the attack at the same place as a refuted one")
+      deferredAttacks.getOrElseUpdate(key, (complexity, adjusted, hotspot))
+      Outcome.Deferred
     else
       execute(adjusted) match
         case Some(runtimeAttack) if !runtimeAttack.isConfirmed =>
           state.refutedAttacks += RefutedAttack(complexity, adjusted, hotspot, runtimeAttack)
           // An engine that is fast on a string with the literals is fast without them too.
           refutedKeys ++= Seq(key, key.copy(hasRequiredLiterals = false))
+          refutedPlaces += key.place
           if state.refutedAttacks.size >= maxRefutedAttacks then throw new RuntimeAttacksRefutedException
           Outcome.Refuted
         case runtimeAttack => Outcome.Succeeded(state.vulnerable(complexity, adjusted, hotspot, runtimeAttack))
+
+  /** Runs the first one of the deferred attacks, unless the runtime refuted another attack after the last call. */
+  def attackNextDeferred(): Option[Diagnostics.Vulnerable] =
+    val result = if state.refutedAttacks.size == lastRefutedCount then attackFirstDeferred() else None
+    lastRefutedCount = state.refutedAttacks.size
+    result
+
+  /** Runs all the deferred attacks. */
+  def attackDeferred(): Iterator[Diagnostics.Vulnerable] =
+    Iterator.continually(()).takeWhile(_ => deferredAttacks.nonEmpty).flatMap(_ => attackFirstDeferred())
+
+  /** Runs the first one of the deferred attacks if any. */
+  private def attackFirstDeferred(): Option[Diagnostics.Vulnerable] =
+    deferredAttacks.headOption.flatMap:
+      case (key, (complexity, pattern, hotspot)) =>
+        deferredAttacks.remove(key)
+        attack(complexity, pattern, hotspot) match
+          case Outcome.Succeeded(diagnostics) => Some(diagnostics)
+          case _                              => None
 
 object RuntimeAttacker:
 
@@ -92,6 +134,9 @@ object RuntimeAttacker:
 
     /** Refuted is an attack that the runtime refutes, or that is the same as a refuted one. */
     case Refuted
+
+    /** Deferred is an attack that runs after the ones at other places. */
+    case Deferred
 
     /** TooLong is an attack that is not run, since the fixed parts of its string are longer than the limit. */
     case TooLong
@@ -135,7 +180,10 @@ object RuntimeAttacker:
         * `\[.+?\]`).
         */
       hasRequiredLiterals: Boolean
-  )
+  ):
+
+    /** The degree and the hot spots, by which the steps of the attacks grow in the same way. */
+    def place: (Option[Int], Seq[Hotspot.Spot]) = (degree, spots.filter(_.temperature == Hotspot.Hot))
 
   private[recheck] object AttackKey:
 

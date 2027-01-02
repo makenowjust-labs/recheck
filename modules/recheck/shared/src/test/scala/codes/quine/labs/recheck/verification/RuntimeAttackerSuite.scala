@@ -147,6 +147,32 @@ class RuntimeAttackerSuite extends munit.FunSuite:
     // A refuted attack with the literals refutes the one without them.
     assertEquals(refutedSuffixes("b", "c"), Seq("b"))
 
+  /** Returns a runtime attacker that refuted the attacks of two degrees and deferred the ones with another suffix. */
+  def deferringAttackerOf(results: Option[RuntimeAttack]*): RuntimeAttacker =
+    val b = IRRequiredLiterals.of(Seq(CharSet.single('b')))
+    val (_, attacker) = runtimeAttackerOf(Seq(finish, finish) ++ results, requiredLiterals = b)
+    def attackWith(degree: Int, suffix: String): Outcome =
+      attacker.attack(AttackComplexity.Polynomial(degree, false), attackOf("", "a", suffix, 1), hotspot, defers = true)
+
+    for degree <- Seq(3, 2) do
+      assertEquals(attackWith(degree, "c"), Outcome.Refuted)
+      for _ <- 1 to 2 do assertEquals(attackWith(degree, "b"), Outcome.Deferred)
+    attacker
+
+  test("RuntimeAttacker#attackNextDeferred"):
+    val attacker = deferringAttackerOf(finish, timeout)
+    // The runtime refuted attacks before the first call.
+    assertEquals(attacker.attackNextDeferred(), None)
+    // The first deferred attack is refuted, and the second one is confirmed.
+    assertEquals(attacker.attackNextDeferred(), None)
+    assertEquals(attacker.attackNextDeferred().map(_.complexity), Some(AttackComplexity.Polynomial(2, false)))
+    assertEquals(attacker.attackNextDeferred(), None)
+
+  test("RuntimeAttacker#attackDeferred"):
+    val attacker = deferringAttackerOf(finish, timeout)
+    assertEquals(attacker.attackDeferred().map(_.complexity).toSeq, Seq(AttackComplexity.Polynomial(2, false)))
+    assertEquals(attacker.attackDeferred().toSeq, Seq.empty)
+
   test("RuntimeAttacker#attack: the size of the attack string"):
     def outcomeOf(attack: AttackPattern): (Outcome, Seq[RefutedAttack]) =
       val (state, attacker) = runtimeAttackerOf(Seq(None))

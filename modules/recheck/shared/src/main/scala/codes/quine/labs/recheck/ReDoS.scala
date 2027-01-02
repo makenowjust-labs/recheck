@@ -112,9 +112,9 @@ object ReDoS:
           vul.witness.buildAttackPattern(1, ir.unitMode),
           vul.hotspot
         ) match
-          case Outcome.Succeeded(diagnostics) => Some(diagnostics)
-          case Outcome.Refuted                => None
-          case Outcome.TooLong                =>
+          case Outcome.Succeeded(diagnostics)     => Some(diagnostics)
+          case Outcome.Refuted | Outcome.Deferred => None
+          case Outcome.TooLong                    =>
             hasTooLong = true
             None
 
