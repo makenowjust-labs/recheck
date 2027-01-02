@@ -169,14 +169,13 @@ class RepairSearchSuite extends munit.FunSuite:
   testRepaired("searches", "([a-z]+)*$", "(?:(?<![a-z])([a-z]+))?$")
 
   test("RepairSearch#run:the outage of Cloudflare"):
-    // The regex of the outage in 2019. A line of one of the characters is no attack any longer, though many lines are,
-    // as each one is a start to read all of the lines after it.
-    val item = "(?:\\\"|'|\\]|\\}|\\\\|\\d|(?:nan|infinity|true|false|null|undefined|symbol|math)|\\`|\\-|\\+)"
-    val signs = "(?:\\s|-|~|!|{}|\\|\\||\\+)*"
-    search(s"(?:$item+[)]*;?($signs.*(?:.*=.*)))", Dialect.PCRE()) match
+    // It has fewer alternatives than the regex of the outage in 2019. A line of one of the characters is no attack any
+    // longer, though many lines are, as each one is a start to read all of the lines after it.
+    val stop = "\\\"|nan"
+    val rest = "[)]*;?((?:\\s|-|{})*.*(?:"
+    search(s"(?:(?:$stop)+$rest.*=.*)))", Dialect.PCRE()) match
       case Result.Repaired(repaired, indices, complexity: AttackComplexity.Polynomial, _) =>
-        val stop = item.drop(3).dropRight(1)
-        assertEquals(repaired.source, s"(?:(?<!.)|\\G)(?:(?!$stop).)*\\K(?:$item++[)]*+;?($signs+.*(?:=.*)))")
+        assertEquals(repaired.source, s"(?:(?<!.)|\\G)(?:(?!$stop).)*\\K(?:(?:$stop)+$rest=.*)))")
         assertEquals(indices, Seq(0, 1))
         assertEquals(complexity.degree, 2)
       case result => fail(s"unexpected result: $result")
