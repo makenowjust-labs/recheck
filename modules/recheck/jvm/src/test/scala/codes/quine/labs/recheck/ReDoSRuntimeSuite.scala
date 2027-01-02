@@ -83,6 +83,20 @@ class ReDoSRuntimeSuite extends munit.FunSuite with RuntimeHelper with SnapshotH
       ReDoS.check(source, "", auto.copy(logger = Some(cancel)), Some(cancellation.token))
     )
 
+  testDiagnostics("ReDoS.check: the longer strings of the refuted exponential attacks on the nested repeats"):
+    // The fake runtime finishes at once only on the string of an exponential attack.
+    val memoizing = "sh -c 'echo recheck:runtime fake; grep -q \"repeat(31)\"; long=$?; echo recheck:start; " +
+      "if [ $long = 0 ]; then echo recheck:time 0; else exec sleep 10; fi' sh"
+    val nested = auto.copy(runtimeAttackCommand = Map("javascript" -> memoizing), runtimeAttackTimeout = 100.millis)
+    Seq(
+      ReDoS.check("^(?:a+)+$", "", nested),
+      ReDoS.check("^(?:a+)+$", "", nested.copy(checker = Checker.Automaton)),
+      // The checking stops at the limit of the refuted attacks, but the longer strings are tried.
+      ReDoS.check("^(?:a+)+$", "", nested.copy(maxRefutedAttacks = 1)),
+      // The repeats are not nested.
+      ReDoS.check("^(?:a|a)*$", "", nested)
+    )
+
   testDiagnostics("ReDoS.check: Ruby"):
     assertAvailable("ruby")
     Seq(

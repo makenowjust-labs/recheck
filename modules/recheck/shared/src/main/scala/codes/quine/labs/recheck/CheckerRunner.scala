@@ -58,18 +58,20 @@ private[recheck] object CheckerRunner:
         result.toOption
       else None
     // Only the verification uses them.
-    val (readStarts, sets, requiredLiterals) =
+    val (readStarts, nestedRepeats, sets, requiredLiterals) =
       if params.runtimeAttack then
         (
           ir.readStartLocations(params.maxRefutedAttackPartSize),
+          ir.nestedRepeatLocations,
           RuntimeAttacker.characteristicSets(ir, params.attackStringCharacteristics),
           ir.requiredLiterals
         )
-      else (Set.empty, Seq.empty, IRRequiredLiterals.empty)
+      else (Set.empty, Set.empty, Seq.empty, IRRequiredLiterals.empty)
     new RuntimeAttacker(
       state,
       execute,
       readStarts,
+      nestedRepeats,
       sets,
       requiredLiterals,
       ir.unitMode,
@@ -180,7 +182,7 @@ private[recheck] object CheckerRunner:
     )
     // The fuzzing starts on the first iteration, so the diagnostics of an error in it have the upper bound.
     state.upperBound = upperBound
-    results.nextOption().getOrElse(state.safe(safeComplexity))
+    results.nextOption().orElse(runtimeAttacker.attackNestedRepeats()).getOrElse(state.safe(safeComplexity))
 
   /** Runs the fuzz checker as [[ReDoS.check]] does, but without runtime attacks, and returns its diagnostics. */
   def checkFuzzWithoutRuntimeAttacks(ir: IRPattern, usage: UsageKind, params: Parameters)(using

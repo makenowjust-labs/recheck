@@ -52,7 +52,8 @@ class RuntimeAttackerSuite extends munit.FunSuite:
   def runtimeAttackerOf(
       results: Seq[Option[RuntimeAttack]],
       maxRefutedAttacks: Int = 100,
-      requiredLiterals: IRRequiredLiterals = IRRequiredLiterals.empty
+      requiredLiterals: IRRequiredLiterals = IRRequiredLiterals.empty,
+      nestedRepeats: Set[SourceLocation] = Set.empty
   ): (DiagnosticsState, RuntimeAttacker) =
     val state = new DiagnosticsState("^a*a*$", "", Diagnostics.Dialect.JavaScript)
     state.unitMode = Some(UnitMode.UTF16)
@@ -64,6 +65,7 @@ class RuntimeAttackerSuite extends munit.FunSuite:
       state,
       _ => rest.next(),
       Set.empty,
+      nestedRepeats,
       Seq.empty,
       requiredLiterals,
       UnitMode.UTF16,
@@ -180,6 +182,62 @@ class RuntimeAttackerSuite extends munit.FunSuite:
     val attacker = deferringAttackerOf(finish, timeout)
     assertEquals(attacker.attackDeferred().map(_.complexity).toSeq, Seq(AttackComplexity.Polynomial(2, false)))
     assertEquals(attacker.attackDeferred().toSeq, Seq.empty)
+
+  val engineError: Option[RuntimeAttack] = runtimeAttack(RuntimeAttackResult.EngineError("stack overflow"))
+
+  /** Runs exponential attacks whose first results are the given ones on the hot spot at 1–2, and returns the state and
+    * the runtime attacker, whose next results are `rest`.
+    */
+  def exponentialAttackerOf(nestedRepeats: SourceLocation*)(results: Option[RuntimeAttack]*)(
+      rest: Option[RuntimeAttack]*
+  ): (DiagnosticsState, RuntimeAttacker) =
+    val (state, attacker) = runtimeAttackerOf(results ++ rest, nestedRepeats = nestedRepeats.toSet)
+    for i <- results.indices do
+      val spots = Hotspot(Seq(Spot(1, 2, Hot), Spot(i + 2, i + 3, Cold)))
+      assertEquals(
+        attacker.attack(AttackComplexity.Exponential(false), attackOf("b" * i, "a", "", 1), spots),
+        Outcome.Refuted
+      )
+    (state, attacker)
+
+  test("RuntimeAttacker#attackNestedRepeats"):
+    val quadratic = AttackComplexity.Polynomial(2, true)
+    val (state, attacker) = exponentialAttackerOf(SourceLocation(1, 2))(finish)(timeout)
+    val Some(diagnostics) = attacker.attackNestedRepeats(): @unchecked
+    assertEquals(diagnostics.complexity, quadratic)
+    assertEquals(diagnostics.runtimeAttack, timeout)
+    assertEquals(diagnostics.refutedAttacks.map(_.complexity), Seq(AttackComplexity.Exponential(false)))
+    assertEquals(state.refutedAttacks.toSeq, diagnostics.refutedAttacks)
+
+    // The quadratic attack that the runtime refutes is one of the refuted attacks, and it does not run again.
+    val (refutedState, refutedAttacker) = exponentialAttackerOf(SourceLocation(1, 2))(finish)(finish)
+    assertEquals(refutedAttacker.attackNestedRepeats(), None)
+    assertEquals(
+      refutedState.refutedAttacks.map(_.complexity).toSeq,
+      Seq(AttackComplexity.Exponential(false), quadratic)
+    )
+    assertEquals(refutedAttacker.attackNestedRepeats(), None)
+
+    // Another attack does not run again: one on other spots, one with an engine error, and a polynomial one.
+    assertEquals(exponentialAttackerOf()(finish)()._2.attackNestedRepeats(), None)
+    assertEquals(exponentialAttackerOf(SourceLocation(2, 3))(finish)()._2.attackNestedRepeats(), None)
+    assertEquals(exponentialAttackerOf(SourceLocation(1, 2))(engineError)()._2.attackNestedRepeats(), None)
+    val (_, polynomial) = runtimeAttackerOf(Seq(finish), nestedRepeats = Set(SourceLocation(1, 2)))
+    assertEquals(attack(polynomial, 3), Outcome.Refuted)
+    assertEquals(polynomial.attackNestedRepeats(), None)
+
+  test("RuntimeAttacker#attack: the attacks on the nested repeats at the limit of the refuted attacks"):
+    def attackOn(results: Option[RuntimeAttack]*): (DiagnosticsState, () => Outcome) =
+      val (state, attacker) =
+        runtimeAttackerOf(results, maxRefutedAttacks = 1, nestedRepeats = Set(SourceLocation(1, 2)))
+      (state, () => attacker.attack(AttackComplexity.Exponential(false), attackOf("", "a", "", 1), hotspot))
+
+    attackOn(finish, timeout)._2() match
+      case Outcome.Succeeded(d) => assertEquals(d.complexity, AttackComplexity.Polynomial(2, true))
+      case outcome              => fail(s"Unexpected: $outcome")
+    val (state, run) = attackOn(finish, finish)
+    intercept[RuntimeAttacksRefutedException](run())
+    assertEquals(state.refutedAttacks.size, 2)
 
   test("RuntimeAttacker#attack: the size of the attack string"):
     def outcomeOf(attack: AttackPattern): (Outcome, Seq[RefutedAttack]) =

@@ -391,6 +391,17 @@ final case class IRPattern(
 
     loop(node, false)
 
+  /** Returns the locations of the nodes that read characters in an unbounded repeat nested in another one (e.g. the one
+    * of `a` in `(?:a*b)*`, but not the one of `b`).
+    */
+  def nestedRepeatLocations: Set[SourceLocation] =
+    def loop(node: IRNode, depth: Int): Set[SourceLocation] = node.data match
+      case Chars(_) | Strings(_) | BackReference(_, _, _) => if depth >= 2 then node.loc.toOption.toSet else Set.empty
+      case Repeat(n, IRQuantifier.Unbounded(_, _))        => loop(n, depth + 1)
+      case _                                              => node.children.flatMap(loop(_, depth)).toSet
+
+    loop(node, 0)
+
   /** Returns the sets of the literal characters, each of which is one character or the case variants of one. */
   def literalSets: Set[CharSet] =
     node.collect { case Chars(set) if IRPattern.isOneCharUpToCase(set) => set }.toSet

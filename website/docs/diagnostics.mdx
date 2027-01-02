@@ -56,7 +56,7 @@ Its `type` is one of the following.
   The matching time is multiplied each time the input gets longer by a certain length.
 
 Every complexity has the `isFuzz` field.
-It is `true` when the fuzz checker estimated the complexity by running the matching, which may be wrong, and `false` when the automaton checker analyzed it, or when the fuzz checker proved the safety by a linear upper bound (see [Upper Bound](#upper-bound)).
+It is `true` when the fuzz checker estimated the complexity by running the matching, or when the runtime-attack verification lowered it from `exponential` (see [Refuted Attacks](diagnostics/runtime-attack-verification.mdx#refuted-attacks)), which may be wrong, and `false` when the automaton checker analyzed it, or when the fuzz checker proved the safety by a linear upper bound (see [Upper Bound](#upper-bound)).
 
 An exponential regular expression may take too long even on an input shorter than 100 characters, so a limit on the length of the input helps only if it is very short.
 A polynomial one needs a longer input, so a limit on the length may be enough, depending on the degree and the limit.

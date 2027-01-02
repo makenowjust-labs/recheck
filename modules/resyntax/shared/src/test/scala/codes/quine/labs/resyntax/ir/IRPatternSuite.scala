@@ -610,6 +610,16 @@ class IRPatternSuite extends munit.FunSuite:
     "(?<*xy)" -> Set(SourceLocation(4, 5))
   )
 
+  check("IRPattern#nestedRepeatLocations")(_.nestedRepeatLocations)(
+    "(?:a*b)*c*" -> Set(SourceLocation(3, 4)),
+    "(a+|[bc])+" -> Set(SourceLocation(1, 2)),
+    "(?:(a)(?:\\1b)*)*" -> Set(SourceLocation(9, 11), SourceLocation(11, 12)),
+    // A bounded repeat is not one of the nested repeats, but the nodes in it are in the outer ones.
+    "(?:a{1,9}b)*" -> Set.empty,
+    "(?:(?:ab?)*c)*" -> Set(SourceLocation(6, 7), SourceLocation(7, 8)),
+    "(?:a|a)*" -> Set.empty
+  )
+
   check("IRPattern#literalSets")(_.literalSets)(
     "ab[cd]." -> Set(CharSet.single('a'), CharSet.single('b')),
     "[a]\\d" -> Set(CharSet.single('a')),

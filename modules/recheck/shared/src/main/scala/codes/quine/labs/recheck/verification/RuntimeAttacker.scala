@@ -11,6 +11,7 @@ import codes.quine.labs.recheck.diagnostics.DiagnosticsState
 import codes.quine.labs.recheck.diagnostics.Hotspot
 import codes.quine.labs.recheck.diagnostics.RefutedAttack
 import codes.quine.labs.recheck.diagnostics.RuntimeAttack
+import codes.quine.labs.recheck.diagnostics.RuntimeAttackResult
 import codes.quine.labs.recheck.diagnostics.Warning
 import codes.quine.labs.recheck.exception.RuntimeAttacksRefutedException
 import codes.quine.labs.recheck.parameters.AttackStringCharacteristics
@@ -27,6 +28,7 @@ final class RuntimeAttacker(
     state: DiagnosticsState,
     execute: AttackPattern => Option[RuntimeAttack],
     readStarts: Set[SourceLocation],
+    nestedRepeats: Set[SourceLocation],
     sets: Seq[CharSet],
     requiredLiterals: IRRequiredLiterals,
     unitMode: UnitMode,
@@ -84,8 +86,44 @@ final class RuntimeAttacker(
       Some(Outcome.Deferred)
     else None
 
-  /** Runs the attack on the runtime, whose string repeats as many times as the runtime needs up to `maxSize`. */
+  /** Runs the attack on the runtime, whose string repeats as many times as the runtime needs up to `maxSize`.
+    *
+    * At the limit of the refuted attacks, it runs [[attackNestedRepeats]], and throws
+    * [[RuntimeAttacksRefutedException]] without its result.
+    */
   def attack(complexity: AttackComplexity.Vulnerable, attack: AttackPattern, hotspot: Hotspot): Outcome =
+    run(complexity, attack, hotspot) match
+      case Outcome.Refuted if state.refutedAttacks.size >= maxRefutedAttacks =>
+        attackNestedRepeats().fold(throw new RuntimeAttacksRefutedException)(Outcome.Succeeded(_))
+      case outcome => outcome
+
+  /** Runs the refuted exponential attacks on the nested repeats again as quadratic ones, which have longer strings,
+    * until the runtime confirms one.
+    *
+    * An engine that remembers where the outer repeat failed (e.g. Java and Perl) still runs the inner one from each
+    * position, so the matching takes quadratic time at least (e.g. `^(?:a+)+$` on `'a'.repeat(n) + '!'`), while the
+    * string of an exponential attack is too short to tell it. An attack that the runtime refutes by an engine error
+    * does not run again.
+    */
+  def attackNestedRepeats(): Option[Diagnostics.Vulnerable] =
+    def isNested(hotspot: Hotspot): Boolean = hotspot.spots.exists: spot =>
+      spot.temperature == Hotspot.Hot &&
+        nestedRepeats.exists(loc => spot.start <= loc.start && loc.end <= spot.end)
+
+    state.refutedAttacks.toSeq.iterator
+      .collect:
+        case RefutedAttack(
+              AttackComplexity.Exponential(_),
+              attack,
+              hotspot,
+              RuntimeAttack(_, _, RuntimeAttackResult.Finish(_))
+            ) if isNested(hotspot) =>
+          ctx.log("runtime attack: run an exponential attack on the nested repeats as a quadratic one")
+          run(AttackComplexity.Polynomial(2, true), attack, hotspot)
+      .collectFirst { case Outcome.Succeeded(diagnostics) => diagnostics }
+
+  /** Runs the attack as [[attack]] does, but without the limit of the refuted attacks. */
+  private def run(complexity: AttackComplexity.Vulnerable, attack: AttackPattern, hotspot: Hotspot): Outcome =
     val adjusted = attack.adjust(complexity, unitMode, limit, maxSize)
     if adjusted.size > maxSize then
       ctx.log("runtime attack: skip an attack string that is too long")
@@ -109,7 +147,6 @@ final class RuntimeAttacker(
           // An engine that is fast on a string with the literals is fast without them too.
           refutedKeys ++= Seq(key, key.copy(hasRequiredLiterals = false))
           refutedPlaces += key.place
-          if state.refutedAttacks.size >= maxRefutedAttacks then throw new RuntimeAttacksRefutedException
           Outcome.Refuted
         case runtimeAttack => Outcome.Succeeded(state.vulnerable(complexity, adjusted, hotspot, runtimeAttack))
 

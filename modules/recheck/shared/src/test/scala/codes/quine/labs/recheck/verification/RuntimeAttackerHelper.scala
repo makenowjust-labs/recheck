@@ -27,6 +27,7 @@ trait RuntimeAttackerHelper:
       state,
       execute,
       Set.empty,
+      Set.empty,
       Seq.empty,
       ir.requiredLiterals,
       ir.unitMode,

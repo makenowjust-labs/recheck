@@ -183,6 +183,7 @@ pub struct Parameters {
     ///
     /// When the runtime attacks refute this many attacks, the checking stops, and the result is `unknown` with the `runtime-attacks-refuted` error.
     /// With the `auto` checker, when it happens while the fuzz checker looks for another attack after the refuted attacks of the automaton checker, the result is `safe` by the automaton checker.
+    /// Before that, the refuted exponential attacks on nested repetitions run again with longer strings, beyond this number (see [Refuted Attacks](https://makenowjust-labs.github.io/recheck/docs/diagnostics/runtime-attack-verification#refuted-attacks)).
     pub max_refuted_attacks: i32,
 
     /// The maximum sum of the repeat counts of the quantifiers up to which the automaton checker is used.
