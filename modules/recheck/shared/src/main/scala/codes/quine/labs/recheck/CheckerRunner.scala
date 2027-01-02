@@ -57,12 +57,21 @@ private[recheck] object CheckerRunner:
         for reason <- result.left do state.warnings += Warning.RuntimeAttackUnsupported(reason)
         result.toOption
       else None
+    // Only the verification uses them.
+    val (readStarts, sets, requiredLiterals) =
+      if params.runtimeAttack then
+        (
+          ir.readStartLocations(params.maxRefutedAttackPartSize),
+          RuntimeAttacker.characteristicSets(ir, params.attackStringCharacteristics),
+          ir.requiredLiterals
+        )
+      else (Set.empty, Seq.empty, IRRequiredLiterals.empty)
     new RuntimeAttacker(
       state,
       execute,
-      ir.readStartLocations(params.maxRefutedAttackPartSize),
-      RuntimeAttacker.characteristicSets(ir, params.attackStringCharacteristics),
-      if params.runtimeAttack then ir.requiredLiterals else IRRequiredLiterals.empty,
+      readStarts,
+      sets,
+      requiredLiterals,
       ir.unitMode,
       limit = params.runtimeAttackLimit,
       maxSize = params.maxRuntimeAttackStringSize,
