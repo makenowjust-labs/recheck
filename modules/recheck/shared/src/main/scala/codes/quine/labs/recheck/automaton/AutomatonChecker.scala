@@ -370,19 +370,18 @@ private final class AutomatonChecker[A, Q, P](
       .flatMap(target => findIDABetween(sc, target).map(_ +: findIDAChain(target)._2))
       .nextOption()
 
-  /** Finds the shorter IDA structure chains that start at each SCC, one for each degree that the chain of
-    * [[findIDAChain]] does not go through at first (e.g. `)` of `[)]*[|]*.*x`, whose longest chain is of `|`).
+  /** Finds the IDA structure chains from each SCC through each other one, which the chain of [[findIDAChain]] may not
+    * go through (e.g. `)` of `[)]*[|]*.*x`, whose longest chain is of `|`).
     */
   private def findHiddenChains(): Iterator[(Int, Seq[Pump])] =
     for
       sc <- scc.indices.iterator
       if !sccIsAtom(sc)
-      (longest, pumps) = findIDAChain(sc)
-      startsHere = pumps.headOption.exists(pump => stateSccs(stateNumbers(pump.r1)) == sc)
-      degree <- (if startsHere then longest - 1 else longest) to 2 by -1
-      if degree - degreeOffset >= 2
-      chain <- extendIDAChain(sc, degree - 1)
-    yield (degree, chain)
+      target <- nearest(sc, reachable(sc).filter(target => target != sc && !sccIsAtom(target)))
+      (degree, pumps) = findIDAChain(target)
+      if degree + 1 - degreeOffset >= 2 && sccLookaheads(sc).exists(sccLookaheads(target))
+      pump <- findIDABetween(sc, target)
+    yield (degree + 1, pump +: pumps)
 
   /** Finds an IDA structure between the source and the target SCCs of the indices. */
   private def findIDABetween(source: Int, target: Int): Option[Pump] =

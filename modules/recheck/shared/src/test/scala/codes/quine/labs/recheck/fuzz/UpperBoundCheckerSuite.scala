@@ -23,6 +23,9 @@ class UpperBoundCheckerSuite extends munit.FunSuite with FuzzHelper:
     val quadratic = upperBound("^a*b*[^\\n]*!").get
     assertEquals(quadratic.map(_.toAttackComplexity).distinct, Seq(AttackComplexity.Polynomial(2, false)))
     assertEquals(quadratic.flatMap(_.witness.pumps.map(_._2)).toSet, Set(Seq[UChar]('a'), Seq[UChar]('b')))
+    // So do the loops that the same loop leads to with the same degree.
+    val branches = upperBound("^[ab]*(?:a*c|b*d)$").get
+    assertEquals(branches.flatMap(_.witness.pumps.map(_._2)).toSet, Set(Seq[UChar]('a'), Seq[UChar]('b')))
     // A linear bound has none.
     assertEquals(upperBound("^([a-z]+)=\\1$"), Some(Seq.empty))
     // A non-atomic look-around makes no bound.
