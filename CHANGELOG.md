@@ -4,6 +4,7 @@ Fixes:
 
 - [#2177](https://github.com/makenowjust-labs/recheck/pull/2177) Find the attacks on strings whose growth stops at the counts of the pattern ([@makenowjust](https://github.com/makenowjust))
 - [#2181](https://github.com/makenowjust-labs/recheck/pull/2181) Restructure the fuzz checker, and improve its seeds and attacks ([@makenowjust](https://github.com/makenowjust))
+- [#2185](https://github.com/makenowjust-labs/recheck/pull/2185) Improve the search of the fuzz checker and the attacks of the runtime-attack verification ([@makenowjust](https://github.com/makenowjust))
 
 Misc:
 
