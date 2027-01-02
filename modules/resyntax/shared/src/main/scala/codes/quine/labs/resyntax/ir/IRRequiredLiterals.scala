@@ -38,11 +38,13 @@ final case class IRRequiredLiterals(runs: Seq[Run], rest: Int):
           case Some(start) => loop(tail, start + run.chars.size)
           case None        => copy(runs = runs)
       case _ => IRRequiredLiterals(Seq.empty, (rest - (str.length - pos)).max(0))
+
     loop(runs, 0)
 
   /** Returns a string of the runs, where the characters around them are `c`. */
   def toUString(c: UChar): UString =
     def fill(size: Int): Seq[UChar] = Seq.fill(size)(c)
+
     UString.from(runs.flatMap(run => fill(run.before) ++ run.chars.map(_.head)) ++ fill(rest))
 
 object IRRequiredLiterals:
