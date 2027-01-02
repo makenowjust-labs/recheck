@@ -11,6 +11,7 @@ import codes.quine.labs.recheck.diagnostics.RuntimeAttack
 import codes.quine.labs.recheck.diagnostics.RuntimeAttackResult
 import codes.quine.labs.recheck.fuzz.Measurer.Measurement
 import codes.quine.labs.recheck.parameters.Parameters
+import codes.quine.labs.recheck.verification.RuntimeAttacker
 import codes.quine.labs.resyntax.charset.UString
 import codes.quine.labs.resyntax.dialect.Dialect
 import codes.quine.labs.resyntax.ir.IRPattern
@@ -215,6 +216,44 @@ class AttackerSuite extends munit.FunSuite with FuzzHelper:
       attackOn(lookAhead, Dialect.JavaScript(), !hasLiteral(_)),
       Some((AttackComplexity.Polynomial(2, true), ""))
     )
+
+  /** Returns the result of a runtime that is slow on the attack if `isSlow`. */
+  def resultIf(isSlow: Boolean): Option[RuntimeAttack] =
+    val result = if isSlow then RuntimeAttackResult.Timeout else RuntimeAttackResult.Finish(1.millis)
+    Some(RuntimeAttack("node v0", 1.second, result))
+
+  test("Attacker#attack: the characters around the literals that an attack lacks are too many"):
+    val ir = parse("\\[.+?\\][^]{2400}")
+    val attacker = attackerOf(ir, Some(runtimeAttackerOf(ir, attack => resultIf(attack.suffix.nonEmpty))))
+    val str = FString(1, IndexedSeq(FString.Repeat(0, 2), FString.Wrap('['), FString.Wrap('\\')))
+    assertEquals(attack(ir, attacker, str).map(_.attack.suffix), Some(UString(']')))
+
+  test("Attacker#attackDeferred: the attack without the literals, with which it fails on the VM"):
+    val ir = parse("[^]{100,}c")
+    def execute(attack: AttackPattern): Option[RuntimeAttack] =
+      val chars = attack.asUString.iterator.toSet
+      resultIf(!chars.contains('c') && chars.exists(_ > 0xff))
+
+    val attacker = attackerOf(ir, Some(runtimeAttackerOf(ir, execute)))
+    def strOf(c: Char): FString = FString(1, IndexedSeq(FString.Repeat(0, 1), FString.Wrap(c)))
+
+    for c <- Seq('a', '\u3042') do assertEquals(attack(ir, attacker, strOf(c)), None)
+    assertEquals(attacker.attackDeferred().nextOption().map(_.attack.pumps.map(_._2)), Some(Seq(UString('\u3042'))))
+
+  test("Attacker#attackDeferred: the growth that changes beyond the bounded width"):
+    // The steps grow exponentially up to 20 characters, and quadratically on longer strings.
+    val ir = parse("^(?:(?:b|b){20}c|b*b*$)")
+    val str = repeatOf('b', 1)
+    val runtimeAttacker = runtimeAttackerOf(ir, attack => resultIf(attack.size > 1000))
+    val attacker = attackerOf(ir, Some(runtimeAttacker))
+    val exponential = AttackComplexity.Exponential(true)
+    assertEquals(
+      runtimeAttacker.attack(exponential, str.toAttackPattern(ir.unitMode), Hotspot.empty),
+      RuntimeAttacker.Outcome.Refuted
+    )
+    assertEquals(attack(ir, attacker, str), None)
+    val complexities = attacker.attackDeferred().map(_.complexity)
+    assertEquals(complexities.nextOption(), Some(AttackComplexity.Polynomial(2, true)))
 
   test("Attacker#attack: the skipped attacks are not confirmed on the VM"):
     val ir = parse("^b*b*$")

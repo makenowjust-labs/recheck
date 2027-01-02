@@ -44,8 +44,8 @@ final class RuntimeAttacker(
   /** The places of the refuted attacks (see [[AttackKey.place]]). */
   private val refutedPlaces: mutable.Set[(Option[Int], Seq[Hotspot.Spot])] = mutable.Set.empty
 
-  /** The functions to run the deferred attacks by their keys, in the order of the checking. */
-  private val deferredAttacks: mutable.LinkedHashMap[AttackKey, () => Option[Outcome]] = mutable.LinkedHashMap.empty
+  /** The deferred attacks by their keys, in the order of the checking. Each key has one at least. */
+  private val deferredAttacks: mutable.LinkedHashMap[AttackKey, Vector[DeferredAttack]] = mutable.LinkedHashMap.empty
 
   /** The number of the refuted attacks at the end of the last [[attackNextDeferred]]. */
   private var lastRefutedCount: Int = 0
@@ -70,19 +70,22 @@ final class RuntimeAttacker(
 
   /** Returns the outcome of the attack if it does not run now: it is the same as a refuted one, or it is deferred with
     * `run`, as it is at the same place as a refuted one, which the runtime mostly refutes too.
+    *
+    * An attack whose complexity may change before it runs (`mayChange`) is deferred even if it is the same as a refuted
+    * one.
     */
-  def skip(complexity: AttackComplexity.Vulnerable, attack: AttackPattern, hotspot: Hotspot)(
-      run: => Option[Outcome]
+  def skip(complexity: AttackComplexity.Vulnerable, attack: AttackPattern, hotspot: Hotspot, mayChange: Boolean)(
+      run: => Option[Diagnostics.Vulnerable]
   ): Option[Outcome] =
     val adjusted = attack.adjust(complexity, unitMode, limit, maxSize)
     val key = keyOf(complexity, adjusted, hotspot)
     if adjusted.size > maxSize then None
-    else if refutedKeys.contains(key) then
+    else if refutedKeys.contains(key) && !mayChange then
       ctx.log("runtime attack: skip the same attack as a refuted one")
       Some(Outcome.Refuted)
     else if refutedPlaces.contains(key.place) then
       ctx.log("runtime attack: defer the attack at the same place as a refuted one")
-      deferredAttacks.getOrElseUpdate(key, () => run)
+      deferredAttacks(key) = deferredAttacks.getOrElse(key, Vector.empty) :+ DeferredAttack(mayChange, () => run)
       Some(Outcome.Deferred)
     else None
 
@@ -145,7 +148,9 @@ final class RuntimeAttacker(
         case Some(runtimeAttack) if !runtimeAttack.isConfirmed =>
           state.refutedAttacks += RefutedAttack(complexity, adjusted, hotspot, runtimeAttack)
           // An engine that is fast on a string with the literals is fast without them too.
-          refutedKeys ++= Seq(key, key.copy(hasRequiredLiterals = false))
+          for refuted <- Seq(key, key.copy(hasRequiredLiterals = false)) do
+            refutedKeys += refuted
+            deferredAttacks.updateWith(refuted)(_.map(_.filter(_.mayChange)).filter(_.nonEmpty))
           refutedPlaces += key.place
           Outcome.Refuted
         case runtimeAttack => Outcome.Succeeded(state.vulnerable(complexity, adjusted, hotspot, runtimeAttack))
@@ -160,12 +165,13 @@ final class RuntimeAttacker(
   def attackDeferred(): Iterator[Diagnostics.Vulnerable] =
     Iterator.continually(()).takeWhile(_ => deferredAttacks.nonEmpty).flatMap(_ => attackFirstDeferred())
 
-  /** Runs the first one of the deferred attacks if any. */
+  /** Runs the first one of the deferred attacks if any. The next one of the same key runs after the ones of the others.
+    */
   private def attackFirstDeferred(): Option[Diagnostics.Vulnerable] =
-    deferredAttacks.headOption.flatMap:
-      case (key, run) =>
-        deferredAttacks.remove(key)
-        run().collect { case Outcome.Succeeded(diagnostics) => diagnostics }
+    deferredAttacks.headOption.flatMap: (key, attacks) =>
+      deferredAttacks.remove(key)
+      if attacks.size > 1 then deferredAttacks(key) = attacks.tail
+      attacks.head.run()
 
 object RuntimeAttacker:
 
@@ -183,6 +189,9 @@ object RuntimeAttacker:
 
     /** TooLong is an attack that is not run, since the fixed parts of its string are longer than the limit. */
     case TooLong
+
+  /** DeferredAttack is an attack to run later by `run`, whose complexity may change before it runs if `mayChange`. */
+  final private case class DeferredAttack(mayChange: Boolean, run: () => Option[Diagnostics.Vulnerable])
 
   /** Returns the sets of characters that tell an attack string from another in [[AttackKey]]. */
   def characteristicSets(

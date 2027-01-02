@@ -157,17 +157,22 @@ class RuntimeAttackerSuite extends munit.FunSuite:
     for degree <- Seq(3, 2) do
       val complexity = AttackComplexity.Polynomial(degree, false)
       def run(suffix: String): Outcome = attacker.attack(complexity, attackOf("", "a", suffix, 1), hotspot)
+
       def skip(suffix: String): Option[Outcome] =
-        attacker.skip(complexity, attackOf("", "a", suffix, 1), hotspot)(Some(run(suffix)))
+        attacker.skip(complexity, attackOf("", "a", suffix, 1), hotspot, false)(diagnosticsOf(run(suffix)))
 
       assertEquals(skip("c"), None)
       assertEquals(run("c"), Outcome.Refuted)
       assert(attacker.hasRefuted)
       assertEquals(skip("c"), Some(Outcome.Refuted))
-      for _ <- 1 to 2 do assertEquals(skip("b"), Some(Outcome.Deferred))
+      assertEquals(skip("b"), Some(Outcome.Deferred))
       // The attack tells that its string is too long.
       assertEquals(skip("b" * 11), None)
     attacker
+
+  def diagnosticsOf(outcome: Outcome): Option[Diagnostics.Vulnerable] = outcome match
+    case Outcome.Succeeded(diagnostics) => Some(diagnostics)
+    case _                              => None
 
   test("RuntimeAttacker#attackNextDeferred"):
     val attacker = deferringAttackerOf(finish, timeout)
@@ -182,6 +187,33 @@ class RuntimeAttackerSuite extends munit.FunSuite:
     val attacker = deferringAttackerOf(finish, timeout)
     assertEquals(attacker.attackDeferred().map(_.complexity).toSeq, Seq(AttackComplexity.Polynomial(2, false)))
     assertEquals(attacker.attackDeferred().toSeq, Seq.empty)
+
+  test("RuntimeAttacker#attackDeferred: the attacks of the same key"):
+    val quadratic = AttackComplexity.Polynomial(2, false)
+
+    /** Defers the attacks named `a`, `b`, and so on, and returns the names of the ones that run. Each one is of the
+      * suffix, and runs on the runtime, or fails before it.
+      */
+    def deferredRuns(results: Option[RuntimeAttack]*)(attacks: (String, Boolean, Boolean)*): String =
+      val runs = new StringBuilder
+      val sets = IRRequiredLiterals.of(Seq(CharSet.single('b')))
+      val (_, attacker) = runtimeAttackerOf(finish +: results, requiredLiterals = sets)
+      assertEquals(attacker.attack(quadratic, attackOf("", "a", "", 1), hotspot), Outcome.Refuted)
+      for ((suffix, mayChange, fails), i) <- attacks.zipWithIndex do
+        val attack = attackOf("", "a", suffix, 1)
+        val outcome = attacker.skip(quadratic, attack, hotspot, mayChange):
+          runs.append(('a' + i).toChar)
+          if fails then None else diagnosticsOf(attacker.attack(quadratic, attack, hotspot))
+        assertEquals(outcome, Some(Outcome.Deferred))
+      attacker.attackDeferred().nextOption()
+      runs.result()
+
+    // The next one runs after one that fails before the runtime.
+    assertEquals(deferredRuns(timeout)(("b", false, true), ("b", false, false), ("b", false, false)), "ab")
+    // The rest does not run after the runtime refutes one, except the ones whose complexity may change.
+    assertEquals(deferredRuns(finish)(("b", false, false), ("b", false, false), ("b", true, false)), "ac")
+    // The ones of another key run first, and the one that may change is deferred though it is the same as a refuted one.
+    assertEquals(deferredRuns(timeout)(("b", false, true), ("b", false, false), ("", true, true)), "acb")
 
   val engineError: Option[RuntimeAttack] = runtimeAttack(RuntimeAttackResult.EngineError("stack overflow"))
 

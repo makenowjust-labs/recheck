@@ -28,7 +28,7 @@ trait RuntimeAttackerHelper:
       execute,
       Set.empty,
       Set.empty,
-      Seq.empty,
+      RuntimeAttacker.characteristicSets(ir, Parameters.DefaultAttackStringCharacteristics),
       ir.requiredLiterals,
       ir.unitMode,
       Parameters.DefaultRuntimeAttackLimit,
