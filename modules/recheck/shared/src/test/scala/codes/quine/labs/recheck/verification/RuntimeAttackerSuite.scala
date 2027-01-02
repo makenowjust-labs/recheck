@@ -23,6 +23,7 @@ import codes.quine.labs.resyntax.charset.CharSet
 import codes.quine.labs.resyntax.charset.UnitMode
 import codes.quine.labs.resyntax.dialect.Dialect
 import codes.quine.labs.resyntax.dialect.UsageKind
+import codes.quine.labs.resyntax.ir.IRRequiredLiterals
 
 class RuntimeAttackerSuite extends munit.FunSuite:
 
@@ -51,7 +52,7 @@ class RuntimeAttackerSuite extends munit.FunSuite:
   def runtimeAttackerOf(
       results: Seq[Option[RuntimeAttack]],
       maxRefutedAttacks: Int = 100,
-      requiredLiterals: Seq[Seq[CharSet]] = Seq.empty
+      requiredLiterals: IRRequiredLiterals = IRRequiredLiterals.empty
   ): (DiagnosticsState, RuntimeAttacker) =
     val state = new DiagnosticsState("^a*a*$", "", Diagnostics.Dialect.JavaScript)
     state.unitMode = Some(UnitMode.UTF16)
@@ -108,10 +109,10 @@ class RuntimeAttackerSuite extends munit.FunSuite:
     assert(!isRefuted(2))
 
   test("RuntimeAttacker#missingLiterals"):
-    val literals = Seq("ab", "c").map(_.map(c => CharSet.single(c)))
-    val (_, attacker) = runtimeAttackerOf(Seq.empty, requiredLiterals = literals)
-    assertEquals(attacker.missingLiterals(attackOf("", "a", "b", 2)), literals.drop(1))
-    assertEquals(attacker.missingLiterals(attackOf("c", "ba", "", 2)), Seq.empty)
+    val Seq(ab, c) = Seq("ab", "c").map(s => IRRequiredLiterals.of(s.map(c => CharSet.single(c)))): @unchecked
+    val (_, attacker) = runtimeAttackerOf(Seq.empty, requiredLiterals = ab ++ c)
+    assertEquals(attacker.missingLiterals(attackOf("", "a", "b", 2)), c)
+    assertEquals(attacker.missingLiterals(attackOf("", "ba", "c", 2)), IRRequiredLiterals.empty)
 
   test("RuntimeAttacker#attack"):
     // A refuted attack is recorded, and the diagnostics of the one that is not refuted have it.
@@ -133,7 +134,7 @@ class RuntimeAttackerSuite extends munit.FunSuite:
     intercept[RuntimeAttacksRefutedException](attack(runtimeAttackerOf(Seq(finish), maxRefutedAttacks = 0)._2, 3))
 
   test("RuntimeAttacker#attack: the literals that every match reads"):
-    val b = Seq(Seq(CharSet.single('b')))
+    val b = IRRequiredLiterals.of(Seq(CharSet.single('b')))
     def attackWith(attacker: RuntimeAttacker, suffix: String): Outcome =
       attacker.attack(AttackComplexity.Polynomial(2, false), attackOf("", "a", suffix, 1), hotspot)
 
@@ -196,7 +197,7 @@ class RuntimeAttackerSuite extends munit.FunSuite:
     val readStarts = Set(SourceLocation(0, 1), SourceLocation(2, 3), SourceLocation(4, 5), SourceLocation(6, 7))
     val attack = attackOf("", "a", "", 10)
     def key(complexity: AttackComplexity.Vulnerable, hotspot: Hotspot): AttackKey =
-      AttackKey(complexity, attack, hotspot, readStarts, Seq.empty, Seq.empty)
+      AttackKey(complexity, attack, hotspot, readStarts, Seq.empty, IRRequiredLiterals.empty)
 
     val hotspot = Hotspot(Seq(Spot(0, 1, Warm), Spot(2, 3, Cold), Spot(4, 5, Hot), Spot(6, 7, Hot)))
     assertEquals(
@@ -220,7 +221,7 @@ class RuntimeAttackerSuite extends munit.FunSuite:
     val ir = ReDoS.parse("form.*edit_profile", "", Dialect.JavaScript()).ir
     val quadratic = AttackComplexity.Polynomial(2, true)
     def partKey(partSize: Int)(spots: Spot*): AttackKey =
-      AttackKey(quadratic, attack, Hotspot(spots), ir.readStartLocations(partSize), Seq.empty, Seq.empty)
+      AttackKey(quadratic, attack, Hotspot(spots), ir.readStartLocations(partSize), Seq.empty, IRRequiredLiterals.empty)
 
     val form = Seq(Spot(0, 4, Warm), Spot(4, 5, Hot))
     assertEquals(
@@ -237,14 +238,14 @@ class RuntimeAttackerSuite extends munit.FunSuite:
     // A spot over a part and the characters around it has each of them.
     val around = ReDoS.parse("\\dab\\d", "", Dialect.JavaScript()).ir.readStartLocations(1)
     assertEquals(
-      AttackKey(quadratic, attack, Hotspot(Seq(Spot(0, 6, Warm))), around, Seq.empty, Seq.empty),
+      AttackKey(quadratic, attack, Hotspot(Seq(Spot(0, 6, Warm))), around, Seq.empty, IRRequiredLiterals.empty),
       AttackKey(Some(2), Seq(Spot(0, 2, Warm), Spot(2, 3, Warm), Spot(4, 6, Warm)), Set.empty, true)
     )
 
     // The characteristics are the sets that have a character of the prefixes, the pumps and the suffix.
     val sets = Seq(CharSet.single('a'), CharSet.single('b'), CharSet.single('c'), CharSet.single('d'))
     def characteristicsOf(attack: AttackPattern): Set[Int] =
-      AttackKey(quadratic, attack, Hotspot.empty, Set.empty, sets, Seq.empty).characteristics
+      AttackKey(quadratic, attack, Hotspot.empty, Set.empty, sets, IRRequiredLiterals.empty).characteristics
 
     assertEquals(characteristicsOf(attackOf("", "a", "", 10)), Set(0))
     assertEquals(characteristicsOf(attackOf("b", "aa", "d", 10)), Set(0, 1, 3))
@@ -257,8 +258,9 @@ class RuntimeAttackerSuite extends munit.FunSuite:
         Hotspot.empty,
         Set.empty,
         Seq.empty,
-        Seq(sets.take(2), sets.drop(3))
+        IRRequiredLiterals.of(sets.take(2)) ++ IRRequiredLiterals.of(sets.drop(3))
       ).hasRequiredLiterals
 
     assert(hasRequiredLiterals(attackOf("", "ab", "d", 10)))
     assert(!hasRequiredLiterals(attackOf("", "ab", "", 10)))
+    assert(!hasRequiredLiterals(attackOf("d", "ab", "", 10)))

@@ -185,9 +185,12 @@ class AttackerSuite extends munit.FunSuite with FuzzHelper:
       val diagnostics = attack(ir, attackerOf(ir, Some(runtimeAttackerOf(ir, execute))), str)
       (diagnostics.map(_.attack.suffix.iterator.map(_.toChar).mkString), count)
 
-    assertEquals(attackOn("\\[.+?(?<!\\\\)\\]"), (Some("]"), 1))
+    // The character before the literal, which `.` does not read, makes the match fail.
+    assertEquals(attackOn("\\[.+?\\]"), (Some("\u2028]"), 1))
+    // The literals have as many characters around them as a match reads.
+    assertEquals(attackOn("\\[.+?\\]\\n{2}x"), (Some("[]\n[x"), 1))
     // The match succeeds with the literal, so the attack without it runs.
-    assertEquals(attackOn("\\[.+?\\]"), (None, 1))
+    assertEquals(attackOn("\\[[^]*?\\]"), (None, 1))
     // The attack without the literal does not run after the refuted one with it.
     assertEquals(attackOn("\\[.+?(?<!\\\\)\\n"), (None, 1))
 
@@ -205,12 +208,12 @@ class AttackerSuite extends munit.FunSuite with FuzzHelper:
     // The steps grow quadratically with `b`, so the exponential attack without it runs first.
     val atomic = "(?>(?:[^b]|[^b])*b)\\d"
     assertEquals(attackOn(atomic, Dialect.PCRE(), _ => true), Some((AttackComplexity.Exponential(true), "")))
-    assertEquals(attackOn(atomic, Dialect.PCRE(), hasLiteral), Some((AttackComplexity.Polynomial(2, true), "b")))
+    assertEquals(attackOn(atomic, Dialect.PCRE(), hasLiteral), Some((AttackComplexity.Polynomial(2, true), "bbb")))
     // The steps grow exponentially with `c`, whose refuted attack tells nothing about the quadratic one without it.
     val lookAhead = "(?:a(?=a*c)|a(?=a*c))*c\\d"
     assertEquals(
       attackOn(lookAhead, Dialect.JavaScript(), _ => true),
-      Some((AttackComplexity.Exponential(true), "c"))
+      Some((AttackComplexity.Exponential(true), "aca"))
     )
     assertEquals(
       attackOn(lookAhead, Dialect.JavaScript(), !hasLiteral(_)),

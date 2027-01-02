@@ -19,6 +19,7 @@ import codes.quine.labs.recheck.parameters.AlphabetRepresentative
 import codes.quine.labs.recheck.verification.RuntimeAttacker
 import codes.quine.labs.recheck.verification.RuntimeAttacker.Outcome
 import codes.quine.labs.resyntax.ast.SourceLocation
+import codes.quine.labs.resyntax.charset.UString
 import codes.quine.labs.resyntax.ir.IRPattern
 
 /** Attacker types and utilities. */
@@ -185,14 +186,31 @@ private[fuzz] final class Attacker(
 
   /** Returns the candidate of the string followed by the literals that it lacks (see
     * [[RuntimeAttacker.missingLiterals]]), if any.
+    *
+    * It is the first one whose steps grow as steeply as the ones of the candidate, or the steepest one, since a match
+    * that succeeds with the literals may take few steps.
     */
   private def withMissingLiterals(candidate: Candidate): Option[Candidate] = interrupt:
     val str = candidate.str
     val attack = str.copy(n = candidate.nextCount).toAttackPattern(ir.unitMode)
-    val missing = runtimeAttacker.missingLiterals(attack).flatten.map(set => FString.Wrap(set.head))
-    val completed = FString(str.n, str.seq ++ missing)
-    if missing.isEmpty || !completed.admitsAnyRepeatCount(ir.unitMode) then None
-    else measurer.candidateToAttack(completed)
+    val missing = runtimeAttacker.missingLiterals(attack)
+    if missing.isEmpty || str.size + missing.size >= maxGeneStringSize then return None
+
+    // A character before the literals separates them from the repetitions.
+    val first = missing.runs.take(1).map(run => run.copy(before = run.before.max(1)))
+    val separated = missing.copy(runs = first ++ missing.runs.drop(1))
+    val chars = runner.fuzz.charsOf(alphabetRepresentative).to(LazyList)
+    // A match that succeeds with them may fail with another character after them, or without the characters around them.
+    val suffixes = chars.map(separated.toUString) #:::
+      chars.map(c => separated.toUString(c) ++ UString(c)) #:::
+      (missing.literals #:: chars.map(c => missing.literals ++ UString(c)))
+    val completed = suffixes
+      .filter(_.nonEmpty)
+      .distinct
+      .map(suffix => FString(str.n, str.seq ++ suffix.iterator.map(FString.Wrap(_))))
+      .filter(_.admitsAnyRepeatCount(ir.unitMode))
+      .flatMap(measurer.candidateToAttack)
+    completed.find(_.degree >= candidate.degree).orElse(completed.maxByOption(_.degree))
 
   /** Runs the attack from the candidate, which is excluded if it fails, and returns its outcome, or `None` if it fails
     * on the VM.

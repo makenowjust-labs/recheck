@@ -42,7 +42,7 @@ pub struct Parameters {
 
     /// The characteristics of an attack string that tell an attack from a refuted one.
     ///
-    /// An attack with the same complexity, hotspots and characteristics as a refuted one is not run on the runtime, unless only the refuted one lacks a literal that every match needs.
+    /// An attack with the same complexity, hotspots and characteristics as a refuted one is not run on the runtime, unless only the refuted one lacks the literals that every match needs in order, or enough characters around them.
     /// An engine may refute an attack and confirm another that differs only in its characters (e.g. V8, which is faster on a string of only Latin-1 characters).
     /// Finer characteristics tell more attacks apart, and more of them are run on the runtime.
     ///

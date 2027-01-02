@@ -23,6 +23,7 @@ import codes.quine.labs.recheck.verification.RuntimeAttacker
 import codes.quine.labs.resyntax.charset.UChar
 import codes.quine.labs.resyntax.dialect.UsageKind
 import codes.quine.labs.resyntax.ir.IRPattern
+import codes.quine.labs.resyntax.ir.IRRequiredLiterals
 
 /** CheckerRunner runs the automaton checker and the fuzz checker by the parameters, for the checks and the repairs of
   * [[ReDoS]].
@@ -61,7 +62,7 @@ private[recheck] object CheckerRunner:
       execute,
       ir.readStartLocations(params.maxRefutedAttackPartSize),
       RuntimeAttacker.characteristicSets(ir, params.attackStringCharacteristics),
-      if params.runtimeAttack then ir.requiredLiterals else Seq.empty,
+      if params.runtimeAttack then ir.requiredLiterals else IRRequiredLiterals.empty,
       ir.unitMode,
       limit = params.runtimeAttackLimit,
       maxSize = params.maxRuntimeAttackStringSize,

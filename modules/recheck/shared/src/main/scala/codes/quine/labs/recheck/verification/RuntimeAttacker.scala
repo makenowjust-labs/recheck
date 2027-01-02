@@ -19,6 +19,7 @@ import codes.quine.labs.resyntax.ast.SourceLocation
 import codes.quine.labs.resyntax.charset.CharSet
 import codes.quine.labs.resyntax.charset.UnitMode
 import codes.quine.labs.resyntax.ir.IRPattern
+import codes.quine.labs.resyntax.ir.IRRequiredLiterals
 import codes.quine.labs.resyntax.ir.alphabet.PatternAlphabet
 
 /** RuntimeAttacker runs the attacks of a checking on the runtime, and remembers the ones that the runtime refutes. */
@@ -27,7 +28,7 @@ final class RuntimeAttacker(
     execute: AttackPattern => Option[RuntimeAttack],
     readStarts: Set[SourceLocation],
     sets: Seq[CharSet],
-    requiredLiterals: Seq[Seq[CharSet]],
+    requiredLiterals: IRRequiredLiterals,
     unitMode: UnitMode,
     // Parameters:
     limit: Int,
@@ -51,7 +52,7 @@ final class RuntimeAttacker(
     AttackKey(complexity, attack, hotspot, readStarts, sets, requiredLiterals)
 
   /** Returns the literals that every match reads (see [[IRPattern.requiredLiterals]]) and the attack string lacks. */
-  def missingLiterals(attack: AttackPattern): Seq[Seq[CharSet]] = requiredLiterals.filterNot(attack.contains)
+  def missingLiterals(attack: AttackPattern): IRRequiredLiterals = attack.missingLiterals(requiredLiterals)
 
   /** Runs the attack on the runtime, whose string repeats as many times as the runtime needs up to `maxSize`. */
   def attack(complexity: AttackComplexity.Vulnerable, attack: AttackPattern, hotspot: Hotspot): Outcome =
@@ -129,8 +130,9 @@ object RuntimeAttacker:
       spots: Seq[Hotspot.Spot],
       /** The indices of the sets (see [[characteristicSets]]) that have a character of the attack string. */
       characteristics: Set[Int],
-      /** Whether the attack string has all the literals that every match reads, since an engine may fail at once on a
-        * string without one (e.g. PCRE2 on the repetitions of `[` for `\[.+?\]`).
+      /** Whether the attack string has the literals that every match reads in order and enough characters around them,
+        * since an engine may fail at once on a string without them (e.g. PCRE2 on the repetitions of `[` for
+        * `\[.+?\]`).
         */
       hasRequiredLiterals: Boolean
   )
@@ -143,7 +145,7 @@ object RuntimeAttacker:
         hotspot: Hotspot,
         readStarts: Set[SourceLocation],
         sets: Seq[CharSet],
-        requiredLiterals: Seq[Seq[CharSet]]
+        requiredLiterals: IRRequiredLiterals
     ): AttackKey =
       val chars = (attack.pumps.iterator.flatMap((s, t, _) => s.iterator ++ t.iterator) ++ attack.suffix.iterator).toSet
       val characteristics = sets.indices.filter(i => chars.exists(sets(i).contains)).toSet
@@ -155,4 +157,4 @@ object RuntimeAttacker:
           loc <- readStarts.toSeq.sortBy(loc => (loc.start, loc.end))
           spot <- hotspot.spots.find(spot => spot.start <= loc.start && loc.end <= spot.end)
         yield Hotspot.Spot(loc.start, loc.end, spot.temperature)
-      AttackKey(degree, spots, characteristics, requiredLiterals.forall(attack.contains))
+      AttackKey(degree, spots, characteristics, attack.missingLiterals(requiredLiterals).isEmpty)

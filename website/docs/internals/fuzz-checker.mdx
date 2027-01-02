@@ -281,7 +281,9 @@ A candidate may also be improved around the attack.
 
 With the [runtime-attack verification](../diagnostics/runtime-attack-verification.mdx), the attack string is also run on the real engine.
 If the engine finishes it fast, the attack is refuted, and the fuzz checker goes on looking for another attack.
-An engine may give up at once on an input without a literal that every match needs (e.g. `]` for `/\[.+?(?<!\\)\]/`), so the fuzz checker first adds such literals to the end of the attack string.
+An engine may give up at once on an input without the literals that every match needs in order (e.g. `]` for `/\[.+?\]/`), or without enough characters around them.
+So the fuzz checker first adds the missing literals to the end of the attack string, with as many other characters around them as a match needs.
+It chooses these characters so that the steps still grow as fast if possible, since a match that succeeds with the literals may take few steps.
 If the engine refutes the attack with them, the fuzz checker does not try the string without them, unless the steps grow differently on it.
 If the steps grow more slowly with the literals, it tries the string without them first.
 
