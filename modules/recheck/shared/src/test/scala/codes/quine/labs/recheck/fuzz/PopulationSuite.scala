@@ -8,6 +8,8 @@ import codes.quine.labs.recheck.diagnostics.RuntimeAttack
 import codes.quine.labs.recheck.diagnostics.RuntimeAttackResult
 import codes.quine.labs.recheck.fuzz.Generation.Trace
 import codes.quine.labs.recheck.parameters.Parameters
+import codes.quine.labs.recheck.vm.Interpreter.CoverageItem
+import codes.quine.labs.recheck.vm.Interpreter.CoverageLocation
 import codes.quine.labs.resyntax.charset.UString
 
 class PopulationSuite extends munit.FunSuite with FuzzHelper:
@@ -62,17 +64,22 @@ class PopulationSuite extends munit.FunSuite with FuzzHelper:
 
   test("Population#execute: candidates"):
     val inputs = mutable.Set.empty[UString]
-    val pop = populationOf("^(?:a|a)*$", inputs = inputs)
+    val pop = populationOf("^(?:[a-z]|[a-z])*$", inputs = inputs)
     val max = Parameters.DefaultMaxAttackCandidates
-    val strs = (1 to max + 1).map: k =>
-      FString(30, IndexedSeq(FString.Repeat(0, 1), FString.Wrap('a'), FString.Wrap('a' + k)))
-    // The same fingerprint is one candidate, and no string runs after `maxAttackCandidates` candidates.
-    pop.execute(strs(0))
+    val strs = (0 to max).map: k =>
+      FString(30, IndexedSeq(FString.Repeat(0, 1), FString.Wrap('a' + k), FString.Wrap('!')))
+    // The same fingerprint is one candidate.
+    assert(pop.execute(strs(0)))
+    assert(!pop.execute(strs(0)))
     pop.execute(strs(0).copy(n = 31))
     pop.execute(strs(0).copy(seq = FString.Repeat(2, 1) +: strs(0).seq.tail))
+    // The candidates of the same repeated parts count once, and no string runs after `maxAttackCandidates` of them.
+    val sameParts = strs(0).copy(seq = strs(0).seq.init :+ FString.Wrap('?'))
+    pop.execute(sameParts)
+    assertEquals(candidatesOf(pop, strs.take(max - 1)*).size, max)
     assert(!pop.isFull)
-    assertEquals(candidatesOf(pop, strs*).map(_._1), strs.take(max))
-    assertEquals(inputs.size, max + 2)
+    assertEquals(candidatesOf(pop, strs*).map(_._1), strs(0) +: sameParts +: strs.slice(1, max))
+    assertEquals(inputs.size, max + 3)
     assert(pop.isFull)
 
   test("Population#execute: the growth of the steps"):
@@ -117,6 +124,35 @@ class PopulationSuite extends munit.FunSuite with FuzzHelper:
     assert(!linearAttacker.isExcluded(repeatOf('a', 1)))
     assertEquals(candidatesOf(linear, repeatOf('a', 2000)), Seq.empty)
     assert(linearAttacker.isExcluded(repeatOf('a', 1)))
+
+  test("Population#toGeneration: the shortest strings covering what the fastest ones do not"):
+    val items = Seq(true, false).map(CoverageItem(CoverageLocation(0, Vector.empty), _))
+    def trace(n: Int, rate: Double, covered: CoverageItem): Trace =
+      Trace(FString(UString.from(Seq.fill(n)('a'.toInt))), rate, 0, Set(covered))
+    val fast = Seq(trace(1, 5.0, items(0)), trace(2, 4.0, items(0)), trace(3, 3.0, items(0)))
+    val slow = Seq(trace(5, 2.0, items(1)), trace(4, 1.0, items(1)))
+    val gen = Generation(0, (fast ++ slow).toIndexedSeq, items.toSet)
+    def next(maxGenerationSize: Int): Generation =
+      populationOf("^a*$", gen = gen, maxGenerationSize = maxGenerationSize).toGeneration
+    assertEquals(next(3), Generation(3.0, IndexedSeq(fast(0), fast(1), slow(1)), items.toSet))
+    // The fastest ones cover everything.
+    assertEquals(next(4), Generation(2.0, (fast :+ slow(0)).toIndexedSeq, items.toSet))
+
+  test("Population#toGeneration: the strings covering what no other one does remain"):
+    val items = (0 to 2).map(k => CoverageItem(CoverageLocation(k, Vector.empty), true))
+    def trace(n: Int, covered: CoverageItem*): Trace =
+      Trace(FString(UString.from(Seq.fill(n)('a'.toInt))), 10.0 - n, 0, covered.toSet)
+    def next(traces: Trace*): Seq[Trace] =
+      val gen = Generation(0, traces.toIndexedSeq, items.toSet)
+      populationOf("^a*$", gen = gen, maxGenerationSize = 3).toGeneration.traces
+
+    val (common, alone, covering) =
+      (Seq(trace(1, items(0)), trace(2, items(0))), trace(3, items(1)), trace(4, items(2)))
+    assertEquals(next(common :+ alone :+ covering*), Seq(common(0), alone, covering))
+    // The fastest ones remain when each of them covers something alone.
+    val fastest = items.zipWithIndex.map((item, k) => trace(k + 1, item))
+    val other = CoverageItem(CoverageLocation(3, Vector.empty), true)
+    assertEquals(next(fastest :+ trace(4, other)*), fastest)
 
   test("Population#toGeneration: strings with an avoided attack rank last"):
     val source = "^(a|a)*$"

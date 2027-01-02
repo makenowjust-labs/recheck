@@ -25,7 +25,6 @@ private[fuzz] final class Mutator(
 
   /** The mutators of a string, which may make none. */
   private val mutators: IndexedSeq[FString => Option[FString]] = IndexedSeq(
-    mutateRepeat,
     mutateInsert,
     mutateInsertPart,
     mutateUpdate,
@@ -51,19 +50,6 @@ private[fuzz] final class Mutator(
 
   /** Chooses a string of the generation. */
   private def choose(gen: Generation): FString = gen.traces(random.nextInt(gen.traces.size)).str
-
-  /** A mutator to update a base repeat number. */
-  def mutateRepeat(t: FString): Option[FString] =
-    if t.isConstant then return None
-
-    val s = random.between(0, 2) match
-      case 0 =>
-        val d = random.between(-10, 11)
-        t.mapN(_ + d)
-      case 1 =>
-        val d = random.between(2, 8)
-        t.mapN(_ * d)
-    Some(s)
 
   /** A mutator to insert a character or a repeat specifier. */
   def mutateInsert(t: FString): Option[FString] =

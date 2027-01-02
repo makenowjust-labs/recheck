@@ -391,37 +391,61 @@ final case class IRPattern(
 
     loop(node, false)
 
+  /** Returns the locations of the nodes that read characters in an unbounded repeat nested in another one (e.g. the one
+    * of `a` in `(?:a*b)*`, but not the one of `b`).
+    */
+  def nestedRepeatLocations: Set[SourceLocation] =
+    def loop(node: IRNode, depth: Int): Set[SourceLocation] = node.data match
+      case Chars(_) | Strings(_) | BackReference(_, _, _) => if depth >= 2 then node.loc.toOption.toSet else Set.empty
+      case Repeat(n, IRQuantifier.Unbounded(_, _))        => loop(n, depth + 1)
+      case _                                              => node.children.flatMap(loop(_, depth)).toSet
+
+    loop(node, 0)
+
   /** Returns the sets of the literal characters, each of which is one character or the case variants of one. */
   def literalSets: Set[CharSet] =
     node.collect { case Chars(set) if IRPattern.isOneCharUpToCase(set) => set }.toSet
 
-  /** Returns the runs of literal characters that every match reads, in the order of the pattern, as the sets of the
-    * characters (see [[literalSets]]).
+  /** Returns the runs of literal characters (see [[literalSets]]) that every match reads, with the least number of the
+    * characters that it reads around them.
     */
-  def requiredLiterals: Seq[Seq[CharSet]] =
+  def requiredLiterals: IRRequiredLiterals =
     @tailrec
-    def extract(ns: Seq[IRNode], runs: Seq[Seq[CharSet]] = Vector.empty): Seq[Seq[CharSet]] =
-      if ns.isEmpty then runs
+    def sequence(ns: Seq[IRNode], literals: IRRequiredLiterals = IRRequiredLiterals.empty): IRRequiredLiterals =
+      if ns.isEmpty then literals
       else
-        val (literals, rest) = ns.span(IRPattern.literalOf(_).isDefined)
-        val (others, next) = rest.span(IRPattern.literalOf(_).isEmpty)
-        val run = literals.flatMap(IRPattern.literalOf)
-        extract(next, runs ++ Option.when(run.nonEmpty)(run) ++ others.flatMap(loop))
+        val (run, rest) = ns.span(IRPattern.literalOf(_).isDefined)
+        if run.isEmpty then sequence(ns.tail, literals ++ loop(ns.head))
+        else sequence(rest, literals ++ IRRequiredLiterals.of(run.flatMap(IRPattern.literalOf)))
 
-    def loop(node: IRNode): Seq[Seq[CharSet]] = node.data match
-      case Sequence(ns)                                      => extract(ns)
-      case Chars(_)                                          => IRPattern.literalOf(node).map(Seq(_)).toSeq
-      case Capture(_, _, n)                                  => loop(n)
-      case Atomic(n)                                         => loop(n)
-      case Repeat(n, IRQuantifier.Exact(m)) if m > 0         => loop(n)
-      case Repeat(n, IRQuantifier.Unbounded(m, _)) if m > 0  => loop(n)
-      case Repeat(n, IRQuantifier.Bounded(m, _, _)) if m > 0 => loop(n)
-      case _                                                 => Seq.empty
+    def repeat(node: IRNode, count: Int): IRRequiredLiterals =
+      if count <= 0 then IRRequiredLiterals.empty
+      else
+        val literals = loop(node)
+        literals ++ IRRequiredLiterals.ofSize(literals.size * (count - 1L))
+
+    def shortest(sizes: Seq[Int]): IRRequiredLiterals =
+      IRRequiredLiterals.ofSize(sizes.minOption.getOrElse(0).toLong)
+
+    def loop(node: IRNode): IRRequiredLiterals = node.data match
+      case Sequence(ns)            => sequence(ns)
+      case Disjunction(ns)         => shortest(ns.map(loop(_).size))
+      case Conditional(_, yes, no) => shortest(Seq(yes, no).map(loop(_).size))
+      case Strings(set)            =>
+        shortest(set.strings.toSeq.map(_.length) ++ Option.when(!set.chars.isEmpty)(1))
+      case Chars(_) =>
+        IRPattern.literalOf(node).fold(IRRequiredLiterals.ofSize(1))(set => IRRequiredLiterals.of(Seq(set)))
+      case Capture(_, _, n)                         => loop(n)
+      case Atomic(n)                                => loop(n)
+      case Repeat(n, IRQuantifier.Exact(m))         => repeat(n, m)
+      case Repeat(n, IRQuantifier.Unbounded(m, _))  => repeat(n, m)
+      case Repeat(n, IRQuantifier.Bounded(m, _, _)) => repeat(n, m)
+      case _                                        => IRRequiredLiterals.empty
 
     val accepts = node.exists:
       case BacktrackControl(IRBacktrackControl.Accept) => true
       case _                                           => false
-    if accepts then Seq.empty else loop(node).distinct
+    if accepts then IRRequiredLiterals.empty else loop(node)
 
 object IRPattern:
 

@@ -70,17 +70,33 @@ final case class Program(blocks: Vector[(Label, Block)], meta: Meta):
         case terminator => edges.addAll(terminator.successors.map(next => (exit, entrances(next))))
     (locations.toIndexedSeq, edges.toSeq, entrances(blocks.head._1))
 
-  /** Returns the nodes of [[readGraph]] that the edges reach from the nodes, through the reads of the locations of
-    * `read` only, which are the ones that a matching has read.
+  /** The nodes that the edges of [[readGraph]] go to from each node. */
+  private lazy val nextNodes: IndexedSeq[Seq[Int]] = adjacentNodes(readGraph._2)
+
+  /** The nodes that the edges of [[readGraph]] come from to each node. */
+  private lazy val previousNodes: IndexedSeq[Seq[Int]] = adjacentNodes(readGraph._2.map(_.swap))
+
+  /** Returns the ends of the edges from each node of [[readGraph]]. */
+  private def adjacentNodes(edges: Seq[(Int, Int)]): IndexedSeq[Seq[Int]] =
+    val ends = edges.groupMap(_._1)(_._2)
+    readGraph._1.indices.map(ends.getOrElse(_, Seq.empty))
+
+  /** Returns the nodes of [[readGraph]] that the adjacent nodes reach from the nodes, through the reads of the
+    * locations of `read` only, which are the ones that a matching has read, and through no read of `stops`.
     */
-  private def reach(from: Seq[Int], edges: Seq[(Int, Int)], read: Set[SourceLocation]): Set[Int] =
+  private def reach(
+      from: Seq[Int],
+      adjacents: IndexedSeq[Seq[Int]],
+      read: Set[SourceLocation],
+      stops: Set[SourceLocation] = Set.empty
+  ): Set[Int] =
     val locations = readGraph._1
-    val nexts = edges.groupMap(_._1)(_._2).withDefaultValue(Seq.empty)
     val reached = mutable.Set.empty[Int]
     val queue = mutable.Queue.from(from)
     while queue.nonEmpty do
-      for next <- nexts(queue.dequeue()) if locations(next).forall(read.contains) && reached.add(next) do
-        queue.enqueue(next)
+      val node = queue.dequeue()
+      if !locations(node).exists(stops.contains) then
+        for next <- adjacents(node) if locations(next).forall(read.contains) && reached.add(next) do queue.enqueue(next)
     reached.toSet
 
   /** Returns the source locations of the reads on the ways from the start of the program to the reads of `targets`,
@@ -89,10 +105,10 @@ final case class Program(blocks: Vector[(Label, Block)], meta: Meta):
     * A way goes through the reads of the locations of `read` only, which are the ones that a matching has read.
     */
   def locationsTo(targets: Set[SourceLocation], read: Set[SourceLocation]): Set[SourceLocation] =
-    val (locations, edges, start) = readGraph
+    val (locations, _, start) = readGraph
     val ends = locations.indices.filter(locations(_).exists(targets.contains))
-    val fromStart = reach(Seq(start), edges, read) + start
-    val toTargets = reach(ends, edges.map(_.swap), read) ++ ends
+    val fromStart = reach(Seq(start), nextNodes, read) + start
+    val toTargets = reach(ends, previousNodes, read) ++ ends
     (fromStart & toTargets).flatMap(locations(_))
 
   /** Returns the source locations of `targets` that are next from the reads of `sources`: the ways from the reads of
@@ -105,18 +121,17 @@ final case class Program(blocks: Vector[(Label, Block)], meta: Meta):
       targets: Set[SourceLocation],
       read: Set[SourceLocation]
   ): Set[SourceLocation] =
-    val (locations, edges, _) = readGraph
+    val locations = readGraph._1
     val starts = locations.indices.filter(locations(_).exists(sources.contains))
-    val stopped = edges.filterNot((node, _) => locations(node).exists(targets.contains))
-    reach(starts, stopped, read).flatMap(locations(_)) & targets
+    reach(starts, nextNodes, read, stops = targets).flatMap(locations(_)) & targets
 
   /** Returns the source locations of `targets` whose reads are in a loop of the program, through the reads of the
     * locations of `read` only.
     */
   def locationsInLoops(targets: Set[SourceLocation], read: Set[SourceLocation]): Set[SourceLocation] =
-    val (locations, edges, _) = readGraph
+    val locations = readGraph._1
     val nodes = locations.indices.filter(locations(_).exists(targets.contains))
-    nodes.filter(node => reach(Seq(node), edges, read).contains(node)).flatMap(locations(_)).toSet
+    nodes.filter(node => reach(Seq(node), nextNodes, read).contains(node)).flatMap(locations(_)).toSet
 
   override def toString: String =
     val sb = new StringBuilder

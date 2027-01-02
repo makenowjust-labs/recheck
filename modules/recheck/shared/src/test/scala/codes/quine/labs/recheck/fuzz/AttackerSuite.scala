@@ -11,6 +11,7 @@ import codes.quine.labs.recheck.diagnostics.RuntimeAttack
 import codes.quine.labs.recheck.diagnostics.RuntimeAttackResult
 import codes.quine.labs.recheck.fuzz.Measurer.Measurement
 import codes.quine.labs.recheck.parameters.Parameters
+import codes.quine.labs.recheck.verification.RuntimeAttacker
 import codes.quine.labs.resyntax.charset.UString
 import codes.quine.labs.resyntax.dialect.Dialect
 import codes.quine.labs.resyntax.ir.IRPattern
@@ -88,6 +89,17 @@ class AttackerSuite extends munit.FunSuite with FuzzHelper:
     assertEquals(attackSize(maxAttackStringSize = 42), None)
     // The steps grow exponentially up to the counts, even if the upper bound is polynomial.
     assertEquals(attackSize(maxAttackStringSize = 43, attackBound = AttackBound(false, 2)), Some(43L))
+    // A polynomial upper bound of this degree allows the steps on the string.
+    assertEquals(attackSize(maxAttackStringSize = 43, attackBound = AttackBound(false, 5)), None)
+
+  test("Attacker#confirm: the attack strings within the bounded width"):
+    // The steps grow quadratically up to 30 characters.
+    val ir = parse("[a-z]{30,}")
+    val str = repeatOf('a', 10)
+    val measurement = measure(ir, str)
+    assertEquals(degreeOf(measurement), 2)
+    for maxAttackStringSize <- Seq(25, 400) do
+      assertEquals(attackerOf(ir, maxAttackStringSize = maxAttackStringSize).confirm(str, measurement), None)
 
   /** Runs the attack on the pattern `from` again on the pattern `to`, and returns the complexity. */
   def attackAgain(from: String, to: String, str: FString): Option[AttackComplexity] =
@@ -170,9 +182,12 @@ class AttackerSuite extends munit.FunSuite with FuzzHelper:
       val diagnostics = attack(ir, attackerOf(ir, Some(runtimeAttackerOf(ir, execute))), str)
       (diagnostics.map(_.attack.suffix.iterator.map(_.toChar).mkString), count)
 
-    assertEquals(attackOn("\\[.+?(?<!\\\\)\\]"), (Some("]"), 1))
+    // The character before the literal, which `.` does not read, makes the match fail.
+    assertEquals(attackOn("\\[.+?\\]"), (Some("\u2028]"), 1))
+    // The literals have as many characters around them as a match reads.
+    assertEquals(attackOn("\\[.+?\\]\\n{2}x"), (Some("[]\n[x"), 1))
     // The match succeeds with the literal, so the attack without it runs.
-    assertEquals(attackOn("\\[.+?\\]"), (None, 1))
+    assertEquals(attackOn("\\[[^]*?\\]"), (None, 1))
     // The attack without the literal does not run after the refuted one with it.
     assertEquals(attackOn("\\[.+?(?<!\\\\)\\n"), (None, 1))
 
@@ -190,16 +205,74 @@ class AttackerSuite extends munit.FunSuite with FuzzHelper:
     // The steps grow quadratically with `b`, so the exponential attack without it runs first.
     val atomic = "(?>(?:[^b]|[^b])*b)\\d"
     assertEquals(attackOn(atomic, Dialect.PCRE(), _ => true), Some((AttackComplexity.Exponential(true), "")))
-    assertEquals(attackOn(atomic, Dialect.PCRE(), hasLiteral), Some((AttackComplexity.Polynomial(2, true), "b")))
+    assertEquals(attackOn(atomic, Dialect.PCRE(), hasLiteral), Some((AttackComplexity.Polynomial(2, true), "bbb")))
     // The steps grow exponentially with `c`, whose refuted attack tells nothing about the quadratic one without it.
     val lookAhead = "(?:a(?=a*c)|a(?=a*c))*c\\d"
     assertEquals(
       attackOn(lookAhead, Dialect.JavaScript(), _ => true),
-      Some((AttackComplexity.Exponential(true), "c"))
+      Some((AttackComplexity.Exponential(true), "aca"))
     )
     assertEquals(
       attackOn(lookAhead, Dialect.JavaScript(), !hasLiteral(_)),
       Some((AttackComplexity.Polynomial(2, true), ""))
+    )
+
+  /** Returns the result of a runtime that is slow on the attack if `isSlow`. */
+  def resultIf(isSlow: Boolean): Option[RuntimeAttack] =
+    val result = if isSlow then RuntimeAttackResult.Timeout else RuntimeAttackResult.Finish(1.millis)
+    Some(RuntimeAttack("node v0", 1.second, result))
+
+  test("Attacker#attack: the characters around the literals that an attack lacks are too many"):
+    val ir = parse("\\[.+?\\][^]{2400}")
+    val attacker = attackerOf(ir, Some(runtimeAttackerOf(ir, attack => resultIf(attack.suffix.nonEmpty))))
+    val str = FString(1, IndexedSeq(FString.Repeat(0, 2), FString.Wrap('['), FString.Wrap('\\')))
+    assertEquals(attack(ir, attacker, str).map(_.attack.suffix), Some(UString(']')))
+
+  test("Attacker#attackDeferred: the attack without the literals, with which it fails on the VM"):
+    val ir = parse("[^]{100,}c")
+    def execute(attack: AttackPattern): Option[RuntimeAttack] =
+      val chars = attack.asUString.iterator.toSet
+      resultIf(!chars.contains('c') && chars.exists(_ > 0xff))
+
+    val attacker = attackerOf(ir, Some(runtimeAttackerOf(ir, execute)))
+    def strOf(c: Char): FString = FString(1, IndexedSeq(FString.Repeat(0, 1), FString.Wrap(c)))
+
+    for c <- Seq('a', '\u3042') do assertEquals(attack(ir, attacker, strOf(c)), None)
+    assertEquals(attacker.attackDeferred().nextOption().map(_.attack.pumps.map(_._2)), Some(Seq(UString('\u3042'))))
+
+  test("Attacker#attackDeferred: the growth that changes beyond the bounded width"):
+    // The steps grow exponentially up to 20 characters, and quadratically on longer strings.
+    val ir = parse("^(?:(?:b|b){20}c|b*b*$)")
+    val str = repeatOf('b', 1)
+    val runtimeAttacker = runtimeAttackerOf(ir, attack => resultIf(attack.size > 1000))
+    val attacker = attackerOf(ir, Some(runtimeAttacker))
+    val exponential = AttackComplexity.Exponential(true)
+    assertEquals(
+      runtimeAttacker.attack(exponential, str.toAttackPattern(ir.unitMode), Hotspot.empty),
+      RuntimeAttacker.Outcome.Refuted
+    )
+    assertEquals(attack(ir, attacker, str), None)
+    val complexities = attacker.attackDeferred().map(_.complexity)
+    assertEquals(complexities.nextOption(), Some(AttackComplexity.Polynomial(2, true)))
+
+  test("Attacker#attack: the skipped attacks are not confirmed on the VM"):
+    val ir = parse("^b*b*$")
+    val finish = Some(RuntimeAttack("node v0", 1.second, RuntimeAttackResult.Finish(1.millis)))
+    val runner = runnerOf(ir)
+    val attacker = attackerOf(ir, Some(runtimeAttackerOf(ir, _ => finish)), Some(runner))
+
+    /** Whether the VM runs the string on a larger repeat count than the measured ones for the attack. */
+    def confirms(str: FString): Boolean =
+      val candidate = measurerOf(ir, runner).candidateOf(str, false).get
+      val steps = runner.maxRunStepsOf(str)
+      assertEquals(attacker.attack(candidate), None)
+      assert(attacker.isAvoided(str))
+      runner.maxRunStepsOf(str) > steps
+
+    assert(confirms(repeatOf('b', 1)))
+    // The attack of `bb` is the same as the refuted one of `b`.
+    assert(
+      !confirms(FString(1, IndexedSeq(FString.Repeat(0, 2), FString.Wrap('b'), FString.Wrap('b'), FString.Wrap('!'))))
     )
 
   test("Attacker#isAvoided: an attack refuted with the literals that it lacks"):

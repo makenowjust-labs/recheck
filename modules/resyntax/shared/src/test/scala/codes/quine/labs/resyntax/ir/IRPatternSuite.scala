@@ -13,6 +13,7 @@ import codes.quine.labs.resyntax.dialect.LineTerminatorSet
 import codes.quine.labs.resyntax.ir.IRQuantifier.Bounded
 import codes.quine.labs.resyntax.ir.IRQuantifier.Exact
 import codes.quine.labs.resyntax.ir.IRQuantifier.Unbounded
+import codes.quine.labs.resyntax.ir.IRRequiredLiterals.Run
 import codes.quine.labs.resyntax.ir.build.IRBuilder
 import codes.quine.labs.resyntax.parser.Parser
 
@@ -600,13 +601,25 @@ class IRPatternSuite extends munit.FunSuite:
   // A look-around of a condition reads as one outside a condition does, and the branches read as the outside does.
   check("IRPattern#readStartLocations", "", Dialect.DotNet())(_.readStartLocations(1))(
     "(?(?=ab)cd|ef)" -> Set(SourceLocation(5, 6), SourceLocation(8, 9), SourceLocation(11, 12)),
-    "(?<=(?(?<=ab)cd|ef))" -> Set(SourceLocation(11, 12), SourceLocation(14, 15), SourceLocation(17, 18))
+    "(?<=(?(?<=ab)cd|ef))" -> Set(SourceLocation(11, 12), SourceLocation(14, 15), SourceLocation(17, 18)),
+    // A condition on a capture group reads no character.
+    "(a)?(?(1)bc|de)" -> Set(SourceLocation(1, 2), SourceLocation(9, 10), SourceLocation(12, 13))
   )
 
   // A non-atomic look-around reads as an atomic one does.
   check("IRPattern#readStartLocations", "", Dialect.PCRE())(_.readStartLocations(1))(
     "(?*xy)" -> Set(SourceLocation(3, 4)),
     "(?<*xy)" -> Set(SourceLocation(4, 5))
+  )
+
+  check("IRPattern#nestedRepeatLocations")(_.nestedRepeatLocations)(
+    "(?:a*b)*c*" -> Set(SourceLocation(3, 4)),
+    "(a+|[bc])+" -> Set(SourceLocation(1, 2)),
+    "(?:(a)(?:\\1b)*)*" -> Set(SourceLocation(9, 11), SourceLocation(11, 12)),
+    // A bounded repeat is not one of the nested repeats, but the nodes in it are in the outer ones.
+    "(?:a{1,9}b)*" -> Set.empty,
+    "(?:(?:ab?)*c)*" -> Set(SourceLocation(6, 7), SourceLocation(7, 8)),
+    "(?:a|a)*" -> Set.empty
   )
 
   check("IRPattern#literalSets")(_.literalSets)(
@@ -618,25 +631,38 @@ class IRPatternSuite extends munit.FunSuite:
   // A literal character of a case-insensitive pattern has its case variants.
   check("IRPattern#literalSets", "i")(_.literalSets)("a[bc]" -> Set(CharSet.of('A', 'a')))
 
-  def literals(strs: String*): Seq[Seq[CharSet]] = strs.map(_.map(c => CharSet.single(c)))
+  /** Returns the required literals of the runs, each after the number of other characters, and the number of the ones
+    * after them.
+    */
+  def literals(runs: (Int, String)*)(rest: Int): IRRequiredLiterals =
+    IRRequiredLiterals(runs.map((before, str) => Run(before, str.map(c => CharSet.single(c)))), rest)
 
   check("IRPattern#requiredLiterals")(_.requiredLiterals)(
-    "ab.c" -> literals("ab", "c"),
-    "a.a" -> literals("a"),
-    "a(bc)(?:d)" -> literals("a", "bc", "d"),
-    "(?:ab)+c{2}d{2,3}" -> literals("ab", "c", "d"),
-    "a*b?c{0}d{0,2}" -> Seq.empty,
-    "a|b" -> Seq.empty,
+    "ab.c" -> literals(0 -> "ab", 1 -> "c")(0),
+    "\\d{2,}a.+" -> literals(2 -> "a")(1),
+    "a(bc)(?:d)" -> literals(0 -> "a", 0 -> "bc", 0 -> "d")(0),
+    "(?:ab)+c{2}d{2,3}" -> literals(0 -> "ab", 0 -> "c", 1 -> "d")(1),
+    "a*b?c{0}d{0,2}" -> IRRequiredLiterals.empty,
+    "(?:ab|c)(?:d|)" -> literals()(1),
+    "(a)\\1b" -> literals(0 -> "a", 0 -> "b")(0),
     // The characters that a look-around reads are not of the match.
-    "(?=a)(?<!b)[cd]" -> Seq.empty
+    "(?=a)(?<!b)[cd]" -> literals()(1)
   )
 
-  check("IRPattern#requiredLiterals", "i")(_.requiredLiterals)("a\\d" -> Seq(Seq(CharSet.of('A', 'a'))))
+  check("IRPattern#requiredLiterals", "v")(_.requiredLiterals)(
+    "[\\q{abc|de}]" -> literals()(2),
+    "[\\q{abc}\\d]" -> literals()(1)
+  )
+
+  check("IRPattern#requiredLiterals", "i")(_.requiredLiterals)(
+    "a\\d" -> IRRequiredLiterals(Seq(Run(0, Seq(CharSet.of('A', 'a')))), 1)
+  )
 
   check("IRPattern#requiredLiterals", "", Dialect.PCRE())(_.requiredLiterals)(
-    "(?>a)b" -> literals("a", "b"),
+    "(?>a)b" -> literals(0 -> "a", 0 -> "b")(0),
+    "(a)?(?(1)bc|d)" -> literals()(1),
     // The match may end before the rest.
-    "a(?:b|(*ACCEPT))c" -> Seq.empty
+    "a(?:b|(*ACCEPT))c" -> IRRequiredLiterals.empty
   )
 
   check("IRPattern#captureCount")(_.captureCount)(

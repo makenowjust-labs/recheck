@@ -190,6 +190,12 @@ With the `auto` checker, when every attack of the automaton checker is refuted, 
 If it finds none, the result is `safe` by the fuzz checker, with the complexity of the refuted attacks as the [upper bound](../diagnostics.mdx#upper-bound).
 If it does not finish within the [`timeout`](../parameters.mdx#timeout), or the refuted attacks reach `maxRefutedAttacks` while it runs, the result is `safe` by the automaton checker instead of `unknown`.
 
+The string of an exponential attack is short, and an engine that matches it fast may still be slow on a longer one.
+For example, Java and Perl match `^(a+)+$` against `'a'.repeat(31) + '!'` at once by their optimizations, but the matching time grows quadratically with the length.
+So when no other attack is confirmed, or when `maxRefutedAttacks` attacks are refuted, `recheck` runs the refuted exponential attacks on nested repetitions again with longer strings.
+If one of them is confirmed, the result is `vulnerable` with a 2nd degree `polynomial` complexity, and `refutedAttacks` has the exponential attack.
+The degree is an estimate, and the actual one may be higher.
+
 ## Engine Limits and Errors
 
 Some engines stop a long matching before the timeout, and the runtime attack tells the two kinds of stops apart.

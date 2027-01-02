@@ -34,7 +34,9 @@ object ReDoS:
     *
     * An attack with the same complexity, spots of its hotspot, and characteristics of its string as a refuted one is
     * skipped (see [[RuntimeAttacker]]). When runtime-attack verification refutes `maxRefutedAttacks` attacks, the
-    * result is unknown with [[Diagnostics.ErrorKind.RuntimeAttacksRefuted]].
+    * result is unknown with [[Diagnostics.ErrorKind.RuntimeAttacksRefuted]]. Before the safe result or this one, the
+    * refuted exponential attacks on the nested repeats run again as quadratic ones (see
+    * [[RuntimeAttacker.attackNestedRepeats]]).
     */
   def check(
       source: String,
@@ -112,14 +114,19 @@ object ReDoS:
           vul.witness.buildAttackPattern(1, ir.unitMode),
           vul.hotspot
         ) match
-          case Outcome.Succeeded(diagnostics) => Some(diagnostics)
-          case Outcome.Refuted                => None
-          case Outcome.TooLong                =>
+          case Outcome.Succeeded(diagnostics)     => Some(diagnostics)
+          case Outcome.Refuted | Outcome.Deferred => None
+          case Outcome.TooLong                    =>
             hasTooLong = true
             None
 
+    // On `Checker.Auto`, the fuzz checker looks for another attack before them.
+    def nested: Option[Diagnostics] =
+      if params.checker == Checker.Automaton then runtimeAttacker.attackNestedRepeats() else None
+
     diagnostics
       .nextOption()
+      .orElse(nested)
       .getOrElse:
         if attacks.isEmpty then checkStepBound(ir, params)
         val complexity = rest.nextOption() match

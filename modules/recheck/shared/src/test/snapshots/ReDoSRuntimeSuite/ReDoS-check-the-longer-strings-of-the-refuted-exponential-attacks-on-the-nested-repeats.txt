@@ -1,0 +1,64 @@
+Input         : /^(?:a+)+$/
+Dialect       : javascript
+Usage         : match
+Status        : vulnerable
+Complexity    : 2nd degree polynomial (fuzz)
+Attack string : 'a' + 'a'.repeat(54773) + 'あ'
+Hotspot       : /^(?:<hot>a</>+)+$/
+Runtime attack: confirmed (timed out on fake, timeout: 100 ms)
+Checker       : fuzz
+
+Upper bound:
+- Complexity: exponential
+  Hotspot   : /^(?:<hot>a</>+)+$/
+
+Refuted attacks:
+- Complexity    : exponential
+  Attack string : 'a' + 'a'.repeat(31) + 'あ'
+  Runtime attack: refuted (finished in <time> ms on fake, timeout: 100 ms)
+---
+Input         : /^(?:a+)+$/
+Dialect       : javascript
+Usage         : match
+Status        : vulnerable
+Complexity    : 2nd degree polynomial (fuzz)
+Attack string : 'a' + 'a'.repeat(54773) + 'あ'
+Hotspot       : /^(?:<hot>a</>+)+$/
+Runtime attack: confirmed (timed out on fake, timeout: 100 ms)
+Checker       : automaton
+
+Refuted attacks:
+- Complexity    : exponential
+  Attack string : 'a' + 'a'.repeat(31) + 'あ'
+  Runtime attack: refuted (finished in <time> ms on fake, timeout: 100 ms)
+---
+Input         : /^(?:a+)+$/
+Dialect       : javascript
+Usage         : match
+Status        : vulnerable
+Complexity    : 2nd degree polynomial (fuzz)
+Attack string : 'a' + 'a'.repeat(54773) + 'あ'
+Hotspot       : /^(?:<hot>a</>+)+$/
+Runtime attack: confirmed (timed out on fake, timeout: 100 ms)
+Checker       : automaton
+
+Refuted attacks:
+- Complexity    : exponential
+  Attack string : 'a' + 'a'.repeat(31) + 'あ'
+  Runtime attack: refuted (finished in <time> ms on fake, timeout: 100 ms)
+---
+Input     : /^(?:a|a)*$/
+Dialect   : javascript
+Usage     : match
+Status    : safe
+Complexity: safe (fuzz)
+Checker   : fuzz
+
+Upper bound:
+- Complexity: exponential
+  Hotspot   : /^(?:<hot>a</>|<hot>a</>)*$/
+
+Refuted attacks:
+- Complexity    : exponential
+  Attack string : 'a'.repeat(31) + 'あ'
+  Runtime attack: refuted (finished in <time> ms on fake, timeout: 100 ms)

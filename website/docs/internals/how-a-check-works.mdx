@@ -68,6 +68,11 @@ If the [runtime-attack verification](../diagnostics/runtime-attack-verification.
 
 For example, Ruby matches `/^(a|a)*$/` fast by memoization, so its attack is refuted, and the result is `safe`.
 
+Some optimizations only lower an exponential matching time to a polynomial one.
+For example, Java and Perl remember the positions where the outer repetition of `/^(a+)+$/` failed, but they still run `a+` from each position, which takes quadratic time.
+The string of an exponential attack is too short to show this.
+So when no other attack is confirmed, `recheck` runs the refuted exponential attacks whose hotspot is in nested repetitions again, with strings as long as those of a quadratic attack.
+
 ## How Sure the Result Is
 
 How sure a result is depends on how it was obtained.

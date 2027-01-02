@@ -72,10 +72,6 @@ final case class FString(n: Int, seq: IndexedSeq[FChar]):
   def replace(pos: Int, size: Int, part: IndexedSeq[FChar]): FString =
     fix(FString(n, seq.slice(0, pos) ++ part ++ seq.slice(pos + size, seq.size)))
 
-  /** Updates `n` by the function. */
-  def mapN(f: Int => Int): FString =
-    FString(Math.max(f(n), 1), seq)
-
   /** Builds a UString instance from this. */
   def toUString: UString =
     val str = IndexedSeq.newBuilder[UChar]
@@ -260,7 +256,10 @@ object FString:
   /** Fingerprint is the fixed characters and the repeated parts of a string in order, which the strings differing only
     * in how many times their parts repeat share.
     */
-  final case class Fingerprint(items: IndexedSeq[Fingerprint.Item])
+  final case class Fingerprint(items: IndexedSeq[Fingerprint.Item]):
+
+    /** The repeated parts in order. */
+    def repeatedParts: Seq[IndexedSeq[UChar]] = items.collect { case Fingerprint.Item.Repeated(part) => part }
 
   object Fingerprint:
 

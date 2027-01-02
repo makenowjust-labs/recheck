@@ -16,7 +16,12 @@ class StaticSeederSuite extends munit.FunSuite:
     def seed(source: String, flags: String, dialect: Dialect = Dialect.JavaScript()): Set[String] =
       seedInOrder(source, flags, dialect).toSet
 
-    def seedInOrder(source: String, flags: String, dialect: Dialect = Dialect.JavaScript()): Seq[String] =
+    def seedInOrder(
+        source: String,
+        flags: String,
+        dialect: Dialect = Dialect.JavaScript(),
+        maxInitialGenerationSize: Int = Parameters.DefaultMaxInitialGenerationSize
+    ): Seq[String] =
       val result =
         for ir <- Try(ReDoS.parse(source, flags, dialect).ir)
         yield StaticSeeder.seed(
@@ -24,7 +29,7 @@ class StaticSeederSuite extends munit.FunSuite:
           limit = 25000,
           maxSize = Parameters.DefaultMaxGeneStringSize,
           alphabetRepresentative = Parameters.DefaultAlphabetRepresentative,
-          maxInitialGenerationSize = Parameters.DefaultMaxInitialGenerationSize,
+          maxInitialGenerationSize = maxInitialGenerationSize,
           maxNFASize = Int.MaxValue,
           maxSimpleRepeatCount = 10
         )
@@ -56,12 +61,21 @@ class StaticSeederSuite extends munit.FunSuite:
     // A dead suffix is not `,`, which lets the look-ahead succeed and the match end.
     assertEquals(seed("^a+a+(?=,)", ""), Set("'a' + 'a'.repeat(224) + 'あ'", "'a' + 'a'.repeat(15) + 'あ'"))
 
-    // The seeds of the states nearer to the start come first.
+    def pumps(seeds: Seq[String]): Seq[String] =
+      seeds.map(s => "(.)'\\.repeat".r.findAllMatchIn(s).map(_.group(1)).mkString)
+
+    // The states take turns, the ones nearer to the start first.
     val ordered = seedInOrder("^a+a+b+b+c+c+d+d+e+e+$", "")
     assertEquals(ordered.distinct, ordered)
+    assertEquals(pumps(ordered).distinct, Seq("a", "b", "c", "d", "e"))
     assertEquals(
-      ordered.map(s => "(.)'\\.repeat".r.findAllMatchIn(s).map(_.group(1)).mkString).distinct,
+      pumps(seedInOrder("^a+a+b+b+c+c+d+d+e+e+$", "", maxInitialGenerationSize = 5)),
       Seq("a", "b", "c", "d", "e")
+    )
+    // The seeds of the tiny EDAs, which repeat fewer times, come before the ones of the tiny IDAs.
+    assertEquals(
+      seedInOrder("^a+a+b+b+$", "", maxInitialGenerationSize = 4).map(_.contains(".repeat(15)")),
+      Seq(true, true, false, false)
     )
 
     // Nothing is read from the start.

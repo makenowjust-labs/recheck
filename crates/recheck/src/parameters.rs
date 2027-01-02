@@ -42,7 +42,7 @@ pub struct Parameters {
 
     /// The characteristics of an attack string that tell an attack from a refuted one.
     ///
-    /// An attack with the same complexity, hotspots and characteristics as a refuted one is not run on the runtime, unless only the refuted one lacks a literal that every match needs.
+    /// An attack with the same complexity, hotspots and characteristics as a refuted one is not run on the runtime, unless only the refuted one lacks the literals that every match needs in order, or enough characters around them.
     /// An engine may refute an attack and confirm another that differs only in its characters (e.g. V8, which is faster on a string of only Latin-1 characters).
     /// Finer characteristics tell more attacks apart, and more of them are run on the runtime.
     ///
@@ -109,7 +109,7 @@ pub struct Parameters {
     #[serde(serialize_with = "codec::serialize_duration")]
     pub incubation_timeout: Option<Duration>,
 
-    /// The maximum number of attack candidates, the strings whose steps grow more than linearly as they repeat, that each generation collects on fuzzing before the attacks.
+    /// The maximum number of attack candidates, the strings whose steps grow more than linearly as they repeat, that each generation collects on fuzzing before the attacks. The ones repeating the same parts count as one.
     pub max_attack_candidates: i32,
 
     /// The maximum length of the attack string on fuzzing.
@@ -183,6 +183,7 @@ pub struct Parameters {
     ///
     /// When the runtime attacks refute this many attacks, the checking stops, and the result is `unknown` with the `runtime-attacks-refuted` error.
     /// With the `auto` checker, when it happens while the fuzz checker looks for another attack after the refuted attacks of the automaton checker, the result is `safe` by the automaton checker.
+    /// Before that, the refuted exponential attacks on nested repetitions run again with longer strings, beyond this number (see [Refuted Attacks](https://makenowjust-labs.github.io/recheck/docs/diagnostics/runtime-attack-verification#refuted-attacks)).
     pub max_refuted_attacks: i32,
 
     /// The maximum sum of the repeat counts of the quantifiers up to which the automaton checker is used.

@@ -228,7 +228,6 @@ Each generation makes new strings from randomly chosen strings of the previous g
 
 - A **crossover** cuts two strings at random positions, and swaps the parts after them.
 - A **mutation** is one of the following.
-  - Change $n$.
   - Insert a character, a repetition, or a literal in the regular expression with or without a repetition.
   - Replace a character, or change the range or the number of a repetition.
   - Copy a part of the string to another position.
@@ -242,6 +241,7 @@ Each new string is run on the VM, and it is kept if it satisfies one of the foll
 The former makes the strings slower, and the latter keeps the variety of the strings.
 If a string without repetitions reaches a new part, the string that repeats the whole of it is also tried.
 The [`maxGenerationSize`](../parameters.mdx#maxgenerationsize) strings with the most steps per character go to the next generation.
+If they don't reach some part that another string has reached, the shortest string reaching it takes the place of the last one whose parts are all reached by the others.
 
 The complexity is also estimated for each new string.
 At the end of each generation, the fuzz checker tries to make an attack from the [candidates](#candidates-for-an-attack), as explained in the next section.
@@ -281,9 +281,15 @@ A candidate may also be improved around the attack.
 
 With the [runtime-attack verification](../diagnostics/runtime-attack-verification.mdx), the attack string is also run on the real engine.
 If the engine finishes it fast, the attack is refuted, and the fuzz checker goes on looking for another attack.
-An engine may give up at once on an input without a literal that every match needs (e.g. `]` for `/\[.+?(?<!\\)\]/`), so the fuzz checker first adds such literals to the end of the attack string.
+An engine may give up at once on an input without the literals that every match needs in order (e.g. `]` for `/\[.+?\]/`), or without enough characters around them.
+So the fuzz checker first adds the missing literals to the end of the attack string, with as many other characters around them as a match needs.
+It chooses these characters so that the steps still grow as fast if possible, since a match that succeeds with the literals may take few steps.
 If the engine refutes the attack with them, the fuzz checker does not try the string without them, unless the steps grow differently on it.
 If the steps grow more slowly with the literals, it tries the string without them first.
+
+Most of the attacks with the same degree and hot spots as a refuted one are refuted too, while the number of the refuted attacks is limited by [`maxRefutedAttacks`](../parameters.mdx#maxrefutedattacks).
+So the fuzz checker defers such an attack, and tries the ones at other hot spots first.
+It runs one of the deferred attacks after each generation in which no attack is refuted, and the rest of them at the end.
 
 ## Counting Steps Fast
 

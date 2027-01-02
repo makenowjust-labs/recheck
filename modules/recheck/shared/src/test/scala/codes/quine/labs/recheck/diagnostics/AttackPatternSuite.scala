@@ -5,6 +5,7 @@ import codes.quine.labs.recheck.exception.UnexpectedException
 import codes.quine.labs.resyntax.charset.CharSet
 import codes.quine.labs.resyntax.charset.UString
 import codes.quine.labs.resyntax.charset.UnitMode
+import codes.quine.labs.resyntax.ir.IRRequiredLiterals
 
 class AttackPatternSuite extends munit.FunSuite:
 
@@ -105,8 +106,8 @@ class AttackPatternSuite extends munit.FunSuite:
     )
     assertEquals(attack.asUString, UnitMode.UTF16.decode("abcdcdcdef"))
 
-  test("AttackPattern#contains"):
-    def sets(str: String): Seq[CharSet] = str.map(c => CharSet.single(c))
+  test("AttackPattern#missingLiterals"):
+    def literals(str: String): IRRequiredLiterals = IRRequiredLiterals.of(str.map(c => CharSet.single(c)))
 
     for (bias, n) <- Seq((0, 100), (-98, 100)) do
       val attack = AttackPattern(
@@ -114,12 +115,12 @@ class AttackPatternSuite extends munit.FunSuite:
         UnitMode.UTF16.decode("ef"),
         n
       )
-      for str <- Seq("", "ab", "bcdc", "dcdef") do assert(attack.contains(sets(str)), str)
-      for str <- Seq("x", "abe", "efa") do assert(!attack.contains(sets(str)), str)
-      assert(attack.contains(Seq(CharSet.of('D', 'd'), CharSet.of('E', 'e'))))
+      for str <- Seq("", "ab", "bcdc", "dcdef") do assert(attack.missingLiterals(literals(str)).isEmpty, str)
+      for str <- Seq("x", "abe", "efa") do assertEquals(attack.missingLiterals(literals(str)), literals(str))
+      assertEquals(attack.missingLiterals(literals("c") ++ literals("c") ++ literals("a")), literals("a"))
     // A pump that repeats no times is not in the string.
     val attack = AttackPattern(Seq((UString.empty, UString('a'), 0)), UString('b'), 0)
-    assert(!attack.contains(sets("a")))
+    assertEquals(attack.missingLiterals(literals("a")), literals("a"))
 
   test("AttackPattern#toString"):
     val attack1 = AttackPattern(

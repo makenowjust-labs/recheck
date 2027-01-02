@@ -23,6 +23,7 @@ import codes.quine.labs.recheck.verification.RuntimeAttacker
 import codes.quine.labs.resyntax.charset.UChar
 import codes.quine.labs.resyntax.dialect.UsageKind
 import codes.quine.labs.resyntax.ir.IRPattern
+import codes.quine.labs.resyntax.ir.IRRequiredLiterals
 
 /** CheckerRunner runs the automaton checker and the fuzz checker by the parameters, for the checks and the repairs of
   * [[ReDoS]].
@@ -56,12 +57,23 @@ private[recheck] object CheckerRunner:
         for reason <- result.left do state.warnings += Warning.RuntimeAttackUnsupported(reason)
         result.toOption
       else None
+    // Only the verification uses them.
+    val (readStarts, nestedRepeats, sets, requiredLiterals) =
+      if params.runtimeAttack then
+        (
+          ir.readStartLocations(params.maxRefutedAttackPartSize),
+          ir.nestedRepeatLocations,
+          RuntimeAttacker.characteristicSets(ir, params.attackStringCharacteristics),
+          ir.requiredLiterals
+        )
+      else (Set.empty, Set.empty, Seq.empty, IRRequiredLiterals.empty)
     new RuntimeAttacker(
       state,
       execute,
-      ir.readStartLocations(params.maxRefutedAttackPartSize),
-      RuntimeAttacker.characteristicSets(ir, params.attackStringCharacteristics),
-      if params.runtimeAttack then ir.requiredLiterals else Seq.empty,
+      readStarts,
+      nestedRepeats,
+      sets,
+      requiredLiterals,
       ir.unitMode,
       limit = params.runtimeAttackLimit,
       maxSize = params.maxRuntimeAttackStringSize,
@@ -170,7 +182,7 @@ private[recheck] object CheckerRunner:
     )
     // The fuzzing starts on the first iteration, so the diagnostics of an error in it have the upper bound.
     state.upperBound = upperBound
-    results.nextOption().getOrElse(state.safe(safeComplexity))
+    results.nextOption().orElse(runtimeAttacker.attackNestedRepeats()).getOrElse(state.safe(safeComplexity))
 
   /** Runs the fuzz checker as [[ReDoS.check]] does, but without runtime attacks, and returns its diagnostics. */
   def checkFuzzWithoutRuntimeAttacks(ir: IRPattern, usage: UsageKind, params: Parameters)(using

@@ -19,6 +19,7 @@ import codes.quine.labs.recheck.parameters.AlphabetRepresentative
 import codes.quine.labs.recheck.verification.RuntimeAttacker
 import codes.quine.labs.recheck.verification.RuntimeAttacker.Outcome
 import codes.quine.labs.resyntax.ast.SourceLocation
+import codes.quine.labs.resyntax.charset.UString
 import codes.quine.labs.resyntax.ir.IRPattern
 
 /** Attacker types and utilities. */
@@ -156,59 +157,135 @@ private[fuzz] final class Attacker(
     if isExcluded(str) then return None
 
     withMissingLiterals(candidate) match
-      case Some(completed) if completed.degree >= candidate.degree =>
-        runAttack(completed) match
-          case Some(Outcome.Succeeded(diagnostics)) => Some(diagnostics)
-          // An engine that is fast on a string with the literals is fast without them too, on as many repetitions.
-          case Some(Outcome.Refuted) if completed.degree == candidate.degree =>
-            attacks(str) = attacks(completed.str) ++ attacks.getOrElse(str, Nil)
-            None
-          case _ => attackAsIs(candidate)
-      case completed =>
-        attackAsIs(candidate).orElse:
-          completed.flatMap(runAttack).collect { case Outcome.Succeeded(diagnostics) => diagnostics }
+      // An engine that is fast on a string with the literals is fast without them too, on as many repetitions.
+      case Some(completed) if completed.degree == candidate.degree =>
+        val result = runAttack(completed)(attackAsIs(candidate))
+        attacks(str) = attacks.getOrElse(completed.str, Nil) ++ attacks.getOrElse(str, Nil)
+        result
+      case Some(completed) if completed.degree > candidate.degree =>
+        runAttack(completed)(None).orElse(attackAsIs(candidate))
+      case completed => attackAsIs(candidate).orElse(completed.flatMap(runAttack(_)(None)))
 
   /** Runs the attack from the candidate, and the one from its extended string if it fails (see [[attackExtended]]). */
   private def attackAsIs(candidate: Candidate): Option[Diagnostics.Vulnerable] =
-    runAttack(candidate) match
-      case Some(Outcome.Succeeded(diagnostics)) => Some(diagnostics)
-      case Some(Outcome.Refuted)                => None
-      case Some(Outcome.TooLong) | None         => attackExtended(candidate)
+    if isExcluded(candidate.str) then None else runAttack(candidate)(attackExtended(candidate))
+
+  /** Runs the next deferred attack (see [[RuntimeAttacker.attackNextDeferred]]). */
+  def attackNextDeferred(): Option[Diagnostics.Vulnerable] = runtimeAttacker.attackNextDeferred()
+
+  /** Runs all the deferred attacks. */
+  def attackDeferred(): Iterator[Diagnostics.Vulnerable] = runtimeAttacker.attackDeferred()
 
   /** Runs the attack from the extended string of the candidate, if any (see [[Extender]]). */
-  def attackExtended(candidate: Candidate): Option[Diagnostics.Vulnerable] = extender.extend(candidate).flatMap(attack)
+  def attackExtended(candidate: Candidate): Option[Diagnostics.Vulnerable] =
+    extender.extend(candidate).filter(extended => !isWithinPolynomialBound(extended.str)).flatMap(attack)
+
+  /** Whether the polynomial upper bound, if any, allows `exponentialAttackLimit` steps on the constant string. */
+  private def isWithinPolynomialBound(str: FString): Boolean =
+    !attackBound.triesExponential && Math.pow(str.size, attackBound.maxTriedDegree) >= exponentialAttackLimit
 
   /** Returns the candidate of the string followed by the literals that it lacks (see
     * [[RuntimeAttacker.missingLiterals]]), if any.
+    *
+    * It is the first one whose steps grow as steeply as the ones of the candidate, or the steepest one, since a match
+    * that succeeds with the literals may take few steps.
     */
   private def withMissingLiterals(candidate: Candidate): Option[Candidate] = interrupt:
     val str = candidate.str
     val attack = str.copy(n = candidate.nextCount).toAttackPattern(ir.unitMode)
-    val missing = runtimeAttacker.missingLiterals(attack).flatten.map(set => FString.Wrap(set.head))
-    val completed = FString(str.n, str.seq ++ missing)
-    if missing.isEmpty || !completed.admitsAnyRepeatCount(ir.unitMode) then None
-    else measurer.candidateToAttack(completed)
+    val missing = runtimeAttacker.missingLiterals(attack)
+    if missing.isEmpty then return None
 
-  /** Runs the attack from the candidate, which is excluded if it fails, and returns its outcome, or `None` if it fails
-    * on the VM.
+    // A character before the literals separates them from the repetitions.
+    val first = missing.runs.take(1).map(run => run.copy(before = run.before.max(1)))
+    val separated = missing.copy(runs = first ++ missing.runs.drop(1))
+    val chars = runner.fuzz.charsOf(alphabetRepresentative).to(LazyList)
+    // A match may read too many characters around the literals to add them.
+    val around = if str.size + separated.size < maxGeneStringSize then chars else LazyList.empty
+    // A match that succeeds with them may fail with another character after them, or without the characters around them.
+    val suffixes = around.map(separated.toUString) #:::
+      around.map(c => separated.toUString(c) ++ UString(c)) #:::
+      (missing.literals #:: chars.map(c => missing.literals ++ UString(c)))
+    val completed = suffixes
+      .filter(suffix => suffix.nonEmpty && str.size + suffix.length < maxGeneStringSize)
+      .distinct
+      .map(suffix => FString(str.n, str.seq ++ suffix.iterator.map(FString.Wrap(_))))
+      .filter(_.admitsAnyRepeatCount(ir.unitMode))
+      .flatMap(measurer.candidateToAttack)
+    completed.find(_.degree >= candidate.degree).orElse(completed.maxByOption(_.degree))
+
+  /** Runs the attack from the candidate, and then `fallback` if it does not run on the runtime, as it fails on the VM
+    * or its string is too long. Both of them run later if the attack is deferred.
+    *
+    * An attack to skip is told from its measurement, since most of the attacks after a refuted one are skipped, and the
+    * confirmation on the VM takes many steps.
     */
-  private def runAttack(candidate: Candidate): Option[Outcome] = interrupt:
+  private def runAttack(candidate: Candidate)(
+      fallback: => Option[Diagnostics.Vulnerable]
+  ): Option[Diagnostics.Vulnerable] = interrupt:
+    val str = candidate.str
+
+    def resultOf(outcome: Option[Outcome]): Option[Diagnostics.Vulnerable] = outcome match
+      case Some(Outcome.Succeeded(diagnostics))     => Some(diagnostics)
+      case Some(Outcome.Refuted | Outcome.Deferred) => None
+      case Some(Outcome.TooLong) | None             => fallback
+
+    // Another string of the same fingerprint may fail on the VM before the deferred attack runs.
+    def runDeferred: Option[Diagnostics.Vulnerable] =
+      if isExcluded(str) then fallback else resultOf(runConfirmed(candidate)(runtimeAttacker.attack))
+
+    val skipped =
+      for
+        result <- if runtimeAttacker.hasRefuted then attackOf(str, candidate.measurement) else None
+        (complexity, attack, hotspot) = result
+        mayChange = isWithinBoundedWidth(str, candidate.measurement)
+        outcome <- runtimeAttacker.skip(complexity, attack, hotspot, mayChange)(runDeferred)
+      yield
+        addAttack(str, result)
+        outcome
+    resultOf:
+      skipped.orElse:
+        runConfirmed(candidate): (complexity, attack, hotspot) =>
+          def run: Outcome = runtimeAttacker.attack(complexity, attack, hotspot)
+
+          runtimeAttacker.skip(complexity, attack, hotspot, false)(resultOf(Some(run))).getOrElse(run)
+
+  /** Whether all the counts of the measurement are within the bounded width of the pattern, beyond which the growth may
+    * be another one (see [[confirm]]).
+    */
+  private def isWithinBoundedWidth(str: FString, measurement: Measurement): Boolean =
+    !str.isConstant && measurement.last < str.countBeyond(measurer.boundedWidth)
+
+  /** Runs the attack from the candidate by `run` if the VM confirms it, and returns its outcome, or `None` if it fails
+    * on the VM. The candidate is excluded if it fails.
+    */
+  private def runConfirmed(candidate: Candidate)(
+      run: (AttackComplexity.Vulnerable, AttackPattern, Hotspot) => Outcome
+  ): Option[Outcome] = interrupt:
     val str = candidate.str
     log(s"""|fuzz: attack (growth: ${candidate.measurement.growth.show})
             |  string: $str""".stripMargin)
     val result =
       for
         measurement <- confirm(str, candidate.measurement)
-        count <- attackCount(str, measurement.growth)
-        attack = str.copy(n = count).toAttackPattern(ir.unitMode)
+        result <- attackOf(str, measurement)
       yield
         log(s"""|fuzz: attack succeeded (growth: ${measurement.growth.show})
-                |  string: $attack""".stripMargin)
-        (attackBound.complexityOf(measurement.growth), attack, hotspotOf(str, measurement))
-    val outcome = result.map(runtimeAttacker.attack(_, _, _))
-    if outcome.forall(_ == Outcome.TooLong) then exclude(str)
-    else attacks(str) = result.toList ++ attacks.getOrElse(str, Nil)
+                |  string: ${result._2}""".stripMargin)
+        result
+    val outcome = result.map(run.tupled)
+    if outcome.forall(_ == Outcome.TooLong) then exclude(str) else result.foreach(addAttack(str, _))
     outcome
+
+  /** Returns the attack that the measurement of the string gives, if its string is within `maxAttackStringSize`. */
+  private def attackOf(str: FString, measurement: Measurement): Option[AttackResult] =
+    attackCount(str, measurement.growth).map: count =>
+      val attack = str.copy(n = count).toAttackPattern(ir.unitMode)
+      (attackBound.complexityOf(measurement.growth), attack, hotspotOf(str, measurement))
+
+  /** Adds the attack to the ones from the string. */
+  private def addAttack(str: FString, result: AttackResult): Unit =
+    attacks(str) = result :: attacks.getOrElse(str, Nil)
 
   /** Confirms that the growth of the measurement lasts beyond the bounded width of the pattern, and returns the
     * measurement there, or `None` if the steps do not grow more than linearly there, or cannot reach the limit of the
@@ -232,11 +309,11 @@ private[fuzz] final class Attacker(
       case Growth.Exponential   => target.min(end)
 
     // Runs the string on the count, and tells whether the growth lasts on it: the run stops, or its steps are the ones
-    // of the polynomial.
+    // of the polynomial, which tell nothing within the bounded width (`end` may be there).
     def lastsOn(count: Int, /* Parameters: */ limit: Int): Boolean =
       val run = runOn(count, limit)
       run.stops || (measurement.growth match
-        case p: Growth.Polynomial => p.stepsOn(count) == run.steps
+        case p: Growth.Polynomial => count >= str.countBeyond(measurer.boundedWidth) && p.stepsOn(count) == run.steps
         case Growth.Exponential   => false)
 
     def measuredAgain(count: Int): Option[Measurement] =

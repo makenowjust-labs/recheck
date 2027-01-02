@@ -23,6 +23,7 @@ import codes.quine.labs.resyntax.charset.CharSet
 import codes.quine.labs.resyntax.charset.UnitMode
 import codes.quine.labs.resyntax.dialect.Dialect
 import codes.quine.labs.resyntax.dialect.UsageKind
+import codes.quine.labs.resyntax.ir.IRRequiredLiterals
 
 class RuntimeAttackerSuite extends munit.FunSuite:
 
@@ -51,7 +52,8 @@ class RuntimeAttackerSuite extends munit.FunSuite:
   def runtimeAttackerOf(
       results: Seq[Option[RuntimeAttack]],
       maxRefutedAttacks: Int = 100,
-      requiredLiterals: Seq[Seq[CharSet]] = Seq.empty
+      requiredLiterals: IRRequiredLiterals = IRRequiredLiterals.empty,
+      nestedRepeats: Set[SourceLocation] = Set.empty
   ): (DiagnosticsState, RuntimeAttacker) =
     val state = new DiagnosticsState("^a*a*$", "", Diagnostics.Dialect.JavaScript)
     state.unitMode = Some(UnitMode.UTF16)
@@ -63,6 +65,7 @@ class RuntimeAttackerSuite extends munit.FunSuite:
       state,
       _ => rest.next(),
       Set.empty,
+      nestedRepeats,
       Seq.empty,
       requiredLiterals,
       UnitMode.UTF16,
@@ -108,10 +111,10 @@ class RuntimeAttackerSuite extends munit.FunSuite:
     assert(!isRefuted(2))
 
   test("RuntimeAttacker#missingLiterals"):
-    val literals = Seq("ab", "c").map(_.map(c => CharSet.single(c)))
-    val (_, attacker) = runtimeAttackerOf(Seq.empty, requiredLiterals = literals)
-    assertEquals(attacker.missingLiterals(attackOf("", "a", "b", 2)), literals.drop(1))
-    assertEquals(attacker.missingLiterals(attackOf("c", "ba", "", 2)), Seq.empty)
+    val Seq(ab, c) = Seq("ab", "c").map(s => IRRequiredLiterals.of(s.map(c => CharSet.single(c)))): @unchecked
+    val (_, attacker) = runtimeAttackerOf(Seq.empty, requiredLiterals = ab ++ c)
+    assertEquals(attacker.missingLiterals(attackOf("", "a", "b", 2)), c)
+    assertEquals(attacker.missingLiterals(attackOf("", "ba", "c", 2)), IRRequiredLiterals.empty)
 
   test("RuntimeAttacker#attack"):
     // A refuted attack is recorded, and the diagnostics of the one that is not refuted have it.
@@ -133,7 +136,7 @@ class RuntimeAttackerSuite extends munit.FunSuite:
     intercept[RuntimeAttacksRefutedException](attack(runtimeAttackerOf(Seq(finish), maxRefutedAttacks = 0)._2, 3))
 
   test("RuntimeAttacker#attack: the literals that every match reads"):
-    val b = Seq(Seq(CharSet.single('b')))
+    val b = IRRequiredLiterals.of(Seq(CharSet.single('b')))
     def attackWith(attacker: RuntimeAttacker, suffix: String): Outcome =
       attacker.attack(AttackComplexity.Polynomial(2, false), attackOf("", "a", suffix, 1), hotspot)
 
@@ -145,6 +148,128 @@ class RuntimeAttackerSuite extends munit.FunSuite:
     assertEquals(refutedSuffixes("c", "b"), Seq("c", "b"))
     // A refuted attack with the literals refutes the one without them.
     assertEquals(refutedSuffixes("b", "c"), Seq("b"))
+
+  /** Returns a runtime attacker that refuted the attacks of two degrees and deferred the ones with another suffix. */
+  def deferringAttackerOf(results: Option[RuntimeAttack]*): RuntimeAttacker =
+    val b = IRRequiredLiterals.of(Seq(CharSet.single('b')))
+    val (_, attacker) = runtimeAttackerOf(Seq(finish, finish) ++ results, requiredLiterals = b)
+    assert(!attacker.hasRefuted)
+    for degree <- Seq(3, 2) do
+      val complexity = AttackComplexity.Polynomial(degree, false)
+      def run(suffix: String): Outcome = attacker.attack(complexity, attackOf("", "a", suffix, 1), hotspot)
+
+      def skip(suffix: String): Option[Outcome] =
+        attacker.skip(complexity, attackOf("", "a", suffix, 1), hotspot, false)(diagnosticsOf(run(suffix)))
+
+      assertEquals(skip("c"), None)
+      assertEquals(run("c"), Outcome.Refuted)
+      assert(attacker.hasRefuted)
+      assertEquals(skip("c"), Some(Outcome.Refuted))
+      assertEquals(skip("b"), Some(Outcome.Deferred))
+      // The attack tells that its string is too long.
+      assertEquals(skip("b" * 11), None)
+    attacker
+
+  def diagnosticsOf(outcome: Outcome): Option[Diagnostics.Vulnerable] = outcome match
+    case Outcome.Succeeded(diagnostics) => Some(diagnostics)
+    case _                              => None
+
+  test("RuntimeAttacker#attackNextDeferred"):
+    val attacker = deferringAttackerOf(finish, timeout)
+    // The runtime refuted attacks before the first call.
+    assertEquals(attacker.attackNextDeferred(), None)
+    // The first deferred attack is refuted, and the second one is confirmed.
+    assertEquals(attacker.attackNextDeferred(), None)
+    assertEquals(attacker.attackNextDeferred().map(_.complexity), Some(AttackComplexity.Polynomial(2, false)))
+    assertEquals(attacker.attackNextDeferred(), None)
+
+  test("RuntimeAttacker#attackDeferred"):
+    val attacker = deferringAttackerOf(finish, timeout)
+    assertEquals(attacker.attackDeferred().map(_.complexity).toSeq, Seq(AttackComplexity.Polynomial(2, false)))
+    assertEquals(attacker.attackDeferred().toSeq, Seq.empty)
+
+  test("RuntimeAttacker#attackDeferred: the attacks of the same key"):
+    val quadratic = AttackComplexity.Polynomial(2, false)
+
+    /** Defers the attacks named `a`, `b`, and so on, and returns the names of the ones that run. Each one is of the
+      * suffix, and runs on the runtime, or fails before it.
+      */
+    def deferredRuns(results: Option[RuntimeAttack]*)(attacks: (String, Boolean, Boolean)*): String =
+      val runs = new StringBuilder
+      val sets = IRRequiredLiterals.of(Seq(CharSet.single('b')))
+      val (_, attacker) = runtimeAttackerOf(finish +: results, requiredLiterals = sets)
+      assertEquals(attacker.attack(quadratic, attackOf("", "a", "", 1), hotspot), Outcome.Refuted)
+      for ((suffix, mayChange, fails), i) <- attacks.zipWithIndex do
+        val attack = attackOf("", "a", suffix, 1)
+        val outcome = attacker.skip(quadratic, attack, hotspot, mayChange):
+          runs.append(('a' + i).toChar)
+          if fails then None else diagnosticsOf(attacker.attack(quadratic, attack, hotspot))
+        assertEquals(outcome, Some(Outcome.Deferred))
+      attacker.attackDeferred().nextOption()
+      runs.result()
+
+    // The next one runs after one that fails before the runtime.
+    assertEquals(deferredRuns(timeout)(("b", false, true), ("b", false, false), ("b", false, false)), "ab")
+    // The rest does not run after the runtime refutes one, except the ones whose complexity may change.
+    assertEquals(deferredRuns(finish)(("b", false, false), ("b", false, false), ("b", true, false)), "ac")
+    // The ones of another key run first, and the one that may change is deferred though it is the same as a refuted one.
+    assertEquals(deferredRuns(timeout)(("b", false, true), ("b", false, false), ("", true, true)), "acb")
+
+  val engineError: Option[RuntimeAttack] = runtimeAttack(RuntimeAttackResult.EngineError("stack overflow"))
+
+  /** Runs exponential attacks whose first results are the given ones on the hot spot at 1–2, and returns the state and
+    * the runtime attacker, whose next results are `rest`.
+    */
+  def exponentialAttackerOf(nestedRepeats: SourceLocation*)(results: Option[RuntimeAttack]*)(
+      rest: Option[RuntimeAttack]*
+  ): (DiagnosticsState, RuntimeAttacker) =
+    val (state, attacker) = runtimeAttackerOf(results ++ rest, nestedRepeats = nestedRepeats.toSet)
+    for i <- results.indices do
+      val spots = Hotspot(Seq(Spot(1, 2, Hot), Spot(i + 2, i + 3, Cold)))
+      assertEquals(
+        attacker.attack(AttackComplexity.Exponential(false), attackOf("b" * i, "a", "", 1), spots),
+        Outcome.Refuted
+      )
+    (state, attacker)
+
+  test("RuntimeAttacker#attackNestedRepeats"):
+    val quadratic = AttackComplexity.Polynomial(2, true)
+    val (state, attacker) = exponentialAttackerOf(SourceLocation(1, 2))(finish)(timeout)
+    val Some(diagnostics) = attacker.attackNestedRepeats(): @unchecked
+    assertEquals(diagnostics.complexity, quadratic)
+    assertEquals(diagnostics.runtimeAttack, timeout)
+    assertEquals(diagnostics.refutedAttacks.map(_.complexity), Seq(AttackComplexity.Exponential(false)))
+    assertEquals(state.refutedAttacks.toSeq, diagnostics.refutedAttacks)
+
+    // The quadratic attack that the runtime refutes is one of the refuted attacks, and it does not run again.
+    val (refutedState, refutedAttacker) = exponentialAttackerOf(SourceLocation(1, 2))(finish)(finish)
+    assertEquals(refutedAttacker.attackNestedRepeats(), None)
+    assertEquals(
+      refutedState.refutedAttacks.map(_.complexity).toSeq,
+      Seq(AttackComplexity.Exponential(false), quadratic)
+    )
+    assertEquals(refutedAttacker.attackNestedRepeats(), None)
+
+    // Another attack does not run again: one on other spots, one with an engine error, and a polynomial one.
+    assertEquals(exponentialAttackerOf()(finish)()._2.attackNestedRepeats(), None)
+    assertEquals(exponentialAttackerOf(SourceLocation(2, 3))(finish)()._2.attackNestedRepeats(), None)
+    assertEquals(exponentialAttackerOf(SourceLocation(1, 2))(engineError)()._2.attackNestedRepeats(), None)
+    val (_, polynomial) = runtimeAttackerOf(Seq(finish), nestedRepeats = Set(SourceLocation(1, 2)))
+    assertEquals(attack(polynomial, 3), Outcome.Refuted)
+    assertEquals(polynomial.attackNestedRepeats(), None)
+
+  test("RuntimeAttacker#attack: the attacks on the nested repeats at the limit of the refuted attacks"):
+    def attackOn(results: Option[RuntimeAttack]*): (DiagnosticsState, () => Outcome) =
+      val (state, attacker) =
+        runtimeAttackerOf(results, maxRefutedAttacks = 1, nestedRepeats = Set(SourceLocation(1, 2)))
+      (state, () => attacker.attack(AttackComplexity.Exponential(false), attackOf("", "a", "", 1), hotspot))
+
+    attackOn(finish, timeout)._2() match
+      case Outcome.Succeeded(d) => assertEquals(d.complexity, AttackComplexity.Polynomial(2, true))
+      case outcome              => fail(s"Unexpected: $outcome")
+    val (state, run) = attackOn(finish, finish)
+    intercept[RuntimeAttacksRefutedException](run())
+    assertEquals(state.refutedAttacks.size, 2)
 
   test("RuntimeAttacker#attack: the size of the attack string"):
     def outcomeOf(attack: AttackPattern): (Outcome, Seq[RefutedAttack]) =
@@ -196,7 +321,7 @@ class RuntimeAttackerSuite extends munit.FunSuite:
     val readStarts = Set(SourceLocation(0, 1), SourceLocation(2, 3), SourceLocation(4, 5), SourceLocation(6, 7))
     val attack = attackOf("", "a", "", 10)
     def key(complexity: AttackComplexity.Vulnerable, hotspot: Hotspot): AttackKey =
-      AttackKey(complexity, attack, hotspot, readStarts, Seq.empty, Seq.empty)
+      AttackKey(complexity, attack, hotspot, readStarts, Seq.empty, IRRequiredLiterals.empty)
 
     val hotspot = Hotspot(Seq(Spot(0, 1, Warm), Spot(2, 3, Cold), Spot(4, 5, Hot), Spot(6, 7, Hot)))
     assertEquals(
@@ -220,7 +345,7 @@ class RuntimeAttackerSuite extends munit.FunSuite:
     val ir = ReDoS.parse("form.*edit_profile", "", Dialect.JavaScript()).ir
     val quadratic = AttackComplexity.Polynomial(2, true)
     def partKey(partSize: Int)(spots: Spot*): AttackKey =
-      AttackKey(quadratic, attack, Hotspot(spots), ir.readStartLocations(partSize), Seq.empty, Seq.empty)
+      AttackKey(quadratic, attack, Hotspot(spots), ir.readStartLocations(partSize), Seq.empty, IRRequiredLiterals.empty)
 
     val form = Seq(Spot(0, 4, Warm), Spot(4, 5, Hot))
     assertEquals(
@@ -237,14 +362,14 @@ class RuntimeAttackerSuite extends munit.FunSuite:
     // A spot over a part and the characters around it has each of them.
     val around = ReDoS.parse("\\dab\\d", "", Dialect.JavaScript()).ir.readStartLocations(1)
     assertEquals(
-      AttackKey(quadratic, attack, Hotspot(Seq(Spot(0, 6, Warm))), around, Seq.empty, Seq.empty),
+      AttackKey(quadratic, attack, Hotspot(Seq(Spot(0, 6, Warm))), around, Seq.empty, IRRequiredLiterals.empty),
       AttackKey(Some(2), Seq(Spot(0, 2, Warm), Spot(2, 3, Warm), Spot(4, 6, Warm)), Set.empty, true)
     )
 
     // The characteristics are the sets that have a character of the prefixes, the pumps and the suffix.
     val sets = Seq(CharSet.single('a'), CharSet.single('b'), CharSet.single('c'), CharSet.single('d'))
     def characteristicsOf(attack: AttackPattern): Set[Int] =
-      AttackKey(quadratic, attack, Hotspot.empty, Set.empty, sets, Seq.empty).characteristics
+      AttackKey(quadratic, attack, Hotspot.empty, Set.empty, sets, IRRequiredLiterals.empty).characteristics
 
     assertEquals(characteristicsOf(attackOf("", "a", "", 10)), Set(0))
     assertEquals(characteristicsOf(attackOf("b", "aa", "d", 10)), Set(0, 1, 3))
@@ -257,8 +382,9 @@ class RuntimeAttackerSuite extends munit.FunSuite:
         Hotspot.empty,
         Set.empty,
         Seq.empty,
-        Seq(sets.take(2), sets.drop(3))
+        IRRequiredLiterals.of(sets.take(2)) ++ IRRequiredLiterals.of(sets.drop(3))
       ).hasRequiredLiterals
 
     assert(hasRequiredLiterals(attackOf("", "ab", "d", 10)))
     assert(!hasRequiredLiterals(attackOf("", "ab", "", 10)))
+    assert(!hasRequiredLiterals(attackOf("d", "ab", "", 10)))
