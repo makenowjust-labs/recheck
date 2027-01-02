@@ -20,6 +20,7 @@ sealed abstract class IRCaseEquivalence:
     */
   def closeRange(set: CharSet): CharSet = closure(set)
 
+  /** Whether the code values match case-insensitively, which is whether the [[closure]] of one has the other. */
   def equiv(a: UChar, b: UChar): Boolean = closure(CharSet.single(a)).contains(b)
 
 object IRCaseEquivalence:
@@ -33,6 +34,8 @@ object IRCaseEquivalence:
   final case class Keyed(mapping: CaseMapping, unitMode: UnitMode) extends IRCaseEquivalence:
 
     def closure(set: CharSet): CharSet = mapping.closure(set).restrict(unitMode)
+
+    override def equiv(a: UChar, b: UChar): Boolean = mapping(a) == mapping(b)
 
   /** JavaUnicode is Java's `CASE_INSENSITIVE` with `UNICODE_CASE`.
     *
@@ -49,10 +52,14 @@ object IRCaseEquivalence:
       val targets = set.union(javaClosingFold.image(set.intersect(javaClosingFold.domain)))
       set.union(CaseMapping.SimpleUpper.preimage(targets)).union(javaKey.preimage(targets))
 
+    override def equiv(a: UChar, b: UChar): Boolean = javaKey(a) == javaKey(b)
+
   /** JavaASCII is Java's `CASE_INSENSITIVE` without `UNICODE_CASE`, which folds ASCII letters only. */
   case object JavaASCII extends IRCaseEquivalence:
 
     def closure(set: CharSet): CharSet = asciiFold.closure(set)
+
+    override def equiv(a: UChar, b: UChar): Boolean = asciiFold(a) == asciiFold(b)
 
   /** PCRERestrict is PCRE's caseless restrict (`r`) and Perl's `aa`, which fold no ASCII and non-ASCII characters
     * together.
