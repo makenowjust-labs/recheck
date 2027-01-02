@@ -111,11 +111,12 @@ private[fuzz] final class Population(
     * last. The shortest strings covering what those traces do not take the place of the last ones.
     */
   def toGeneration: Generation =
-    val ranked = traces.toIndexedSeq.sortBy(t => (attacker.isAvoided(t.str), -t.rate))
+    val avoided = traces.iterator.map(_.str).filter(attacker.isAvoided).toSet
+    val ranked = traces.toIndexedSeq.sortBy(t => (avoided.contains(t.str), -t.rate))
     val (fastest, others) = ranked.splitAt(maxGenerationSize)
     val kept = mutable.Set.from(fastest.iterator.flatMap(_.coverage))
     val covering = others
-      .sortBy(t => (attacker.isAvoided(t.str), t.str.size))
+      .sortBy(t => (avoided.contains(t.str), t.str.size))
       .filter: t =>
         val coversNew = !t.coverage.subsetOf(kept)
         kept.addAll(t.coverage)
