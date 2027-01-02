@@ -601,7 +601,9 @@ class IRPatternSuite extends munit.FunSuite:
   // A look-around of a condition reads as one outside a condition does, and the branches read as the outside does.
   check("IRPattern#readStartLocations", "", Dialect.DotNet())(_.readStartLocations(1))(
     "(?(?=ab)cd|ef)" -> Set(SourceLocation(5, 6), SourceLocation(8, 9), SourceLocation(11, 12)),
-    "(?<=(?(?<=ab)cd|ef))" -> Set(SourceLocation(11, 12), SourceLocation(14, 15), SourceLocation(17, 18))
+    "(?<=(?(?<=ab)cd|ef))" -> Set(SourceLocation(11, 12), SourceLocation(14, 15), SourceLocation(17, 18)),
+    // A condition on a capture group reads no character.
+    "(a)?(?(1)bc|de)" -> Set(SourceLocation(1, 2), SourceLocation(9, 10), SourceLocation(12, 13))
   )
 
   // A non-atomic look-around reads as an atomic one does.
