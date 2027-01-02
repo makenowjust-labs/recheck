@@ -43,19 +43,12 @@ class MutatorSuite extends munit.FunSuite with FuzzHelper:
   test("Mutator#mutate"):
     def results: Seq[Option[FString]] =
       val mutator = mutatorOf("^ab$")
-      Seq.fill(100)(mutator.mutate(generationOf(constant)))
-    // Some mutators make no string from a string without repetitions.
+      Seq.fill(100)(mutator.mutate(generationOf(FString(UString('a')))))
+    // Some mutators make no string from a string of one character.
     assert(results.contains(None))
     assert(results.flatten.distinct.size > 1)
     // The same random seed makes the same strings.
     assertEquals(results, results)
-
-  test("Mutator#mutateRepeat"):
-    assertEquals(resultsOf("^a*$", constant)(_.mutateRepeat).flatten, Seq.empty)
-    val str = repeatOf('a', 10)
-    val results = resultsOf("^a*$", str)(_.mutateRepeat).flatten
-    assert(results.forall(s => s.seq == str.seq && s.n >= 1))
-    assert(results.exists(_.n < 10) && results.exists(_.n >= 20))
 
   test("Mutator#mutateInsert"):
     val results = resultsOf("^ab$", constant)(_.mutateInsert).flatten

@@ -106,12 +106,6 @@ class FStringSuite extends munit.FunSuite:
       FString(2, IndexedSeq(Wrap('a'), Wrap('e'), Wrap('f'), Wrap('d')))
     )
 
-  test("FString#mapN"):
-    assertEquals(
-      FString(2, IndexedSeq(Wrap('a'))).mapN(_ + 3),
-      FString(5, IndexedSeq(Wrap('a')))
-    )
-
   test("FString#toUString"):
     assertEquals(
       FString(2, IndexedSeq(Wrap('a'), Repeat(1, 2), Wrap('b'), Wrap('c'), Wrap('d'))).toUString,

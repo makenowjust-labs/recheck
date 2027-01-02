@@ -72,10 +72,6 @@ final case class FString(n: Int, seq: IndexedSeq[FChar]):
   def replace(pos: Int, size: Int, part: IndexedSeq[FChar]): FString =
     fix(FString(n, seq.slice(0, pos) ++ part ++ seq.slice(pos + size, seq.size)))
 
-  /** Updates `n` by the function. */
-  def mapN(f: Int => Int): FString =
-    FString(Math.max(f(n), 1), seq)
-
   /** Builds a UString instance from this. */
   def toUString: UString =
     val str = IndexedSeq.newBuilder[UChar]
