@@ -9,19 +9,11 @@ import example from './example.json';
 import styles from './Homepage.module.css';
 import PageLink from './PageLink';
 
-import type { DiagnosticsSnapshot, Snapshot } from '../Playground/permalink';
+import type { DiagnosticsSnapshot } from '../Playground/permalink';
 
-const SNAPSHOT = example as Snapshot;
-const PERMALINK = `/playground/#${encode(SNAPSHOT)}`;
+const PLAYGROUND_URL = `/playground/#${encode({ v: 1, input: example.input }, 'input')}`;
 
-/** Drops the version from the runtime of the runtime attack. */
-const dropRuntimeVersion = (result: DiagnosticsSnapshot): DiagnosticsSnapshot => {
-  if (result.status !== 'vulnerable' || result.runtimeAttack === undefined) return result;
-  const runtime = result.runtimeAttack.runtime.replace(/ .*$/, '');
-  return { ...result, runtimeAttack: { ...result.runtimeAttack, runtime } };
-};
-
-/** Shows a result recorded on the Playground, with the link to it. */
+/** Shows an example of a result, with the link to the Playground with its input. */
 const Example: React.FC = () => (
   <div className={clsx('card', styles.example)}>
     <div className="card__header">
@@ -29,17 +21,17 @@ const Example: React.FC = () => (
     </div>
     <div className={clsx('card__body', playgroundStyles.cardBody)}>
       <div className={playgroundStyles.resultValue}>
-        <pre>{SNAPSHOT.input}</pre>
+        <pre>{example.input}</pre>
       </div>
     </div>
     <div className="card__header">
       <h3 className={playgroundStyles.cardHeading}>Result</h3>
     </div>
     <div className={clsx('card__body', playgroundStyles.cardBody)}>
-      <DiagnosticsRows result={dropRuntimeVersion(SNAPSHOT.result)} repairUrl={null} />
+      <DiagnosticsRows result={example.result as DiagnosticsSnapshot} repairUrl={null} />
     </div>
     <div className={clsx('card__footer', styles.exampleFooter)}>
-      <PageLink to={PERMALINK} data-noBrokenLinkCheck>
+      <PageLink to={PLAYGROUND_URL} data-noBrokenLinkCheck>
         Open in the Playground
       </PageLink>
     </div>

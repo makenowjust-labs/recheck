@@ -154,9 +154,11 @@ export type RepairSnapshot = {
 /** The input that a page passes to another one, which does not run by itself. */
 export type InputSnapshot = {
   v: 1;
-  build: Build;
+  /** The build to choose, or the default one without it. */
+  build?: Build;
   input: string;
-  params: PlaygroundParams;
+  /** The parameters, or the default ones without them. */
+  params?: PlaygroundParams;
 };
 
 const makeSnapshotHotspot = (hotspot: Hotspot[]): HotspotSnapshot =>
