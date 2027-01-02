@@ -128,6 +128,10 @@ The `Pattern` flag `LITERAL` has no flag letter, so it cannot be given (`Pattern
 - Engine limits: none.
 - Engine errors: `StackOverflowError`, `OutOfMemoryError`.
 
-`java` compiles the program with `javac` of the JDK, so it needs a JDK 17 or later, not only a JRE.
-The command line of `java` in [`runtimeAttackCommand`](../parameters.mdx#runtimeattackcommand) replaces `java` in both commands, so that the same JDK compiles and runs the program.
+When `recheck` itself runs on the JVM (the Scala library on the JVM, the JAR file, and the `java` backend of the JavaScript library), it does not run the command by default.
+Instead, it matches the attack string on `java.util.regex` of that JVM, so it needs no other Java, and the version of Java in the result is the one that runs `recheck`.
+To verify the attacks on another version of Java, or with the options of your application (e.g. `java -Xss4m`), set the command line of `java` in [`runtimeAttackCommand`](../parameters.mdx#runtimeattackcommand).
+
+`java` compiles the program with `javac` of the JDK, so the command needs a JDK 17 or later, not only a JRE.
+The command line of `java` in `runtimeAttackCommand` replaces `java` in both commands, so that the same JDK compiles and runs the program.
 `recheck` compiles the program once for each command line and version of `java`, and the next runs reuse the compiled program.

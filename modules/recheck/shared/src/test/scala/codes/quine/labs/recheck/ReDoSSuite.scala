@@ -251,8 +251,13 @@ class ReDoSSuite extends munit.FunSuite with SnapshotHelper:
 
   testDiagnostics("ReDoS.check: non-atomic look-arounds"):
     Seq(
-      // Backtracking enters the look-ahead again, which an atomic one does not.
-      check("^(?*(?:a|a)*)c", PCRE()),
+      // Backtracking enters the look-ahead again, which an atomic one does not. The limits are small, since the VM runs
+      // it without the acceleration.
+      ReDoS.check(
+        "^(?*(?:a|a)*)c",
+        "",
+        params.copy(dialect = PCRE(), attackLimit = 100000, exponentialAttackLimit = 100000)
+      ),
       check("^(?=(?:a|a)*)c", PCRE()),
       // The simplified automata of a non-atomic look-around bound nothing, though their cost is linear here.
       check("^(?*a+)b+$", PCRE())

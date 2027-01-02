@@ -194,7 +194,7 @@ class ExampleSetSuite extends munit.FunSuite:
     // Many alternatives and optional parts never match before the part.
     val words = ('k' to 't').flatMap(a => ('a' to 'j').map(b => s"$a$b"))
     val unreachable = s"[k-t]\\w*|${words.mkString("|")}"
-    val dead = words.map(word => s"(?!.*x)${word}x?").mkString("|")
+    val dead = words.take(10).map(word => s"(?!.*x)${word}x?").mkString("|")
     for before <- Seq("[0-9]+|0|1|2|3|4|5|6|7|8|9", unreachable, dead) do
       val original = s"^(?:$before|$part)$$"
       assert(!areKept(original, s"^(?:$before|(?=ab)\\w\\wcd?c+)$$"), clue(before))

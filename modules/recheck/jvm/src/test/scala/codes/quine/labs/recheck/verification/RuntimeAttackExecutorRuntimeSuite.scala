@@ -194,27 +194,29 @@ class RuntimeAttackExecutorRuntimeSuite extends munit.FunSuite with RuntimeHelpe
     val command = Some("env LC_ALL=C ruby")
     assertFinish(execute("^(?:é|é)*$", "", Dialect.Ruby(), attack("é", 3, "\u0000"), command = command))
 
-  runtimeTest("Java", "java"):
-    val r = execute("^(a|a)*$", "", Dialect.Java(), attack("a", 31, "\u0000"))
-    assertFinish(r)
-    assert(clue(r.runtime).startsWith("java "))
-    // `java.util.regex` recurses on each iteration of a group, which is not an effective attack.
-    val overflow = execute("^(?:a|b)*$", "", Dialect.Java(), attack("a", 100000, "!"))
-    assertEquals(overflow.result, RuntimeAttackResult.EngineError("StackOverflowError"))
-    assert(!overflow.isConfirmed)
-    // The data of the program keeps a character out of the BMP.
-    val astral =
-      AttackPattern(Seq((UString.empty, UnitMode.CodePoint.decode("😀"), 0)), UnitMode.CodePoint.decode("!"), 3)
-    assertFinish(execute("^(?:😀)*!$", "", Dialect.Java(), astral))
+  // This JVM matches the attack string without the command.
+  for (name, command) <- Seq("Java" -> Some("java"), "Java on this JVM" -> None) do
+    runtimeTest(name, "java"):
+      val r = execute("^(a|a)*$", "", Dialect.Java(), attack("a", 31, "\u0000"), command = command)
+      assertFinish(r)
+      assert(clue(r.runtime).startsWith("java "))
+      // `java.util.regex` recurses on each iteration of a group, which is not an effective attack.
+      val overflow = execute("^(?:a|b)*$", "", Dialect.Java(), attack("a", 100000, "!"), command = command)
+      assertEquals(overflow.result, RuntimeAttackResult.EngineError("StackOverflowError"))
+      assert(!overflow.isConfirmed)
+      // The data of the program keeps a character out of the BMP.
+      val astral =
+        AttackPattern(Seq((UString.empty, UnitMode.CodePoint.decode("😀"), 0)), UnitMode.CodePoint.decode("!"), 3)
+      assertFinish(execute("^(?:😀)*!$", "", Dialect.Java(), astral, command = command))
 
-  runtimeTest("Java: the usages", "java"):
-    // Java's greedy loops remember the failed positions, which a bounded repetition does not.
-    assertPrefixMatch("b(a|a){0,100}$", Dialect.Java(), Dialect.Java(Dialect.Java.Usage.PrefixMatch))
-    assertFullMatch("(a|a){0,100}", Dialect.Java(), Dialect.Java(Dialect.Java.Usage.FullMatch))
-    assertMatchLoops(Dialect.Java())(
-      Dialect.Java(Dialect.Java.Usage.MatchLoop),
-      Dialect.Java(Dialect.Java.Usage.ContiguousMatchLoop)
-    )
+    runtimeTest(s"$name: the usages", "java"):
+      // Java's greedy loops remember the failed positions, which a bounded repetition does not.
+      assertPrefixMatch("b(a|a){0,100}$", Dialect.Java(), Dialect.Java(Dialect.Java.Usage.PrefixMatch), command)
+      assertFullMatch("(a|a){0,100}", Dialect.Java(), Dialect.Java(Dialect.Java.Usage.FullMatch), command)
+      assertMatchLoops(Dialect.Java(), command)(
+        Dialect.Java(Dialect.Java.Usage.MatchLoop),
+        Dialect.Java(Dialect.Java.Usage.ContiguousMatchLoop)
+      )
 
   runtimeTest(".NET", "dotnet"):
     // The first run builds the program, which takes some seconds.

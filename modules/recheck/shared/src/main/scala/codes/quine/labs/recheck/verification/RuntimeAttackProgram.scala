@@ -74,7 +74,7 @@ object RuntimeAttackProgram:
     *
     * A Python bytes pattern takes each character as a byte, and another pattern matching bytes takes the UTF-8 bytes.
     */
-  private def encodeSource(source: String, dialect: Dialect, unitMode: UnitMode): UString = dialect match
+  private[verification] def encodeSource(source: String, dialect: Dialect, unitMode: UnitMode): UString = dialect match
     case _: Dialect.Python | _: Dialect.PythonRegex if unitMode == UnitMode.Byte => UnitMode.Byte.decode(source)
     // A source may have a lone surrogate even in `ScalarValue` mode, so the code points stay as they are.
     case _ if unitMode.isCodePoint => UnitMode.UTF16CodePoint.decode(source)

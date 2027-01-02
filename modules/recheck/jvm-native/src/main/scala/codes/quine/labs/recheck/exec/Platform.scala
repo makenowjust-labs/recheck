@@ -236,11 +236,15 @@ private[exec] object Platform:
         ExecResult.Timeout(out.toString)
     finally kill(process)
 
-  /** Kills the process with its descendants, e.g. the runtime that the shell of a replacement command line starts. */
+  /** Kills the process with its descendants, e.g. the runtime that the shell of a replacement command line starts.
+    *
+    * The process ends before its descendants, since a shell goes on to its next command when the running one ends. They
+    * are listed first, as they are no descendants of the process after it ends.
+    */
   private def kill(process: Process): Unit =
-    process.descendants().forEach(p => { p.destroyForcibly(); () })
+    val descendants = process.descendants().iterator().asScala.toVector
     process.destroyForcibly()
-    ()
+    descendants.foreach(_.destroyForcibly())
 
   /** Waits for the thread to end until the limit, checking the interruption of the context, and returns whether it
     * ended.
