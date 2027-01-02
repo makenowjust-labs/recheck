@@ -344,7 +344,7 @@ class RepairSearchSuite extends munit.FunSuite:
       def apply(log: String): Unit = logs += log
     assertEquals(
       search("^(a+)*x(b+)*y(c*c*)$", Dialect.Java(), params = params)(using Context(logger = Some(logger))),
-      repaired("^(a++)*x(b+)?y(c*)$", Dialect.Java())
+      repaired("^(a+)?x(b++)*y(c*)$", Dialect.Java())
     )
     val steps = logs.filter(log => log.startsWith("repair: round") || log == "repair: check of the result")
     assert(clue(steps.dropWhile(_ != "repair: check of the result")).exists(_.startsWith("repair: round")))

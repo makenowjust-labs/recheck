@@ -108,7 +108,8 @@ private[fuzz] final class Population(
       case _             => ()
 
   /** Converts this to [[Generation]] of the traces of the highest rates, in which strings with an avoided attack rank
-    * last. The shortest strings covering what those traces do not take the place of the last ones.
+    * last. The shortest strings covering what those traces do not take the place of the last ones that cover nothing
+    * alone.
     */
   def toGeneration: Generation =
     val avoided = traces.iterator.map(_.str).filter(attacker.isAvoided).toSet
@@ -121,6 +122,17 @@ private[fuzz] final class Population(
         val coversNew = !t.coverage.subsetOf(kept)
         kept.addAll(t.coverage)
         coversNew
-      .take(maxGenerationSize)
-    val next = fastest.take(maxGenerationSize - covering.size) ++ covering
+
+    // The numbers of the traces that cover each item.
+    val counts = mutable.Map.from((fastest ++ covering).flatMap(_.coverage).groupMapReduce(identity)(_ => 1)(_ + _))
+    var excess = fastest.size + covering.size - maxGenerationSize
+    val remaining = fastest.reverse
+      .filter: t =>
+        val isReplaced = excess > 0 && t.coverage.forall(counts(_) > 1)
+        if isReplaced then
+          excess -= 1
+          t.coverage.foreach(counts(_) -= 1)
+        !isReplaced
+      .reverse
+    val next = remaining ++ covering.take(maxGenerationSize - remaining.size)
     Generation(fastest.map(_.rate).minOption.getOrElse(0.0), next, next.iterator.flatMap(_.coverage).toSet)

@@ -241,7 +241,7 @@ Each new string is run on the VM, and it is kept if it satisfies one of the foll
 The former makes the strings slower, and the latter keeps the variety of the strings.
 If a string without repetitions reaches a new part, the string that repeats the whole of it is also tried.
 The [`maxGenerationSize`](../parameters.mdx#maxgenerationsize) strings with the most steps per character go to the next generation.
-If they don't reach some part that another string has reached, the shortest string reaching it takes the place of the last one.
+If they don't reach some part that another string has reached, the shortest string reaching it takes the place of the last one whose parts are all reached by the others.
 
 The complexity is also estimated for each new string.
 At the end of each generation, the fuzz checker tries to make an attack from the [candidates](#candidates-for-an-attack), as explained in the next section.

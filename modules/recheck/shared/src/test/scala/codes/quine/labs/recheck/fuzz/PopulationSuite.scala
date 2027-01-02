@@ -138,6 +138,22 @@ class PopulationSuite extends munit.FunSuite with FuzzHelper:
     // The fastest ones cover everything.
     assertEquals(next(4), Generation(2.0, (fast :+ slow(0)).toIndexedSeq, items.toSet))
 
+  test("Population#toGeneration: the strings covering what no other one does remain"):
+    val items = (0 to 2).map(k => CoverageItem(CoverageLocation(k, Vector.empty), true))
+    def trace(n: Int, covered: CoverageItem*): Trace =
+      Trace(FString(UString.from(Seq.fill(n)('a'.toInt))), 10.0 - n, 0, covered.toSet)
+    def next(traces: Trace*): Seq[Trace] =
+      val gen = Generation(0, traces.toIndexedSeq, items.toSet)
+      populationOf("^a*$", gen = gen, maxGenerationSize = 3).toGeneration.traces
+
+    val (common, alone, covering) =
+      (Seq(trace(1, items(0)), trace(2, items(0))), trace(3, items(1)), trace(4, items(2)))
+    assertEquals(next(common :+ alone :+ covering*), Seq(common(0), alone, covering))
+    // The fastest ones remain when each of them covers something alone.
+    val fastest = items.zipWithIndex.map((item, k) => trace(k + 1, item))
+    val other = CoverageItem(CoverageLocation(3, Vector.empty), true)
+    assertEquals(next(fastest :+ trace(4, other)*), fastest)
+
   test("Population#toGeneration: strings with an avoided attack rank last"):
     val source = "^(a|a)*$"
     val ir = parse(source)
