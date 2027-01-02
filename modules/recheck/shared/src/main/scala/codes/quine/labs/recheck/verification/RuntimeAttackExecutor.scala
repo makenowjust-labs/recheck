@@ -23,7 +23,8 @@ object RuntimeAttackExecutor:
     * It throws [[UnexpectedException]] when this platform cannot run the runtime, or the runtime fails to run the
     * program. `runtimeAttackCompileTimeout` limits the compilation of the program, which some runtimes need.
     *
-    * The command line of the dialect in `runtimeAttackCommand` replaces the command of the runtime, if any.
+    * The command line of the dialect in `runtimeAttackCommand` replaces the command of the runtime, if any. Without it,
+    * the Java dialect runs no command on the JVM, and matches the string on the JVM itself (see [[JavaRegex]]).
     */
   def execute(
       source: String,
@@ -38,17 +39,26 @@ object RuntimeAttackExecutor:
       runtimeAttackTimeout: Duration
   )(using ctx: Context): Either[String, RuntimeAttack] = ctx.interrupt:
     val command = runtimeAttackCommand.get(dialect.name)
-    for program <- RuntimeAttackProgram.generate(source, flags, dialect, unitMode, usage, attack) yield
-      val executor = program.executor
-      if !executor.isAvailable(command) then
-        throw new UnexpectedException(s"The runtime attack of the ${dialect.name} dialect cannot run here")
-      val commandLine = executor.commandLine(command)
-      ctx.log(s"runtime attack: command: $commandLine\n${program.script}")
-      // The diagnostics show an infinite duration as no timeout.
-      val timeout = if runtimeAttackTimeout == Duration.MinusInf then Duration.Zero else runtimeAttackTimeout
-      val start = RuntimeAttackProgram.StartLine
-      val output = executor.exec(program.script, start, boundTimeout(timeout), runtimeAttackCompileTimeout, command)
-      parseOutput(executor.runtime(command), commandLine, output, timeout)
+    // The diagnostics show an infinite duration as no timeout.
+    val timeout = if runtimeAttackTimeout == Duration.MinusInf then Duration.Zero else runtimeAttackTimeout
+    dialect match
+      case _: Dialect.Java if command.isEmpty && JavaRegex.isAvailable =>
+        ctx.log(s"runtime attack: match on this JVM: $attack")
+        val pattern = unitMode.encode(RuntimeAttackProgram.encodeSource(source, dialect, unitMode))
+        val input = unitMode.encode(attack.asUString)
+        val result = JavaRegex.run(pattern, flags, usage, input, boundTimeout(timeout))
+        ctx.interrupt(Right(RuntimeAttack(JavaRegex.runtime, timeout, result)))
+      case _ =>
+        for program <- RuntimeAttackProgram.generate(source, flags, dialect, unitMode, usage, attack) yield
+          val executor = program.executor
+          if !executor.isAvailable(command) then
+            throw new UnexpectedException(s"The runtime attack of the ${dialect.name} dialect cannot run here")
+          val commandLine = executor.commandLine(command)
+          ctx.log(s"runtime attack: command: $commandLine\n${program.script}")
+          val start = RuntimeAttackProgram.StartLine
+          val output =
+            executor.exec(program.script, start, boundTimeout(timeout), runtimeAttackCompileTimeout, command)
+          parseOutput(executor.runtime(command), commandLine, output, timeout)
 
   /** Returns the time limit of a matching for the timeout, which is bounded by the deadline of the context. */
   private[verification] def boundTimeout( /* Parameters: */ timeout: Duration)(using

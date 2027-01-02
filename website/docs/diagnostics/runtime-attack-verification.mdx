@@ -216,6 +216,7 @@ $ recheck --dialect=perl --runtime-attack '/^(a|a)*$x/'
 ## Runtime Command
 
 By default, the runtime-attack verification runs the runtime of the dialect found by its name in `PATH` (e.g. `ruby` for the `ruby` dialect).
+The `java` dialect needs no command when `recheck` runs on the JVM, since the JVM itself matches the attack string (see [Java](../dialects/java.mdx#runtime-attack-verification)).
 To use another runtime, set the command line to run instead for the dialect in [`runtimeAttackCommand`](../parameters.mdx#runtimeattackcommand), which is a map from the names of the dialects to the command lines.
 Each dialect's page (see [Dialects](../dialects.mdx#supported-dialects)) lists its command.
 `recheck` adds the dialect's arguments after the command line (e.g. `--disable-gems -` for `ruby`), as it does to the default command.
