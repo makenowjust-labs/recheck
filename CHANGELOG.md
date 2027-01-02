@@ -9,6 +9,7 @@ Misc:
 
 - [#2174](https://github.com/makenowjust-labs/recheck/pull/2174) Add a blog article about v5.0.0 ([@makenowjust](https://github.com/makenowjust))
 - [#2184](https://github.com/makenowjust-labs/recheck/pull/2184) Update the copyright year to 2027 ([@makenowjust](https://github.com/makenowjust))
+- [#2180](https://github.com/makenowjust-labs/recheck/pull/2180) Keep only the input and the result in the example of the top page ([@makenowjust](https://github.com/makenowjust))
 
 # 5.0.0 (2026-12-31)
 
