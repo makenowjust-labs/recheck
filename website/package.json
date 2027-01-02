@@ -28,7 +28,7 @@
     "prop-types": "15.8.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "react-hook-form": "7.94.0",
+    "react-hook-form": "7.95.0",
     "react-loadable": "^5.5.0",
     "recheck": "workspace:*",
     "rehype-citation": "2.3.2",
