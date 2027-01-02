@@ -1,6 +1,7 @@
 package codes.quine.labs.recheck.fuzz
 
 import scala.annotation.tailrec
+import scala.collection.immutable.Queue
 import scala.collection.mutable
 
 import codes.quine.labs.recheck.automaton.EpsNFABuilder
@@ -111,20 +112,23 @@ private[fuzz] class StaticSeeder[A, Q](
   /** The paths from a state to a state that is not accepting, which [[deadPath]] finds without a dead character. */
   private val deadPathCache: mutable.Map[Q, Option[Seq[A]]] = mutable.Map.empty
 
-  /** Generates the initial generation, the seeds of the states nearer to the start of the pattern first. */
+  /** Generates the initial generation by turns of the states, the tiny EDAs first and the states nearer to the start of
+    * the pattern first.
+    */
   def seed( /* Parameters: */ limit: Int, maxSize: Int, maxInitialGenerationSize: Int)(using
       ev: A =:= UChar
   ): Seq[FString] =
-    reachableStates.iterator
-      // An initial state without transitions is not a vertex of the graph (e.g. on `^$a`).
-      .filter(outsMap.get(_).exists(_.nonEmpty))
-      .flatMap: q0 =>
-        val idas = findTinyIDA(q0).map(construct(_, RepeatCount.polynomial(2, _, _, limit, maxSize)))
-        val edas = findTinyEDA(q0).map(construct(_, RepeatCount.exponential(_, _, limit, maxSize)))
-        idas ++ edas
-      .take(maxInitialGenerationSize)
-      .toSeq
-      .distinct
+    // An initial state without transitions is not a vertex of the graph (e.g. on `^$a`).
+    val states = reachableStates.filter(outsMap.get(_).exists(_.nonEmpty))
+    val tinyEDAs = states.map(findTinyEDA(_).map(construct(_, RepeatCount.exponential(_, _, limit, maxSize))))
+    val tinyIDAs = states.map(findTinyIDA(_).map(construct(_, RepeatCount.polynomial(2, _, _, limit, maxSize))))
+    takeTurns(tinyEDAs ++ tinyIDAs).take(maxInitialGenerationSize).toSeq.distinct
+
+  /** Takes an element from each iterator in order, again and again until all of them run out. */
+  private def takeTurns[T](iterators: Seq[Iterator[T]]): Iterator[T] =
+    Iterator.unfold(Queue.from(iterators)): queue =>
+      val rest = queue.dropWhile(!_.hasNext)
+      rest.headOption.map(iterator => (iterator.next(), rest.tail :+ iterator))
 
   /** Returns all possible tiny EDAs from `q0`. */
   def findTinyEDA(q0: Q): Iterator[(Seq[A], Seq[A], Seq[A])] =
