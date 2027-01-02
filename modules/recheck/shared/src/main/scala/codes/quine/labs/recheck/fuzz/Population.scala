@@ -103,7 +103,19 @@ private[fuzz] final class Population(
       case None if stops => attacker.exclude(str)
       case _             => ()
 
-  /** Converts this to [[Generation]], in which strings with an avoided attack rank last. */
+  /** Converts this to [[Generation]] of the traces of the highest rates, in which strings with an avoided attack rank
+    * last. The shortest strings covering what those traces do not take the place of the last ones.
+    */
   def toGeneration: Generation =
-    val ranked = traces.toIndexedSeq.sortBy(t => (attacker.isAvoided(t.str), -t.rate)).slice(0, maxGenerationSize)
-    Generation(ranked.map(_.rate).minOption.getOrElse(0.0), ranked, ranked.iterator.flatMap(_.coverage).toSet)
+    val ranked = traces.toIndexedSeq.sortBy(t => (attacker.isAvoided(t.str), -t.rate))
+    val (fastest, others) = ranked.splitAt(maxGenerationSize)
+    val kept = mutable.Set.from(fastest.iterator.flatMap(_.coverage))
+    val covering = others
+      .sortBy(t => (attacker.isAvoided(t.str), t.str.size))
+      .filter: t =>
+        val coversNew = !t.coverage.subsetOf(kept)
+        kept.addAll(t.coverage)
+        coversNew
+      .take(maxGenerationSize)
+    val next = fastest.take(maxGenerationSize - covering.size) ++ covering
+    Generation(fastest.map(_.rate).minOption.getOrElse(0.0), next, next.iterator.flatMap(_.coverage).toSet)
