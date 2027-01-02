@@ -69,7 +69,8 @@ class PopulationSuite extends munit.FunSuite with FuzzHelper:
     val strs = (0 to max).map: k =>
       FString(30, IndexedSeq(FString.Repeat(0, 1), FString.Wrap('a' + k), FString.Wrap('!')))
     // The same fingerprint is one candidate.
-    pop.execute(strs(0))
+    assert(pop.execute(strs(0)))
+    assert(!pop.execute(strs(0)))
     pop.execute(strs(0).copy(n = 31))
     pop.execute(strs(0).copy(seq = FString.Repeat(2, 1) +: strs(0).seq.tail))
     // The candidates of the same repeated parts count once, and no string runs after `maxAttackCandidates` of them.

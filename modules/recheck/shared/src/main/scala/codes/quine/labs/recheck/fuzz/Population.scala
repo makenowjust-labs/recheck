@@ -50,18 +50,21 @@ private[fuzz] final class Population(
     */
   def isFull: Boolean = candidateParts.size >= maxAttackCandidates
 
-  /** Executes the string and adds its result, and a candidate of an attack if its steps grow more than linearly. */
-  def execute(raw: FString): Unit =
-    if isFull then return
+  /** Executes the string and adds its result, and a candidate of an attack if its steps grow more than linearly. It
+    * returns whether the string ran, which it does not if it ran before or is not for the search.
+    */
+  def execute(raw: FString): Boolean =
+    if isFull then return false
     val str = raw.normalize
-    if str.countRepeat >= maxDegree || !str.admitsAnyRepeatCount(runner.fuzz.alphabet.unitMode) then return
+    if str.countRepeat >= maxDegree || !str.admitsAnyRepeatCount(runner.fuzz.alphabet.unitMode) then return false
 
     val input = str.toUString
-    if input.length >= maxGeneStringSize then return
+    if input.length >= maxGeneStringSize then return false
 
     var stops = false
     var reachesNew = false
-    if inputs.add(input) then
+    val isNew = inputs.add(input)
+    if isNew then
       val result = runner.resultOf(
         input,
         runner.acceleration,
@@ -76,6 +79,7 @@ private[fuzz] final class Population(
     if str.isConstant && !stops then
       if reachesNew && !str.isEmpty then execute(FString(1, FString.Repeat(0, str.size) +: str.seq))
     else addCandidate(str, stops)
+    isNew
 
   /** Adds the trace of the result if it takes more steps for its size than some trace, or covers a new item. */
   private def addTrace(str: FString, input: UString, result: Result): Unit =

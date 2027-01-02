@@ -280,8 +280,12 @@ private[fuzz] final class FuzzChecker(
           |  traces: ${gen.traces.size}
           |     max: ${max.str} (steps: ${max.steps}, rate: ${max.rate})""".stripMargin
 
-    for _ <- 1 to crossoverSize do mutator.cross(gen).foreach(next.execute)
-    for _ <- 1 to mutationSize do mutator.mutate(gen).foreach(next.execute)
+    // Another try takes the place of the one whose strings do not run, mostly as they ran before.
+    def execute(make: () => Seq[FString]): Unit =
+      if !make().map(next.execute).contains(true) then make().foreach(next.execute)
+
+    for _ <- 1 to crossoverSize do execute(() => mutator.cross(gen))
+    for _ <- 1 to mutationSize do execute(() => mutator.mutate(gen).toSeq)
 
     (attack(next.candidates.values.toVector), next)
 
