@@ -1,5 +1,6 @@
 package codes.quine.labs.recheck.verification
 
+import java.util.concurrent.CancellationException
 import scala.concurrent.duration.*
 import scala.jdk.CollectionConverters.*
 
@@ -63,6 +64,18 @@ class JavaRegexSuite extends munit.FunSuite:
       assert(!isFinish(flags), flags)
     assertEquals(run("^(?:a|a){0,100}!", "m", "\n" + "a" * 40, Some(500.millis)), RuntimeAttackResult.Timeout)
 
+  test("JavaRegex.run: an unknown flag"):
+    assert(clue(run("a", "g", "a", None)).isInstanceOf[RuntimeAttackResult.Finish])
+
   test("JavaRegex.run: a pattern that Java does not compile"):
     val ex = intercept[UnexpectedException](run("(", "", "", None))
     assert(clue(ex.getMessage).startsWith("cannot match on java.util.regex: Unclosed group"))
+
+  test("JavaRegex.StoppableText"):
+    val text = new JavaRegex.StoppableText("abcd")
+    assertEquals(text.length, 4)
+    assertEquals(text.charAt(1), 'b')
+    assertEquals(text.subSequence(1, 3).toString, "bc")
+    assertEquals(text.toString, "abcd")
+    text.stop()
+    intercept[CancellationException](text.charAt(1))

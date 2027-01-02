@@ -87,7 +87,7 @@ private[verification] object JavaRegex:
   /** StoppableText is a string whose [[charAt]] throws an exception after [[stop]], since `java.util.regex` has no way
     * to stop a running matching.
     */
-  final private class StoppableText(text: String) extends CharSequence:
+  final private[verification] class StoppableText(text: String) extends CharSequence:
 
     /** Whether the matching must stop.
       *
